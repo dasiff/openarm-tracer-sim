@@ -39,8 +39,17 @@ def add_pedestal_lift(spec, pedestal_specs):
 def pedestal_load(model, pedestal_specs):
     """Weight the lift carries, from the compiled model's body masses.
 
-    Returns the mass above the joint (the moving pedestal part, the torso, both arms and everything on them) and the force the one actuator must hold.
+    Returns the mass above the joint (the moving pedestal part, the torso, both arms and everything on them) and the force the one actuator must hold: the weight of that mass minus the part
+    that gravity compensation takes (the arms' links, hands and fingers have gravcomp 1, so they do not load the lift in the simulation).
     """
     (joint,) = pedestal_specs["joints"]
-    m = float(model.body_subtreemass[model.joint(joint).bodyid[0]])
-    return dict(mass_above_joint_kg=m, hold_force_n=m * G, static_sag_mm=1000.0 * m * G / pedestal_specs["kp"])
+    root = model.joint(joint).bodyid[0]
+    m = float(model.body_subtreemass[root])
+    carried = 0.0
+    for b in range(model.nbody):
+        c = b
+        while c > 0 and c != root:
+            c = int(model.body_parentid[c])
+        if c == root:
+            carried += float(model.body_mass[b]) * (1.0 - float(model.body_gravcomp[b]))
+    return dict(mass_above_joint_kg=m, carried_mass_kg=carried, hold_force_n=carried * G, static_sag_mm=1000.0 * carried * G / pedestal_specs["kp"])

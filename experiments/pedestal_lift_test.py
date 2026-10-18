@@ -11,7 +11,8 @@ stationary (velocity zeroed every step, as the velocity drive does), then the pe
 Checks
   1. The load the lift carries (mass above the joint) and the static sag it gives at the servo's kp.
   2. For each setpoint: the joint gets within 2 mm of the command, holds it within 1.5 mm for 3 s, the torso stands 0.3048 + command above the pedestal base (within 2 mm), and the actuator's
-     force at the end of the hold equals the weight it carries (within 15 %).
+     force at the end of the hold equals the weight it carries (within 15 %; at the collapsed limit: at most that weight, the joint limit may take part of it). Gravity compensation carries
+     the arms, so the load is the pedestal's moving part, the torso, the neck, the battery-free upper body: about 47 kg.
   3. No contact involves a pedestal geom at any time (the fixed base, the moving plate), so nothing but the joint limit stops the lift.
   4. The base does not lean: its tilt stays under 1 degree at every setpoint.
 Prints the shoulder height above the floor at each setpoint, the workbench top and the straight-arm reach (information, no check).
@@ -74,7 +75,7 @@ def main():
 
     print("1. load")
     ld = pedestal_load(m, PS)
-    print(f"  the lift carries {ld['mass_above_joint_kg']:.2f} kg: {ld['hold_force_n']:.0f} N; predicted static sag at kp {PS['kp']:.3g} N/m: {ld['static_sag_mm']:.2f} mm "
+    print(f"  {ld['mass_above_joint_kg']:.2f} kg sit above the joint, {ld['carried_mass_kg']:.2f} kg of it load the lift (the arms' gravity compensation carries the rest): {ld['hold_force_n']:.0f} N; predicted static sag at kp {PS['kp']:.3g} N/m: {ld['static_sag_mm']:.2f} mm "
           f"(forcerange {PS['force_limit']:.0f} N = {PS['force_limit'] / ld['hold_force_n']:.1f}x the hold force)")
     check("the force range is at least 3x the hold force", PS["force_limit"] >= 3 * ld["hold_force_n"])
 
@@ -119,7 +120,10 @@ def main():
         check(f"{name}: within {TOL_MM:g} mm in {MOVE_S:g} s", t_reach is not None)
         check(f"{name}: held within 1.5 mm for {HOLD_S:g} s", np.abs(err).max() < 1.5, f"max {np.abs(err).max():.2f} mm")
         check(f"{name}: the torso is 0.3048 + command above the pedestal base (within 2 mm)", np.abs(terr).max() < 2.0, f"max {np.abs(terr).max():.2f} mm")
-        check(f"{name}: the actuator force is the weight it carries (within 15 %)", abs(force[-1] - ld["hold_force_n"]) < 0.15 * ld["hold_force_n"], f"{force[-1]:.0f} N against {ld['hold_force_n']:.0f} N")
+        if target > LO:
+            check(f"{name}: the actuator force is the weight it carries (within 15 %)", abs(force[-1] - ld["hold_force_n"]) < 0.15 * ld["hold_force_n"], f"{force[-1]:.0f} N against {ld['hold_force_n']:.0f} N")
+        else:          # on the joint limit (command = limit) the limit may take part of the weight, so the actuator carries at most it
+            check(f"{name}: the actuator force is at most the weight it carries", 0 <= force[-1] <= 1.15 * ld["hold_force_n"], f"{force[-1]:.0f} N against {ld['hold_force_n']:.0f} N")
     print("\n3. contacts and lean")
     check("no contact ever involves a pedestal geom", any_ped_contact == 0, f"{any_ped_contact} contact samples")
     check("the base's tilt stays under 1 degree at every setpoint", max_tilt < 1.0, f"max {max_tilt:.2f} degrees")

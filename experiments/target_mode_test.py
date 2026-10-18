@@ -130,7 +130,7 @@ def ramp_case(tmp):
     print("\n5. the gripper is interpolated; the pedestal and the neck are not")
     gr = {20: {"mode": "arms", "gripper": {"left": 0.02}}, 30: {"mode": "pedestal", "height": -0.05}, 40: {"mode": "neck", "neck_targets": {"shoulder_pan": 0.02}}}
     rec, model = run({"script": scripted(gr, hz=30)}, "interpolate", 80, tmp / "misc")
-    f1 = model.actuator("left_finger1_ctrl").id
+    f1 = model.actuator("left_gripper_ctrl").id
     cg = rec["ctrl"][:, :, f1].reshape(-1)
     g0 = cg[s0 - 1]
     check("the gripper ctrl ramps over 25 steps", np.allclose(cg[s0:s0 + 25], g0 + (0.02 - g0) * np.arange(1, 26) / 25.0, atol=1e-12, rtol=0))

@@ -70,8 +70,7 @@ def main():
     print("\n2. independent of the finger opening")
     m_open = copy.copy(m)
     for sd in ("left", "right"):
-        for a_ in arm_ids(m, sd)["fingers"]:
-            j = int(m.actuator_trnid[a_, 0])
+        for j in arm_ids(m, sd)["finger_jnt"]:
             m_open.qpos0[m.jnt_qposadr[j]] = 0.044
     for sd in ("left", "right"):
         d_ = np.abs(gripper_frame(m, sd)["pad_center_in_tcp"] - gripper_frame(m_open, sd)["pad_center_in_tcp"]).max()
@@ -100,7 +99,7 @@ def main():
 
     print("\n4. bad input")
     m3 = copy.copy(m)
-    j1, j2 = [int(m.actuator_trnid[a_, 0]) for a_ in arm_ids(m, "left")["fingers"]]
+    j1, j2 = arm_ids(m, "left")["finger_jnt"]
     m3.jnt_axis[j2] = m3.jnt_axis[j1]
     try:
         gripper_frame(m3, "left")

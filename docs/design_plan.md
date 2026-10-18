@@ -208,6 +208,7 @@ Built after Phase B training (B7). Implement MPVI as in the paper first; our own
 - Completion: sim success checks for now. Pick and place triggered by gripper events (close-and-hold, open), following the paper's proprioceptive trigger idea; pour uses its tilt-based trigger (§6).
 - Objects: fixtures from the lab map; small objects from best-known positions (later the knowledge base of §13); replan when something new or moved is found.
 - Failure: replan from the current state; operator as fallback; never skip a failed step.
+- Failure log: log every MPVI failure from the start, with the failing step and the reason (for example wrong hand, unreachable stance, spill, grasp lost), not just pass or fail. The evaluation task suite in §10 relies on these reasons.
 - Differences from the MPVI paper, on record: (1) staging uses a reachability-map stance instead of a handoff distance, because our VLA is arm-only; (2) no LLM fine-tuning (the paper fine-tunes on human-annotated BEHAVIOR task plans, Appendix C.1; no annotated lab plans exist). (Temporary stand-ins, not differences by design: scripted staging as the navigation module and sim ground truth for perception, until §13.)
 
 ## 9. Build order
@@ -250,6 +251,14 @@ Build steps are referred to only as B-numbers. Each step shows the section that 
   - Actions: drive, pick, pour, place. Put-down fallback: a temporary put-down = place on a free spot, pick later; only if no plan exists without it (rerun with put-downs allowed, and flag it).
   - Two different A* uses: this task-level search (order, arms, stances) and the path planning of §13 (driving routes). Keep them distinct.
 - VLA small base adjustments: add base commands to the VLA's actions so it can nudge the base. Needs a hard controller interlock so the base and the arms never move at the same time; never rely on the policy to follow that rule. Until then the VLA stays arm-only (§7.3).
+- Evaluation task suite (geometry-dependent, for comparing MPVI as written vs a geometry-aware planner):
+  1. Carry: pick at bench A, drive, place on the hotplate at bench B.
+  2. Constrained destination: the hotplate is reachable by only one arm, so the hand chosen at A matters.
+  3. Carry and pour: a full beaker from A; at B pick the empty beaker with the free hand and pour.
+  4. Two fetches: two beakers from different places to the hotplate (order and hand assignment).
+  5. Hazard on the way: carrying liquid past the hot hotplate.
+  - Randomize the positions per run. Log the failure reason (wrong hand, unreachable stance, spill), not just pass or fail.
+  - Needs: a second station, staging while holding, and later the handoff skill.
 
 ## 11. Open questions for the hardware team [PENDING]
 

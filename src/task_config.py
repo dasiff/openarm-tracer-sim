@@ -152,8 +152,8 @@ POUR_CFG = {
 GRASP_MAP_CFG = {
     # The mapped point is the pad centre, the centre of the finger pads' contact patch, and the rule's axes are the hand's approach axis and finger-closing axis. None of these is
     # a setting: src/gripper_geometry.py derives them from the compiled model (the finger joints, the tool point and the finger collision geometry), and grasp_cfg() adds them to this dict
-    # as "pad_center_in_tcp", "approach_axis", "closing_axis" (all in the tool point frame) and "finger_open_max". On the current model: pad centre (0.0002, 0.006, 0.009) m (a small
-    # patch near the fingertips, 9 mm beyond the tool point and 6 mm off its y axis, because the fingers are not symmetric about the hand's origin), approach +z, closing +y.
+    # as "pad_center_in_tcp", "approach_axis", "closing_axis" (all in the tool point frame) and "finger_open_max". On the imported model (B1c): pad centre (0.0002, 0.0, 0.0025) m (a small
+    # patch near the fingertips, 2.5 mm beyond the tool point and on its axis, because the fingers are symmetric about the hand's origin now; the old model's were not), approach +z, closing +y.
     # What counts as a grasp: level and a side grasp. Both the approach axis (hand z) and the finger-closing axis (hand y) within level_deg of horizontal. If the pilot shows
     # the map is too small, David decides whether to loosen it to 10 deg.
     "level_deg": 5.0,

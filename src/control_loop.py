@@ -415,6 +415,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     for a in unclaimed_ids:
         qadr = model.jnt_qposadr[model.actuator_trnid[a, 0]]
         hold_qpos_targets[a] = data.qpos[qadr]  # actual drooped angle
+        if model.actuator_ctrllimited[a]:       # the settled angle can sit a hair outside a soft joint limit (e.g. -3e-5 rad on a joint whose limit is 0 at the lower real gains); a
+            hold_qpos_targets[a] = np.clip(hold_qpos_targets[a], *model.actuator_ctrlrange[a])   # target outside the range would be clipped later and look like an unapplied command
         va = model.jnt_dofadr[model.actuator_trnid[a, 0]]
         data.qvel[va] = 0.0  # kill any residual swing
     hold_qpos_targets[ped_aid] = robot_specs.PEDESTAL_SPECS["target_height"]

@@ -4,7 +4,7 @@
 
 ## Current: post-B1c tasks (David, 2026-10-18): (1) regenerate baselines on the new model (temp files, check, rename), commit, tidy local commits into topic commits, push main; (2) design plan section 11: real gripper force note; (3) D2 report only (can one stance reach beaker grasp band and hotplate place point, left arm, level rule, 10 deg margins; else propose hotplate 25 to 30 cm from the beaker and the best stance; report margins and pedestal height); WAIT after D2
 Steps: (a) log [done]; (b) section 11 note; (c) baselines: bash experiments/cc_bench_scenarios.sh <manual|teleop|policy> data/baselines_tmp/<name>.csv in tmux (needs the desktop display), check rows and columns against the old files, rename over; (d) commit; (e) tidy and push; (f) D2 script and report.
-Current step: (b).
+Current step: (c). RUN IN PROGRESS: tmux baselines, script data/logs/baselines_runner_20261018_184109.sh (CC_HEADLESS=1, no desktop session exists), outputs data/baselines_tmp/<name>_reference.csv, summary data/logs/baselines_summary_20261018_184109.txt; do not start other MuJoCo runs until ALL_DONE.
 Old B1c entry (one line): B1c done and approved 2026-10-18: import script, one-joint pedestal, one gripper actuator, real arm gains; all tests pass; details in design plan section 9.
 
 ## Done (docs only): design plan updated for Dan's direction

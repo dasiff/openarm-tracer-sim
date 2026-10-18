@@ -299,6 +299,9 @@ def run(scene: str, spawn_pos, groups: list[dict], policy,
 
     # --- Viewer, keys (real keys plus the CC_BENCH_KEYS test injection) ---
     headless = os.environ.get("CC_HEADLESS") == "1"           # no window (no display needed): the loop's viewer=None path, for the bench scenarios; only the injected keys act
+    if headless:                                             # the fake operator draws its preview with cv2.imshow, which needs a display: route it to a store instead
+        from src.teleop_source import install_preview_capture
+        install_preview_capture({})
     viewer = None if headless else make_glfw_viewer(model, data, {
         "win": bench["win"], "vsync": bench["vsync"], "view_shadows": bench["view_shadows"], "shadowsize": bench["shadowsize"],
         "hud": SHOW_HUD, "insets": SHOW_CAMERA_INSETS, "record": record, "snapshot_every": snapshot_every,

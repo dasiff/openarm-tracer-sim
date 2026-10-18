@@ -14,6 +14,10 @@ Cases (beaker and hotplate stay 20 cm apart; "edge" distances are the objects' c
   level10   level tolerance 10 degrees instead of 5
   margin5   joint margin 5 degrees instead of 10
   mid4      only the 4 middle grasp heights (35, 40, 45, 50 % of the beaker's height) instead of 8: 12 points instead of 24
+  open      the bench is open below its top (what-if; the scene is not changed): its four frame rails are left out and only the top and the legs remain, so the base may drive partly under
+            the bench. The stance y is then searched from 8 cm outside the edge to 32 cm under it (footprint clearance +8 to -32 cm), a stance must have the whole robot (both arms at home,
+            the neck at its drive pose) clear of the bench top and legs, and so must the shifted stances of the tolerance checks. The result file also has the deepest the base gets under
+            the bench at x 0.75 and headings -90 and -100 for each pedestal height (first contact when driving in 1 cm at a time) and where the torso's front is then.
   warm      the IK check of stage 2 and of the margins also starts from the solutions of neighbouring points (the next height, the set-down below the 'above' point, the grasp
             of the same height) after the random starts, so it can only find more than the random starts; stage 1 keeps stances that reach 5 of the 6 extreme points (not all 6), so
             the stance-level false negatives of stage 1 show too. The result file also holds the counts the random starts alone give on the same candidates.
@@ -47,7 +51,8 @@ from src import robot_specs  # noqa: E402
 from src.arm_kinematics import solve_ik  # noqa: E402
 from src.grasp_rules import joint_bounds, make_constraint  # noqa: E402
 from src.robot_helpers import arm_ids  # noqa: E402
-from src.task_config import BEAKER_CFG, STAGING_CFG  # noqa: E402
+from src.neck import set_neck_pose  # noqa: E402
+from src.task_config import BEAKER_CFG, STAGING_CFG, TASK_CFG  # noqa: E402
 
 FRACS_ALL = S.FRACS
 CASES = {
@@ -58,6 +63,7 @@ CASES = {
     "margin5": {"margin_deg": 5.0},
     "mid4": {"fracs": FRACS_ALL[2:6]},
     "warm": {"warm": True, "stage1_min": 5},
+    "open": {"open_bench": True, "clearances": (0.08, 0.0, -0.08, -0.16, -0.24, -0.32)},
 }
 TOL_XY_CM = (1, 2, 3, 4, 5, 6, 7, 8)
 TOL_HEADING = (2.0, 4.0, 6.0, 8.0)
@@ -67,7 +73,7 @@ log = S.log
 class FurnitureCheck:
     """The left arm's moving links against the bench and the hotplate, for a stance (base x, y, heading, pedestal command) and joint vectors in the base's frame; the other arm is not part of it."""
 
-    def __init__(self, ctx):
+    def __init__(self, ctx, open_bench=False):
         self.model = m = copy.copy(ctx.m)
         m.body_pos[m.body("task_hotplate").id] = [ctx.hotplate_xy[0], ctx.hotplate_xy[1], ctx.top]
         bname = lambda g: m.body(int(m.geom_bodyid[g])).name
@@ -75,7 +81,7 @@ class FurnitureCheck:
         names = [bname(g) for g in range(m.ngeom)]
         self.hand = np.array([col[g] and names[g] in ("openarm_left_hand", "openarm_left_right_finger", "openarm_left_left_finger") for g in range(m.ngeom)])
         self.arm = np.array([col[g] and names[g].startswith("openarm_left_") and not names[g].endswith("link0") for g in range(m.ngeom)]) & ~self.hand
-        self.furn = np.array([col[g] and names[g] in ("bench", "task_hotplate") for g in range(m.ngeom)])
+        self.furn = np.array([col[g] and names[g] in ("bench", "task_hotplate") and not (open_bench and m.geom(g).name.startswith("bench_frame")) for g in range(m.ngeom)])
         for g in range(m.ngeom):
             if not (self.hand[g] or self.arm[g] or self.furn[g]):
                 m.geom_contype[g] = 0
@@ -98,10 +104,12 @@ class FurnitureCheck:
             d.qpos[a] = q
 
     def check(self, stance, Q):
-        """Q (c, 7) -> (hand_hit (c,), arm_hit (c,)) bool."""
+        """Q (c, 7) -> (hand_hit (c,), arm_hit (c,)) bool, and the deepest hand contact of each: (depth m, "hand geom vs furniture geom")."""
         m, d = self.model, self.data
         self.place(stance)
         hh, ah = np.zeros(len(Q), bool), np.zeros(len(Q), bool)
+        self.depth = np.zeros(len(Q))
+        self.pair = [""] * len(Q)
         for i, q in enumerate(Q):
             d.qpos[self.qadr] = q
             mujoco.mj_kinematics(m, d)
@@ -114,6 +122,9 @@ class FurnitureCheck:
                     if self.furn[b]:
                         hh[i] |= self.hand[a]
                         ah[i] |= self.arm[a]
+                        if self.hand[a] and -d.contact.dist[c] >= self.depth[i]:
+                            self.depth[i] = -d.contact.dist[c]
+                            self.pair[i] = f"{m.geom(int(a)).name} vs {m.geom(int(b)).name}"
         return hh, ah
 
     def pad_world(self, stance, q, pad):
@@ -122,6 +133,64 @@ class FurnitureCheck:
         d.qpos[self.qadr] = q
         mujoco.mj_kinematics(self.model, d)
         return d.xpos[self.tcp] + d.xmat[self.tcp].reshape(3, 3) @ pad
+
+
+class BodyCheck:
+    """The whole robot (base, battery, pedestal, torso, neck, both arms at the home pose, grippers open) against the bench, for stances (x, y, heading, pedestal command)."""
+
+    def __init__(self, ctx, open_bench=False):
+        self.model = m = copy.copy(ctx.m)
+        col = np.array([bool(m.geom_contype[g] or m.geom_conaffinity[g]) for g in range(m.ngeom)])
+        root = m.body("base_link").id
+        self.robot = np.array([col[g] and m.body_rootid[m.geom_bodyid[g]] == root for g in range(m.ngeom)])
+        self.furn = np.array([col[g] and m.body(int(m.geom_bodyid[g])).name == "bench" and not (open_bench and m.geom(g).name.startswith("bench_frame")) for g in range(m.ngeom)])
+        for g in range(m.ngeom):
+            if not (self.robot[g] or self.furn[g]):
+                m.geom_contype[g] = 0
+                m.geom_conaffinity[g] = 0
+        m.geom_margin[:] = 0.0
+        self.data = d = mujoco.MjData(m)
+        for sd, home in (("left", TASK_CFG["home_q_left"]), ("right", TASK_CFG["home_q_right"])):
+            for a, v in zip(arm_ids(m, sd)["qadr"], home):
+                d.qpos[a] = v
+            for j in arm_ids(m, sd)["finger_jnt"]:
+                d.qpos[m.jnt_qposadr[j]] = STAGING_CFG["finger_open"]
+        self.pedestal = [m.joint(jn).qposadr[0] for jn in robot_specs.PEDESTAL_SPECS["joints"]]
+        self.base_z = ctx.rg["base_z"]
+        self.torso = [g for g in range(m.ngeom) if col[g] and m.body(int(m.geom_bodyid[g])).name == "openarm_body_link0"]
+        set_neck_pose(m, d, robot_specs.NECK_SPECS)
+
+    def place(self, stance):
+        d = self.data
+        x, y, th, q = stance
+        d.qpos[0:7] = [x, y, self.base_z, math.cos(th / 2), 0.0, 0.0, math.sin(th / 2)]
+        for a in self.pedestal:
+            d.qpos[a] = q
+        mujoco.mj_kinematics(self.model, d)
+
+    def hit(self, stance):
+        """The name of the robot body that touches the bench, or None."""
+        m, d = self.model, self.data
+        self.place(stance)
+        mujoco.mj_collision(m, d)
+        for c in range(d.ncon):
+            g1, g2 = d.contact.geom1[c], d.contact.geom2[c]
+            if d.contact.dist[c] <= 0:
+                for a, b in ((g1, g2), (g2, g1)):
+                    if self.furn[b] and self.robot[a]:
+                        return m.body(int(m.geom_bodyid[a])).name
+        return None
+
+    def torso_front_y(self, stance):
+        """The smallest world y of the torso's collision boxes (their bounding boxes), m: the torso's side facing the bench (the bench is at smaller y)."""
+        m, d = self.model, self.data
+        self.place(stance)
+        lows = []
+        for g in self.torso:
+            c = d.geom_xpos[g] + d.geom_xmat[g].reshape(3, 3) @ m.geom_aabb[g, :3]
+            half = np.abs(d.geom_xmat[g].reshape(3, 3)) @ m.geom_aabb[g, 3:]
+            lows.append(c[1] - half[1])
+        return float(min(lows))
 
 
 class Runner:
@@ -154,7 +223,9 @@ class Runner:
         ctx.extreme = [i for i, (_, f, _) in enumerate(ctx.points) if f in (self.fracs[0], self.fracs[-1])]
         self.npts = len(ctx.points)
         self.all_pts = list(range(self.npts))
-        self.furn = FurnitureCheck(ctx)
+        self.open = spec.get("open_bench", False)
+        self.furn = FurnitureCheck(ctx, self.open)
+        self.body = BodyCheck(ctx, self.open)
         idx = {(k, f): i for i, (k, f, _) in enumerate(ctx.points)}
         pairs = []
         for kind in ("grasp", "setdown", "above"):
@@ -212,13 +283,19 @@ class Runner:
                 break
         return ok0, ok, Q
 
+    def body_ok(self, stances):
+        """Whether the whole robot at each stance (n, 4) is clear of the bench: (n,) bool."""
+        return np.array([self.body.hit(s) is None for s in np.atleast_2d(stances)])
+
     def plain(self, stances, margin_deg=None):
-        """Whether each stance supports every point (no collision checks): (n,) bool."""
+        """Whether each stance supports every point (no collision checks of the arm; with the open bench the robot must also be clear of it): (n,) bool."""
         stances = np.atleast_2d(stances)
         if self.warm:
             _, ok, _ = self.solve_warm(stances, self.all_pts, margin_deg)
-            return ok.any(axis=2).all(axis=1)
-        return self.ctx.supports(stances, self.all_pts, 24, cone=False, margin_deg=margin_deg)[0]
+            res = ok.any(axis=2).all(axis=1)
+        else:
+            res = self.ctx.supports(stances, self.all_pts, 24, cone=False, margin_deg=margin_deg)[0]
+        return res & self.body_ok(stances) if self.open else res
 
     # ----- analyses
     def analyze(self, stances):
@@ -233,6 +310,7 @@ class Runner:
         rows = []
         for i, s in enumerate(stances):
             flags = {k: np.zeros(self.npts, bool) for k in ("self0", "self", "hand", "arm")}
+            self.detail = {}
             for p in range(self.npts):
                 for key, okm in (("self0", ok0), ("self", ok)):
                     if key == "self0" and not self.warm:
@@ -247,8 +325,13 @@ class Runner:
                         hh, ah = self.furn.check(s, cand[free]) if free.any() else (np.zeros(0, bool), np.zeros(0, bool))
                         flags["hand"][p] = bool((~hh).any())
                         flags["arm"][p] = bool((~hh & ~ah).any())
+                        if free.any() and hh.all():                  # blocked: the least deep hand contact among the candidates
+                            j = int(np.argmin(self.furn.depth))
+                            self.detail[p] = f"{self.furn.pair[j]} {1000 * self.furn.depth[j]:.1f} mm"
             if not self.warm:
                 flags["self0"] = flags["self"]
+            flags["body"] = np.full(self.npts, self.body.hit(s) is None)
+            flags["detail"] = dict(self.detail)
             rows.append(flags)
         return rows
 
@@ -292,11 +375,12 @@ class Runner:
             if not self.plain(cand).all():
                 break
             tol_q = dq * q_step
-        miss = lambda key: [f"{self.ctx.points[p][0]}@{int(round(100 * self.ctx.points[p][1]))}%" for p in range(self.npts) if not an[key][p]]
+        miss = lambda key: [f"{self.ctx.points[p][0]}@{int(round(100 * self.ctx.points[p][1]))}%" + (f" ({an['detail'][p]})" if key == "hand" and p in an["detail"] else "") for p in range(self.npts) if not an[key][p]]
         return dict(x=float(s[0]), y=float(s[1]), heading_deg=math.degrees(s[2]), pedestal_q=float(s[3]), torso_height=0.3048 + float(s[3]), clearance=float(self.ctx.clearance(s[2], s[1])),
                     points=self.npts, points_ok_self=int(an["self"].sum()), points_ok_hand_free=int(an["hand"].sum()), points_ok_arm_free=int(an["arm"].sum()),
                     joint_margin_deg=best_margin, tol_xy_cm=tol, tol_heading_deg=tol_h, tol_pedestal_cm=100 * tol_q,
-                    hand_blocked_points=miss("hand"), arm_blocked_points=miss("arm"), **self.distances(s))
+                    hand_blocked_points=miss("hand"), arm_blocked_points=miss("arm"), robot_clear_of_bench=bool(an["body"][0]),
+                    torso_front_to_edge_cm=100 * float(self.body.torso_front_y(s) - self.ctx.bench_edge_y), **self.distances(s))
 
     def distances(self, s):
         """The beaker's distance from the bench edge and from the torso for a stance."""
@@ -316,7 +400,7 @@ def describe(r):
     return (f"x {r['x']:.3f} y {r['y']:.3f} heading {r['heading_deg']:.0f} q {r['pedestal_q']:.3f}: self-free {r['points_ok_self']}/{r['points']}, hand+fingers clear of bench/hotplate "
             f"{r['points_ok_hand_free']}/{r['points']}, whole arm clear {r['points_ok_arm_free']}/{r['points']}; margin {r['joint_margin_deg']} deg, tol xy {r['tol_xy_cm']} cm heading +-{r['tol_heading_deg']:.0f} "
             f"pedestal +-{r['tol_pedestal_cm']:.1f} cm; beaker {r['beaker_to_torso_cm']:.1f} cm from torso ({r['beaker_forward_cm']:.1f} fwd, {r['beaker_lateral_left_cm']:.1f} left), "
-            f"{r['beaker_to_edge_cm']:.1f} cm (wall {r['beaker_wall_to_edge_cm']:.1f}) from the bench edge" + (f"; hand blocked: {r['hand_blocked_points']}" if r["hand_blocked_points"] else ""))
+            f"{r['beaker_to_edge_cm']:.1f} cm (wall {r['beaker_wall_to_edge_cm']:.1f}) from the bench edge; chassis {100 * r['clearance']:.1f} cm from the edge, torso front {r['torso_front_to_edge_cm']:.1f} cm from it (negative: under the bench), robot clear of bench: {r['robot_clear_of_bench']}" + (f"; hand blocked: {r['hand_blocked_points']}" if r["hand_blocked_points"] else ""))
 
 
 def sanity(R):
@@ -348,6 +432,32 @@ def sanity(R):
     assert got == 0 or hits == got
 
 
+def drive_under(R, args):
+    """How far under the open bench the base gets at x 0.75, headings -90 and -100, for each pedestal height: drive in 1 cm at a time from 12 cm outside the edge until the first contact."""
+    ctx = R.ctx
+    rows = []
+    for th_deg in (-90.0, -100.0):
+        th = math.radians(th_deg)
+        for q in np.linspace(0.0, robot_specs.PEDESTAL_SPECS["range"][1], args.n_q):
+            last, part = None, None
+            for e in np.arange(0.12, -0.80, -0.01):
+                st = np.array([0.75, ctx.y_for(th, e), th, q])
+                part = R.body.hit(st)
+                if part:
+                    break
+                last = st
+            r = dict(heading_deg=th_deg, pedestal_q=float(q), torso_height=0.3048 + float(q))
+            if last is None:
+                r.update(chassis_clearance_cm=None, torso_front_to_edge_cm=None, first_contact=part)
+            else:
+                r.update(chassis_clearance_cm=100 * float(ctx.clearance(th, last[1])), torso_front_to_edge_cm=100 * float(R.body.torso_front_y(last) - ctx.bench_edge_y),
+                         base_to_edge_cm=100 * float(last[1] - ctx.bench_edge_y), first_contact=part)
+            rows.append(r)
+            log(f"drive under: heading {th_deg:.0f} torso height {r['torso_height']:.3f}: deepest clear chassis clearance {r['chassis_clearance_cm']} cm (negative: under), torso front {r['torso_front_to_edge_cm']} cm from the edge, "
+                f"next step touches {part}")
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     ap.add_argument("--case", required=True, choices=sorted(CASES))
@@ -373,7 +483,13 @@ def main():
     sanity(R)
     if args.smoke:
         args.x_lo, args.x_hi, args.th_lo, args.th_hi, args.n_q = 0.72, 0.78, -110.0, -90.0, 2
+    if "clearances" in CASES[args.case]:
+        args.clearances = list(CASES[args.case]["clearances"])
     G = R.grid(args)
+    if R.open:
+        keep = R.body_ok(G)
+        log(f"open bench: {int(keep.sum())} of {len(G)} grid stances have the whole robot clear of the bench top and legs")
+        G = G[keep]
     stage1_min = CASES[args.case].get("stage1_min", len(ctx.extreme))
 
     f1 = out / f"{tag}_stage1.json"
@@ -404,7 +520,7 @@ def main():
         rows = []
         for i in range(0, len(cand), 20):
             for s, fl in zip(cand[i:i + 20], R.analyze(cand[i:i + 20])):
-                rows.append({"stance": s.tolist(), **{k: bool(v.all()) for k, v in fl.items()}})
+                rows.append({"stance": s.tolist(), **{k: bool(fl[k].all()) for k in ("self0", "self", "hand", "arm", "body")}, "hand_points": int(fl["hand"].sum()), "arm_points": int(fl["arm"].sum())})
             if (i // 20) % 5 == 0:
                 log(f"  stage 2: {min(i + 20, len(cand))}/{len(cand)} done; random starts {sum(r['self0'] for r in rows)}, all starts {sum(r['self'] for r in rows)}, hand clear {sum(r['hand'] for r in rows)}")
         s2 = {"rows": rows}
@@ -418,7 +534,12 @@ def main():
     log(f"stage 2 done: stances supporting all {R.npts} points, robot-self collision-free: random starts {n_self0} (of those with all 6 extreme points {n6}), with warm starts {n_self}; "
         f"also hand and fingers clear of bench and hotplate: {n_hand}; whole arm clear: {n_arm}")
 
-    surv = np.array([r["stance"] for r in rows if r["self"]])
+    hp = np.array([r["hand_points"] for r in rows if r["self"]])
+    if len(hp):
+        log(f"survivors by number of points with the hand and fingers clear of bench and hotplate (of {R.npts}): " + ", ".join(f"{v}: {int((hp == v).sum())}" for v in sorted(set(hp.tolist()), reverse=True)))
+    n_body = sum(r["self"] and r["body"] for r in rows)
+    log(f"survivors with the whole robot clear of the bench: {n_body} of {n_self}")
+    surv = np.array([r["stance"] for r in rows if r["self"] and (r["body"] or not R.open)])
     results = []
     if len(surv):
         qs = sorted({round(float(r[3]), 6) for r in G})
@@ -439,7 +560,9 @@ def main():
                 results.append(e)
                 log("  " + describe(e))
     summary = dict(case=args.case, spec={k: (list(v) if isinstance(v, tuple) else v) for k, v in CASES[args.case].items()}, points=R.npts, grid=len(G), stage1_all_extreme=full, stage1_candidates=len(cand),
-                   survivors_random_starts=n_self0, survivors_all_starts=n_self, survivors_hand_clear=n_hand, survivors_arm_clear=n_arm, evaluated=results)
+                   survivors_random_starts=n_self0, survivors_all_starts=n_self, survivors_hand_clear=n_hand, survivors_arm_clear=n_arm, survivors_robot_clear_of_bench=n_body, hand_points_histogram={int(v): int((hp == v).sum()) for v in sorted(set(hp.tolist()))} if len(hp) else {}, evaluated=results)
+    if R.open:
+        summary["drive_under"] = drive_under(R, args)
     if results:
         results.sort(key=lambda r: (-r["tol_xy_cm"], -r["tol_heading_deg"], -r["joint_margin_deg"]))
         summary["best"] = results[0]

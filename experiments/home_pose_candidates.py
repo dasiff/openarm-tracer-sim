@@ -14,11 +14,12 @@ What is reported for a pose, at a stance (x, y, heading, pedestal command):
   clearance        the smallest distance of the moving arm parts (link3 to the fingers) to the bench, the hotplate with a beaker on it, the torso, the pedestal, the base, the neck, the battery and
                    the other arm, against the home_pose_test minimums (src/stance_checks.py checks the scene only; the robot's own parts are added here); the fingers alone against the bench and
                    the hotplate separately.
-  eagle view       with the neck at its framing pose, rays from the eagle camera to the beaker's and the hotplate's corners and centres: which are blocked and by which part.
+  occlusion        with the neck at its framing pose, the share of the beaker's and the hotplate's pixels in the eagle camera's image that the robot hides (src/stance_checks.OcclusionMeter);
+                   limits: beaker 0 %, hotplate 20 % (src/task_config.STANCE_REQUIREMENTS).
   framing slack    the largest worst-margin any neck pose can give (experiments/home_pose_test.best_margin), as a percentage of the image; the requirement is 10 %. And the point that limits it.
   neck spread      the largest change of any neck joint when the arms are perturbed by 0.1 degree (src/stance_checks.neck_spread); the limit is 0.06 rad.
   passing region   the stance finder rerun for the pose (experiments/stance_from_map.select_stance, the 12 best candidate positions, every pedestal height on a 1 cm grid): the longest run of
-                   pedestal heights at which the home clearance, the neck spread and the eagle view all pass is the pedestal range; the finder's tolerance is the distance to the edge of the
+                   pedestal heights at which the home clearance, the neck spread, the occlusion and the framing slack all pass is the pedestal range; the finder's tolerance is the distance to the edge of the
                    reachable region at that height; then the grid of offsets around the chosen stance (--xy-half) gives the xy region where all of those still hold.
 The grasp reachability maps are NOT rebuilt for a pose (63 minutes each): they depend on the home pose only through the other arm as an obstacle, which the IK verification of the chosen stance
 checks with the pose applied.
@@ -56,9 +57,11 @@ from src.neck import set_neck_pose  # noqa: E402
 from src.neck_framing import _project  # noqa: E402
 from src.robot_helpers import arm_ids  # noqa: E402
 from src.stance_finder import robot_geometry  # noqa: E402
-from src.stance_checks import StanceChecks  # noqa: E402
+from src.stance_checks import StanceChecks, occlusion_ok  # noqa: E402
 from src.task_beaker_hotplate import apply_task_poses, framing_points  # noqa: E402
-from src.task_config import TASK_CFG  # noqa: E402
+from src.task_config import STANCE_REQUIREMENTS, TASK_CFG  # noqa: E402
+
+OCC_MAX = STANCE_REQUIREMENTS["occlusion_max_hidden"]
 
 D = math.radians
 CURRENT_STANCE = (TASK_CFG["staging_xy"][0], TASK_CFG["staging_xy"][1], TASK_CFG["staging_yaw"], TASK_CFG["pedestal_q"])
@@ -154,12 +157,11 @@ class Evaluator:
         return out
 
     def view(self, stance, n=8):
-        """The neck spread, the eagle view's blocked rays and the framing slack at a stance."""
+        """The neck spread, the pixel occlusion of the beaker and the hotplate (neck at its framing pose) and the framing slack at a stance."""
         ns = self.chk.neck_spread(stance, n=n)
-        self.chk.place(stance)
-        sim = types.SimpleNamespace(model=self.m, data=self.chk.d)
-        bm, who, free = best_margin(sim, framing_points(self.m, self.chk.d))
-        return {"neck_spread": ns["spread"], "view_blocked": ns["view_blocked"], "framing_slack_pct": 100 * bm, "framing_limit": who, "framing_pose_free": bool(free)}
+        occ = self.chk.occlusion(stance, ns["targets"])
+        fr = self.chk.framing_slack(stance)
+        return {"neck_spread": ns["spread"], "occlusion": occ, "framing_slack_pct": 100 * fr["slack"], "framing_limit": fr["limit"], "framing_pose_free": fr["free"]}
 
     def tcp(self, stance):
         """Both tool points in the torso's horizontal frame (forward, left, height above the bench top), metres."""
@@ -176,12 +178,8 @@ class Evaluator:
 
     def framing(self, stance):
         """The framing slack (percent of the image) with the grippers required in the frame (the staging's requirement) and without them (only the beaker and the hotplate)."""
-        self.chk.place(stance)
-        sim = types.SimpleNamespace(model=self.m, data=self.chk.d)
-        pts = framing_points(self.m, self.chk.d)
-        with_g, who_g, _ = best_margin(sim, pts)
-        no_g, who_n, _ = best_margin(sim, {k: v for k, v in pts.items() if "gripper" not in k})
-        return {"with_grippers_pct": 100 * with_g, "with_grippers_limit": who_g, "without_grippers_pct": 100 * no_g, "without_grippers_limit": who_n}
+        with_g, no_g = self.chk.framing_slack(stance), self.chk.framing_slack(stance, grippers=False)
+        return {"with_grippers_pct": 100 * with_g["slack"], "with_grippers_limit": with_g["limit"], "without_grippers_pct": 100 * no_g["slack"], "without_grippers_limit": no_g["limit"]}
 
     def joint_margins(self):
         """Each home joint's distance to its nearer limit, degrees, per arm (the right arm mirrors the left), and the smallest."""
@@ -270,56 +268,8 @@ class Evaluator:
         return out
 
     def occlusion_area(self, stance):
-        """How much of the beaker and the hotplate the robot hides from the eagle camera at the stance (neck at its framing pose), by pixels.
-
-        Two segmentation renders of the eagle camera (640 x 480): with the scene as it is, and with every geom of the robot made fully transparent (alpha 0 geoms are left out of the
-        scene), so the second shows everything the beaker and the hotplate would show with nothing in front of them. The hidden share of each is 1 - visible pixels / pixels without the robot.
-
-        Returns:
-            dict: "beaker_hidden_frac", "hotplate_hidden_frac" and the pixel counts ("beaker_px", "hotplate_px" with the robot; "beaker_px_free", "hotplate_px_free" without it).
-        """
-        import copy
-        self.chk.place(stance)
-        t1 = self.chk.neck_spread(stance, n=1)["targets"]
-        self.chk.place(stance)
-        m, d = self.m, self.chk.d
-        set_neck_pose(m, d, robot_specs.NECK_SPECS, [t1[n] for n in robot_specs.NECK_SPECS["active_joints"]])
-        mujoco.mj_forward(m, d)
-        root = m.body("base_link").id
-
-        def under_root(b):
-            while b > 0:
-                if b == root:
-                    return True
-                b = int(m.body_parentid[b])
-            return False
-
-        m2 = copy.copy(m)
-        for g in range(m2.ngeom):
-            if under_root(int(m2.geom_bodyid[g])):
-                m2.geom_rgba[g, 3] = 0.0
-        targets = {"beaker": m.body("task_beaker").id, "hotplate": m.body("task_hotplate").id}
-        geom_body = np.asarray(m.geom_bodyid)
-
-        def count(model):
-            r = mujoco.Renderer(model, 480, 640)
-            r.enable_segmentation_rendering()
-            r.update_scene(d, camera="eagle_cam")
-            seg = r.render()
-            r.close()
-            ids, types = seg[:, :, 0], seg[:, :, 1]
-            is_geom = types == int(mujoco.mjtObj.mjOBJ_GEOM)
-            out = {}
-            for name, b in targets.items():
-                out[name] = int((is_geom & np.isin(np.where(is_geom, ids, 0), np.nonzero(geom_body == b)[0])).sum())
-            return out
-
-        with_robot, free = count(m), count(m2)
-        out = {}
-        for name in targets:
-            out[f"{name}_px"], out[f"{name}_px_free"] = with_robot[name], free[name]
-            out[f"{name}_hidden_frac"] = 1.0 - with_robot[name] / max(free[name], 1)
-        return out
+        """The pixel occlusion at the stance with the neck at its framing pose (src/stance_checks.OcclusionMeter): "beaker_hidden_frac", "hotplate_hidden_frac" and the pixel counts."""
+        return self.chk.occlusion(stance)
 
     def to_pregrasp(self, stance, speed=0.5):
         """The left arm's move from home to the pre-grasp pose (the IK waypoint above and behind the beaker, experiments/grasp_ik_targets.py) at a joint speed limit.
@@ -352,7 +302,8 @@ def fmt_full(r):
     lines = [f"  stance x {r['stance'][0]:.3f} y {r['stance'][1]:.3f} heading {r['stance'][2]:.0f} pedestal {r['stance'][3]:.3f}; tool point left (forward, left, above bench top, m) {np.round(r['tcp_fwd_left_up_m']['left'], 3).tolist()}",
              "  clearance (mm; minimum): " + ", ".join(f"{k} {v['mm']:.0f}{'' if v.get('ok', True) else '!'}" for k, v in c.items() if k in MIN_CLEARANCE),
              f"  fingers vs bench {c['fingers vs bench']['mm']:.0f} mm ({c['fingers vs bench']['pair']}), fingers vs hotplate {c['fingers vs hotplate']['mm']:.0f} mm ({c['fingers vs hotplate']['pair']}), arms to a beaker on the hotplate {c['arms to a beaker standing on the hotplate']['mm']} mm",
-             f"  eagle view blocked: {r['view_blocked'] or 'nothing'}; neck spread {r['neck_spread']:.3f} rad (0.06 allowed)",
+             f"  occlusion by the robot (pixels, eagle camera): beaker {100 * r['occlusion']['beaker_hidden_frac']:.1f} % hidden ({r['occlusion']['beaker_px']} of {r['occlusion']['beaker_px_free']} px; {100 * OCC_MAX['beaker']:.0f} % allowed), "
+             f"hotplate {100 * r['occlusion']['hotplate_hidden_frac']:.1f} % hidden ({r['occlusion']['hotplate_px']} of {r['occlusion']['hotplate_px_free']} px; {100 * OCC_MAX['hotplate']:.0f} % allowed); neck spread {r['neck_spread']:.3f} rad (0.06 allowed)",
              f"  framing slack with the grippers in frame {f['with_grippers_pct']:.1f} % (limit {f['with_grippers_limit']}), without {f['without_grippers_pct']:.1f} % (limit {f['without_grippers_limit']}); 10 % required",
              f"  joint margins (deg) left {np.round(r['joint_margins_deg']['left'], 0).tolist()}, smallest {r['joint_margins_deg']['min_deg']:.0f}",
              f"  driving footprint: hull {fp['hull_area_m2']:.3f} m2 against the chassis {fp['chassis_area_m2']:.3f}; arms {1000 * fp['arms_front_m']:+.0f} mm past the front edge, {1000 * fp['arms_side_m']:+.0f} mm past the side edge, {1000 * fp['arms_back_m']:+.0f} mm behind; width {1000 * fp['hull_width_m']:.0f} mm",
@@ -375,8 +326,9 @@ def probe(ev, name, q_deg, heights, n=4):
         star = "" if c["arms to a beaker standing on the hotplate"]["ok"] else "*"
         if env_ok:
             vw = ev.chk.neck_spread(st, n=n)
-            ok = vw["spread"] <= SFM.NECK_MAX_SPREAD and not vw["view_blocked"]
-            row.append((h, ("HN" if ok else "Hn") + star, worst["mm"] - worst["min_mm"], vw["spread"], [b for _, b in vw["view_blocked"]]))
+            oc = ev.chk.occlusion(st, vw["targets"]) if vw["spread"] <= SFM.NECK_MAX_SPREAD else None
+            tag = "Hn" if oc is None else "HNO" if occlusion_ok(oc) else "HNo"
+            row.append((h, tag + star, worst["mm"] - worst["min_mm"], vw["spread"], oc))
         else:
             row.append((h, "h" + star, worst["mm"] - worst["min_mm"], None, []))
     print(f"{name}: q {list(map(float, np.round(q_deg, 1)))} tool point left {np.round(tcp['left'], 3).tolist()} ({time.time() - t:.0f} s)")

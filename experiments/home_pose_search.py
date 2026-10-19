@@ -16,8 +16,9 @@ least 20 cm) and spread toward the sides (at least 15 cm from the centre line, t
 
 Requirements, each as a margin that is positive when it is met, in units of the requirement's own limit (1.0 is one limit's worth of slack):
     framing      (slack - 10 %) / 10 %: the largest worst-case margin any neck pose can give for the beaker's and hotplate's corners and both grippers (tool point, hand, finger tips); 10 % required
-    occlusion    the largest radius r (0, 2.5, 5, 7.5, 10, 15, 20, 30 mm) around each of the 18 target points (beaker and hotplate: 8 corners and the centre) such that every ray from the eagle
-                 camera, at the neck's framing pose, to the points of the circle of radius r is not blocked by any part of the robot, divided by 20 mm; if a ray to a point itself is blocked: minus the shift of that sight line (in units of 20 mm) that gets it clear, the worst point's, and 0.02 for each blocked point
+    occlusion    the share of the beaker's and the hotplate's pixels in the eagle camera's image (neck at its framing pose) that the robot hides (src/stance_checks.OcclusionMeter, David
+                 2026-10-19; replaces the 18-point ray test). Two margins: the beaker may hide 0 %: -hidden share / 5 % when any is hidden, CAP when none is; the hotplate may hide 20 %:
+                 (20 % - hidden share) / 20 %
     clearance    (distance - minimum) / minimum of every moving arm part to: the bench, the hotplate and the beaker where it stands (40 mm), the torso (30), pedestal (30), base (30), neck (40),
                  battery (40) and the other arm (40) (home_pose_test's minimums); the fingers alone to the bench and the hotplate (40); every arm part to a beaker placed on the hotplate (40)
     joint        (smallest distance of any joint of the pose to its limit, degrees - 10) / 10
@@ -52,15 +53,17 @@ from src import robot_specs  # noqa: E402
 from src.gripper_geometry import grasp_cfg  # noqa: E402
 from src.neck import set_neck_pose  # noqa: E402
 from src.task_beaker_hotplate import framing_points  # noqa: E402
+from src.task_config import STANCE_REQUIREMENTS  # noqa: E402
 
 HEIGHTS = [round(h, 2) for h in np.arange(0.06, 0.2401, 0.02)]       # pedestal commands tried (the finder's valid range at this stance ends near 0.23)
 # The genome is the 7 joints (degrees) and the stance's offset from the current staging stance, dx and dy in cm (+-6: the finder's tolerance there is 14.9 cm; the finder rerun grades the real region).
 LO = np.array([0.0, -30.0, -35.0, 10.0, -30.0, -35.0, -80.0, -6.0, -6.0])         # sampling bounds (j2 at most 0: its upper limit is +10 deg; j4 at least 10 and the joints' limits less 10 deg)
 HI = np.array([45.0, 0.0, 35.0, 130.0, 30.0, 35.0, 80.0, 6.0, 6.0])
 SIGMA0 = np.array([9.0, 5.0, 12.0, 7.0, 7.0, 7.0, 12.0, 2.5, 2.5])                 # first step sizes
-OCC_RADII = (0.0, 0.0025, 0.005, 0.0075, 0.010, 0.015, 0.020, 0.030)   # m
+REQ = STANCE_REQUIREMENTS                                              # the same limits as the stance finder's selection and home_pose_test
+OCC_MAX, FRAMING_MIN = REQ["occlusion_max_hidden"], REQ["framing_min_slack"]
+BEAKER_HIDDEN_UNIT = 0.05                                              # the beaker may hide 0 %: one unit of margin is 5 % of its pixels hidden (below zero), +CAP when none is
 CAP = 3.0                                                              # margins are capped here
-OWN_PARTS = ("openarm_", "neck_", "pedestal_", "battery", "base_link")
 
 
 class Search:
@@ -104,66 +107,12 @@ class Search:
         return v
 
     # ---- requirements
-    def occlusion_margin(self, stance, targets):
-        """The occlusion margin (see the module docstring) with the neck at the framing pose `targets`; also the name of the blocking body of the first failing ray."""
-        ev, m = self.ev, self.ev.m
-        ev.chk.place(stance)
-        d = ev.chk.d
-        set_neck_pose(m, d, robot_specs.NECK_SPECS, [targets[n] for n in robot_specs.NECK_SPECS["active_joints"]])
-        mujoco.mj_forward(m, d)
-        cam = m.camera("eagle_cam").id
-        cpos = d.cam_xpos[cam].copy()
-        pts = dict(framing_points(m, d))
-        for body, up in (("task_beaker", 0.05), ("task_hotplate", 0.068)):
-            pts[body + "_centre"] = d.body(body).xpos + [0, 0, up]
-        pts = {k: v for k, v in pts.items() if "corner" in k or "centre" in k}
-        mask = np.array([1, 1, 1, 1, 1, 0], np.uint8)
-        gid = np.zeros(1, dtype=np.int32)
-        blocker = None
-
-        def blocked(p):
-            nonlocal blocker
-            v = np.asarray(p) - cpos
-            dist = float(np.linalg.norm(v))
-            hit = mujoco.mj_ray(m, d, cpos, v / dist, mask, 1, -1, gid)
-            if 0 <= hit < dist - 0.003:
-                name = m.body(int(m.geom_bodyid[gid[0]])).name
-                if name.startswith(OWN_PARTS):
-                    blocker = name
-                    return True
-            return False
-
-        need = []                                                                          # for each blocked target point: how far its sight line has to move to get clear
-        for p in pts.values():
-            if not blocked(p):
-                continue
-            v = np.asarray(p) - cpos
-            v /= np.linalg.norm(v)
-            u1 = np.cross(v, [0.0, 0.0, 1.0])
-            u1 /= np.linalg.norm(u1)
-            u2 = np.cross(v, u1)
-            r_need = 0.12
-            for r in (0.0025, 0.005, 0.0075, 0.010, 0.015, 0.020, 0.030, 0.045, 0.06, 0.09, 0.12):
-                if any(not blocked(np.asarray(p) + r * (math.cos(t) * u1 + math.sin(t) * u2)) for t in np.linspace(0, 2 * math.pi, 8, endpoint=False)):
-                    r_need = r
-                    break
-            need.append(r_need)
-        if need:
-            return -max(0.05, max(need) / 0.020) - 0.02 * len(need), blocker               # continuous: the larger shift (in units of 20 mm) and a little for each blocked point
-        best = OCC_RADII[-1]
-        for p in pts.values():
-            v = np.asarray(p) - cpos
-            v /= np.linalg.norm(v)
-            u1 = np.cross(v, [0.0, 0.0, 1.0])
-            u1 /= np.linalg.norm(u1)
-            u2 = np.cross(v, u1)
-            for r in OCC_RADII[1:]:
-                if r > best:
-                    break
-                if any(blocked(np.asarray(p) + r * (math.cos(t) * u1 + math.sin(t) * u2)) for t in np.linspace(0, 2 * math.pi, 8, endpoint=False)):
-                    best = OCC_RADII[OCC_RADII.index(r) - 1]
-                    break
-        return best / 0.020, blocker
+    def occlusion_margins(self, stance, targets):
+        """The occlusion margins (see the module docstring) with the neck at the framing pose `targets`, from the pixel-area measure; also the measurement."""
+        occ = self.ev.chk.occlusion(stance, targets)
+        hb, hh = occ["beaker_hidden_frac"], occ["hotplate_hidden_frac"]
+        lim = OCC_MAX["hotplate"]
+        return {"occlusion_beaker": CAP if hb <= 0.0 else -hb / BEAKER_HIDDEN_UNIT, "occlusion_hotplate": (lim - hh) / lim}, occ
 
     def cheap(self, stance):
         """The margins that need no neck solve: the clearances (all groups, the fingers alone, the placed beaker) and the joint margins."""
@@ -186,14 +135,14 @@ class Search:
         ev = self.ev
         ns = ev.chk.neck_spread(stance, n=4)
         mg = {"neck": (0.06 - ns["spread"]) / 0.06}
-        occ, blocker = self.occlusion_margin(stance, ns["targets"])
-        mg["occlusion"] = occ
-        if min(cheap_min, mg["neck"], mg["occlusion"]) > -0.5:                              # the framing slack is the slow part: only for poses that are not hopeless
+        om, occ = self.occlusion_margins(stance, ns["targets"])
+        mg.update(om)
+        if min(cheap_min, mg["neck"], *om.values()) > -0.5:                                # the framing slack is the slow part: only for poses that are not hopeless
             fr = ev.framing(stance)
-            mg["framing"] = (fr["with_grippers_pct"] - 10.0) / 10.0
-            return {k: min(v, CAP) for k, v in mg.items()}, {"neck_spread": ns["spread"], "view_blocked": ns["view_blocked"], "blocker": blocker, "framing": fr}
+            mg["framing"] = (fr["with_grippers_pct"] / 100 - FRAMING_MIN) / FRAMING_MIN
+            return {k: min(v, CAP) for k, v in mg.items()}, {"neck_spread": ns["spread"], "occlusion": occ, "framing": fr}
         mg["framing"] = -1.0
-        return mg, {"neck_spread": ns["spread"], "view_blocked": ns["view_blocked"], "blocker": blocker, "framing": None}
+        return mg, {"neck_spread": ns["spread"], "occlusion": occ, "framing": None}
 
     def score(self, q_deg, log_fh=None):
         """Evaluates a pose: the hard conditions, then the margins at the pedestal heights; returns the record (best score over the heights)."""
@@ -248,7 +197,7 @@ def search(args):
     overall = None
     names = list(starts) + ["best"]
     per = 60 * args.minutes / len(names)
-    with open(out / "evals.jsonl", "a") as fh:
+    with open(out / args.evals_file("search"), "a") as fh:
         for si, name in enumerate(names):
             mean = overall[1].copy() if name == "best" else starts[name].copy()
             sigma = SIGMA0.copy()
@@ -278,9 +227,9 @@ def search(args):
     print("SEARCH DONE", flush=True)
 
 
-def load_best(out, top):
-    """The best distinct fully evaluated poses from evals.jsonl: poses closer than 6 degrees (largest joint difference) to a better one are skipped."""
-    recs = [json.loads(l) for l in open(Path(out) / "evals.jsonl")]
+def load_best(out, top, evals="evals.jsonl"):
+    """The best distinct fully evaluated poses from an evaluations file (default evals.jsonl, the v2 search with the ray occlusion measure, whose ranks 1 to 3 the reports and the finder reruns use): poses closer than 6 degrees (largest joint difference) to a better one are skipped."""
+    recs = [json.loads(l) for l in open(Path(out) / evals)]
     recs = [r for r in recs if r["stage"] == "full"]
     recs.sort(key=lambda r: -r["score"])
     keep = []
@@ -294,7 +243,7 @@ def load_best(out, top):
 
 def report(args):
     out = Path(args.out)
-    best = load_best(out, args.top)
+    best = load_best(out, args.top, args.evals_file())
     summary = []
     for rank, r in enumerate(best, 1):
         HPC.set_home(r["q_deg"])
@@ -316,7 +265,7 @@ def occlusion_area(args):
     out = Path(args.out)
     rows = []
     items = [("A", list(HPC.CANDIDATES["A"]), HPC.CURRENT_STANCE, None)]
-    for rank, r in enumerate(load_best(out, args.top), 1):
+    for rank, r in enumerate(load_best(out, args.top, args.evals_file()), 1):
         dx, dy = r["offset_cm"]
         items.append((f"rank{rank}", r["q_deg"], (HPC.CURRENT_STANCE[0] + 0.01 * dx, HPC.CURRENT_STANCE[1] + 0.01 * dy, HPC.CURRENT_STANCE[2], r["height"]), r["score"]))
     for name, q, st, score in items:
@@ -332,8 +281,8 @@ def occlusion_area(args):
 
 def finder(args):
     out = Path(args.out)
-    best = load_best(out, args.rank)[args.rank - 1]
-    name = f"search_rank{args.rank}"
+    best = load_best(out, args.rank, args.evals_file())[args.rank - 1]
+    name = f"search_rank{args.rank}_pixel_framing"          # a new folder: the finder rerun of the ray-occlusion version (search_rank1/) is kept
     fa = types.SimpleNamespace(xy_half=0.06, xy_step=0.02)
     HPC.run_finder(name, best["q_deg"], out / name, fa)
     print("FINDER DONE", flush=True)
@@ -350,7 +299,10 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--top", type=int, default=3)
     ap.add_argument("--out", default=str(PROJECT_ROOT / "data" / "home_pose_search"))
+    ap.add_argument("--evals", default=None, help="the evaluations file under --out: --search appends to it (default evals_v3_pixel.jsonl: the margins changed, so it does not mix with the "
+                    "ray-occlusion evaluations of evals.jsonl); the others read it (default evals.jsonl)")
     args = ap.parse_args()
+    args.evals_file = lambda mode="read": args.evals or ("evals_v3_pixel.jsonl" if mode == "search" else "evals.jsonl")
     if args.finder is not None:
         args.rank = args.finder
     if args.search:

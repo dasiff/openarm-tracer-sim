@@ -37,10 +37,10 @@ import stance_two_points as S  # noqa: E402
 from src import robot_specs  # noqa: E402
 from src.furniture_map import FurnitureMap  # noqa: E402
 from src.reach_map import load_map  # noqa: E402
-from src.stance_checks import StanceChecks, contiguous_runs  # noqa: E402
+from src.stance_checks import StanceChecks, contiguous_runs, occlusion_ok  # noqa: E402
 from src.stance_finder import find_stances, region_scores  # noqa: E402
 from src.task_beaker_hotplate import apply_task_poses  # noqa: E402
-from src.task_config import BEAKER_CFG, FURNITURE_CFG, STANCE_CFG, TASK_CFG  # noqa: E402
+from src.task_config import BEAKER_CFG, FURNITURE_CFG, STANCE_CFG, STANCE_REQUIREMENTS, TASK_CFG  # noqa: E402
 
 CASES = {
     "solid": {},
@@ -99,16 +99,31 @@ def closest_to_edge(furniture, rg, ctx, margin):
     return rows
 
 
-HOME_MIN_CLEARANCE = 0.040       # m: the arms at home stay this far from the bench, the hotplate and every object (the home_pose_test requirement)
-NECK_MAX_SPREAD = 0.06           # rad: the neck framing moves no joint more than this under the small arm perturbations (the neck_once_test limit)
+REQ = STANCE_REQUIREMENTS         # the requirements, the same in the home pose search and home_pose_test (src/task_config.py)
+HOME_MIN_CLEARANCE = REQ["home_min_clearance"]       # m: the arms at home stay this far from the bench, the hotplate and every object
+NECK_MAX_SPREAD = REQ["neck_max_spread"]             # rad: the neck framing moves no joint more than this under the small arm perturbations (the neck_once_test limit)
+FRAMING_MIN_SLACK = REQ["framing_min_slack"]         # the framing slack with both grippers in the frame (fraction of the image)
+OCC_MAX = REQ["occlusion_max_hidden"]                # share of the beaker's and the hotplate's pixels the robot may hide from the eagle camera
+
+
+def req_row(chk, st):
+    """All the non-reach requirements at a stance (StanceChecks.requirements), flattened for the tables: the numbers, the failed names and "ok"."""
+    r = chk.requirements(st)
+    hc, ns, oc, fr = r["home_clearance"], r["neck"], r["occlusion"], r["framing"]
+    return {"home_clearance_arms_mm": 1000 * hc["arms"], "home_clearance_hands_mm": 1000 * hc["hands"], "home_pair": hc["arms_pair"],
+            "neck_spread": None if ns is None else ns["spread"], "neck_spread_test_draws": None if ns is None else ns["spread_test_draws"],
+            "beaker_hidden_frac": None if oc is None else oc["beaker_hidden_frac"], "hotplate_hidden_frac": None if oc is None else oc["hotplate_hidden_frac"],
+            "beaker_px": None if oc is None else oc["beaker_px"], "hotplate_px": None if oc is None else oc["hotplate_px"],
+            "framing_slack": None if fr is None else fr["slack"], "framing_limit": None if fr is None else fr["limit"], "failed": r["failed"], "ok": r["ok"]}
 
 
 def xy_region(chk, tol, x0, y0, heading, q, half, step):
     """The passing region in the floor plane around a stance, at its pedestal height: on a grid of offsets (+-half, step) every point must have the arms reachable (the finder's tolerance there
-    positive), the arms at home at least HOME_MIN_CLEARANCE from everything, the neck framing spread at most NECK_MAX_SPREAD and the eagle view of the beaker and the hotplate unblocked.
+    positive) and meet the requirements of StanceChecks.requirements: the arms at home at least HOME_MIN_CLEARANCE from everything, the neck framing spread at most NECK_MAX_SPREAD, the pixel
+    occlusion within OCC_MAX and the framing slack at least FRAMING_MIN_SLACK.
 
     Returns:
-        dict: "points" (list of {dx, dy, reach, home_mm, neck_spread, view_blocked, ok}), "n_pass", "n_total", "radius_m" (the distance from the stance to the nearest failing grid point,
+        dict: "points" (list of {dx, dy, reach, ok, failed, and the numbers of req_row}), "n_pass", "n_total", "radius_m" (the distance from the stance to the nearest failing grid point,
         or `half` + step if none fails: the largest circle around the stance that passes), "x_extent_m" and "y_extent_m" (the offsets of the passing points' extremes).
     """
     offs = np.round(np.arange(-half, half + 1e-9, step), 4)
@@ -116,14 +131,9 @@ def xy_region(chk, tol, x0, y0, heading, q, half, step):
     for dy in offs:
         for dx in offs:
             x, y = x0 + dx, y0 + dy
-            row = {"dx": float(dx), "dy": float(dy), "reach": bool(tol(x, y, q) > 0), "home_mm": None, "neck_spread": None, "view_blocked": None, "ok": False}
+            row = {"dx": float(dx), "dy": float(dy), "reach": bool(tol(x, y, q) > 0), "ok": False, "failed": ["reach"]}
             if row["reach"]:
-                hc = chk.home_clearance((x, y, heading, q))
-                row["home_mm"] = 1000 * hc["arms"]
-                if hc["arms"] >= HOME_MIN_CLEARANCE:
-                    ns = chk.neck_spread((x, y, heading, q))
-                    row["neck_spread"], row["view_blocked"] = ns["spread"], ns["view_blocked"]
-                    row["ok"] = bool(ns["spread"] <= NECK_MAX_SPREAD and not ns["view_blocked"])
+                row.update(req_row(chk, (x, y, heading, q)))
             pts.append(row)
     fails = [math.hypot(r["dx"], r["dy"]) for r in pts if not r["ok"]]
     passing = [r for r in pts if r["ok"]]
@@ -136,8 +146,10 @@ def select_stance(name, args, maps):
     """Chooses the staging stance for a scene from the finder's candidates, so that the pedestal height comes out of the search (David 2026-10-19).
 
     Candidates: the finder's best stances at the heading (left arm, every pedestal height on a 2 cm grid), in the finder's order. For each candidate position and each pedestal height of its
-    valid range: the finder's tolerance there, the home pose clearance (every moving arm part of both arms at home at least HOME_MIN_CLEARANCE from everything) and the neck framing spread
-    (at most NECK_MAX_SPREAD, and the eagle camera's view of the beaker and the hotplate not blocked by the robot: the third requirement of home_pose_test); the heights that pass form runs, the longest run is the passing range and its middle is the chosen height. The candidates are then ranked by the finder's
+    valid range: the finder's tolerance there and the requirements of src/stance_checks.StanceChecks.requirements (src/task_config.STANCE_REQUIREMENTS, the same as in the home pose search and
+    home_pose_test): the home pose clearance (every moving arm part of both arms at home at least HOME_MIN_CLEARANCE from everything), the neck framing spread (at most NECK_MAX_SPREAD), the
+    pixel occlusion of the beaker and the hotplate in the eagle camera's image (beaker 0 % hidden, hotplate at most 20 %) and the framing slack with both grippers in the frame (at least 10 %);
+    the heights that pass form runs, the longest run is the passing range and its middle is the chosen height. The candidates are then ranked by the finder's
     tolerance at their chosen height and the first whose IK verification (all points solve, the open fingers at least 1 cm from the bench and the hotplate) passes is the result.
     """
     t0 = time.time()
@@ -160,24 +172,16 @@ def select_stance(name, args, maps):
     xs, ys = X[0], Y[:, 0]
     tol = lambda x, y, q: float(S[int(np.argmin(abs(qs - q))), int(np.argmin(abs(ys - y))), int(np.argmin(abs(xs - x)))])
     chk = StanceChecks(m, data, rg["base_z"])
-    log(f"select: {len(cands)} candidates at heading {args.heading} ({time.time() - t0:.0f} s); requirements: arms at home >= {1000 * HOME_MIN_CLEARANCE:.0f} mm from everything, neck spread <= {NECK_MAX_SPREAD} rad")
+    log(f"select: {len(cands)} candidates at heading {args.heading} ({time.time() - t0:.0f} s); requirements: arms at home >= {1000 * HOME_MIN_CLEARANCE:.0f} mm from everything, neck spread <= {NECK_MAX_SPREAD} rad, "
+        f"eagle view: beaker hidden <= {100 * OCC_MAX['beaker']:.0f} %, hotplate hidden <= {100 * OCC_MAX['hotplate']:.0f} % (pixels), framing slack with the grippers >= {100 * FRAMING_MIN_SLACK:.0f} %")
     table = []
     for ci, c in enumerate(cands[:args.n_cand]):
         qv = [float(q) for q in qs if c["q_lo"] - 1e-9 <= q <= c["q_hi"] + 1e-9 and tol(c["x"], c["y"], q) > 0]
         rows = []
-        for q in qv:
-            st = (c["x"], c["y"], heading, q)
-            hc = chk.home_clearance(st)
-            row = {"q": q, "tolerance_cm": 100 * tol(c["x"], c["y"], q), "home_clearance_arms_mm": 1000 * hc["arms"], "home_clearance_hands_mm": 1000 * hc["hands"], "home_pair": hc["arms_pair"],
-                   "home_ok": hc["arms"] >= HOME_MIN_CLEARANCE, "neck_spread": None, "neck_ok": None}
+        for q in qv:                                                             # cheap checks first; the slow ones (neck solve, renders, framing) only where the earlier ones pass
+            row = {"q": q, "tolerance_cm": 100 * tol(c["x"], c["y"], q), **req_row(chk, (c["x"], c["y"], heading, q))}
             rows.append(row)
-        for row in rows:                                                         # the neck spread only where the home clearance is fine (a solve takes seconds)
-            if row["home_ok"]:
-                ns = chk.neck_spread((c["x"], c["y"], heading, row["q"]))
-                row["neck_spread"], row["neck_spread_test_draws"] = ns["spread"], ns["spread_test_draws"]
-                row["view_blocked"] = ns["view_blocked"]
-                row["neck_ok"] = ns["spread"] <= NECK_MAX_SPREAD and not ns["view_blocked"]
-        ok = [bool(r["home_ok"] and r["neck_ok"]) for r in rows]
+        ok = [r["ok"] for r in rows]
         runs = contiguous_runs(ok)
         best = max(runs, key=lambda r: (r[1] - r[0], rows[(r[0] + r[1]) // 2]["tolerance_cm"])) if runs else None          # the longest run; of equal ones the one with the larger tolerance
         entry = {"x": c["x"], "y": c["y"], "finder_q": c["q"], "q_lo": c["q_lo"], "q_hi": c["q_hi"], "rows": rows, "passing_run": None}
@@ -185,15 +189,16 @@ def select_stance(name, args, maps):
             q_lo, q_hi = rows[best[0]]["q"], rows[best[1]]["q"]
             q_mid = round(0.5 * (q_lo + q_hi), 4)
             st = (c["x"], c["y"], heading, q_mid)
-            hc, ns, bh = chk.home_clearance(st), chk.neck_spread(st), chk.beaker_on_hotplate_clearance(st)
-            entry["passing_run"] = {"q_lo": q_lo, "q_hi": q_hi, "q_mid": q_mid, "tolerance_cm": 100 * tol(c["x"], c["y"], q_mid), "home_clearance_arms_mm": 1000 * hc["arms"],
-                                    "home_clearance_hands_mm": 1000 * hc["hands"], "home_pair": hc["arms_pair"], "neck_spread": ns["spread"], "neck_spread_test_draws": ns["spread_test_draws"],
-                                    "view_blocked": ns["view_blocked"], "beaker_on_hotplate_clearance_mm": None if bh is None else 1000 * bh,
-                                    "home_ok": hc["arms"] >= HOME_MIN_CLEARANCE, "neck_ok": ns["spread"] <= NECK_MAX_SPREAD and not ns["view_blocked"]}
+            rr, bh = req_row(chk, st), chk.beaker_on_hotplate_clearance(st)
+            entry["passing_run"] = {"q_lo": q_lo, "q_hi": q_hi, "q_mid": q_mid, "tolerance_cm": 100 * tol(c["x"], c["y"], q_mid), **rr, "beaker_on_hotplate_clearance_mm": None if bh is None else 1000 * bh}
         table.append(entry)
+        def tag(r):                                                              # one letter per requirement: capital = met, small = failed, - = not checked (an earlier one failed)
+            f = r["failed"]
+            return ("h" if "home_clearance" in f else "H") + ("-" if r["neck_spread"] is None else "n" if "neck_spread" in f else "N") \
+                + ("-" if r["beaker_hidden_frac"] is None else "o" if "occlusion" in f else "O") + ("-" if r["framing_slack"] is None else "f" if "framing" in f else "F")
         log(f"  candidate {ci + 1}/{len(cands)}: x {c['x']:.2f} y {c['y']:.2f}, valid heights {c['q_lo']:.2f}..{c['q_hi']:.2f}: "
-            + " ".join(f"q{r['q']:.2f}:{'H' if r['home_ok'] else 'h'}{'N' if r['neck_ok'] else ('n' if r['neck_ok'] is False else '-')}" for r in rows)
-            + (f"  -> passing run {entry['passing_run']['q_lo']:.2f}..{entry['passing_run']['q_hi']:.2f}, middle {entry['passing_run']['q_mid']:.3f}, tolerance there {entry['passing_run']['tolerance_cm']:.1f} cm" if entry["passing_run"] else "  -> no height passes both"))
+            + " ".join(f"q{r['q']:.2f}:{tag(r)}" for r in rows) + "   (H home clearance, N neck spread, O occlusion, F framing slack; capital = met, small = failed, - = not checked)"
+            + (f"  -> passing run {entry['passing_run']['q_lo']:.2f}..{entry['passing_run']['q_hi']:.2f}, middle {entry['passing_run']['q_mid']:.3f}, tolerance there {entry['passing_run']['tolerance_cm']:.1f} cm" if entry["passing_run"] else "  -> no height passes all"))
         save(Path(args.out) / f"{name}_selected_partial.json", {"table": table})
     ranked = sorted([e for e in table if e["passing_run"]], key=lambda e: -e["passing_run"]["tolerance_cm"])
     chosen, verification = None, []
@@ -206,24 +211,28 @@ def select_stance(name, args, maps):
         if ok:
             chosen = {"x": e["x"], "y": e["y"], "heading_deg": args.heading, "q": pr["q_mid"], "passing_range": [pr["q_lo"], pr["q_hi"]], "finder_tolerance_cm": pr["tolerance_cm"],
                       "home_clearance_arms_mm": pr["home_clearance_arms_mm"], "home_clearance_hands_mm": pr["home_clearance_hands_mm"], "home_clearance_pair": pr["home_pair"],
-                      "home_margin_mm": pr["home_clearance_arms_mm"] - 1000 * HOME_MIN_CLEARANCE, "neck_spread_rad": pr["neck_spread"], "neck_margin_rad": NECK_MAX_SPREAD - pr["neck_spread"], "view_blocked": pr["view_blocked"],
-                      "beaker_on_hotplate_clearance_mm": pr["beaker_on_hotplate_clearance_mm"],
+                      "home_margin_mm": pr["home_clearance_arms_mm"] - 1000 * HOME_MIN_CLEARANCE, "neck_spread_rad": pr["neck_spread"], "neck_margin_rad": NECK_MAX_SPREAD - pr["neck_spread"],
+                      "beaker_hidden_frac": pr["beaker_hidden_frac"], "hotplate_hidden_frac": pr["hotplate_hidden_frac"], "beaker_px": pr["beaker_px"], "hotplate_px": pr["hotplate_px"],
+                      "hotplate_occlusion_margin": OCC_MAX["hotplate"] - pr["hotplate_hidden_frac"], "framing_slack": pr["framing_slack"], "framing_margin": pr["framing_slack"] - FRAMING_MIN_SLACK,
+                      "framing_limit": pr["framing_limit"], "beaker_on_hotplate_clearance_mm": pr["beaker_on_hotplate_clearance_mm"],
                       "ik": ev}
             break
     result = {"case": name, "scene": {"beaker_xy": ctx.beaker_xy.tolist(), "hotplate_xy": ctx.hotplate_xy.tolist(), "bench_open": R.open, "grasp_fracs": list(R.fracs)},
-              "requirements": {"home_min_clearance_mm": 1000 * HOME_MIN_CLEARANCE, "neck_max_spread_rad": NECK_MAX_SPREAD}, "chosen": chosen, "candidates": table, "verification": verification,
+              "requirements": {"home_min_clearance_mm": 1000 * HOME_MIN_CLEARANCE, "neck_max_spread_rad": NECK_MAX_SPREAD, "framing_min_slack": FRAMING_MIN_SLACK, "occlusion_max_hidden": OCC_MAX}, "chosen": chosen, "candidates": table, "verification": verification,
               "seconds": time.time() - t0}
     if chosen and args.xy_half > 0:
         chosen["xy_region"] = xy_region(chk, tol, chosen["x"], chosen["y"], heading, chosen["q"], args.xy_half, args.xy_step)
         result["chosen"] = chosen
         xr = chosen["xy_region"]
-        log(f"xy region around the chosen stance at pedestal {chosen['q']:.3f} (grid +-{100 * args.xy_half:.0f} cm, {100 * args.xy_step:.0f} cm steps): {xr['n_pass']}/{xr['n_total']} points pass (reach, home clearance, neck and view); "
+        log(f"xy region around the chosen stance at pedestal {chosen['q']:.3f} (grid +-{100 * args.xy_half:.0f} cm, {100 * args.xy_step:.0f} cm steps): {xr['n_pass']}/{xr['n_total']} points pass (reach, home clearance, neck, occlusion and framing); "
             f"largest passing radius {100 * xr['radius_m']:.1f} cm; extent x {100 * xr['x_extent_m'][0]:+.0f}..{100 * xr['x_extent_m'][1]:+.0f} cm, y {100 * xr['y_extent_m'][0]:+.0f}..{100 * xr['y_extent_m'][1]:+.0f} cm")
     save(Path(args.out) / f"{name}_selected.json", result)
     if chosen:
         log(f"CHOSEN: x {chosen['x']:.3f} y {chosen['y']:.3f} heading {chosen['heading_deg']:.0f} pedestal {chosen['q']:.3f} (passing range {chosen['passing_range'][0]:.2f}..{chosen['passing_range'][1]:.2f}); "
             f"finder tolerance {chosen['finder_tolerance_cm']:.1f} cm; home clearance {chosen['home_clearance_arms_mm']:.1f} mm (margin {chosen['home_margin_mm']:+.1f} mm; closest {chosen['home_clearance_pair']}); "
-            f"neck spread {chosen['neck_spread_rad']:.3f} rad (margin {chosen['neck_margin_rad']:+.3f} rad); eagle view blocked by: {chosen['view_blocked'] or 'nothing'}; "
+            f"neck spread {chosen['neck_spread_rad']:.3f} rad (margin {chosen['neck_margin_rad']:+.3f} rad); occlusion: beaker {100 * chosen['beaker_hidden_frac']:.1f} % hidden "
+            f"({chosen['beaker_px']} px visible; limit {100 * OCC_MAX['beaker']:.0f} %), hotplate {100 * chosen['hotplate_hidden_frac']:.1f} % hidden (limit {100 * OCC_MAX['hotplate']:.0f} %, margin {100 * chosen['hotplate_occlusion_margin']:+.1f} points); "
+            f"framing slack {100 * chosen['framing_slack']:.1f} % (margin {100 * chosen['framing_margin']:+.1f} points; limited by {chosen['framing_limit']}); "
             f"arms at home to a beaker standing on the hotplate: {chosen['beaker_on_hotplate_clearance_mm']} mm")
     else:
         log("CHOSEN: none: no candidate passes all requirements")

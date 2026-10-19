@@ -14,6 +14,8 @@ The dictionaries and who reads them:
     GRIP_FORCE_TABLE: the gripper force cap per object, looked up by the demo generator and later the openpi adapter.
     FURNITURE_CFG: the layered furniture map (design plan §3.4; src/furniture_map.py): resolution, the two height layers and the clearances of the first approximation.
     STANCE_CFG: settings of the stance finder (src/stance_finder.py).
+    STANCE_REQUIREMENTS: the requirements a stance and a home pose must meet, the same in the stance finder's selection (experiments/stance_from_map.py), the home pose search
+        (experiments/home_pose_search.py) and experiments/home_pose_test.py (src/stance_checks.py measures them).
     GRASP_MAP_CFG: build settings of the grasp reachability map (design plan §3.1; src/grasp_rules.py, src/reach_map.py). Map files are not committed, only these settings.
     SEARCH_CFG: settings of the offline staging pose search (experiments/beaker_hotplate_staging_search.py).
     LAYOUT_CFG: settings of the joint layout and staging search with slack at every task pose
@@ -238,6 +240,16 @@ STANCE_CFG = {
     "nms_heading_deg": 15.0,
     "max_stances": 20,
     "score_resolution": 0.01,           # m, the arm rule (design plan §5) rounds each arm's reach score to this, so near-ties go to the left arm
+}
+
+# The requirements on the robot at a stance with both arms at the home pose (David 2026-10-19: one set for the stance finder, the home pose search and home_pose_test).
+STANCE_REQUIREMENTS = {
+    "home_min_clearance": 0.040,        # m: every moving arm part stays this far from the bench, the hotplate and every other object (home_pose_test's bench / hotplate limit)
+    "neck_max_spread": 0.06,            # rad: the neck framing moves no joint more than this under 0.1 degree of arm noise (the neck_once_test limit)
+    "framing_min_slack": 0.10,          # fraction of the image: with the neck at its best pose the beaker's and hotplate's corners and both grippers (tool point, hand, finger tips) are
+                                        # at least this far from every image edge (the neck framing's margin, FRAMING_CFG["margin"])
+    # Occlusion by the pixel-area measure (src/stance_checks.OcclusionMeter): the share of the object's pixels in the eagle camera image (neck at its framing pose) that the robot hides.
+    "occlusion_max_hidden": {"beaker": 0.0, "hotplate": 0.20},
 }
 
 # ----------------------------------------------------------------------------------------------------------

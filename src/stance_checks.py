@@ -10,23 +10,31 @@ to work (David 2026-10-19), and both depend on the pedestal height, so the heigh
                            0.1 degree: the framing is a flat-valley problem at some stances (its answer can jump along the lift / elbow / wrist direction), and the neck must not jump between two
                            staging runs that differ by noise.
 
-A third requirement of the home_pose_test is checked together with the neck: with the neck at its framing pose no part of the robot blocks the eagle camera's view of the beaker's and the
-hotplate's corners and centres (rays from the camera; `view_blocked` in the result of neck_spread).
+Two more requirements are measured on the eagle camera's image (David 2026-10-19; the limits are in task_config.STANCE_REQUIREMENTS and are the same in the stance finder, the home pose search
+and home_pose_test):
+  framing slack     with the neck at the best pose it can take, the beaker's and hotplate's corners and both grippers (tool point, hand, finger tips) are at least 10 % of the image from every
+                    edge (neck_framing.best_margin; the neck framing itself only has to reach the 10 %, this says how much room there really is);
+  occlusion         with the neck at its framing pose, the robot hides none of the beaker's pixels and at most 20 % of the hotplate's (OcclusionMeter: a segmentation render of the eagle camera
+                    with the robot and one with the robot invisible; this replaces the old 18-point ray test, which let a hand hide a quarter of the hotplate).
 
 Contents:
-    StanceChecks: build once per scene; home_clearance(stance), neck_spread(stance) and beaker_on_hotplate_clearance(stance).
+    OcclusionMeter: the pixel-area occlusion of the beaker and the hotplate for a model and its data.
+    StanceChecks: build once per scene; home_clearance(stance), neck_spread(stance), framing_slack(stance), occlusion(stance), beaker_on_hotplate_clearance(stance) and requirements(stance).
     contiguous_runs(ok): the runs of consecutive True values of a boolean list, as (first, last) index pairs.
 """
+
+import copy
+import types
 
 import numpy as np
 import mujoco
 
 from src import robot_specs
 from src.neck import set_neck_pose
-from src.neck_framing import frame_points
+from src.neck_framing import best_margin, frame_points
 from src.robot_helpers import arm_ids
 from src.task_beaker_hotplate import framing_points, home_targets, yaw_to_quat
-from src.task_config import STAGING_CFG, TASK_CFG
+from src.task_config import STAGING_CFG, STANCE_REQUIREMENTS, TASK_CFG
 
 
 def contiguous_runs(ok):
@@ -46,6 +54,83 @@ def contiguous_runs(ok):
             runs.append((start, i - 1))
             start = None
     return runs
+
+
+class OcclusionMeter:
+    """How much of the beaker and the hotplate the robot hides from the eagle camera, by pixels (the stance requirement "occlusion").
+
+    Two segmentation renders of the eagle camera (the camera's own resolution): with the scene as it is, and with every geom of the robot (everything under base_link) made fully transparent
+    (geoms with alpha 0 are left out of the scene), so the second shows what the objects would show with nothing in front of them. The hidden share of an object is 1 - visible pixels / pixels
+    without the robot. The transparent copy of the model and the two renderers are made on first use and kept; the scene's geometry must not change afterwards (poses in the data may).
+
+    Attributes:
+        model (mujoco.MjModel): The compiled model.
+        targets (dict): {"beaker": body id, "hotplate": body id} of the objects measured.
+    """
+
+    def __init__(self, model, camera="eagle_cam", targets=(("beaker", "task_beaker"), ("hotplate", "task_hotplate"))):
+        self.model, self.camera = model, camera
+        self.targets = {name: model.body(body).id for name, body in targets}
+        self._free_model, self._renderers = None, {}
+        spec = next(c for c in robot_specs.CAMERA_SPECS if c["name"] == camera)
+        self.width, self.height = spec["resolution"]
+
+    def _renderer(self, key):
+        if key not in self._renderers:
+            if key == "free" and self._free_model is None:
+                m = self.model
+                root = m.body("base_link").id
+
+                def under_root(b):
+                    while b > 0:
+                        if b == root:
+                            return True
+                        b = int(m.body_parentid[b])
+                    return False
+
+                self._free_model = copy.copy(m)
+                for g in range(m.ngeom):
+                    if under_root(int(m.geom_bodyid[g])):
+                        self._free_model.geom_rgba[g, 3] = 0.0
+            r = mujoco.Renderer(self._free_model if key == "free" else self.model, self.height, self.width)
+            r.enable_segmentation_rendering()
+            self._renderers[key] = r
+        return self._renderers[key]
+
+    def _count(self, key, data):
+        r = self._renderer(key)
+        r.update_scene(data, camera=self.camera)
+        seg = r.render()
+        ids, types_ = seg[:, :, 0], seg[:, :, 1]
+        is_geom = types_ == int(mujoco.mjtObj.mjOBJ_GEOM)
+        geom_body = np.asarray(self.model.geom_bodyid)
+        return {name: int((is_geom & np.isin(np.where(is_geom, ids, 0), np.nonzero(geom_body == b)[0])).sum()) for name, b in self.targets.items()}
+
+    def measure(self, data):
+        """Measures the occlusion for the state in `data` (the neck must be at the pose to be judged).
+
+        Args:
+            data (mujoco.MjData): The data with kinematics up to date (mj_forward).
+
+        Returns:
+            dict: "<name>_px" (pixels with the robot), "<name>_px_free" (without) and "<name>_hidden_frac" for the beaker and the hotplate.
+        """
+        with_robot, free = self._count("scene", data), self._count("free", data)
+        out = {}
+        for name in self.targets:
+            out[f"{name}_px"], out[f"{name}_px_free"] = with_robot[name], free[name]
+            out[f"{name}_hidden_frac"] = 1.0 - with_robot[name] / max(free[name], 1)
+        return out
+
+    def close(self):
+        for r in self._renderers.values():
+            r.close()
+        self._renderers = {}
+
+
+def occlusion_ok(occ, limits=STANCE_REQUIREMENTS["occlusion_max_hidden"]):
+    """True if the measured hidden shares are within the limits (a share of exactly 0 for the beaker: not one pixel hidden)."""
+    return all(occ[f"{name}_hidden_frac"] <= lim + (1e-12 if lim == 0.0 else 0.0) for name, lim in limits.items())
 
 
 class StanceChecks:
@@ -89,6 +174,7 @@ class StanceChecks:
         self.world_geoms = [g for g in range(model.ngeom) if (model.geom_contype[g] or model.geom_conaffinity[g]) and int(model.geom_type[g]) != int(mujoco.mjtGeom.mjGEOM_PLANE)
                             and not under_root(int(model.geom_bodyid[g]))]
         self.ft = np.zeros(6)
+        self.meter = None
 
     def place(self, stance):
         """Puts the robot at a stance with both arms at home, the fingers open and the neck at its drive pose (kinematics only).
@@ -151,6 +237,7 @@ class StanceChecks:
 
         Returns:
             dict: "spread" (largest joint change over all draws, radians), "spread_test_draws" (over the first four draws, the test's own) and "targets" (the unperturbed solution, joint name -> radians).
+            (The eagle camera's view of the beaker and the hotplate is judged by occlusion(), by pixels.)
         """
         self.place(stance)
         m, d = self.model, self.d
@@ -171,30 +258,9 @@ class StanceChecks:
                 worst4 = max(worst4, c)
         d.qpos[:] = q0
         mujoco.mj_kinematics(m, d)
-        # the view: with the unperturbed framing pose, rays from the eagle camera to the beaker's and the hotplate's corners and centres must reach them
-        set_neck_pose(m, d, robot_specs.NECK_SPECS, [t1[n] for n in robot_specs.NECK_SPECS["active_joints"]])
-        mujoco.mj_forward(m, d)
-        cam = m.camera("eagle_cam").id
-        cpos = d.cam_xpos[cam].copy()
-        pts = dict(self.points_fn(m, d))
-        for body, up in (("task_beaker", 0.05), ("task_hotplate", 0.068)):
-            try:
-                pts[body + "_centre"] = d.body(body).xpos + [0, 0, up]
-            except KeyError:
-                pass
-        blocked = []
-        for name, p in pts.items():
-            if "corner" not in name and "centre" not in name:
-                continue
-            v = np.asarray(p) - cpos
-            dist = float(np.linalg.norm(v))
-            gid = np.zeros(1, dtype=np.int32)
-            hit = mujoco.mj_ray(m, d, cpos, v / dist, np.array([1, 1, 1, 1, 1, 0], np.uint8), 1, -1, gid)          # every geom group but the face (5)
-            if 0 <= hit < dist - 0.003 and m.body(int(m.geom_bodyid[gid[0]])).name not in ("task_beaker", "task_hotplate"):
-                blocked.append((name, m.body(int(m.geom_bodyid[gid[0]])).name))
         d.qpos[:] = q0
         mujoco.mj_kinematics(m, d)
-        return {"spread": float(worst), "spread_test_draws": float(worst4), "targets": {k: float(v) for k, v in t1.items()}, "view_blocked": blocked}
+        return {"spread": float(worst), "spread_test_draws": float(worst4), "targets": {k: float(v) for k, v in t1.items()}}
 
     def beaker_on_hotplate_clearance(self, stance, look=0.3):
         """The smallest distance from the arms at home to the beaker standing on the hotplate (information: the home pose must not collide with a beaker that has been placed).
@@ -222,3 +288,71 @@ class StanceChecks:
             for b in beaker_geoms:
                 best = min(best, mujoco.mj_geomDistance(m, d, a, b, look, self.ft))
         return float(best)
+
+    def framing_slack(self, stance, grippers=True):
+        """The framing slack at a stance: the largest worst-case margin any neck pose can give for the points the neck must frame, as a fraction of the image.
+
+        Args:
+            stance (tuple): (x, y, yaw, pedestal command), see place().
+            grippers (bool): Whether both grippers' points (tool point, hand, finger tips) are among the points, as in the staging. Defaults to True.
+
+        Returns:
+            dict: "slack" (fraction of the image; the requirement is STANCE_REQUIREMENTS["framing_min_slack"]), "limit" (the name of the point that limits it) and "free" (whether that neck
+            pose is collision-free).
+        """
+        self.place(stance)
+        sim = types.SimpleNamespace(model=self.model, data=self.d)
+        pts = dict(self.points_fn(self.model, self.d))
+        if not grippers:
+            pts = {k: v for k, v in pts.items() if "gripper" not in k}
+        slack, who, free = best_margin(sim, pts)
+        return {"slack": float(slack), "limit": who, "free": bool(free)}
+
+    def occlusion(self, stance, targets=None):
+        """The pixel-area occlusion of the beaker and the hotplate at a stance, with the neck at its framing pose.
+
+        Args:
+            stance (tuple): (x, y, yaw, pedestal command), see place().
+            targets (dict or None): The neck's framing pose (joint name -> radians), e.g. from neck_spread(); None: solved here.
+
+        Returns:
+            dict: OcclusionMeter.measure's.
+        """
+        if targets is None:
+            targets = self.neck_spread(stance, n=1)["targets"]
+        self.place(stance)
+        set_neck_pose(self.model, self.d, robot_specs.NECK_SPECS, [targets[n] for n in robot_specs.NECK_SPECS["active_joints"]])
+        mujoco.mj_forward(self.model, self.d)
+        if self.meter is None:
+            self.meter = OcclusionMeter(self.model)
+        return self.meter.measure(self.d)
+
+    def requirements(self, stance, req=STANCE_REQUIREMENTS, n_spread=8):
+        """All the requirements of the stance checks at a stance (not the reach tolerance, which comes from the finder), cheap ones first; later ones are skipped when an earlier one fails.
+
+        Args:
+            stance (tuple): (x, y, yaw, pedestal command), see place().
+            req (dict): The limits. Defaults to STANCE_REQUIREMENTS.
+            n_spread (int): The number of perturbed solves of the neck spread. Defaults to 8.
+
+        Returns:
+            dict: "home_clearance" (home_clearance's), "neck" (neck_spread's, or None if skipped), "occlusion" (or None), "framing" (framing_slack's, or None), "ok" (every requirement met),
+            "failed" (the names of the requirements not met or not reached: "home_clearance", "neck_spread", "occlusion", "framing").
+        """
+        out = {"home_clearance": self.home_clearance(stance), "neck": None, "occlusion": None, "framing": None, "failed": []}
+        if out["home_clearance"]["arms"] < req["home_min_clearance"]:
+            out["failed"].append("home_clearance")
+        else:
+            out["neck"] = self.neck_spread(stance, n=n_spread)
+            if out["neck"]["spread"] > req["neck_max_spread"]:
+                out["failed"].append("neck_spread")
+            else:
+                out["occlusion"] = self.occlusion(stance, out["neck"]["targets"])
+                if not occlusion_ok(out["occlusion"], req["occlusion_max_hidden"]):
+                    out["failed"].append("occlusion")
+                else:
+                    out["framing"] = self.framing_slack(stance)
+                    if out["framing"]["slack"] < req["framing_min_slack"]:
+                        out["failed"].append("framing")
+        out["ok"] = not out["failed"]
+        return out

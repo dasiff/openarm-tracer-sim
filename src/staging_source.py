@@ -33,14 +33,14 @@ Phases, in order (one subsystem moves at a time; the neck is exempt and stays at
                      targets (arm_max_speed), so after an operator has moved an arm and handed back it glides back to the path instead of jumping. The move at the old staging pose
                      (8 cm from the bench) stayed >= 54 mm from the bench top; at the new one under the open bench it would sweep the fingers through it (-95 mm), hence this order.
   PEDESTAL           the pedestal command ramps to task_cfg["pedestal_q"] (the arms are at home and ride with the torso; the spawn is open space).
-  DRIVE              (arms at home) turn in place toward the goal (the approach spot task_cfg["staging_approach_xy"], or the staging pose if there is none), drive straight, turn to the
+  DRIVE              (arms at home) turn in place toward the goal (the approach spot staging_approach_xy(task_cfg), or the staging pose if there is none), drive straight, turn to the
                      staging yaw, with the ground-truth base pose. Speeds ramp gently (STAGING_CFG). The straight leg follows the line from where it started to the goal (heading plus
                      cross-track correction, so it stays accurate right up to the goal; steering at the bearing to the goal is ill-conditioned near it). Arrival = within drive_pos_tol
                      and drive_yaw_tol with the base at rest for drive_settle_s; the tolerances are never loosened. After drive_max_reapproach corrective re-approaches (or on the timeout)
                      state["error"] is set and the source stops commanding; the runner ends the episode as STAGING_FAILED. Every few ticks the clearance of the base and of the arms
                      (forearms and hands included: they are in the footprint) to every obstacle is measured; below correction_arms_min_base_clearance / _min_arm_clearance the stage fails.
                      The base lean (the tilt of base_link) is checked every tick: above drive_max_lean_deg the stage fails.
-  CREEP_IN           only when task_cfg["staging_approach_xy"] is set: from the approach spot straight along the heading to the staging pose under the open bench, at creep speed, arms at home,
+  CREEP_IN           only when task_cfg["staging_approach_back_m"] is set: from the approach spot straight along the heading to the staging pose under the open bench, at creep speed, arms at home,
                      with the same clearance and lean checks every tick; the clearances are also sampled about every creep_in_trace_mm of travel (state["corrections"] record "trace").
                      The base may travel at most creep_in_max_pos; the sideways error must stay within drive_pos_tol and the final pose within the tolerance.
   NECK               frame_points() on points_fn(model, data, task_cfg) (beaker, hotplate, both grippers at home), the result is commanded,
@@ -370,6 +370,24 @@ def _creep_controller(cfg, goal, tol_pos, tol_yaw, real_pos_tol, real_yaw_tol, m
     return {"step": step, "S": S}
 
 
+def staging_approach_xy(task_cfg=TASK_CFG):
+    """Gives the approach spot of the staging: the staging pose moved back along its heading by task_cfg["staging_approach_back_m"].
+
+    DRIVE (arms at home) ends there and CREEP_IN covers the last stretch to the staging pose at creep speed.
+
+    Args:
+        task_cfg (dict): The task configuration; uses "staging_xy", "staging_yaw" and "staging_approach_back_m" (None or missing: no creep-in).
+
+    Returns:
+        tuple or None: (x, y) in metres, or None when there is no creep-in.
+    """
+    back = task_cfg.get("staging_approach_back_m")
+    if not back:
+        return None
+    gx, gy = task_cfg["staging_xy"]
+    return (gx - back * math.cos(task_cfg["staging_yaw"]), gy - back * math.sin(task_cfg["staging_yaw"]))
+
+
 def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_fn=framing_points):
     """Makes the staging source: it drives the robot from the spawn state to the HANDOFF state, phase by phase.
 
@@ -426,8 +444,9 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_
     gx, gy = task_cfg["staging_xy"]
     gyaw = task_cfg["staging_yaw"]
     goal = (gx, gy, gyaw)                         # the staging pose (where the hand-off happens)
-    two_step = task_cfg.get("staging_approach_xy") is not None
-    px, py = task_cfg["staging_approach_xy"] if two_step else (gx, gy)         # the approach spot: DRIVE (arms at home) goes here, CREEP_IN then goes to the staging pose
+    approach = staging_approach_xy(task_cfg)
+    two_step = approach is not None
+    px, py = approach if two_step else (gx, gy)                                 # the approach spot: DRIVE (arms at home) goes here, CREEP_IN then goes to the staging pose
     goal0 = (px, py, gyaw)
     after_drive = "CREEP_IN" if two_step else "NECK"
     spawn = task_cfg["spawn_xy"]

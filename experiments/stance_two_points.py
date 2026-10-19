@@ -69,8 +69,9 @@ def save(path, obj):
 class Ctx:
     """Everything the checks need, built once: the model, the arm, the object geometry and the stance geometry."""
 
-    def __init__(self, layout, task_cfg=TASK_CFG):
-        sim = load_task(task_cfg, cameras=False)
+    def __init__(self, layout, task_cfg=TASK_CFG, cameras=False):
+        sim = load_task(task_cfg, cameras=cameras)         # cameras=True when the neck framing is needed (the eagle camera is in the model then)
+        self.data = sim.data                       # the scene's state (the objects placed), for checks that need it
         self.m = m = sim.model
         self.C = C = grasp_cfg(m, SIDE)
         self.chain = arm_chain(m, SIDE)

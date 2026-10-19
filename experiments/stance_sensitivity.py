@@ -206,7 +206,7 @@ class Runner:
     def __init__(self, name, spec):
         self.name, self.spec = name, spec
         self.warm = spec.get("warm", False)
-        self.ctx = ctx = S.Ctx("current", {**TASK_CFG, "bench_open": bool(spec.get("open_bench", False))})      # the scene's bench is open only in the open case (TASK_CFG's default is open since 2026-10-19)
+        self.ctx = ctx = S.Ctx("current", {**TASK_CFG, "bench_open": bool(spec.get("open_bench", False))}, bool(spec.get("cameras", False)))      # the scene's bench is open only in the open case (TASK_CFG's default is open since 2026-10-19)
         C = dict(ctx.C)
         if "level_deg" in spec:
             C["level_deg"] = spec["level_deg"]

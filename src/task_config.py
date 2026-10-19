@@ -25,7 +25,7 @@ Entries marked NEW in the comments of STAGING_CFG were chosen recently and are n
 simulation, not measurements of the real hardware.
 
 Staging sequence (built in src/staging_source.py from STAGING_CFG): ARMS (both arms) to the home pose at the spawn, in open space, with a clearance check -> PEDESTAL to pedestal_q ->
-DRIVE to the approach spot (staging_approach_xy) with the arms at home -> CREEP_IN to the staging pose -> NECK frames the beaker, the hotplate and both grippers -> HANDOFF (the
+DRIVE to the approach spot (staging_approach_back_m) with the arms at home -> CREEP_IN to the staging pose -> NECK frames the beaker, the hotplate and both grippers -> HANDOFF (the
 vision-language-action (VLA) policy takes over the arm from here). The arms stay at home at all times except during manipulation. The base and the arms never move at the same time.
 
 World frame: the bench is centred on the origin (top z = 0.96, x +-2.2, y +-0.8). The robot faces its own
@@ -72,7 +72,7 @@ TASK_CFG = {
     "staging_xy": (0.6850, 1.0150),        # base_link origin, m
     # Approach spot (2026-10-19): the staging pose is under the open bench, so DRIVE (at normal speed, arms at home) ends here, 21 cm behind it (y 1.2213, the old staging spot), and the
     # staging phase CREEP_IN then goes the last 21 cm straight at creep speed with the clearance and lean checks running every tick. None = DRIVE goes straight to the staging pose.
-    "staging_approach_xy": (0.6850, 1.2213),
+    "staging_approach_back_m": 0.2063,     # m: the approach spot is the staging pose moved back this far along its heading (the old staging spot, 21 cm back, where the straight arm move was verified at the old stance)
     "staging_yaw": math.radians(-90.0),    # facing the bench
     "pedestal_q": 0.0800,                  # pedestal_lift command, m of height above the collapsed pedestal (0 = collapsed, 0.418 = raised); the torso is 0.3048 + 0.08 = 0.385 m above the pedestal base
     "arm": "left",                         # the arm of the task's scripted grasp poses below (LEGACY: staging now moves both arms to home)
@@ -335,7 +335,7 @@ STAGING_CFG = {
     "arms_open_space_min_clearance": 0.10,          # m: the arms raising to home at the spawn must stay this far from everything (checked along the whole path before the first move, then every few ticks)
     "drive_max_lean_deg": 1.0,                      # deg: the base's tilt while it drives with the arms out (the pedestal lift test's bound, experiments/pedestal_lift_test.py); above it the staging fails
     "watch_every_ticks": 5,                         # the clearance monitor runs every this many control ticks
-    # CREEP_IN (only with TASK_CFG["staging_approach_xy"]): from the approach spot to the staging pose with the arms at home, at creep speed, same clearance minimums as above
+    # CREEP_IN (only with TASK_CFG["staging_approach_back_m"]): from the approach spot to the staging pose with the arms at home, at creep speed, same clearance minimums as above
     "creep_in_max_pos": 0.35,              # m: the largest along-heading travel (the arms-first spot is 0.21 m behind the staging pose)
     "creep_in_timeout": 90.0,              # s (0.21 m at the creep speed of 0.02 m/s takes about 11 s plus the ramps)
     "creep_in_trace_mm": 10.0,             # mm of travel between the clearance samples kept in the correction record's "trace"

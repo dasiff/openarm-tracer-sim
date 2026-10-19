@@ -37,8 +37,10 @@ import stance_two_points as S  # noqa: E402
 from src import robot_specs  # noqa: E402
 from src.furniture_map import FurnitureMap  # noqa: E402
 from src.reach_map import load_map  # noqa: E402
-from src.stance_finder import find_stances  # noqa: E402
-from src.task_config import BEAKER_CFG, FURNITURE_CFG, STANCE_CFG  # noqa: E402
+from src.stance_checks import StanceChecks, contiguous_runs  # noqa: E402
+from src.stance_finder import find_stances, region_scores  # noqa: E402
+from src.task_beaker_hotplate import apply_task_poses  # noqa: E402
+from src.task_config import BEAKER_CFG, FURNITURE_CFG, STANCE_CFG, TASK_CFG  # noqa: E402
 
 CASES = {
     "solid": {},
@@ -49,7 +51,9 @@ CASES = {
     "open_b45": {"open_bench": True, "fracs": tuple(round(float(f), 2) for f in np.arange(BEAKER_CFG["grasp_band"][0], BEAKER_CFG["grasp_band"][1] + 1e-9, 0.05)), "hand_clearance": 0.01},
 }
 HEADINGS = list(range(-150, -29, 5))
+TASK_CFG_FOR_SELECT = TASK_CFG
 log = S.log
+save = S.save
 
 
 def load_maps(path):
@@ -95,6 +99,97 @@ def closest_to_edge(furniture, rg, ctx, margin):
     return rows
 
 
+HOME_MIN_CLEARANCE = 0.040       # m: the arms at home stay this far from the bench, the hotplate and every object (the home_pose_test requirement)
+NECK_MAX_SPREAD = 0.06           # rad: the neck framing moves no joint more than this under the small arm perturbations (the neck_once_test limit)
+
+
+def select_stance(name, args, maps):
+    """Chooses the staging stance for a scene from the finder's candidates, so that the pedestal height comes out of the search (David 2026-10-19).
+
+    Candidates: the finder's best stances at the heading (left arm, every pedestal height on a 2 cm grid), in the finder's order. For each candidate position and each pedestal height of its
+    valid range: the finder's tolerance there, the home pose clearance (every moving arm part of both arms at home at least HOME_MIN_CLEARANCE from everything) and the neck framing spread
+    (at most NECK_MAX_SPREAD); the heights that pass both form runs, the longest run is the passing range and its middle is the chosen height. The candidates are then ranked by the finder's
+    tolerance at their chosen height and the first whose IK verification (all points solve, the open fingers at least 1 cm from the bench and the hotplate) passes is the result.
+    """
+    t0 = time.time()
+    R = SS.Runner(name, {**CASES[name], "cameras": True})                 # the eagle camera is needed for the neck framing check
+    ctx = R.ctx
+    m = ctx.m
+    m.body_pos[m.body("task_hotplate").id] = [ctx.hotplate_xy[0], ctx.hotplate_xy[1], ctx.top]
+    data = ctx.data
+    apply_task_poses(m, data, {**TASK_CFG_FOR_SELECT, "beaker_xy": tuple(ctx.beaker_xy), "hotplate_xy": tuple(ctx.hotplate_xy)})
+    mujoco.mj_forward(m, data)
+    furniture = FurnitureMap.from_model(m, mujoco.MjData(m), exclude_bodies=("task_beaker",))
+    rg = ctx.rg
+    heading = math.radians(args.heading)
+    qs = np.round(np.arange(0.0, 0.3001, 0.02), 4)
+    pts = [{"p": p.tolist(), "arm": "left", "bin": None} for p in ctx.P]
+    cfg = {**STANCE_CFG, "max_stances": args.n_cand}
+    cands = find_stances(pts, maps, furniture, rg, cfg=cfg, headings=[heading], pedestal_qs=qs)
+    X, Y, S = region_scores(pts, maps, furniture, rg, heading, qs)
+    S = S["left"]
+    xs, ys = X[0], Y[:, 0]
+    tol = lambda x, y, q: float(S[int(np.argmin(abs(qs - q))), int(np.argmin(abs(ys - y))), int(np.argmin(abs(xs - x)))])
+    chk = StanceChecks(m, data, rg["base_z"])
+    log(f"select: {len(cands)} candidates at heading {args.heading} ({time.time() - t0:.0f} s); requirements: arms at home >= {1000 * HOME_MIN_CLEARANCE:.0f} mm from everything, neck spread <= {NECK_MAX_SPREAD} rad")
+    table = []
+    for ci, c in enumerate(cands[:args.n_cand]):
+        qv = [float(q) for q in qs if c["q_lo"] - 1e-9 <= q <= c["q_hi"] + 1e-9 and tol(c["x"], c["y"], q) > 0]
+        rows = []
+        for q in qv:
+            st = (c["x"], c["y"], heading, q)
+            hc = chk.home_clearance(st)
+            row = {"q": q, "tolerance_cm": 100 * tol(c["x"], c["y"], q), "home_clearance_arms_mm": 1000 * hc["arms"], "home_clearance_hands_mm": 1000 * hc["hands"], "home_pair": hc["arms_pair"],
+                   "home_ok": hc["arms"] >= HOME_MIN_CLEARANCE, "neck_spread": None, "neck_ok": None}
+            rows.append(row)
+        for row in rows:                                                         # the neck spread only where the home clearance is fine (a solve takes seconds)
+            if row["home_ok"]:
+                ns = chk.neck_spread((c["x"], c["y"], heading, row["q"]))
+                row["neck_spread"], row["neck_spread_test_draws"], row["neck_ok"] = ns["spread"], ns["spread_test_draws"], ns["spread"] <= NECK_MAX_SPREAD
+        ok = [bool(r["home_ok"] and r["neck_ok"]) for r in rows]
+        runs = contiguous_runs(ok)
+        best = max(runs, key=lambda r: (r[1] - r[0], r[0])) if runs else None
+        entry = {"x": c["x"], "y": c["y"], "finder_q": c["q"], "q_lo": c["q_lo"], "q_hi": c["q_hi"], "rows": rows, "passing_run": None}
+        if best is not None:
+            q_lo, q_hi = rows[best[0]]["q"], rows[best[1]]["q"]
+            q_mid = round(0.5 * (q_lo + q_hi), 4)
+            st = (c["x"], c["y"], heading, q_mid)
+            hc, ns = chk.home_clearance(st), chk.neck_spread(st)
+            entry["passing_run"] = {"q_lo": q_lo, "q_hi": q_hi, "q_mid": q_mid, "tolerance_cm": 100 * tol(c["x"], c["y"], q_mid), "home_clearance_arms_mm": 1000 * hc["arms"],
+                                    "home_clearance_hands_mm": 1000 * hc["hands"], "home_pair": hc["arms_pair"], "neck_spread": ns["spread"], "neck_spread_test_draws": ns["spread_test_draws"],
+                                    "home_ok": hc["arms"] >= HOME_MIN_CLEARANCE, "neck_ok": ns["spread"] <= NECK_MAX_SPREAD}
+        table.append(entry)
+        log(f"  candidate {ci + 1}/{len(cands)}: x {c['x']:.2f} y {c['y']:.2f}, valid heights {c['q_lo']:.2f}..{c['q_hi']:.2f}: "
+            + " ".join(f"q{r['q']:.2f}:{'H' if r['home_ok'] else 'h'}{'N' if r['neck_ok'] else ('n' if r['neck_ok'] is False else '-')}" for r in rows)
+            + (f"  -> passing run {entry['passing_run']['q_lo']:.2f}..{entry['passing_run']['q_hi']:.2f}, middle {entry['passing_run']['q_mid']:.3f}, tolerance there {entry['passing_run']['tolerance_cm']:.1f} cm" if entry["passing_run"] else "  -> no height passes both"))
+        save(Path(args.out) / f"{name}_selected_partial.json", {"table": table})
+    ranked = sorted([e for e in table if e["passing_run"]], key=lambda e: -e["passing_run"]["tolerance_cm"])
+    chosen, verification = None, []
+    for e in ranked:
+        pr = e["passing_run"]
+        ev = R.evaluate(np.array([e["x"], e["y"], heading, pr["q_mid"]]))
+        ok = ev["points_ok_self"] == ev["points"] and ev["points_ok_hand_free"] == ev["points"] and ev["joint_margin_deg"] >= 10 and ev["robot_clear_of_bench"]
+        verification.append({"x": e["x"], "y": e["y"], "q": pr["q_mid"], "ok": ok, "evaluate": ev})
+        log("  IK verification " + SS.describe(ev) + f" -> {'PASS' if ok else 'FAIL'}")
+        if ok:
+            chosen = {"x": e["x"], "y": e["y"], "heading_deg": args.heading, "q": pr["q_mid"], "passing_range": [pr["q_lo"], pr["q_hi"]], "finder_tolerance_cm": pr["tolerance_cm"],
+                      "home_clearance_arms_mm": pr["home_clearance_arms_mm"], "home_clearance_hands_mm": pr["home_clearance_hands_mm"], "home_clearance_pair": pr["home_pair"],
+                      "home_margin_mm": pr["home_clearance_arms_mm"] - 1000 * HOME_MIN_CLEARANCE, "neck_spread_rad": pr["neck_spread"], "neck_margin_rad": NECK_MAX_SPREAD - pr["neck_spread"],
+                      "ik": ev}
+            break
+    result = {"case": name, "scene": {"beaker_xy": ctx.beaker_xy.tolist(), "hotplate_xy": ctx.hotplate_xy.tolist(), "bench_open": R.open, "grasp_fracs": list(R.fracs)},
+              "requirements": {"home_min_clearance_mm": 1000 * HOME_MIN_CLEARANCE, "neck_max_spread_rad": NECK_MAX_SPREAD}, "chosen": chosen, "candidates": table, "verification": verification,
+              "seconds": time.time() - t0}
+    save(Path(args.out) / f"{name}_selected.json", result)
+    if chosen:
+        log(f"CHOSEN: x {chosen['x']:.3f} y {chosen['y']:.3f} heading {chosen['heading_deg']:.0f} pedestal {chosen['q']:.3f} (passing range {chosen['passing_range'][0]:.2f}..{chosen['passing_range'][1]:.2f}); "
+            f"finder tolerance {chosen['finder_tolerance_cm']:.1f} cm; home clearance {chosen['home_clearance_arms_mm']:.1f} mm (margin {chosen['home_margin_mm']:+.1f} mm; closest {chosen['home_clearance_pair']}); "
+            f"neck spread {chosen['neck_spread_rad']:.3f} rad (margin {chosen['neck_margin_rad']:+.3f} rad)")
+    else:
+        log("CHOSEN: none: no candidate passes all requirements")
+    return result
+
+
 def brief(st):
     return (f"x {st['x']:.2f} y {st['y']:.2f} q {st['q']:.3f} (range {st['q_lo']:.3f}..{st['q_hi']:.3f}) arm {st['arm']} tolerance {100 * st['score']:.1f} cm")
 
@@ -105,6 +200,9 @@ def main():
     ap.add_argument("--maps", default=str(PROJECT_ROOT / "data" / "reach_map"))
     ap.add_argument("--out", default=str(PROJECT_ROOT / "data" / "stance_map"))
     ap.add_argument("--no-verify", action="store_true")
+    ap.add_argument("--select", action="store_true", help="choose the staging stance (and its pedestal height) for the first --case with the home clearance and neck repeatability checks")
+    ap.add_argument("--heading", type=float, default=-90.0, help="--select: the stance heading, degrees")
+    ap.add_argument("--n-cand", type=int, default=6, help="--select: how many finder candidates are checked")
     ap.add_argument("--verify-headings", type=int, nargs="*", default=None, help="verify these headings (and the best one) instead of -90 and -100")
     ap.add_argument("--verify-n", type=int, default=2, help="stances verified per heading")
     args = ap.parse_args()
@@ -112,6 +210,9 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     maps = load_maps(args.maps)
     log(f"maps loaded: {len(maps)} ({sorted({k[0] for k in maps})} arms, bins {sorted({k[1] for k in maps})})")
+    if args.select:
+        select_stance(args.case[0] if args.case else "open_b45", args, maps)
+        return
     cfg = {**STANCE_CFG, "max_stances": max(3, args.verify_n)}
     for name in args.case:
         fres = out / f"{name}_result.json"

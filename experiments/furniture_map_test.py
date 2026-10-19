@@ -29,6 +29,7 @@ import numpy as np  # noqa: E402
 from src.furniture_map import FurnitureMap, footprint_polygon, geom_points_world  # noqa: E402
 from src.stance_finder import robot_geometry  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
+from src.staging_source import staging_approach_xy  # noqa: E402
 from src.task_config import FURNITURE_CFG, TASK_CFG  # noqa: E402
 
 results = []
@@ -131,7 +132,7 @@ def main():
     sx, sy = TASK_CFG["staging_xy"]
     yaw = TASK_CFG["staging_yaw"]
     bl = real.blocked(yaw, fp)
-    ax, ay = TASK_CFG["staging_approach_xy"]
+    ax, ay = staging_approach_xy(TASK_CFG)
     iy, ix, _ = real.cell_of(np.array([[ax, ay]]))
     check("the approach spot (21 cm behind the staging stance) is free at its heading on the solid bench", not bl[iy[0], ix[0]])
     iy, ix, _ = real.cell_of(np.array([[sx, sy]]))
@@ -157,7 +158,7 @@ def main():
         print(f"     pedestal command {q}: column cross-section at the bench top's height x {poly[:, 0].min():+.3f}..{poly[:, 0].max():+.3f} y {poly[:, 1].min():+.3f}..{poly[:, 1].max():+.3f} (with the 2 cm margin)")
     yaw = TASK_CFG["staging_yaw"]
     sx, sy = TASK_CFG["staging_xy"]
-    ax, ay = TASK_CFG["staging_approach_xy"]
+    ax, ay = staging_approach_xy(TASK_CFG)
     b_open = op.blocked(yaw, robot["footprint"], col(TASK_CFG["pedestal_q"]))                 # the open-bench map with the column's real cross-section (design plan 3.4)
     iy, ix, _ = op.cell_of(np.array([[sx, sy]]))
     check("the staging stance is free at its heading on the open bench (column kernel, the stance's pedestal height)", not b_open[iy[0], ix[0]])

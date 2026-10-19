@@ -125,7 +125,7 @@ class Search:
         for k in ("fingers vs bench", "fingers vs hotplate"):
             mg[f"clear_{k}"] = (c[k]["mm"] - 40.0) / 40.0
         bh = c["arms to a beaker standing on the hotplate"]["mm"]
-        mg["clear_placed_beaker"] = CAP if bh is None else (bh - 40.0) / 40.0
+        mg["clear_placed_beaker"] = CAP if bh is None else (bh - 1000 * REQ["placed_beaker_min_clearance"]) / (1000 * REQ["placed_beaker_min_clearance"])
         jm = ev.joint_margins()["min_deg"]
         mg["joint"] = (jm - 10.0) / 10.0
         return {k: min(v, CAP) for k, v in mg.items()}, c
@@ -282,7 +282,7 @@ def occlusion_area(args):
 def finder(args):
     out = Path(args.out)
     best = load_best(out, args.rank, args.evals_file())[args.rank - 1]
-    name = f"search_rank{args.rank}_pixel_framing"          # a new folder: the finder rerun of the ray-occlusion version (search_rank1/) is kept
+    name = f"search_rank{args.rank}_{args.tag}"          # a new folder per variant: the earlier finder reruns (search_rank1/, search_rank1_pixel_framing/) are kept
     fa = types.SimpleNamespace(xy_half=0.06, xy_step=0.02)
     HPC.run_finder(name, best["q_deg"], out / name, fa)
     print("FINDER DONE", flush=True)
@@ -294,6 +294,7 @@ def main():
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--finder", nargs="?", const=1, type=int, default=None)
     ap.add_argument("--occlusion-area", action="store_true", help="pixel-based occlusion of the beaker and the hotplate for pose A and the best poses")
+    ap.add_argument("--tag", default="widest_range", help="--finder: the output folder is search_rank<N>_<tag> under --out (default widest_range: placed-beaker requirement, widest-range ranking)")
     ap.add_argument("--minutes", type=float, default=40.0)
     ap.add_argument("--pop", type=int, default=16)
     ap.add_argument("--seed", type=int, default=0)

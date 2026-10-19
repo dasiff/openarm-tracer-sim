@@ -3,10 +3,10 @@
 left side (both from outside, the same viewpoint relative to the robot for every pose), and the eagle camera's image. Report only: nothing in the config is changed, no pose is applied.
 
     source .venv/bin/activate
-    MUJOCO_GL=egl python experiments/home_pose_compare.py [--out data/home_pose_search/compare] [--ranks 1 2 3]
+    MUJOCO_GL=egl python experiments/home_pose_compare.py [--out data/home_pose_search/compare_widest_range] [--tag widest_range] [--ranks 1 2 3]
 
 Each pose is drawn at its own stance: pose A at the current staging stance (the finder's output for A); ranks 2 and 3 at the stance the search evaluated them at (the search's offset and
-pedestal height, data/home_pose_search/evals.jsonl); rank 1 at the stance the finder rerun under the new checks chose (data/home_pose_search/search_rank1_pixel_framing/summary.json), or at its
+pedestal height, data/home_pose_search/evals.jsonl); rank 1 at the stance the finder rerun under the new checks and ranking chose (data/home_pose_search/search_rank1_widest_range/summary.json), or at its
 search stance if that run found none (the label says which). The neck is at its framing pose, the arms at home, the fingers open.
 
 Labels, each in green if the requirement (src/task_config.STANCE_REQUIREMENTS) is met and red if not: occlusion (the robot's hidden share of the beaker's and the hotplate's pixels in the eagle
@@ -73,11 +73,11 @@ def views(ev, st, targets):
     focus[2] = float(ev.ctx.top) + 0.40                      # up so that the neck and the eagle camera are in the picture too
     out = {}
     r = mujoco.Renderer(m, CELL[1], CELL[0])
-    for name, az in (("front", heading + 180.0), ("side", heading - 90.0)):
+    for name, az, dist in (("front", heading + 180.0, 1.5), ("side", heading - 90.0, 1.9)):
         cam = mujoco.MjvCamera()
         cam.type = mujoco.mjtCamera.mjCAMERA_FREE
         cam.lookat[:] = focus
-        cam.distance, cam.azimuth, cam.elevation = 1.9, az, -15.0
+        cam.distance, cam.azimuth, cam.elevation = dist, az, -15.0
         r.update_scene(d, camera=cam)
         out[name] = r.render().copy()
     r.update_scene(d, camera="eagle_cam")
@@ -100,6 +100,13 @@ def measure(ev, st, tol):
 
 def put(img, text, x, y, color=WHITE, scale=0.55):
     cv2.putText(img, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, scale, color, 1, cv2.LINE_AA)
+
+
+def tag(img, text, x, y, scale=0.7):
+    """A label that reads on any background: white text on a dark box."""
+    (w, h), base = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)
+    cv2.rectangle(img, (x - 4, y - h - 6), (x + w + 6, y + base + 4), (30, 30, 30), -1)
+    cv2.putText(img, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, scale, WHITE, 2, cv2.LINE_AA)
 
 
 def header(title, note, r):
@@ -129,7 +136,8 @@ def header(title, note, r):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
-    ap.add_argument("--out", default=str(PROJECT_ROOT / "data" / "home_pose_search" / "compare"))
+    ap.add_argument("--out", default=str(PROJECT_ROOT / "data" / "home_pose_search" / "compare_widest_range"))
+    ap.add_argument("--tag", default="widest_range", help="the finder rerun folder to read: search_rank<N>_<tag> (rank 1's stance)")
     ap.add_argument("--ranks", type=int, nargs="*", default=[1, 2, 3])
     args = ap.parse_args()
     out = Path(args.out)
@@ -141,7 +149,7 @@ def main():
         r = best[rank - 1]
         dx, dy = r["offset_cm"]
         st, note = (HPC.CURRENT_STANCE[0] + 0.01 * dx, HPC.CURRENT_STANCE[1] + 0.01 * dy, HPC.CURRENT_STANCE[2], r["height"]), "stance: where the search evaluated it"
-        fs = search_dir / f"search_rank{rank}_pixel_framing" / "open_b45_selected.json"
+        fs = search_dir / f"search_rank{rank}_{args.tag}" / "open_b45_selected.json"
         if fs.exists():
             ch = json.loads(fs.read_text())["chosen"]
             if ch:
@@ -160,7 +168,7 @@ def main():
               f"framing slack {100 * res['framing_slack']:.1f} %, arms to hotplate+beaker {res['arms_to_hotplate_and_beaker_mm']:.0f} mm, tolerance {res['tolerance_cm']:.1f} cm", flush=True)
         col = np.vstack([header(title, note, res)] + [cv2.cvtColor(imgs[k], cv2.COLOR_RGB2BGR) for k in ("front", "side", "eagle")])
         for k, label in zip(range(3), ("front", "left side", "eagle camera")):
-            put(col, label, 8, HEADER_H + CELL[1] * k + 20, WHITE, 0.55)
+            tag(col, label, 8, HEADER_H + CELL[1] * k + 28)
         columns.append(col)
         rows_json.append({"name": title, "q_deg": list(map(float, q)), "note": note, **{k: v for k, v in res.items() if k != "targets"}})
         del ev

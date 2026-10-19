@@ -10,6 +10,9 @@ to work (David 2026-10-19), and both depend on the pedestal height, so the heigh
                            0.1 degree: the framing is a flat-valley problem at some stances (its answer can jump along the lift / elbow / wrist direction), and the neck must not jump between two
                            staging runs that differ by noise.
 
+  placed beaker     with both arms at home, every moving arm part stays at least 40 mm from a beaker resting on the hotplate (beaker_on_hotplate_clearance; David 2026-10-19: a requirement,
+                    not only a report).
+
 Two more requirements are measured on the eagle camera's image (David 2026-10-19; the limits are in task_config.STANCE_REQUIREMENTS and are the same in the stance finder, the home pose search
 and home_pose_test):
   framing slack     with the neck at the best pose it can take, the beaker's and hotplate's corners and both grippers (tool point, hand, finger tips) are at least 10 % of the image from every
@@ -336,13 +339,18 @@ class StanceChecks:
             n_spread (int): The number of perturbed solves of the neck spread. Defaults to 8.
 
         Returns:
-            dict: "home_clearance" (home_clearance's), "neck" (neck_spread's, or None if skipped), "occlusion" (or None), "framing" (framing_slack's, or None), "ok" (every requirement met),
-            "failed" (the names of the requirements not met or not reached: "home_clearance", "neck_spread", "occlusion", "framing").
+            dict: "home_clearance" (home_clearance's), "placed_beaker_mm" (the arms' distance to a beaker on the hotplate, millimetres, or None if the scene has none), "neck" (neck_spread's, or None
+            if skipped), "occlusion" (or None), "framing" (framing_slack's, or None), "ok" (every requirement met), "failed" (the names of the requirements not met or not reached:
+            "home_clearance", "placed_beaker", "neck_spread", "occlusion", "framing").
         """
-        out = {"home_clearance": self.home_clearance(stance), "neck": None, "occlusion": None, "framing": None, "failed": []}
+        out = {"home_clearance": self.home_clearance(stance), "placed_beaker_mm": None, "neck": None, "occlusion": None, "framing": None, "failed": []}
+        pb = self.beaker_on_hotplate_clearance(stance)
+        out["placed_beaker_mm"] = None if pb is None else 1000 * pb
         if out["home_clearance"]["arms"] < req["home_min_clearance"]:
             out["failed"].append("home_clearance")
-        else:
+        if pb is not None and pb < req["placed_beaker_min_clearance"]:
+            out["failed"].append("placed_beaker")
+        if not out["failed"]:                                                    # the slow checks only where the cheap ones pass
             out["neck"] = self.neck_spread(stance, n=n_spread)
             if out["neck"]["spread"] > req["neck_max_spread"]:
                 out["failed"].append("neck_spread")

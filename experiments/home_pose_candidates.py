@@ -153,7 +153,8 @@ class Evaluator:
             v, who = min((self._dist(self.fingers[sd], self.groups[grp], d) for sd in ("left", "right")), key=lambda r: r[0])
             out[name] = {"mm": 1000 * v, "pair": who}
         bh = self.chk.beaker_on_hotplate_clearance(stance)
-        out["arms to a beaker standing on the hotplate"] = {"mm": None if bh is None else 1000 * bh, "min_mm": 0.0, "ok": bh is None or bh > 0.0}
+        pbm = STANCE_REQUIREMENTS["placed_beaker_min_clearance"]
+        out["arms to a beaker standing on the hotplate"] = {"mm": None if bh is None else 1000 * bh, "min_mm": 1000 * pbm, "ok": bh is None or bh >= pbm}
         return out
 
     def view(self, stance, n=8):

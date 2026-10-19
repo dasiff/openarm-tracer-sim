@@ -13,7 +13,7 @@ hotplate and both grippers, and the optional random variation of the home pose.
      over ARMS, PEDESTAL, DRIVE, CREEP_IN, NECK and DONE stay above the minimums below (they are printed);
    - the neck framing: all points (beaker and hotplate corners, both grippers' TCP, hand and finger tips) are inside the image with the 10 % margin;
      the robot hides none of the beaker's and at most 20 % of the hotplate's pixels in the eagle camera's image (the pixel-area measure of src/stance_checks.OcclusionMeter, the limits of
-     task_config.STANCE_REQUIREMENTS, the same as in the stance finder and the home pose search); the framing slack at the nominal home is at least 10 % with the grippers in the frame.
+     task_config.STANCE_REQUIREMENTS, the same as in the stance finder and the home pose search); the framing slack at the nominal home is at least 10 % with the grippers in the frame; the arms at home are at least 40 mm from a beaker resting on the hotplate.
 2. The variation, kinematics only: with the variation off the home pose is exactly the configured one; with +-3 degrees per joint, for 10 seeds, the
    poses stay within the joint limits and the variation of every joint stays within the range; the neck framing and the clearances are evaluated for each
    (the margin that is left is printed, it is not a pass / fail value: the framing is exactly at its 10 % limit without variation).
@@ -45,7 +45,8 @@ from src.neck import neck_ids, set_neck_pose  # noqa: E402
 from src.neck_framing import best_margin, frame_points  # noqa: E402   (best_margin: the framing slack; also imported from here by the home pose scripts)
 from src.robot_helpers import arm_ids  # noqa: E402
 from src.task_beaker_hotplate import framing_points, home_targets, load_task, run_beaker_episode, yaw_to_quat  # noqa: E402
-from src.stance_checks import OcclusionMeter, occlusion_ok  # noqa: E402
+from src.stance_checks import OcclusionMeter, StanceChecks, occlusion_ok  # noqa: E402
+from src.stance_finder import robot_geometry  # noqa: E402
 from src.task_config import EPISODE_CFG, STAGING_CFG, STANCE_REQUIREMENTS, TASK_CFG  # noqa: E402
 
 results = []
@@ -127,6 +128,10 @@ def staging(sim):
     bm, who, free = best_margin(sim, framing_points(sim.model, sim.data))
     print(f"      best possible worst margin over all neck poses at the nominal home: {100 * bm:.1f} % (limited by {who}; that neck pose {'is' if free else 'is NOT'} collision-free); "
           f"the requirement is 10 %")
+    chk = StanceChecks(sim.model, sim.data, robot_geometry(sim.model)["base_z"])
+    pb = chk.beaker_on_hotplate_clearance((*TASK_CFG["staging_xy"], TASK_CFG["staging_yaw"], TASK_CFG["pedestal_q"]))
+    need = STANCE_REQUIREMENTS["placed_beaker_min_clearance"]
+    check(f"with both arms at home every arm part is at least {1000 * need:.0f} mm from a beaker resting on the hotplate", pb is None or pb >= need, "no beaker" if pb is None else f"{1000 * pb:.1f} mm")
     check(f"the nominal home leaves a framing slack of at least {100 * STANCE_REQUIREMENTS['framing_min_slack']:.0f} % with the grippers in the frame", bm >= STANCE_REQUIREMENTS["framing_min_slack"], f"{100 * bm:.1f} % (limited by {who})")
 
 

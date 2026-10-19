@@ -7,12 +7,12 @@
         runner's success path. Expected episode outcome: SUCCESS. (The hold stage lives in src/task_policy.py.)
     make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_CFG, move_s=4.0, settle_s=1.0, close_s=3.0, open_s=2.0,
                            measure_s=1.0)
-        An ARM STAGE (test only) for experiments/gripper_force_test.py: from where the arm is (home) it moves via the legacy ready pose to the grasp pose (the
-        open fingers straddle the beaker), then closes the gripper on the beaker once per entry of `forces` with
+        An ARM STAGE (test only) for experiments/gripper_force_test.py: from where the arm is (home) it moves via a waypoint to the grasp pose (the
+        open fingers straddle the beaker; both poses are solved by IK from the beaker's position at the stance the robot is at, experiments/grasp_ik_targets.py), then closes the gripper on the beaker once per entry of `forces` with
         {"position": 0, "max_force": F} (None = a plain 0: the ceiling), measuring the finger-on-beaker normal force, and opens
         again between the closings. state["results"] has the settled numbers per closing.
     make_grasp_lift_stage(model, data, force, lift_m=0.10, task_cfg=TASK_CFG)
-        An ARM STAGE (test only) for experiments/grasp_lift_test.py: from home it moves the left arm to the grasp pose (via the legacy ready pose), closes the
+        An ARM STAGE (test only) for experiments/grasp_lift_test.py: from home it moves the left arm to the grasp pose (via an IK waypoint, as above), closes the
         gripper on the beaker with {"position": 0, "max_force": force}, lifts the closed hand by about lift_m with a scripted joint-space move (the target from a
         small damped-least-squares IK that keeps the hand's orientation), and measures whether the beaker follows (slip, finger forces). state["summary"] when done.
     make_clearance_monitor(model, data, every=5)
@@ -34,6 +34,8 @@ from src import robot_specs
 from src.base_control import base_yaw
 from src.rate_limit import min_jerk
 from src.task_config import TASK_CFG
+
+from grasp_ik_targets import grasp_targets
 
 
 def make_cheat_arm_stage(model, data, delay_s=2.0, task_cfg=TASK_CFG):
@@ -85,7 +87,7 @@ def make_cheat_arm_stage(model, data, delay_s=2.0, task_cfg=TASK_CFG):
 def make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_CFG, move_s=6.0, settle_s=1.0, close_s=3.0, open_s=2.0, measure_s=1.0):
     """Makes an arm stage that measures how hard the gripper presses on the beaker for several force limits.
 
-    The timeline is: move (ready pose to grasp pose, minimum-jerk interpolation, gripper open), settle (gripper open), then for
+    The timeline is: move (home -> IK waypoint -> grasp pose, minimum-jerk interpolation, gripper open), settle (gripper open), then for
     every entry of `forces`: close (gripper closing on the beaker; the contact forces are sampled during the last measure_s
     seconds) and open (gripper open again; the samples of the closing are summarised at its first tick). After the timeline the
     stage returns None for ever.
@@ -96,8 +98,8 @@ def make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_C
         data (mujoco.MjData): The simulation data, read for contacts and actuator forces.
         forces (tuple): Gripper force limits to test, in newtons per finger, one closing each. An entry of None means a plain
             position 0 command, i.e. the force ceiling. Defaults to (1.0, 2.0, None).
-        task_cfg (dict): The task configuration; uses "arm", "ready_q", "grasp_q" (radians) and "finger_open" (metres, 0.044 if
-            missing). Defaults to TASK_CFG.
+        task_cfg (dict): The task configuration; uses "arm" and "finger_open" (metres, 0.044 if missing). Defaults to TASK_CFG. The grasp pose and the waypoint are not
+            read from it: they are solved at the stage's first step by experiments/grasp_ik_targets.grasp_targets from the beaker's position at the stance the robot is at.
         move_s (float): Duration of the move to the grasp pose, in seconds. Defaults to 6.0.
         settle_s (float): Pause after the move, in seconds. Defaults to 1.0.
         close_s (float): Duration of each closing, in seconds. Defaults to 3.0.
@@ -112,8 +114,7 @@ def make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_C
         values from contact_forces()).
     """
     arm = task_cfg["arm"]
-    ready, grasp = np.array(task_cfg["ready_q"], float), np.array(task_cfg["grasp_q"], float)          # the legacy ready pose is the waypoint from home
-    path = {}
+    path, targets = {}, {}
     open_g = task_cfg["finger_open"] if "finger_open" in task_cfg else 0.044
     fingers = {b for b in range(model.nbody) if model.body(b).name.startswith(f"openarm_{arm}_") and model.body(b).name.endswith("finger")}
     beaker = model.body("task_beaker").id
@@ -184,7 +185,11 @@ def make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_C
             return None
         local = el - start
         if kind == "move":
-            q = _along(path, obs, arm, ready, grasp, min_jerk(local / move_s))
+            if not targets:
+                targets.update(grasp_targets(model, data, arm))
+                state["ik_targets"] = {k: v for k, v in targets.items()}
+                print(f"[grasp ik] {arm} arm: bin {targets['bin']}, joint margin {targets['joint_margin_deg']:.1f} deg, clearance {targets['clearance_mm']:.1f} mm, {targets['n_solutions']} clear solutions")
+            q = _along(path, obs, arm, targets["ready_q"], targets["grasp_q"], min_jerk(local / move_s))
             return {"mode": "arms", "arm_targets": {arm: [float(v) for v in q]}, "gripper": {arm: open_g}}
         if kind in ("settle", "open"):
             if kind == "open" and state["samples"]:
@@ -314,7 +319,7 @@ def make_clearance_monitor(model, data, every=5):
 def make_grasp_lift_stage(model, data, force, lift_m=0.10, task_cfg=TASK_CFG, move_s=6.0, close_s=2.0, hold_s=1.0, lift_s=2.0, end_s=1.5):
     """Makes an arm stage that grasps the beaker at a force limit and lifts it, and measures whether it holds. Test only.
 
-    Timeline (seconds): move (home -> legacy ready pose -> grasp pose, gripper open) move_s, settle 1, close (position 0 with max_force=force) close_s,
+    Timeline (seconds): move (home -> IK waypoint -> grasp pose, gripper open) move_s, settle 1, close (position 0 with max_force=force) close_s,
     hold hold_s (reference), lift (the joint targets move to the IK solution for the hand raised by lift_m, orientation kept) lift_s, end end_s. The stage
     returns None afterwards. During hold, lift and end it records the beaker's and the hand's heights and the finger and palm normal forces on the beaker.
 
@@ -323,7 +328,8 @@ def make_grasp_lift_stage(model, data, force, lift_m=0.10, task_cfg=TASK_CFG, mo
         data (mujoco.MjData): The simulation data, read; the IK works on a copy.
         force (float): The gripper force limit in newtons per finger (the grip force table's value for the object).
         lift_m (float): How far to raise the hand, in metres. Defaults to 0.10.
-        task_cfg (dict): The task configuration; uses "arm", "ready_q", "grasp_q" and "finger_open". Defaults to TASK_CFG.
+        task_cfg (dict): The task configuration; uses "arm" and "finger_open". Defaults to TASK_CFG. The grasp pose and the waypoint are solved at the first step by
+            experiments/grasp_ik_targets.grasp_targets from the beaker's position at the stance the robot is at.
         move_s (float): Seconds of the move to the grasp pose. Defaults to 6.0.
         close_s (float): Seconds of the closing. Defaults to 2.0.
         hold_s (float): Seconds of holding before the lift. Defaults to 1.0.
@@ -339,7 +345,7 @@ def make_grasp_lift_stage(model, data, force, lift_m=0.10, task_cfg=TASK_CFG, mo
         the lift on, to see a drop) and "q_lift" (the IK result, radians).
     """
     arm = task_cfg["arm"]
-    ready, grasp = np.array(task_cfg["ready_q"], float), np.array(task_cfg["grasp_q"], float)
+    targets = {}
     open_g = task_cfg.get("finger_open", 0.044)
     arm_ids_ = [model.joint(f"openarm_{arm}_joint{i}").id for i in range(1, 8)]
     qadr = [int(model.jnt_qposadr[j]) for j in arm_ids_]
@@ -410,7 +416,11 @@ def make_grasp_lift_stage(model, data, force, lift_m=0.10, task_cfg=TASK_CFG, mo
             return None
         local = el - start
         if kind == "move":
-            return {"mode": "arms", "arm_targets": {arm: [float(v) for v in _along(path, obs, arm, ready, grasp, min_jerk(local / move_s))]}, "gripper": {arm: open_g}}
+            if not targets:
+                targets.update(grasp_targets(model, data, arm))
+                state["ik_targets"] = {k: v for k, v in targets.items()}
+                print(f"[grasp ik] {arm} arm: bin {targets['bin']}, joint margin {targets['joint_margin_deg']:.1f} deg, clearance {targets['clearance_mm']:.1f} mm, {targets['n_solutions']} clear solutions")
+            return {"mode": "arms", "arm_targets": {arm: [float(v) for v in _along(path, obs, arm, targets["ready_q"], targets["grasp_q"], min_jerk(local / move_s))]}, "gripper": {arm: open_g}}
         if kind == "settle":
             return {"mode": "arms", "gripper": {arm: open_g}}
         close_cmd = {"position": 0.0, "max_force": float(force)}
@@ -421,7 +431,7 @@ def make_grasp_lift_stage(model, data, force, lift_m=0.10, task_cfg=TASK_CFG, mo
             return {"mode": "arms", "gripper": {arm: close_cmd}}
         if state["q_lift"] is None:
             state["q_lift"] = ik_lift()
-        q = grasp + (state["q_lift"] - grasp) * (min_jerk(local / lift_s) if kind == "lift" else 1.0)
+        q = targets["grasp_q"] + (state["q_lift"] - targets["grasp_q"]) * (min_jerk(local / lift_s) if kind == "lift" else 1.0)
         if kind == "end" and local >= end_s - 0.05 and state["summary"] is None:
             state["summary"] = _lift_summary(state, force, lift_m)
         return {"mode": "arms", "arm_targets": {arm: [float(v) for v in q]}, "gripper": {arm: close_cmd}}

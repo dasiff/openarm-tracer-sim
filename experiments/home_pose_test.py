@@ -10,7 +10,7 @@ hotplate and both grippers, and the optional random variation of the home pose.
      touches the battery pack);
    - at the handoff both arms are within the ARMS tolerance of the configured home pose, with the fingers open;
    - the smallest distances of the moving arm parts to the bench, the beaker and hotplate, the torso, the pedestal, the base, the neck, the battery pack and the other arm
-     over ARMS, CORRECT_ARMS, NECK and DONE stay above the minimums below (they are printed);
+     over ARMS, PEDESTAL, DRIVE, CREEP_IN, NECK and DONE stay above the minimums below (they are printed);
    - the neck framing: all points (beaker and hotplate corners, both grippers' TCP, hand and finger tips) are inside the image with the 10 % margin;
      rays from the eagle camera to the beaker's and the hotplate's corners and centres are not blocked by any part of the robot.
 2. The variation, kinematics only: with the variation off the home pose is exactly the configured one; with +-3 degrees per joint, for 10 seeds, the
@@ -51,7 +51,7 @@ from src.task_config import EPISODE_CFG, STAGING_CFG, TASK_CFG  # noqa: E402
 results = []
 MIN_CLEARANCE = {"bench": 0.040, "hotplate+beaker": 0.040, "torso": 0.030, "pedestal": 0.030, "base": 0.030, "neck": 0.040, "battery": 0.040, "other arm": 0.040}   # m, in ARMS and after
 # (the torso value is 30 mm because the first ARMS tick is the old hanging rest pose, 39 mm from the torso; the home pose itself is 84 mm)
-PHASES = ("ARMS", "CORRECT_ARMS", "NECK", "DONE")
+PHASES = ("ARMS", "PEDESTAL", "DRIVE", "CREEP_IN", "NECK", "DONE")     # the arms are at home (or moving there) in all of them; the clearance minimums apply to all
 
 
 def check(name, ok, detail=""):

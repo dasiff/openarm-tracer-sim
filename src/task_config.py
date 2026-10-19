@@ -24,9 +24,9 @@ The dictionaries and who reads them:
 Entries marked NEW in the comments of STAGING_CFG were chosen recently and are not yet approved. All numbers are choices for this
 simulation, not measurements of the real hardware.
 
-Staging sequence (built in src/staging_source.py from STAGING_CFG): DRIVE to the staging pose -> PEDESTAL to pedestal_q ->
-ARMS (both arms) to the home pose -> NECK frames the beaker, the hotplate and both grippers -> HANDOFF (the vision-language-action (VLA) policy takes over the arm from here).
-The base and the arms never move at the same time.
+Staging sequence (built in src/staging_source.py from STAGING_CFG): ARMS (both arms) to the home pose at the spawn, in open space, with a clearance check -> PEDESTAL to pedestal_q ->
+DRIVE to the approach spot (staging_approach_xy) with the arms at home -> CREEP_IN to the staging pose -> NECK frames the beaker, the hotplate and both grippers -> HANDOFF (the
+vision-language-action (VLA) policy takes over the arm from here). The arms stay at home at all times except during manipulation. The base and the arms never move at the same time.
 
 World frame: the bench is centred on the origin (top z = 0.96, x +-2.2, y +-0.8). The robot faces its own
 +x. The staging pose is on the +y side of the bench, facing -y (yaw = -90 deg).
@@ -70,10 +70,9 @@ TASK_CFG = {
     # (cap), pedestal +-4.2 cm; the finder's tolerance (distance to the edge of the valid region) is 16 cm. The chassis is 12.6 cm under the bench top, the torso column 21.5 cm behind its edge.
     # (Before: (0.7500, 1.2213), pedestal 0.0452, 8 cm from the bench edge, for the old 25 to 60 % band and the solid bench.)
     "staging_xy": (0.6850, 1.0150),        # base_link origin, m
-    # Arms-first spot (2026-10-19): at the staging pose the straight joint-space ARMS move sweeps the fingers through the bench top (measured: -95 mm at the staging pose, +56 mm at this
-    # spot, y 1.2213, the old staging spot; the home pose itself clears the top by 99.5 mm at the staging pose). So DRIVE, PEDESTAL and ARMS happen here and the base then creeps to the staging
-    # pose with the arms at home (staging phase CREEP_IN). None = no creep: DRIVE goes straight to the staging pose and ARMS runs there.
-    "staging_arms_xy": (0.6850, 1.2213),
+    # Approach spot (2026-10-19): the staging pose is under the open bench, so DRIVE (at normal speed, arms at home) ends here, 21 cm behind it (y 1.2213, the old staging spot), and the
+    # staging phase CREEP_IN then goes the last 21 cm straight at creep speed with the clearance and lean checks running every tick. None = DRIVE goes straight to the staging pose.
+    "staging_approach_xy": (0.6850, 1.2213),
     "staging_yaw": math.radians(-90.0),    # facing the bench
     "pedestal_q": 0.0800,                  # pedestal_lift command, m of height above the collapsed pedestal (0 = collapsed, 0.418 = raised); the torso is 0.3048 + 0.08 = 0.385 m above the pedestal base
     "arm": "left",                         # the arm of the task's scripted grasp poses below (LEGACY: staging now moves both arms to home)
@@ -327,15 +326,16 @@ STAGING_CFG = {
     "drive_settle_s": 0.3,                 # the arrival must hold this long with the base at rest
     "drive_max_reapproach": 3,             # corrective re-approaches before DRIVE gives up (-> the episode is STAGING_FAILED)
     "drive_timeout": 120.0,                # s
-    # Pose corrections after PEDESTAL and after ARMS (the pedestal and arm moves push the base off its pose): if the base is outside
-    # drive_pos_tol / drive_yaw_tol it is moved back. NEW values (not from the earlier approved set):
-    "correction_aim_frac": 0.5,            # the corrections go to within this fraction of the tolerance (aim for the centre, not the edge)
-    "correction_timeout": 60.0,            # s per correction
-    "correction_arms_max_pos": 0.02,       # m: with the arm extended, a base error above this fails the episode (STAGING_FAILED) instead of moving
-    "correction_arms_max_yaw": math.radians(2.0),   # rad: same for yaw (2 deg = the layout search's verified base-perturbation range)
-    "correction_arms_min_base_clearance": 0.05,     # m: base to bench, checked every tick of the extended-arm correction (it is 0.08 at the staging pose)
-    "correction_arms_min_arm_clearance": 0.03,      # m: the task arm to the bench, same check
-    # CREEP_IN (only with TASK_CFG["staging_arms_xy"]): from the arms-first spot to the staging pose with the arms at home, at creep speed, same clearance minimums as above
+    # Staging order since 2026-10-19 (David): the arms stay at home at all times except during manipulation, so ARMS and PEDESTAL come first, at the spawn in open space, then DRIVE
+    # and CREEP_IN with the arms out. The pose corrections after the pedestal and arm moves that used to be here are gone (nothing moves the base after the drive any more).
+    "correction_aim_frac": 0.5,            # the creep goes to within this fraction of the tolerance (aim for the centre, not the edge)
+    "correction_arms_max_yaw": math.radians(2.0),   # rad: the largest yaw error the creep controller turns away before it moves (2 deg = the layout search's verified base-perturbation range)
+    "correction_arms_min_base_clearance": 0.05,     # m: base to anything in the scene, checked every few ticks while driving (DRIVE and CREEP_IN)
+    "correction_arms_min_arm_clearance": 0.03,      # m: the arms (forearms and hands included) to anything in the scene, same check
+    "arms_open_space_min_clearance": 0.10,          # m: the arms raising to home at the spawn must stay this far from everything (checked along the whole path before the first move, then every few ticks)
+    "drive_max_lean_deg": 1.0,                      # deg: the base's tilt while it drives with the arms out (the pedestal lift test's bound, experiments/pedestal_lift_test.py); above it the staging fails
+    "watch_every_ticks": 5,                         # the clearance monitor runs every this many control ticks
+    # CREEP_IN (only with TASK_CFG["staging_approach_xy"]): from the approach spot to the staging pose with the arms at home, at creep speed, same clearance minimums as above
     "creep_in_max_pos": 0.35,              # m: the largest along-heading travel (the arms-first spot is 0.21 m behind the staging pose)
     "creep_in_timeout": 90.0,              # s (0.21 m at the creep speed of 0.02 m/s takes about 11 s plus the ramps)
     "creep_in_trace_mm": 10.0,             # mm of travel between the clearance samples kept in the correction record's "trace"

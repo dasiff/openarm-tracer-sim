@@ -44,7 +44,7 @@ from src.stance_finder import region_scores  # noqa: E402
 from src.task_config import STANCE_CFG, STANCE_REQUIREMENTS as REQ  # noqa: E402
 
 CELL = (480, 360)                      # width, height of one view
-HEADER_H = 250
+HEADER_H = 306
 GREEN, RED, GREY, WHITE = (60, 190, 60), (60, 60, 230), (170, 170, 170), (255, 255, 255)      # BGR
 
 
@@ -70,14 +70,14 @@ def views(ev, st, targets):
     mujoco.mj_forward(m, d)
     heading = math.degrees(st[2])
     focus = np.mean([d.body("openarm_left_hand_tcp").xpos, d.body("openarm_right_hand_tcp").xpos, d.body("task_beaker").xpos, d.body("task_hotplate").xpos], axis=0)
-    focus[2] = 0.5 * (focus[2] + float(ev.ctx.top))
+    focus[2] = float(ev.ctx.top) + 0.40                      # up so that the neck and the eagle camera are in the picture too
     out = {}
     r = mujoco.Renderer(m, CELL[1], CELL[0])
     for name, az in (("front", heading + 180.0), ("side", heading - 90.0)):
         cam = mujoco.MjvCamera()
         cam.type = mujoco.mjtCamera.mjCAMERA_FREE
         cam.lookat[:] = focus
-        cam.distance, cam.azimuth, cam.elevation = 1.35, az, -18.0
+        cam.distance, cam.azimuth, cam.elevation = 1.9, az, -15.0
         r.update_scene(d, camera=cam)
         out[name] = r.render().copy()
     r.update_scene(d, camera="eagle_cam")
@@ -115,7 +115,8 @@ def header(title, note, r):
         (f"beaker hidden {100 * oc['beaker_hidden_frac']:.1f} %  (limit {100 * lim['beaker']:.0f} %)", ok_b),
         (f"hotplate hidden {100 * oc['hotplate_hidden_frac']:.1f} %  (limit {100 * lim['hotplate']:.0f} %)", ok_h),
         (f"framing slack {100 * r['framing_slack']:.1f} %  (>= {100 * REQ['framing_min_slack']:.0f} %; {r['framing_limit']})", r["framing_slack"] >= REQ["framing_min_slack"]),
-        (f"arms to hotplate+beaker {r['arms_to_hotplate_and_beaker_mm']:.0f} mm, fingers to hotplate {r['fingers_to_hotplate_mm']:.0f} mm  (>= 40)", min(r["arms_to_hotplate_and_beaker_mm"], r["fingers_to_hotplate_mm"]) >= 40.0),
+        (f"arms / fingers to hotplate {r['arms_to_hotplate_and_beaker_mm']:.0f} / {r['fingers_to_hotplate_mm']:.0f} mm  (>= 40)", min(r["arms_to_hotplate_and_beaker_mm"], r["fingers_to_hotplate_mm"]) >= 40.0),
+        (f"arms to a beaker placed on it {r['arms_to_placed_beaker_mm']:.0f} mm  (>= 40)", r["arms_to_placed_beaker_mm"] is not None and r["arms_to_placed_beaker_mm"] >= 40.0),
         (f"fingers to bench {r['fingers_to_bench_mm']:.0f} mm  (>= 40)", r["fingers_to_bench_mm"] >= 40.0),
         (f"neck spread {r['neck_spread']:.3f} rad  (<= {REQ['neck_max_spread']})", r["neck_spread"] <= REQ["neck_max_spread"]),
         (f"joint margin {r['joint_margin_deg']:.0f} deg  (>= 10)", r["joint_margin_deg"] >= 10.0),

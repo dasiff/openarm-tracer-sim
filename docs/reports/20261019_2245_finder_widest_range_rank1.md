@@ -29,7 +29,7 @@ Notes:
 ## What changed
 - `STANCE_REQUIREMENTS` (`src/task_config.py`) has `placed_beaker_min_clearance` 0.040 m. `StanceChecks.requirements` checks it (cheap, right after the home clearance); it is a finder requirement (selection and xy region), a search margin and a `home_pose_test` check (new check: nominal home at the staging stance).
 - Ranking (`experiments/stance_from_map.py`, design plan §3.4): among candidates with a passing range, the widest range first, the middle of that range as the height (the nearest passing grid height if the middle falls between two and fails), ties by tolerance, then the IK verification. Runs are split where a grid height is skipped. Recorded in §3.4.
-- Not yet rerun with the new requirement: `home_pose_test` (it passes for pose A on the placed beaker? A is at -2 mm, so it will fail that new check, as the comparison shows) and the home pose search (still on `evals.jsonl` / v2 ranks).
+- Not rerun with the new requirement: `home_pose_test` (pose A is at -2 mm to the placed beaker, so it will fail the new check, as the comparison shows; it also still fails the occlusion and framing checks) and the home pose search (ranks still come from `evals.jsonl`, the v2 search).
 - Cost: finder run 23 min (1404 s, fewer candidates reach the slow checks); log `data/logs/home_search_finder1_widest_range_20261019_221323.log`; folder `data/home_pose_search/search_rank1_widest_range/` (summary.json, open_b45_selected.json, images at_chosen_stance/).
 
 ## Comparison images (where to find them)

@@ -80,7 +80,7 @@ Built once per arm and approach direction, saved.
   - f. Margins: erode horizontally by the base's stopping error, plus a 1 cm margin in all directions for pedestal settling and arm tracking error. Stand-in for the stopping error: 1 cm and 1 deg (the sim's own pose-correction thresholds); the real value is a hardware question (§11). Erosion also grows every real interior hole by the same margin. Heading error is handled in the stance finder (3.4). Vertical travel is handled by path sampling (3.3), not margins.
   - g. Keep the cubes as the map; the stance finder slices cubes. Wrap a surface only for visualization. Map files live in git-ignored data/ with a staleness hash (model, settings, sampler version); only the build settings are committed (`GRASP_MAP_CFG` in `src/task_config.py`). [DECIDED 2026-10-16]
 
-### 3.2 Pour map [DECIDED]
+### 3.2 Pour map [DECIDED; build is LATER]
 
 - Built like the grasp maps, but a cube counts only if reachable at every tilt from 0 to 120 deg (checked every 15 deg), tilt relative to the approach direction.
 - Sample both arms together: pouring arm across the tilt range, holding arm in its holding pose. Count only cubes with no arm-arm collision.

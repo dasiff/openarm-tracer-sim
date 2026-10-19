@@ -73,6 +73,10 @@ TASK_CFG = {
     # robot changes. (History: (0.750, 1.221) pedestal 0.0452 for the old band and the solid bench; (0.685, 1.015) pedestal 0.08 chosen by hand from the first finder run, which failed the home
     # clearance (32 mm), the eagle view and the neck repeatability checks.)
     "staging_xy": (0.6550, 0.9950),        # base_link origin, m (finder output)
+    # Approach spot: the staging pose is under the open bench, so DRIVE (at normal speed, arms at home) ends this far behind it along its heading (0.2063 m: the old staging spot, where the straight
+    # arm move was verified at the old stance) and the staging phase CREEP_IN covers the last stretch at creep speed with the clearance and lean checks running every tick. None or 0 = DRIVE
+    # goes straight to the staging pose. Not finder output (a staging setting).
+    "staging_approach_back_m": 0.2063,
     "staging_yaw": math.radians(-90.0),    # facing the bench
     "pedestal_q": 0.1100,                  # pedestal_lift command, m of height above the collapsed pedestal (0 = collapsed, 0.418 = raised); the torso is 0.3048 + 0.11 = 0.415 m above the pedestal base (finder output)
     "arm": "left",                         # the arm of the task's scripted grasp poses below (LEGACY: staging now moves both arms to home)

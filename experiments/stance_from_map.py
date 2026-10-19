@@ -38,7 +38,7 @@ from src import robot_specs  # noqa: E402
 from src.furniture_map import FurnitureMap  # noqa: E402
 from src.reach_map import load_map  # noqa: E402
 from src.stance_finder import find_stances  # noqa: E402
-from src.task_config import FURNITURE_CFG, STANCE_CFG  # noqa: E402
+from src.task_config import BEAKER_CFG, FURNITURE_CFG, STANCE_CFG  # noqa: E402
 
 CASES = {
     "solid": {},
@@ -46,7 +46,7 @@ CASES = {
     "solid_edge8": {"edge_cm": 8.0},
     "open_edge8": {"open_bench": True, "edge_cm": 8.0},
     # the grasp band 45 to 60 % of the beaker's height (David 2026-10-19), open bench, objects where they are; the open fingers must clear the bench and the hotplate by 1 cm
-    "open_b45": {"open_bench": True, "fracs": (0.45, 0.50, 0.55, 0.60), "hand_clearance": 0.01},
+    "open_b45": {"open_bench": True, "fracs": tuple(round(float(f), 2) for f in np.arange(BEAKER_CFG["grasp_band"][0], BEAKER_CFG["grasp_band"][1] + 1e-9, 0.05)), "hand_clearance": 0.01},
 }
 HEADINGS = list(range(-150, -29, 5))
 log = S.log

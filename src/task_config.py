@@ -64,9 +64,14 @@ TASK_CFG = {
 
     # --- from experiments/beaker_hotplate_layout_search.py (results in data/beaker_hotplate_layout/); re-run it if the
     # --- objects, spawn, pedestal or the grasp orientation constraint change ---
-    "staging_xy": (0.7500, 1.2213),        # base_link origin, m; 8 cm from the bench edge (base front to bench top edge)
+    # Staging stance since 2026-10-19 (David): from the reachability map (design plan 3.4, experiments/stance_from_map.py, case open_b45): the OPEN bench (TASK_CFG bench_open), the objects where
+    # they are, the best IK-verified stance at heading -90 deg for the grasp band 45 to 60 % (BEAKER_CFG["grasp_band"]): all 12 points (the band's grasp, set-down and 10 cm above the set-down) solve with
+    # the left arm, collision-free, the open fingers at least 16 mm from the bench and the hotplate, joint margin 22 deg, xy tolerance at least 8 cm (the check's cap), heading at least +-8 deg
+    # (cap), pedestal +-4.2 cm; the finder's tolerance (distance to the edge of the valid region) is 16 cm. The chassis is 12.6 cm under the bench top, the torso column 21.5 cm behind its edge.
+    # (Before: (0.7500, 1.2213), pedestal 0.0452, 8 cm from the bench edge, for the old 25 to 60 % band and the solid bench.)
+    "staging_xy": (0.6850, 1.0150),        # base_link origin, m
     "staging_yaw": math.radians(-90.0),    # facing the bench
-    "pedestal_q": 0.0452,                  # pedestal_lift command, m of height above the collapsed pedestal (0 = collapsed, 0.418 = raised); the torso is 0.3048 + 0.0452 = 0.35 m above the pedestal base (the old model's -0.2 stage command)
+    "pedestal_q": 0.0800,                  # pedestal_lift command, m of height above the collapsed pedestal (0 = collapsed, 0.418 = raised); the torso is 0.3048 + 0.08 = 0.385 m above the pedestal base
     "arm": "left",                         # the arm of the task's scripted grasp poses below (LEGACY: staging now moves both arms to home)
 
     # --- Home pose ("waiter pose"): where the staging ARMS phase puts both arms and where the handoff happens. PLACEHOLDER until the
@@ -113,6 +118,10 @@ BEAKER_CFG = {
     "contact_solref": (0.005, 1.0),        # the same softness the finger geoms have in the robot model, so only the friction changes
     "contact_solimp": (0.9, 0.95, 0.001, 0.5, 2.0),
     "gripper_geoms": ("hand_collision", "left_finger_collision", "right_finger_collision"),   # per hand: "openarm_<side>_" + these
+    # Grasp band (David 2026-10-19; design plan 5): side grasps pinch the beaker between these heights, as fractions of its height above the bottom. The lower end is above the empty
+    # beaker's centre of mass (43 % of the height; the liquid only lowers it, 30 % with the 100 g liquid setting), so a grip never sits below it, and the upper end stays away from the
+    # rim. It was 25 to 60 % until then. The reachability map, the stance finder and the demo generator take their grasp heights from it (5 % steps in the stance checks).
+    "grasp_band": (0.45, 0.60),
 }
 
 # Gripper force cap per object, N per finger (the loop's "max_force" of a gripper command, at most robot_specs.ARM_ACTUATOR_SPECS["fingers"]["force_limit"]).

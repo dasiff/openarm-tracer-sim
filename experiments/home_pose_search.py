@@ -17,13 +17,14 @@ least 20 cm) and spread toward the sides (at least 15 cm from the centre line, t
 Requirements, each as a margin that is positive when it is met, in units of the requirement's own limit (1.0 is one limit's worth of slack):
     framing      (slack - 10 %) / 10 %: the largest worst-case margin any neck pose can give for the beaker's and hotplate's corners and both grippers (tool point, hand, finger tips); 10 % required
     occlusion    the largest radius r (0, 2.5, 5, 7.5, 10, 15, 20, 30 mm) around each of the 18 target points (beaker and hotplate: 8 corners and the centre) such that every ray from the eagle
-                 camera, at the neck's framing pose, to the points of the circle of radius r is not blocked by any part of the robot, divided by 20 mm; if a ray to a point itself is blocked: minus the share of the 18 points that are blocked (-1/18 to -1)
+                 camera, at the neck's framing pose, to the points of the circle of radius r is not blocked by any part of the robot, divided by 20 mm; if a ray to a point itself is blocked: minus the shift of that sight line (in units of 20 mm) that gets it clear, the worst point's, and 0.02 for each blocked point
     clearance    (distance - minimum) / minimum of every moving arm part to: the bench, the hotplate and the beaker where it stands (40 mm), the torso (30), pedestal (30), base (30), neck (40),
                  battery (40) and the other arm (40) (home_pose_test's minimums); the fingers alone to the bench and the hotplate (40); every arm part to a beaker placed on the hotplate (40)
     joint        (smallest distance of any joint of the pose to its limit, degrees - 10) / 10
     neck         (0.06 - spread) / 0.06: the neck framing's repeatability under 0.1 degree of arm noise
 The score of a pose is the smallest of all these margins at its best pedestal height; the search maximizes it (with 2 % of the mean margin added as a tie-break, so that it has a direction when the smallest margin is stuck) (a simple evolution strategy: samples around the mean of the best poses of the
-generation, step sizes shrinking, starting from pose C of experiments/home_pose_candidates.py).
+generation, step sizes shrinking; four runs of a quarter of the time each, from pose C of experiments/home_pose_candidates.py, from pose B, from a C with the forearms turned out, and from the
+best pose found so far). The stance's offset from the current staging stance (+-6 cm in x and y) is part of what is searched, since it moves the hand relative to the beaker's and the hotplate's line of sight.
 """
 
 import argparse
@@ -52,10 +53,11 @@ from src.gripper_geometry import grasp_cfg  # noqa: E402
 from src.neck import set_neck_pose  # noqa: E402
 from src.task_beaker_hotplate import framing_points  # noqa: E402
 
-HEIGHTS = [round(h, 2) for h in np.arange(0.06, 0.2201, 0.02)]       # pedestal commands tried (the finder's valid range at this stance ends near 0.23)
-LO = np.array([0.0, -30.0, -35.0, 10.0, -30.0, -35.0, -80.0])         # sampling bounds, degrees (j2 at most 0: its upper limit is +10 deg; j4 at least 10 and the joints' limits less 10 deg)
-HI = np.array([45.0, 0.0, 35.0, 130.0, 30.0, 35.0, 80.0])
-SIGMA0 = np.array([6.0, 4.0, 8.0, 5.0, 5.0, 5.0, 8.0])                 # first step sizes, degrees
+HEIGHTS = [round(h, 2) for h in np.arange(0.06, 0.2401, 0.02)]       # pedestal commands tried (the finder's valid range at this stance ends near 0.23)
+# The genome is the 7 joints (degrees) and the stance's offset from the current staging stance, dx and dy in cm (+-6: the finder's tolerance there is 14.9 cm; the finder rerun grades the real region).
+LO = np.array([0.0, -30.0, -35.0, 10.0, -30.0, -35.0, -80.0, -6.0, -6.0])         # sampling bounds (j2 at most 0: its upper limit is +10 deg; j4 at least 10 and the joints' limits less 10 deg)
+HI = np.array([45.0, 0.0, 35.0, 130.0, 30.0, 35.0, 80.0, 6.0, 6.0])
+SIGMA0 = np.array([9.0, 5.0, 12.0, 7.0, 7.0, 7.0, 12.0, 2.5, 2.5])                 # first step sizes
 OCC_RADII = (0.0, 0.0025, 0.005, 0.0075, 0.010, 0.015, 0.020, 0.030)   # m
 CAP = 3.0                                                              # margins are capped here
 OWN_PARTS = ("openarm_", "neck_", "pedestal_", "battery", "base_link")
@@ -69,7 +71,12 @@ class Search:
         m = self.ev.m
         self.C = grasp_cfg(m, "left")
         self.stance0 = HPC.CURRENT_STANCE
+        self.shift = (0.0, 0.0)                                           # (dx, dy) of the stance being evaluated, metres
         self.base_geoms = None
+
+    def stance(self, h):
+        """The stance being evaluated: the current staging stance shifted by self.shift, at pedestal command h."""
+        return (self.stance0[0] + self.shift[0], self.stance0[1] + self.shift[1], self.stance0[2], h)
 
     # ---- hard conditions
     def geometry(self, stance):
@@ -126,9 +133,23 @@ class Search:
                     return True
             return False
 
-        n_blocked = sum(blocked(p) for p in pts.values())
-        if n_blocked:
-            return -n_blocked / len(pts), blocker                                          # graded: fewer blocked points is better (-1/18 ... -1)
+        need = []                                                                          # for each blocked target point: how far its sight line has to move to get clear
+        for p in pts.values():
+            if not blocked(p):
+                continue
+            v = np.asarray(p) - cpos
+            v /= np.linalg.norm(v)
+            u1 = np.cross(v, [0.0, 0.0, 1.0])
+            u1 /= np.linalg.norm(u1)
+            u2 = np.cross(v, u1)
+            r_need = 0.12
+            for r in (0.0025, 0.005, 0.0075, 0.010, 0.015, 0.020, 0.030, 0.045, 0.06, 0.09, 0.12):
+                if any(not blocked(np.asarray(p) + r * (math.cos(t) * u1 + math.sin(t) * u2)) for t in np.linspace(0, 2 * math.pi, 8, endpoint=False)):
+                    r_need = r
+                    break
+            need.append(r_need)
+        if need:
+            return -max(0.05, max(need) / 0.020) - 0.02 * len(need), blocker               # continuous: the larger shift (in units of 20 mm) and a little for each blocked point
         best = OCC_RADII[-1]
         for p in pts.values():
             v = np.asarray(p) - cpos
@@ -176,10 +197,12 @@ class Search:
 
     def score(self, q_deg, log_fh=None):
         """Evaluates a pose: the hard conditions, then the margins at the pedestal heights; returns the record (best score over the heights)."""
-        HPC.set_home(q_deg)
+        q_deg = np.asarray(q_deg, float)
+        HPC.set_home(q_deg[:7])
         self.ev.refresh_home()
-        rec = {"q_deg": [float(v) for v in q_deg]}
-        g = self.geometry((*self.stance0[:3], 0.12))
+        self.shift = (0.01 * q_deg[7], 0.01 * q_deg[8])
+        rec = {"q_deg": [float(v) for v in q_deg[:7]], "offset_cm": [float(q_deg[7]), float(q_deg[8])]}
+        g = self.geometry(self.stance(0.12))
         rec["geometry"] = g
         viol = self.violation(g)
         if viol > 0:
@@ -187,7 +210,7 @@ class Search:
         else:
             rows = []
             for h in HEIGHTS:
-                st = (*self.stance0[:3], h)
+                st = self.stance(h)
                 mg, _ = self.cheap(st)
                 rows.append((min(mg.values()), h, mg))
             rows.sort(key=lambda r: -r[0])
@@ -195,7 +218,7 @@ class Search:
             for cheap_min, h, mg in rows[:3]:
                 if cheap_min < -0.5:
                     break
-                st = (*self.stance0[:3], h)
+                st = self.stance(h)
                 mg2, info = self.expensive(st, cheap_min)
                 allm = {**mg, **mg2}
                 sc = min(allm.values())
@@ -220,28 +243,38 @@ def search(args):
     out.mkdir(parents=True, exist_ok=True)
     S = Search()
     rng = np.random.default_rng(args.seed)
-    mean = np.array(HPC.CANDIDATES["C"], float)
-    sigma = SIGMA0.copy()
+    starts = {"C": np.r_[HPC.CANDIDATES["C"], 0.0, 0.0], "B": np.r_[HPC.CANDIDATES["B"], 0.0, 0.0], "C_wide": np.r_[(15, -5, -6, 132, 0, 0, 25), 0.0, 0.0]}
     t0 = time.time()
-    best_all = None
+    overall = None
+    names = list(starts) + ["best"]
+    per = 60 * args.minutes / len(names)
     with open(out / "evals.jsonl", "a") as fh:
-        rec = S.score(mean, fh)
-        print(f"start (pose C): score {rec['score']:+.3f} ({rec.get('limiting')}) stage {rec['stage']}", flush=True)
-        best_all = (rec["key"], mean.copy(), rec)
-        gen = 0
-        while time.time() - t0 < 60 * args.minutes:
-            gen += 1
-            pop = [np.clip(mean + sigma * rng.standard_normal(7), LO, HI) for _ in range(args.pop)]
-            recs = [S.score(q, fh) for q in pop]
-            order = np.argsort([-r["key"] for r in recs])
-            parents = [pop[i] for i in order[:max(2, args.pop // 4)]]
-            if recs[order[0]]["key"] > best_all[0]:
-                best_all = (recs[order[0]]["key"], pop[order[0]].copy(), recs[order[0]])
-            mean = 0.5 * np.mean(parents, axis=0) + 0.5 * best_all[1]
-            sigma = np.maximum(sigma * 0.93, 0.8)
-            full = sum(r["stage"] == "full" for r in recs)
-            print(f"gen {gen:2d} ({(time.time() - t0) / 60:4.1f} min): best of generation {recs[order[0]]['score']:+.3f}, overall {best_all[2]['score']:+.3f} ({best_all[2].get('limiting')}) at q {np.round(best_all[1], 1).tolist()} "
-                  f"height {best_all[2].get('height')}; {full}/{len(recs)} fully evaluated, {sum(r['stage'] == 'hard' for r in recs)} broke a hard condition", flush=True)
+        for si, name in enumerate(names):
+            mean = overall[1].copy() if name == "best" else starts[name].copy()
+            sigma = SIGMA0.copy()
+            best_run = None
+            ts = time.time()
+            rec = S.score(mean, fh)
+            best_run = (rec["key"], mean.copy(), rec)
+            print(f"[{name}] start: score {rec['score']:+.3f} ({rec.get('limiting')}) stage {rec['stage']}", flush=True)
+            gen = 0
+            while time.time() - ts < per:
+                gen += 1
+                pop = [np.clip(mean + sigma * rng.standard_normal(9), LO, HI) for _ in range(args.pop)]
+                recs = [S.score(q, fh) for q in pop]
+                order = np.argsort([-r["key"] for r in recs])
+                parents = [pop[i] for i in order[:max(2, args.pop // 4)]]
+                if recs[order[0]]["key"] > best_run[0]:
+                    best_run = (recs[order[0]]["key"], pop[order[0]].copy(), recs[order[0]])
+                mean = 0.5 * np.mean(parents, axis=0) + 0.5 * best_run[1]
+                sigma = np.maximum(sigma * 0.94, SIGMA0 * 0.1)
+                full = sum(r["stage"] == "full" for r in recs)
+                br = best_run[2]
+                print(f"[{name}] gen {gen:2d} ({(time.time() - t0) / 60:4.1f} min): generation best {recs[order[0]]['score']:+.3f}, run best {br['score']:+.3f} ({br.get('limiting')}) at q {np.round(best_run[1][:7], 1).tolist()} "
+                      f"offset {np.round(best_run[1][7:], 1).tolist()} cm height {br.get('height')}; {full}/{len(recs)} fully evaluated, {sum(r['stage'] == 'hard' for r in recs)} broke a hard condition", flush=True)
+            if overall is None or best_run[2]["score"] > overall[2]["score"]:
+                overall = best_run
+            print(f"[{name}] run done: best score {best_run[2]['score']:+.3f}; overall best {overall[2]['score']:+.3f}", flush=True)
     print("SEARCH DONE", flush=True)
 
 
@@ -266,9 +299,10 @@ def report(args):
     for rank, r in enumerate(best, 1):
         HPC.set_home(r["q_deg"])
         ev = HPC.Evaluator()
-        st = (*HPC.CURRENT_STANCE[:3], r["height"])
+        dx, dy = r["offset_cm"]
+        st = (HPC.CURRENT_STANCE[0] + 0.01 * dx, HPC.CURRENT_STANCE[1] + 0.01 * dy, HPC.CURRENT_STANCE[2], r["height"])
         full = ev.full(st, out_png=out / f"rank{rank}")
-        print(f"=== rank {rank}: left arm {np.round(r['q_deg'], 1).tolist()} deg, pedestal {r['height']}, score {r['score']:+.3f} (limited by {r['limiting']})\n" + HPC.fmt_full(full), flush=True)
+        print(f"=== rank {rank}: left arm {np.round(r['q_deg'], 1).tolist()} deg, stance offset {r['offset_cm']} cm, pedestal {r['height']}, score {r['score']:+.3f} (limited by {r['limiting']})\n" + HPC.fmt_full(full), flush=True)
         print("  margins (1.0 = one limit's worth): " + ", ".join(f"{k} {v:+.2f}" for k, v in sorted(r["margins"].items(), key=lambda kv: kv[1])), flush=True)
         print(f"  gripper geometry: {({k: round(v, 3) for k, v in r['geometry'].items()})}", flush=True)
         summary.append({"rank": rank, **r, "full": full})

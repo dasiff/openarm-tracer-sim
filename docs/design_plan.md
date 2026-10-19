@@ -74,7 +74,7 @@ Built once per arm and approach direction, saved.
 - Build steps:
   - a. IK flood fill (revised 2026-10-16, replaces random sampling of the whole joint space, which yields only 0.49 % level poses): a quick random sample of joint vectors that meet the rules gives a convex outer bound and spread-out seeds; with the home pose point as one more seed, each frontier voxel centre is solved by IK with the grasp rule (analytic Jacobian, `src/arm_kinematics.py`, `src/reach_map.py`), warm-started from its reachable neighbour; a success queues the neighbours, a failure is retried from 5 fresh random starts and then marked unreachable. Voxels outside the outer bound are skipped. Validation: random level poses must land in reachable voxels.
   - b. Mark the 5 mm voxels containing kept samples.
-  - c. Holes: find every small empty pocket enclosed by reachable cubes. Test each with more inverse kinematics: starting guesses from the configurations that reached the neighbouring voxels (with noise), plus random ones, and a few orientations within the tolerance. Any success -> flood fill gap, fill it. All fail -> REAL hole, keep it. Never fill holes blindly (no blind morphological closing). The B2.3 pilot found 2744 enclosed pockets (4470 voxels) in one map, most of them single voxels.
+  - c. Holes (revised 2026-10-19, David: no IK hole test): an enclosed unreached pocket (6-connected, not connected to the outside) whose bounding box is at most `hole_fill_max_m` (1 cm, 2 voxels) along every axis is filled without any IK test (`fill_small_pockets`, `src/reach_map.py`); anything larger is kept as a real hole. (Before: every pocket was tested with more IK from the neighbours' joint vectors, random starts and orientations within the tolerance. The B2.3 pilot found 2744 enclosed pockets (4470 voxels) in one map, most of them single voxels.) No blind morphological closing.
   - d. If many gaps needed filling, raise the number of retries and the outer bound's sample size instead.
   - e. Cube rule: a 1 cm cube counts only if all 8 of its 5 mm sub-voxels are reachable. [DECIDED 2026-10-16]
   - f. Margins: erode horizontally by the base's stopping error, plus a 1 cm margin in all directions for pedestal settling and arm tracking error. Stand-in for the stopping error: 1 cm and 1 deg (the sim's own pose-correction thresholds); the real value is a hardware question (§11). Erosion also grows every real interior hole by the same margin. Heading error is handled in the stance finder (3.4). Vertical travel is handled by path sampling (3.3), not margins.
@@ -121,6 +121,8 @@ B2.3 pilot result (2026-10-16, current arm geometry, to be redone after B1c; lef
 ### 4.1 Test task [DECIDED]
 
 Beaker and hotplate at opposite ends of the same central bench; same surface height.
+
+**Assumption, until the real lab bench is measured (David, 2026-10-19): the bench is open below its top.** Only the top and the four legs are collidable (the four frame rails are removed from the model by a spec hook, `remove_bench_rails` in `src/task_beaker_hotplate.py`), so the base may drive partly under the bench. `TASK_CFG["bench_open"]` is True by default; False gives the solid bench (rails included), and a recording whose recipe has no such key is solid. The furniture map, the stance finder and the experiments follow the setting through the loaded model. Which of the two the real bench is must be measured (§11).
 
 ### 4.2 Pouring scene [DECIDED]
 

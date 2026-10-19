@@ -311,6 +311,25 @@ def report(args):
     print("REPORT DONE", flush=True)
 
 
+def occlusion_area(args):
+    """The pixel-based occlusion (how much of the beaker and the hotplate the robot hides from the eagle camera) of pose A and of the best distinct poses."""
+    out = Path(args.out)
+    rows = []
+    items = [("A", list(HPC.CANDIDATES["A"]), HPC.CURRENT_STANCE, None)]
+    for rank, r in enumerate(load_best(out, args.top), 1):
+        dx, dy = r["offset_cm"]
+        items.append((f"rank{rank}", r["q_deg"], (HPC.CURRENT_STANCE[0] + 0.01 * dx, HPC.CURRENT_STANCE[1] + 0.01 * dy, HPC.CURRENT_STANCE[2], r["height"]), r["score"]))
+    for name, q, st, score in items:
+        HPC.set_home(q)
+        ev = HPC.Evaluator()
+        o = ev.occlusion_area(st)
+        print(f"{name}: stance x {st[0]:.3f} y {st[1]:.3f} pedestal {st[3]:.3f}: beaker {100 * o['beaker_hidden_frac']:.1f} % hidden ({o['beaker_px']} of {o['beaker_px_free']} px), hotplate {100 * o['hotplate_hidden_frac']:.1f} % hidden ({o['hotplate_px']} of {o['hotplate_px_free']} px)", flush=True)
+        rows.append({"name": name, "q_deg": list(map(float, q)), "stance": list(map(float, st)), **o})
+        del ev
+    SFM.save(out / "occlusion_area.json", rows)
+    print("OCCLUSION DONE", flush=True)
+
+
 def finder(args):
     out = Path(args.out)
     best = load_best(out, args.rank)[args.rank - 1]
@@ -325,6 +344,7 @@ def main():
     ap.add_argument("--search", action="store_true")
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--finder", nargs="?", const=1, type=int, default=None)
+    ap.add_argument("--occlusion-area", action="store_true", help="pixel-based occlusion of the beaker and the hotplate for pose A and the best poses")
     ap.add_argument("--minutes", type=float, default=40.0)
     ap.add_argument("--pop", type=int, default=16)
     ap.add_argument("--seed", type=int, default=0)
@@ -337,6 +357,8 @@ def main():
         search(args)
     if args.report:
         report(args)
+    if args.occlusion_area:
+        occlusion_area(args)
     if args.finder is not None:
         finder(args)
 

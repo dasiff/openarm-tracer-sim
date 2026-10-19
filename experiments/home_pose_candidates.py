@@ -269,6 +269,58 @@ class Evaluator:
             del rig, gl
         return out
 
+    def occlusion_area(self, stance):
+        """How much of the beaker and the hotplate the robot hides from the eagle camera at the stance (neck at its framing pose), by pixels.
+
+        Two segmentation renders of the eagle camera (640 x 480): with the scene as it is, and with every geom of the robot made fully transparent (alpha 0 geoms are left out of the
+        scene), so the second shows everything the beaker and the hotplate would show with nothing in front of them. The hidden share of each is 1 - visible pixels / pixels without the robot.
+
+        Returns:
+            dict: "beaker_hidden_frac", "hotplate_hidden_frac" and the pixel counts ("beaker_px", "hotplate_px" with the robot; "beaker_px_free", "hotplate_px_free" without it).
+        """
+        import copy
+        self.chk.place(stance)
+        t1 = self.chk.neck_spread(stance, n=1)["targets"]
+        self.chk.place(stance)
+        m, d = self.m, self.chk.d
+        set_neck_pose(m, d, robot_specs.NECK_SPECS, [t1[n] for n in robot_specs.NECK_SPECS["active_joints"]])
+        mujoco.mj_forward(m, d)
+        root = m.body("base_link").id
+
+        def under_root(b):
+            while b > 0:
+                if b == root:
+                    return True
+                b = int(m.body_parentid[b])
+            return False
+
+        m2 = copy.copy(m)
+        for g in range(m2.ngeom):
+            if under_root(int(m2.geom_bodyid[g])):
+                m2.geom_rgba[g, 3] = 0.0
+        targets = {"beaker": m.body("task_beaker").id, "hotplate": m.body("task_hotplate").id}
+        geom_body = np.asarray(m.geom_bodyid)
+
+        def count(model):
+            r = mujoco.Renderer(model, 480, 640)
+            r.enable_segmentation_rendering()
+            r.update_scene(d, camera="eagle_cam")
+            seg = r.render()
+            r.close()
+            ids, types = seg[:, :, 0], seg[:, :, 1]
+            is_geom = types == int(mujoco.mjtObj.mjOBJ_GEOM)
+            out = {}
+            for name, b in targets.items():
+                out[name] = int((is_geom & np.isin(np.where(is_geom, ids, 0), np.nonzero(geom_body == b)[0])).sum())
+            return out
+
+        with_robot, free = count(m), count(m2)
+        out = {}
+        for name in targets:
+            out[f"{name}_px"], out[f"{name}_px_free"] = with_robot[name], free[name]
+            out[f"{name}_hidden_frac"] = 1.0 - with_robot[name] / max(free[name], 1)
+        return out
+
     def to_pregrasp(self, stance, speed=0.5):
         """The left arm's move from home to the pre-grasp pose (the IK waypoint above and behind the beaker, experiments/grasp_ik_targets.py) at a joint speed limit.
 

@@ -38,7 +38,7 @@ from src import robot_specs  # noqa: E402
 from src.furniture_map import FurnitureMap  # noqa: E402
 from src.reach_map import load_map  # noqa: E402
 from src.stance_finder import find_stances  # noqa: E402
-from src.task_config import STANCE_CFG  # noqa: E402
+from src.task_config import FURNITURE_CFG, STANCE_CFG  # noqa: E402
 
 CASES = {
     "solid": {},
@@ -64,6 +64,33 @@ def finder_rows(points, maps, furniture, rg, qs, cfg):
     for h in HEADINGS:
         out[h] = find_stances(points, maps, furniture, rg, cfg=cfg, headings=[math.radians(h)], pedestal_qs=qs)
     return out
+
+
+def closest_to_edge(furniture, rg, ctx, margin):
+    """How close the base may get to the bench's front edge in this scene (the finder's own blocked map, x 0.5 to 1.3, the robot's side of the bench), for headings -90 and -100 and a few
+    pedestal commands: the smallest base y that is not blocked, then the column's (torso and pedestal) frontmost point and the chassis' to the bench edge, in cm (negative: under the bench top).
+    The column's polygon includes its margin; "column_to_edge_cm_no_margin" does not."""
+    rows = []
+    col = rg.get("column")
+    edge = ctx.bench_edge_y
+    X, Y = np.meshgrid(furniture.origin[0] + (np.arange(furniture.shape[1]) + 0.5) * furniture.res, furniture.origin[1] + (np.arange(furniture.shape[0]) + 0.5) * furniture.res)
+    win = (X > 0.5) & (X < 1.3) & (Y > edge - 0.9) & (Y < edge + 1.0)
+    for h in (-90.0, -100.0):
+        th = math.radians(h)
+        c, s = math.cos(th), math.sin(th)
+        for q in (0.0, 0.1, 0.2, 0.3, 0.418):
+            ker = None if col is None else col(q)
+            ok = win & ~furniture.blocked(th, rg["footprint"], ker)
+            if not ok.any():
+                rows.append({"heading_deg": h, "pedestal_q": q, "found": False})
+                continue
+            i = int(np.argmin(np.where(ok, Y, np.inf)))
+            y0 = float(Y.ravel()[i])
+            front = float(min(s * kx + c * ky for kx, ky in (ker if ker is not None else furniture.arm_radius * np.array([[1.0, 0.0], [0, 1], [-1, 0], [0, -1]])))) + y0
+            chassis = float(min(s * fx + c * fy for fx, fy in rg["footprint"])) + y0
+            rows.append({"heading_deg": h, "pedestal_q": q, "torso_height": rg["base_z"] + rg["torso_z0"] + rg["lift_factor"] * q, "found": True, "base_y": y0, "column_to_edge_cm": 100 * (front - edge),
+                         "column_to_edge_cm_no_margin": 100 * (front - edge + (margin if ker is not None else 0.0)), "chassis_to_edge_cm": 100 * (chassis - edge)})
+    return rows
 
 
 def brief(st):
@@ -98,7 +125,10 @@ def main():
         furniture = FurnitureMap.from_model(m, data, exclude_bodies=("task_beaker",))
         rg = ctx.rg
         qs = np.arange(robot_specs.PEDESTAL_SPECS["lowest_command"], robot_specs.PEDESTAL_SPECS["range"][1] + 1e-9, STANCE_CFG["pedestal_step"])
-        result = {"case": name, "spec": CASES[name], "beaker_xy": ctx.beaker_xy.tolist(), "hotplate_xy": ctx.hotplate_xy.tolist(), "arm_layer_radius": furniture.arm_radius}
+        result = {"case": name, "spec": CASES[name], "beaker_xy": ctx.beaker_xy.tolist(), "hotplate_xy": ctx.hotplate_xy.tolist(), "arm_layer": "column" if rg.get("column") else "disc", "arm_layer_radius": furniture.arm_radius}
+        result["closest_to_bench_edge"] = closest_to_edge(furniture, rg, ctx, FURNITURE_CFG.get("column_margin") or 0.0)
+        for r in result["closest_to_bench_edge"]:
+            log("  closest to the bench edge: " + (f"heading {r['heading_deg']:.0f} pedestal command {r['pedestal_q']:.3f}: base y {r['base_y']:.2f}, torso column {r['column_to_edge_cm']:.1f} cm from the edge ({r['column_to_edge_cm_no_margin']:.1f} without the 2 cm margin), chassis {r['chassis_to_edge_cm']:.1f} cm" if r["found"] else f"heading {r['heading_deg']:.0f} q {r['pedestal_q']}: no free position"))
         for label, arm in (("left", "left"), ("either", "either")):
             pts = [{"p": p.tolist(), "arm": arm, "bin": None} for p in ctx.P]
             t = time.time()

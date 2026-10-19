@@ -205,7 +205,12 @@ FURNITURE_CFG = {
     "arm_band": (0.43, 2.0),            # m
     # First approximation of what the arms and torso sweep: obstacles in the arm layer are grown by a disc of this radius around the base origin (the torso column, the pedestal and
     # the arms hanging at the sides reach about 0.2 m from the centre line). The real arm-to-furniture check is the verification step (B2.12).
-    "arm_layer_radius": 0.25,           # m
+    "arm_layer_radius": 0.25,           # m, used when the robot has no column function (synthetic tests)
+    # Since 2026-10-19 (David) the arm layer is grown by the torso and pedestal column's real horizontal cross-section at the bench top's height (src/stance_finder.column_polygon_fn: the
+    # hull of the cross-sections of the torso and the pedestal sections in the band from the bench top's underside to its surface, at the pedestal command of the stance), plus this
+    # margin; the arms are not part of it (the IK verification checks them against the bench). Set column_margin to None to go back to the disc.
+    "column_margin": 0.02,              # m
+    "column_slab": None,                # (z_lo, z_hi) metres above the floor, or None: from the geom "bench_top"
 }
 
 STANCE_CFG = {

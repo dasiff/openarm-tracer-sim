@@ -206,6 +206,19 @@ class Runner:
         if "margin_deg" in spec:
             C["joint_margin_deg"] = spec["margin_deg"]
         ctx.C = C
+        # Ctx.checker keeps one ArmCollisionChecker per pedestal height and each holds a full model copy (about 0.5 GB), so many heights
+        # exhaust the 7.4 GB VM (no swap: it freezes). Keep only the 2 most recent; a rebuild takes 0.2 s.
+        build = S.Ctx.checker.__get__(ctx)
+
+        def checker(q, keep=2):
+            key = round(float(q), 4)
+            if key not in ctx._checkers:
+                while len(ctx._checkers) >= keep:
+                    ctx._checkers.pop(next(iter(ctx._checkers)))
+            else:
+                ctx._checkers[key] = ctx._checkers.pop(key)     # most recent last
+            return build(q)
+        ctx.checker = checker
         ctx.lo, ctx.hi = joint_bounds(ctx.m, S.SIDE, C)
         self.margin_deg = C["joint_margin_deg"]
         if "edge_cm" in spec:

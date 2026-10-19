@@ -10,8 +10,11 @@ to work (David 2026-10-19), and both depend on the pedestal height, so the heigh
                            0.1 degree: the framing is a flat-valley problem at some stances (its answer can jump along the lift / elbow / wrist direction), and the neck must not jump between two
                            staging runs that differ by noise.
 
+A third requirement of the home_pose_test is checked together with the neck: with the neck at its framing pose no part of the robot blocks the eagle camera's view of the beaker's and the
+hotplate's corners and centres (rays from the camera; `view_blocked` in the result of neck_spread).
+
 Contents:
-    StanceChecks: build once per scene; home_clearance(stance) and neck_spread(stance).
+    StanceChecks: build once per scene; home_clearance(stance), neck_spread(stance) and beaker_on_hotplate_clearance(stance).
     contiguous_runs(ok): the runs of consecutive True values of a boolean list, as (first, last) index pairs.
 """
 
@@ -168,4 +171,54 @@ class StanceChecks:
                 worst4 = max(worst4, c)
         d.qpos[:] = q0
         mujoco.mj_kinematics(m, d)
-        return {"spread": float(worst), "spread_test_draws": float(worst4), "targets": {k: float(v) for k, v in t1.items()}}
+        # the view: with the unperturbed framing pose, rays from the eagle camera to the beaker's and the hotplate's corners and centres must reach them
+        set_neck_pose(m, d, robot_specs.NECK_SPECS, [t1[n] for n in robot_specs.NECK_SPECS["active_joints"]])
+        mujoco.mj_forward(m, d)
+        cam = m.camera("eagle_cam").id
+        cpos = d.cam_xpos[cam].copy()
+        pts = dict(self.points_fn(m, d))
+        for body, up in (("task_beaker", 0.05), ("task_hotplate", 0.068)):
+            try:
+                pts[body + "_centre"] = d.body(body).xpos + [0, 0, up]
+            except KeyError:
+                pass
+        blocked = []
+        for name, p in pts.items():
+            if "corner" not in name and "centre" not in name:
+                continue
+            v = np.asarray(p) - cpos
+            dist = float(np.linalg.norm(v))
+            gid = np.zeros(1, dtype=np.int32)
+            hit = mujoco.mj_ray(m, d, cpos, v / dist, np.array([1, 1, 1, 1, 1, 0], np.uint8), 1, -1, gid)          # every geom group but the face (5)
+            if 0 <= hit < dist - 0.003 and m.body(int(m.geom_bodyid[gid[0]])).name not in ("task_beaker", "task_hotplate"):
+                blocked.append((name, m.body(int(m.geom_bodyid[gid[0]])).name))
+        d.qpos[:] = q0
+        mujoco.mj_kinematics(m, d)
+        return {"spread": float(worst), "spread_test_draws": float(worst4), "targets": {k: float(v) for k, v in t1.items()}, "view_blocked": blocked}
+
+    def beaker_on_hotplate_clearance(self, stance, look=0.3):
+        """The smallest distance from the arms at home to the beaker standing on the hotplate (information: the home pose must not collide with a beaker that has been placed).
+
+        Args:
+            stance (tuple): (x, y, yaw, pedestal command), see place().
+            look (float): Distances are looked up to this, metres. Defaults to 0.3.
+
+        Returns:
+            float or None: The distance in metres (negative: the arm would be inside the beaker), or None if the scene has no beaker or hotplate body.
+        """
+        m, d = self.model, self.d
+        try:
+            beaker, plate = m.body("task_beaker"), m.geom("task_hotplate_top_plate")
+        except KeyError:
+            return None
+        self.place(stance)
+        top = float(d.geom_xpos[plate.id][2] + m.geom_size[plate.id][2])
+        jq = m.joint("task_beaker_free").qposadr[0]
+        d.qpos[jq:jq + 7] = [d.geom_xpos[plate.id][0], d.geom_xpos[plate.id][1], top + 0.002, 1, 0, 0, 0]
+        mujoco.mj_kinematics(m, d)
+        beaker_geoms = [g for g in range(m.ngeom) if int(m.geom_bodyid[g]) == beaker.id and (m.geom_contype[g] or m.geom_conaffinity[g])]
+        best = look
+        for a in self.arm_geoms:
+            for b in beaker_geoms:
+                best = min(best, mujoco.mj_geomDistance(m, d, a, b, look, self.ft))
+        return float(best)

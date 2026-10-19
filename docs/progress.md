@@ -3,7 +3,7 @@
 ## Latest: design plan §12 (real-robot replacements for sim ground truth) added; §11 got the localization-sensor question.
 
 ## Current task (David, 2026-10-19, after the stance report): (1) push main to branch wip/new-stance on origin (NOT main); (2) three candidate home poses, report only, do NOT change the home pose; (3) grasp_lift_test and gripper_force_test: arm targets from IK on object positions, not stored joint solutions. Report, then WAIT.
-Steps: (1) push [in progress]; (2) home pose candidates: read the home pose definition, the stance checks module and the finder script, then build and evaluate 3 candidates (eagle occlusion of beaker and hotplate, finger clearance over bench and hotplate at the stance, framing slack, neck spread, finder passing region: pedestal range and xy tolerance); (3) IK targets in the two tests, rerun; (4) report. MuJoCo runs strictly one at a time, in tmux with logs under data/logs/.
+Steps: (1) push [DONE: origin wip/new-stance = e14d7b7, main untouched]; (2) home pose candidates: read the home pose definition, the stance checks module and the finder script, then build and evaluate 3 candidates (eagle occlusion of beaker and hotplate, finger clearance over bench and hotplate at the stance, framing slack, neck spread, finder passing region: pedestal range and xy tolerance); (3) IK targets in the two tests, rerun; (4) report. Current: exploring home pose families (scratch scan, tmux scan, log data/logs/home_scan_20261019_142557.log, started 14:25); MuJoCo runs strictly one at a time, in tmux with logs under data/logs/.
 
 ## Current: staging at the new stance (option A), furniture test fix, neck_once report, D-list in the docs, viewer status panel noted (David, 2026-10-19); report after 1 to 3
 

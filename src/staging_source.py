@@ -41,6 +41,11 @@ Phases, in order (one subsystem moves at a time; the neck is exempt and stays at
                      arms, so it counts as too large. If the needed correction exceeds correction_arms_max_pos / _max_yaw (or the sideways
                      error exceeds the tolerance), or the base-to-bench or arm-to-bench clearance (either arm, checked every tick) falls below its
                      minimum, state["error"] is set (STAGING_FAILED): the arms are not moved further.
+  CREEP_IN           only when task_cfg["staging_arms_xy"] is set (2026-10-19): the staging stance is under the open bench, where the straight arm move of ARMS would sweep the
+                     fingers through the bench top, so DRIVE, PEDESTAL, ARMS and CORRECT_ARMS happen at that spot (the arms-first spot, farther from the bench) and the base then
+                     creeps straight along the heading to the staging pose with the arms at home (creep speed, base and arms never move at the same time). The clearances
+                     to the bench (base and arms) are watched every tick like in CORRECT_ARMS and sampled along the way (state["corrections"] record "trace"); the base is not
+                     allowed more than creep_in_max_pos of along-heading travel and the sideways error must stay within drive_pos_tol.
   NECK               frame_points() on points_fn(model, data, task_cfg) (beaker, hotplate, both grippers at home), the result is commanded,
                      then held. Solved once per episode: after a hand-back the same stored targets are sent again.
   DONE               state["done"] = True. The source stops commanding.
@@ -367,7 +372,7 @@ def _creep_controller(cfg, goal, tol_pos, tol_yaw, real_pos_tol, real_yaw_tol, m
 def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_fn=framing_points):
     """Makes the staging source: it drives the robot from the spawn state to the HANDOFF state, phase by phase.
 
-    The phases are DRIVE, PEDESTAL, CORRECT_PEDESTAL, ARMS, CORRECT_ARMS, NECK and DONE (see the module docstring). The source keeps
+    The phases are DRIVE, PEDESTAL, CORRECT_PEDESTAL, ARMS, CORRECT_ARMS, (CREEP_IN,) NECK and DONE (see the module docstring). The source keeps
     its internal bookkeeping in three dicts of the enclosing scope: `state` (public, below), `P` (phase machinery: "entered", "still_since"
     (time the settle condition first held), "neck_sent", "neck_resent", "neck_targets", "u" (ARMS time fraction), "path" (ARMS joint-space
     waypoints), "last_arm" (the last arm targets sent), "corr" (the record of the running correction), "lim_grip" (rate-limit the gripper
@@ -419,9 +424,13 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_
     neck = neck_ids(model, robot_specs.NECK_SPECS)
     gx, gy = task_cfg["staging_xy"]
     gyaw = task_cfg["staging_yaw"]
-    goal = (gx, gy, gyaw)
+    goal = (gx, gy, gyaw)                         # the staging pose (where the hand-off happens)
+    two_step = task_cfg.get("staging_arms_xy") is not None
+    px, py = task_cfg["staging_arms_xy"] if two_step else (gx, gy)         # the arms-first spot: DRIVE goes here, then PEDESTAL and ARMS; CREEP_IN then goes to the staging pose
+    goal0 = (px, py, gyaw)
+    after_arms = "CREEP_IN" if two_step else "NECK"
     spawn = task_cfg["spawn_xy"]
-    planned_heading = math.atan2(gy - spawn[1], gx - spawn[0])
+    planned_heading = math.atan2(py - spawn[1], px - spawn[0])
     state = {"phase": "DRIVE", "done": False, "error": None, "phases": {}, "arrival": None, "final_turn_deg": None,
              "planned_final_turn_deg": math.degrees(wrap(gyaw - planned_heading)), "first_turn_deg": None, "reapproaches": 0,
              "framing_report": None, "corrections": [], "home_q": {sd: [float(v) for v in home[sd]] for sd in sides}}
@@ -429,11 +438,12 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_
          "corr": None, "lim_grip": False, "paused": 0.0, "last_t": None, "restore": False, "neck_resent": False}
     pos_tol, yaw_tol = cfg["drive_pos_tol"], cfg["drive_yaw_tol"]
     frac = cfg["correction_aim_frac"]
-    drive_ctl = _pose_controller(cfg, goal, cfg["drive_max_lin_vel"], cfg["drive_max_ang_vel"], pos_tol, yaw_tol, pos_tol, yaw_tol,
+    drive_ctl = _pose_controller(cfg, goal0, cfg["drive_max_lin_vel"], cfg["drive_max_ang_vel"], pos_tol, yaw_tol, pos_tol, yaw_tol,
                                  cfg["drive_max_reapproach"])
-    ped_ctl = _pose_controller(cfg, goal, cfg["drive_max_lin_vel"], cfg["drive_max_ang_vel"], frac * pos_tol, frac * yaw_tol, pos_tol, yaw_tol,
+    ped_ctl = _pose_controller(cfg, goal0, cfg["drive_max_lin_vel"], cfg["drive_max_ang_vel"], frac * pos_tol, frac * yaw_tol, pos_tol, yaw_tol,
                                cfg["drive_max_reapproach"])
-    arm_ctl = _creep_controller(cfg, goal, frac * pos_tol, frac * yaw_tol, pos_tol, yaw_tol, cfg["correction_arms_max_pos"], cfg["correction_arms_max_yaw"])
+    arm_ctl = _creep_controller(cfg, goal0, frac * pos_tol, frac * yaw_tol, pos_tol, yaw_tol, cfg["correction_arms_max_pos"], cfg["correction_arms_max_yaw"])
+    creep_ctl = _creep_controller(cfg, goal, frac * pos_tol, frac * yaw_tol, pos_tol, yaw_tol, cfg["creep_in_max_pos"], cfg["correction_arms_max_yaw"])
     drive_ctl["started"] = ped_ctl["started"] = False
 
     # clearances to the bench, watched every tick during the extended-arm correction
@@ -538,7 +548,8 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_
             when the staging pose is to the base's left); both in millimetres along and across the staging heading.
         """
         x, y, yaw = obs["base_pose"]
-        ex, ey = gx - x, gy - y
+        tx, ty = (gx, gy) if state["phase"] in ("CREEP_IN", "NECK", "DONE") else (px, py)        # before CREEP_IN the goal is the arms-first spot (the staging pose when there is none)
+        ex, ey = tx - x, ty - y
         # along > 0: the base is short of the staging pose (farther from the bench); lateral > 0: the staging pose is to the base's left
         return {"pos_mm": 1000 * math.hypot(ex, ey), "yaw_deg": math.degrees(wrap(yaw - gyaw)),
                 "along_mm": 1000 * (ex * math.cos(gyaw) + ey * math.sin(gyaw)), "lateral_mm": 1000 * (-ex * math.sin(gyaw) + ey * math.cos(gyaw))}
@@ -565,7 +576,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_
         S = drive_ctl["S"]
         state["first_turn_deg"], state["final_turn_deg"], state["reapproaches"] = S["first_turn"], S["final_turn"], S["reapproach"]
         if status == "failed":
-            state["arrival"] = {"pos_err": math.hypot(gx - obs["base_pose"][0], gy - obs["base_pose"][1]),
+            state["arrival"] = {"pos_err": math.hypot(px - obs["base_pose"][0], py - obs["base_pose"][1]),
                                 "yaw_err_deg": abs(math.degrees(wrap(gyaw - obs["base_pose"][2]))), "ok": False}
             fail(t, "DRIVE: " + S["fail"])
         elif status == "arrived":
@@ -673,6 +684,55 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_
         cmds, status = arm_ctl["step"](obs, t, dt)
         return finish_correction(obs, t, status, cmds, arm_ctl["S"]["fail"], arm_ctl["S"])
 
+    def creep_in(obs, t, dt):
+        """Runs the CREEP_IN phase: with the arms at home, creep straight along the heading from the arms-first spot to the staging pose, watching the clearances.
+
+        On the first call it opens a record in state["corrections"] (phase "CREEP_IN", the pose error to the staging pose before). Every tick it measures the base-to-bench and
+        arm-to-bench clearances, keeps their minimum in the record and fails if either is below correction_arms_min_base_clearance or correction_arms_min_arm_clearance; a sample of
+        (along-heading distance still to go, base clearance, arm clearance) is appended to rec["trace"] about every creep_in_trace_mm of travel. Otherwise it steps the creep controller
+        (goal: the staging pose); on arrival it stores the pose error after and enters NECK.
+
+        Args:
+            obs (dict): The observation; uses "base_pose" and "applied".
+            t (float): The simulation time in seconds.
+            dt (float): The control tick length in seconds.
+
+        Returns:
+            list: The base command of the creep controller, or [] after a failure.
+        """
+        rec = P["corr"]
+        if rec is None or rec["phase"] != "CREEP_IN":
+            e = pose_err(obs)
+            rec = {"phase": "CREEP_IN", "needed": True, "before": e, "after": e, "duration_s": 0.0, "status": "running", "next": "NECK",
+                   "min_base_clearance_mm": None, "min_arm_clearance_mm": None, "trace": [], "_last_along": None}
+            state["corrections"].append(rec)
+            P["corr"] = rec
+        rec["duration_s"] = elapsed(t)
+        bc, ac = clearances()
+        rec["min_base_clearance_mm"] = 1000 * bc if rec["min_base_clearance_mm"] is None else min(rec["min_base_clearance_mm"], 1000 * bc)
+        rec["min_arm_clearance_mm"] = 1000 * ac if rec["min_arm_clearance_mm"] is None else min(rec["min_arm_clearance_mm"], 1000 * ac)
+        along = pose_err(obs)["along_mm"]
+        if rec["_last_along"] is None or rec["_last_along"] - along >= cfg["creep_in_trace_mm"]:
+            rec["trace"].append({"along_to_go_mm": along, "base_clearance_mm": 1000 * bc, "arm_clearance_mm": 1000 * ac, "t": t})
+            rec["_last_along"] = along
+        if bc < cfg["correction_arms_min_base_clearance"] or ac < cfg["correction_arms_min_arm_clearance"]:
+            rec["status"] = "failed (clearance)"
+            fail(t, f"CREEP_IN: clearance to the bench too small (base {bc * 1000:.1f} mm, arm {ac * 1000:.1f} mm; minimums "
+                    f"{cfg['correction_arms_min_base_clearance'] * 1000:.0f} / {cfg['correction_arms_min_arm_clearance'] * 1000:.0f} mm)")
+            return []
+        cmds, status = creep_ctl["step"](obs, t, dt)
+        if status == "failed":
+            rec["status"] = "failed"
+            rec["after"] = pose_err(obs)
+            fail(t, f"CREEP_IN: {creep_ctl['S']['fail']}")
+            return []
+        if status == "arrived":
+            rec["after"] = pose_err(obs)
+            rec["status"] = "done" + (" (within the tolerance, not the aim)" if creep_ctl["S"].get("aim_missed") else "")
+            rec.pop("_last_along", None)
+            enter("NECK", t)
+        return cmds
+
     def finish_correction(obs, t, status, cmds, why, S):
         """Updates the running correction record from a controller's result and moves on when it is over.
 
@@ -730,7 +790,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_
         qd = max(abs(obs["joint_velocities"][v]) for sd in sides for v in arm_idx[sd]["vadr"])
         at_home = max(np.abs(q_now[sd] - home[sd]).max() for sd in sides) < cfg["arms_tol"]
         if P["u"] >= 1.0 and at_home and still_for(t, qd < cfg["arms_settle_vel"], cfg["arms_settle_s"]):
-            return begin_correction(obs, t, "CORRECT_ARMS", "NECK")
+            return begin_correction(obs, t, "CORRECT_ARMS", after_arms)
         applied_all = np.concatenate([applied[sd] for sd in sides])
         if P["last_arm"] is None or np.allclose(applied_all, P["last_arm"], atol=1e-12):      # advance only when the last command was applied
             P["u"] = min(1.0, P["u"] + dt / cfg["arms_move_s"])
@@ -786,7 +846,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_
 
     phases = {"DRIVE": (drive, "drive_timeout"), "PEDESTAL": (pedestal, "pedestal_timeout"),
               "CORRECT_PEDESTAL": (correct_pedestal, "correction_timeout"), "ARMS": (arms, "arms_timeout"),
-              "CORRECT_ARMS": (correct_arms, "correction_timeout"), "NECK": (neck_phase, "neck_timeout")}
+              "CORRECT_ARMS": (correct_arms, "correction_timeout"), "CREEP_IN": (creep_in, "creep_in_timeout"), "NECK": (neck_phase, "neck_timeout")}
 
     def step(obs):
         """Runs one control tick of the staging source.
@@ -810,7 +870,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_
         if P["last_t"] is not None and t - P["last_t"] > 1.5 * dt:          # not stepped for a while: an operator had control
             P["paused"] += (t - P["last_t"] - dt) if COMPENSATE_PAUSES else 0.0
             P["still_since"] = None
-            for c in (drive_ctl, ped_ctl, arm_ctl):
+            for c in (drive_ctl, ped_ctl, arm_ctl, creep_ctl):
                 c["S"]["ok_since"] = None
         P["last_t"] = t
         if P["restore"]:
@@ -852,7 +912,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_
             M["drift"].setdefault(phase, {"max_pos": 0.0, "max_yaw": 0.0})
         if state["done"] and M["handoff_base"] is None:
             M["handoff_base"] = (x, y, yaw)
-        if phase != "DRIVE" and not phase.startswith("CORRECT"):
+        if phase != "DRIVE" and phase != "CREEP_IN" and not phase.startswith("CORRECT"):
             x0, y0, yaw0 = M["phase_base"][phase]
             d = M["drift"][phase]
             d["max_pos"] = max(d["max_pos"], math.hypot(x - x0, y - y0))
@@ -885,7 +945,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_
                      "lateral_mm": 1000 * (-ex * math.sin(gyaw) + ey * math.cos(gyaw))}       # > 0: the staging pose is to the base's left
         drift = {k: {"max_pos_mm": 1000 * v["max_pos"], "max_yaw_deg": math.degrees(v["max_yaw"]),
                      "net_pos_mm": 1000 * v.get("net_pos", 0.0), "net_yaw_deg": math.degrees(v.get("net_yaw", 0.0))}
-                 for k, v in M["drift"].items() if k != "DRIVE" and not k.startswith("CORRECT")}
+                 for k, v in M["drift"].items() if k not in ("DRIVE", "CREEP_IN") and not k.startswith("CORRECT")}
         arr = state["arrival"]
         return {
             "staging_error": state["error"], "phase_durations_s": dur, "phase_times": {k: [v["start"], v["end"]] for k, v in phases_.items()},
@@ -897,7 +957,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, points_
             "neck_framing_report": state["framing_report"], "home_pose_rad": state["home_q"]}
 
     # ------------------------------------------------------------------ restoring what the operator moved
-    AFTER_PEDESTAL = ("CORRECT_PEDESTAL", "ARMS", "CORRECT_ARMS", "NECK", "DONE")
+    AFTER_PEDESTAL = ("CORRECT_PEDESTAL", "ARMS", "CORRECT_ARMS", "CREEP_IN", "NECK", "DONE")
 
     def restore_step(obs, t, dt):
         """After a hand-back, puts back what this stage still needs and an operator may have moved, smoothly and one thing at a time.

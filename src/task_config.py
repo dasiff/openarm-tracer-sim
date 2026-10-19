@@ -70,6 +70,10 @@ TASK_CFG = {
     # (cap), pedestal +-4.2 cm; the finder's tolerance (distance to the edge of the valid region) is 16 cm. The chassis is 12.6 cm under the bench top, the torso column 21.5 cm behind its edge.
     # (Before: (0.7500, 1.2213), pedestal 0.0452, 8 cm from the bench edge, for the old 25 to 60 % band and the solid bench.)
     "staging_xy": (0.6850, 1.0150),        # base_link origin, m
+    # Arms-first spot (2026-10-19): at the staging pose the straight joint-space ARMS move sweeps the fingers through the bench top (measured: -95 mm at the staging pose, +56 mm at this
+    # spot, y 1.2213, the old staging spot; the home pose itself clears the top by 99.5 mm at the staging pose). So DRIVE, PEDESTAL and ARMS happen here and the base then creeps to the staging
+    # pose with the arms at home (staging phase CREEP_IN). None = no creep: DRIVE goes straight to the staging pose and ARMS runs there.
+    "staging_arms_xy": (0.6850, 1.2213),
     "staging_yaw": math.radians(-90.0),    # facing the bench
     "pedestal_q": 0.0800,                  # pedestal_lift command, m of height above the collapsed pedestal (0 = collapsed, 0.418 = raised); the torso is 0.3048 + 0.08 = 0.385 m above the pedestal base
     "arm": "left",                         # the arm of the task's scripted grasp poses below (LEGACY: staging now moves both arms to home)
@@ -331,6 +335,10 @@ STAGING_CFG = {
     "correction_arms_max_yaw": math.radians(2.0),   # rad: same for yaw (2 deg = the layout search's verified base-perturbation range)
     "correction_arms_min_base_clearance": 0.05,     # m: base to bench, checked every tick of the extended-arm correction (it is 0.08 at the staging pose)
     "correction_arms_min_arm_clearance": 0.03,      # m: the task arm to the bench, same check
+    # CREEP_IN (only with TASK_CFG["staging_arms_xy"]): from the arms-first spot to the staging pose with the arms at home, at creep speed, same clearance minimums as above
+    "creep_in_max_pos": 0.35,              # m: the largest along-heading travel (the arms-first spot is 0.21 m behind the staging pose)
+    "creep_in_timeout": 90.0,              # s (0.21 m at the creep speed of 0.02 m/s takes about 11 s plus the ramps)
+    "creep_in_trace_mm": 10.0,             # mm of travel between the clearance samples kept in the correction record's "trace"
     # PEDESTAL
     "pedestal_speed": 0.10,                # m/s of command change (the lift's jog speed; the command is now the height, so this moves the torso as fast as the old 0.05 m/s of stage travel)
     "pedestal_tol": 0.006,                 # m (the old 0.003 m of stage travel)

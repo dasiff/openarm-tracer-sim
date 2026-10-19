@@ -131,8 +131,11 @@ def main():
     sx, sy = TASK_CFG["staging_xy"]
     yaw = TASK_CFG["staging_yaw"]
     bl = real.blocked(yaw, fp)
+    ax, ay = TASK_CFG["staging_arms_xy"]
+    iy, ix, _ = real.cell_of(np.array([[ax, ay]]))
+    check("the arms-first spot (21 cm behind the staging stance) is free at its heading on the solid bench", not bl[iy[0], ix[0]])
     iy, ix, _ = real.cell_of(np.array([[sx, sy]]))
-    check("the current staging stance is free at its heading (8 cm from the bench edge)", not bl[iy[0], ix[0]])
+    check("the staging stance is blocked on the solid bench (its chassis would be under the frame rails: it is a stance for the open bench, design plan 4.1)", bl[iy[0], ix[0]])
     iy, ix, _ = real.cell_of(np.array([[sx, 0.6]]))
     check("a spot under the bench top (0.6 m from its centre line) is blocked", bl[iy[0], ix[0]])
     iy, ix, _ = real.cell_of(np.array([[3.0, 3.5]]))
@@ -152,6 +155,14 @@ def main():
     for q in (0.0, 0.2, 0.418):
         poly = col(q)
         print(f"     pedestal command {q}: column cross-section at the bench top's height x {poly[:, 0].min():+.3f}..{poly[:, 0].max():+.3f} y {poly[:, 1].min():+.3f}..{poly[:, 1].max():+.3f} (with the 2 cm margin)")
+    yaw = TASK_CFG["staging_yaw"]
+    sx, sy = TASK_CFG["staging_xy"]
+    ax, ay = TASK_CFG["staging_arms_xy"]
+    b_open = op.blocked(yaw, robot["footprint"], col(TASK_CFG["pedestal_q"]))                 # the open-bench map with the column's real cross-section (design plan 3.4)
+    iy, ix, _ = op.cell_of(np.array([[sx, sy]]))
+    check("the staging stance is free at its heading on the open bench (column kernel, the stance's pedestal height)", not b_open[iy[0], ix[0]])
+    iy, ix, _ = op.cell_of(np.array([[ax, ay]]))
+    check("the arms-first spot is free at its heading on the open bench", not b_open[iy[0], ix[0]])
     p0 = col(0.0)
     check("the column cross-section is a real polygon smaller than the old 0.25 m disc", len(p0) >= 3 and np.abs(p0).max() < 0.25, f"largest coordinate {np.abs(p0).max():.3f}")
     fp = robot["footprint"]

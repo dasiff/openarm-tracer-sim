@@ -45,6 +45,8 @@ CASES = {
     "open": {"open_bench": True},
     "solid_edge8": {"edge_cm": 8.0},
     "open_edge8": {"open_bench": True, "edge_cm": 8.0},
+    # the grasp band 45 to 60 % of the beaker's height (David 2026-10-19), open bench, objects where they are; the open fingers must clear the bench and the hotplate by 1 cm
+    "open_b45": {"open_bench": True, "fracs": (0.45, 0.50, 0.55, 0.60), "hand_clearance": 0.01},
 }
 HEADINGS = list(range(-150, -29, 5))
 log = S.log
@@ -103,12 +105,14 @@ def main():
     ap.add_argument("--maps", default=str(PROJECT_ROOT / "data" / "reach_map"))
     ap.add_argument("--out", default=str(PROJECT_ROOT / "data" / "stance_map"))
     ap.add_argument("--no-verify", action="store_true")
+    ap.add_argument("--verify-headings", type=int, nargs="*", default=None, help="verify these headings (and the best one) instead of -90 and -100")
+    ap.add_argument("--verify-n", type=int, default=2, help="stances verified per heading")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     maps = load_maps(args.maps)
     log(f"maps loaded: {len(maps)} ({sorted({k[0] for k in maps})} arms, bins {sorted({k[1] for k in maps})})")
-    cfg = {**STANCE_CFG, "max_stances": 3}
+    cfg = {**STANCE_CFG, "max_stances": max(3, args.verify_n)}
     for name in args.case:
         fres = out / f"{name}_result.json"
         if fres.exists():
@@ -145,8 +149,9 @@ def main():
             rows = {int(h): v for h, v in result["finder_left"]["per_heading"].items()}
             bh = result["finder_left"]["best_heading_deg"]
             ver = []
-            for h in sorted({-90, -100, bh}, reverse=True):
-                for st in rows.get(h, [])[:2]:
+            vh = {-90, -100} if args.verify_headings is None else set(args.verify_headings)
+            for h in sorted(vh | {bh}, reverse=True):
+                for st in rows.get(h, [])[:args.verify_n]:
                     e = R.evaluate(np.array([st["x"], st["y"], math.radians(h), st["q"]]))
                     e["finder_tolerance_cm"] = 100 * st["score"]
                     e["finder_q_range"] = [st["q_lo"], st["q_hi"]]

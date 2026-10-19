@@ -73,7 +73,8 @@ log = S.log
 class FurnitureCheck:
     """The left arm's moving links against the bench and the hotplate, for a stance (base x, y, heading, pedestal command) and joint vectors in the base's frame; the other arm is not part of it."""
 
-    def __init__(self, ctx, open_bench=False):
+    def __init__(self, ctx, open_bench=False, clearance=0.0):
+        self.clearance = float(clearance)                # a hand or arm geom closer than this to the bench or the hotplate counts as a hit (0: touching or penetrating)
         self.model = m = copy.copy(ctx.m)
         m.body_pos[m.body("task_hotplate").id] = [ctx.hotplate_xy[0], ctx.hotplate_xy[1], ctx.top]
         bname = lambda g: m.body(int(m.geom_bodyid[g])).name
@@ -86,7 +87,7 @@ class FurnitureCheck:
             if not (self.hand[g] or self.arm[g] or self.furn[g]):
                 m.geom_contype[g] = 0
                 m.geom_conaffinity[g] = 0
-        m.geom_margin[:] = 0.0
+        m.geom_margin[:] = max(self.clearance, 0.03)      # contacts are generated within the margin, so that the distance of near misses (up to 3 cm) is known
         self.data = d = mujoco.MjData(m)
         for sd in ("left", "right"):
             for j in arm_ids(m, sd)["finger_jnt"]:
@@ -104,11 +105,14 @@ class FurnitureCheck:
             d.qpos[a] = q
 
     def check(self, stance, Q):
-        """Q (c, 7) -> (hand_hit (c,), arm_hit (c,)) bool, and the deepest hand contact of each: (depth m, "hand geom vs furniture geom")."""
+        """Q (c, 7) -> (hand_hit (c,), arm_hit (c,)) bool (a hit: closer than self.clearance, or touching), and the closest hand contact of each: self.depth (m, positive: penetration or
+        distance shortfall below the clearance), self.pair ("hand geom vs furniture geom") and self.mindist (m, the hand's smallest distance to the bench or the hotplate, negative:
+        penetration; 0.03 when nothing is within 3 cm)."""
         m, d = self.model, self.data
         self.place(stance)
         hh, ah = np.zeros(len(Q), bool), np.zeros(len(Q), bool)
         self.depth = np.zeros(len(Q))
+        self.mindist = np.full(len(Q), 0.03)
         self.pair = [""] * len(Q)
         for i, q in enumerate(Q):
             d.qpos[self.qadr] = q
@@ -116,14 +120,17 @@ class FurnitureCheck:
             mujoco.mj_collision(m, d)
             for c in range(d.ncon):
                 g1, g2 = d.contact.geom1[c], d.contact.geom2[c]
-                if d.contact.dist[c] > 0:
-                    continue
+                dist = d.contact.dist[c]
                 for a, b in ((g1, g2), (g2, g1)):
                     if self.furn[b]:
+                        if self.hand[a]:
+                            self.mindist[i] = min(self.mindist[i], dist)
+                        if dist > self.clearance:
+                            continue
                         hh[i] |= self.hand[a]
                         ah[i] |= self.arm[a]
-                        if self.hand[a] and -d.contact.dist[c] >= self.depth[i]:
-                            self.depth[i] = -d.contact.dist[c]
+                        if self.hand[a] and self.clearance - dist >= self.depth[i]:
+                            self.depth[i] = self.clearance - dist
                             self.pair[i] = f"{m.geom(int(a)).name} vs {m.geom(int(b)).name}"
         return hh, ah
 
@@ -237,7 +244,7 @@ class Runner:
         self.npts = len(ctx.points)
         self.all_pts = list(range(self.npts))
         self.open = spec.get("open_bench", False)
-        self.furn = FurnitureCheck(ctx, self.open)
+        self.furn = FurnitureCheck(ctx, self.open, spec.get("hand_clearance", 0.0))
         self.body = BodyCheck(ctx, self.open)
         idx = {(k, f): i for i, (k, f, _) in enumerate(ctx.points)}
         pairs = []
@@ -324,6 +331,7 @@ class Runner:
         for i, s in enumerate(stances):
             flags = {k: np.zeros(self.npts, bool) for k in ("self0", "self", "hand", "arm")}
             self.detail = {}
+            clear_mm = np.full(self.npts, np.nan)
             for p in range(self.npts):
                 for key, okm in (("self0", ok0), ("self", ok)):
                     if key == "self0" and not self.warm:
@@ -338,6 +346,8 @@ class Runner:
                         hh, ah = self.furn.check(s, cand[free]) if free.any() else (np.zeros(0, bool), np.zeros(0, bool))
                         flags["hand"][p] = bool((~hh).any())
                         flags["arm"][p] = bool((~hh & ~ah).any())
+                        if len(hh):
+                            clear_mm[p] = 1000 * float(self.furn.mindist.max())      # the best candidate's smallest hand distance to the bench or hotplate
                         if free.any() and hh.all():                  # blocked: the least deep hand contact among the candidates
                             j = int(np.argmin(self.furn.depth))
                             self.detail[p] = f"{self.furn.pair[j]} {1000 * self.furn.depth[j]:.1f} mm"
@@ -345,6 +355,7 @@ class Runner:
                 flags["self0"] = flags["self"]
             flags["body"] = np.full(self.npts, self.body.hit(s) is None)
             flags["detail"] = dict(self.detail)
+            flags["clear_mm"] = clear_mm
             rows.append(flags)
         return rows
 
@@ -392,6 +403,8 @@ class Runner:
         return dict(x=float(s[0]), y=float(s[1]), heading_deg=math.degrees(s[2]), pedestal_q=float(s[3]), torso_height=0.3048 + float(s[3]), clearance=float(self.ctx.clearance(s[2], s[1])),
                     points=self.npts, points_ok_self=int(an["self"].sum()), points_ok_hand_free=int(an["hand"].sum()), points_ok_arm_free=int(an["arm"].sum()),
                     joint_margin_deg=best_margin, tol_xy_cm=tol, tol_heading_deg=tol_h, tol_pedestal_cm=100 * tol_q,
+                    hand_clearance_required_mm=1000 * self.furn.clearance,
+                    hand_clearance_mm=[{"point": f"{self.ctx.points[p][0]}@{int(round(100 * self.ctx.points[p][1]))}%", "mm": None if np.isnan(an["clear_mm"][p]) else round(float(an["clear_mm"][p]), 1)} for p in range(self.npts)],
                     hand_blocked_points=miss("hand"), arm_blocked_points=miss("arm"), robot_clear_of_bench=bool(an["body"][0]),
                     torso_front_to_edge_cm=100 * float(self.body.torso_front_y(s) - self.ctx.bench_edge_y), **self.distances(s))
 

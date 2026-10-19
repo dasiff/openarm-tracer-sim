@@ -64,17 +64,17 @@ TASK_CFG = {
 
     # --- from experiments/beaker_hotplate_layout_search.py (results in data/beaker_hotplate_layout/); re-run it if the
     # --- objects, spawn, pedestal or the grasp orientation constraint change ---
-    # Staging stance since 2026-10-19 (David): from the reachability map (design plan 3.4, experiments/stance_from_map.py, case open_b45): the OPEN bench (TASK_CFG bench_open), the objects where
-    # they are, the best IK-verified stance at heading -90 deg for the grasp band 45 to 60 % (BEAKER_CFG["grasp_band"]): all 12 points (the band's grasp, set-down and 10 cm above the set-down) solve with
-    # the left arm, collision-free, the open fingers at least 16 mm from the bench and the hotplate, joint margin 22 deg, xy tolerance at least 8 cm (the check's cap), heading at least +-8 deg
-    # (cap), pedestal +-4.2 cm; the finder's tolerance (distance to the edge of the valid region) is 16 cm. The chassis is 12.6 cm under the bench top, the torso column 21.5 cm behind its edge.
-    # (Before: (0.7500, 1.2213), pedestal 0.0452, 8 cm from the bench edge, for the old 25 to 60 % band and the solid bench.)
-    "staging_xy": (0.6850, 1.0150),        # base_link origin, m
-    # Approach spot (2026-10-19): the staging pose is under the open bench, so DRIVE (at normal speed, arms at home) ends here, 21 cm behind it (y 1.2213, the old staging spot), and the
-    # staging phase CREEP_IN then goes the last 21 cm straight at creep speed with the clearance and lean checks running every tick. None = DRIVE goes straight to the staging pose.
-    "staging_approach_back_m": 0.2063,     # m: the approach spot is the staging pose moved back this far along its heading (the old staging spot, 21 cm back, where the straight arm move was verified at the old stance)
+    # STAGING STANCE = FINDER OUTPUT for this scene (not hand-typed; 2026-10-19; `MUJOCO_GL=egl python experiments/stance_from_map.py --select --case open_b45`, result
+    # data/stance_map/open_b45_selected.json; design plan 3.4). Scene: the OPEN bench (bench_open), the objects where they are (centres 14 cm from the bench edge), the grasp band 45 to 60 %
+    # (BEAKER_CFG["grasp_band"]), heading -90 deg, left arm. The best candidate (by the finder's tolerance) that passes: the IK verification (all 12 points solve, the open fingers at least 15 mm from
+    # the bench and the hotplate, joint margin 22 deg, xy tolerance at least 8 cm (the check's cap), heading at least +-8 deg, pedestal +-4.2 cm), the home pose clearance (the arms at home at least 40 mm
+    # from everything: 62.6 mm, margin +22.6 mm), the neck repeatability (spread 0.014 rad against the 0.06 limit, margin +0.046) and the eagle camera's view of the beaker and the hotplate not blocked.
+    # The pedestal height is the middle of its passing range 0.09 to 0.13 m. Finder tolerance (distance to the edge of the valid region) 14.9 cm. Re-run the finder when the scene, the band or the
+    # robot changes. (History: (0.750, 1.221) pedestal 0.0452 for the old band and the solid bench; (0.685, 1.015) pedestal 0.08 chosen by hand from the first finder run, which failed the home
+    # clearance (32 mm), the eagle view and the neck repeatability checks.)
+    "staging_xy": (0.6550, 0.9950),        # base_link origin, m (finder output)
     "staging_yaw": math.radians(-90.0),    # facing the bench
-    "pedestal_q": 0.0800,                  # pedestal_lift command, m of height above the collapsed pedestal (0 = collapsed, 0.418 = raised); the torso is 0.3048 + 0.08 = 0.385 m above the pedestal base
+    "pedestal_q": 0.1100,                  # pedestal_lift command, m of height above the collapsed pedestal (0 = collapsed, 0.418 = raised); the torso is 0.3048 + 0.11 = 0.415 m above the pedestal base (finder output)
     "arm": "left",                         # the arm of the task's scripted grasp poses below (LEGACY: staging now moves both arms to home)
 
     # --- Home pose ("waiter pose"): where the staging ARMS phase puts both arms and where the handoff happens. PLACEHOLDER until the

@@ -122,9 +122,9 @@ def select_stance(name, args, maps):
     furniture = FurnitureMap.from_model(m, mujoco.MjData(m), exclude_bodies=("task_beaker",))
     rg = ctx.rg
     heading = math.radians(args.heading)
-    qs = np.round(np.arange(0.0, 0.3001, 0.02), 4)
+    qs = np.round(np.arange(0.0, 0.3001, args.q_step), 4)
     pts = [{"p": p.tolist(), "arm": "left", "bin": None} for p in ctx.P]
-    cfg = {**STANCE_CFG, "max_stances": args.n_cand}
+    cfg = {**STANCE_CFG, "max_stances": args.n_cand, "nms_distance": args.nms}
     cands = find_stances(pts, maps, furniture, rg, cfg=cfg, headings=[heading], pedestal_qs=qs)
     X, Y, S = region_scores(pts, maps, furniture, rg, heading, qs)
     S = S["left"]
@@ -150,7 +150,7 @@ def select_stance(name, args, maps):
                 row["neck_ok"] = ns["spread"] <= NECK_MAX_SPREAD and not ns["view_blocked"]
         ok = [bool(r["home_ok"] and r["neck_ok"]) for r in rows]
         runs = contiguous_runs(ok)
-        best = max(runs, key=lambda r: (r[1] - r[0], r[0])) if runs else None
+        best = max(runs, key=lambda r: (r[1] - r[0], rows[(r[0] + r[1]) // 2]["tolerance_cm"])) if runs else None          # the longest run; of equal ones the one with the larger tolerance
         entry = {"x": c["x"], "y": c["y"], "finder_q": c["q"], "q_lo": c["q_lo"], "q_hi": c["q_hi"], "rows": rows, "passing_run": None}
         if best is not None:
             q_lo, q_hi = rows[best[0]]["q"], rows[best[1]]["q"]
@@ -208,6 +208,8 @@ def main():
     ap.add_argument("--select", action="store_true", help="choose the staging stance (and its pedestal height) for the first --case with the home clearance and neck repeatability checks")
     ap.add_argument("--heading", type=float, default=-90.0, help="--select: the stance heading, degrees")
     ap.add_argument("--n-cand", type=int, default=6, help="--select: how many finder candidates are checked")
+    ap.add_argument("--q-step", type=float, default=0.01, help="--select: the pedestal height grid, metres")
+    ap.add_argument("--nms", type=float, default=0.04, help="--select: candidates closer than this (m) to a better one are dropped")
     ap.add_argument("--verify-headings", type=int, nargs="*", default=None, help="verify these headings (and the best one) instead of -90 and -100")
     ap.add_argument("--verify-n", type=int, default=2, help="stances verified per heading")
     args = ap.parse_args()

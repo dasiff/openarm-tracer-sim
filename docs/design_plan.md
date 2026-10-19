@@ -273,6 +273,7 @@ Build steps are referred to only as B-numbers. Each step shows the section that 
 - Camera model (field of view, resolution), and whether the eagle camera gives depth (for object positions, §13)
 - Base: how the real Tracer holds position when stopped
 - Base stopping accuracy, position and heading (Michael)
+- Lab bench: is it open below its top (legs only) or closed by frame rails or cabinets, and how far can the base go under it (sim assumption since 2026-10-19: open, §4.1)
 - Updated robot URDF (B1c): when it arrives, whether it covers the arms only or the whole robot (Tracer, pedestal, torso, arms), what changed (links, joint limits, masses, gripper), and the mesh and unit conventions
 - Pedestal for the one-joint import (B1c): the moving and fixed masses and the collision geometry (their URDF has none; we keep our estimates of 16.2 kg fixed and 30 kg moving, boxes 0.12 m and 0.10 m wide), the real lift speed and force (their 100 N and 2 m/s are placeholders; holding the load takes about 450 to 560 N)
 - Luke (recording): `scripts/record_mcap.sh` records `/joint_states`, `/tf`, `/mobile_bimanual/joint_targets` and `/left_forward_position_controller/commands` and `/right_forward_position_controller/commands`, but the nodes publish under the `/leader` and `/sim` namespaces (`/leader/joint_states`, `/leader/left_forward_position_controller/commands`, `/sim/left_arm_position_controller/commands`). Does the regex match anything that matters? Which topics hold the commanded targets (action) and the measured states (state) for each follower, real and sim?

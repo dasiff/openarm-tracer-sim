@@ -91,6 +91,19 @@ def apply_task_poses(model, data, cfg=TASK_CFG):
     mujoco.mj_forward(model, data)
 
 
+BENCH_RAIL_GEOMS = ("bench_frame_front", "bench_frame_back", "bench_frame_left", "bench_frame_right")
+
+
+def remove_bench_rails(spec):
+    """Spec hook for the open bench (design plan 4.1): deletes the four frame rails, so the bench is its top and its four legs only.
+
+    Args:
+        spec (mujoco.MjSpec): The scene, not yet compiled.
+    """
+    for name in BENCH_RAIL_GEOMS:
+        spec.delete(spec.geom(name))
+
+
 def load_task(cfg=TASK_CFG, cameras=True, beaker_cfg=BEAKER_CFG, pour=None):
     """Creates a RobotSimulator on the task scene, with the pedestal lift, and places the objects.
 
@@ -117,6 +130,8 @@ def load_task(cfg=TASK_CFG, cameras=True, beaker_cfg=BEAKER_CFG, pour=None):
         hooks = [lambda spec: add_hollow_beaker(spec, beaker_cfg), lambda spec: add_pour_objects(spec, pour, beaker_cfg, cfg, setup)]
     else:
         hooks = [lambda spec: add_hollow_beaker(spec, beaker_cfg)]
+    if cfg.get("bench_open", False):
+        hooks.insert(0, remove_bench_rails)
     sim = RobotSimulator(model_path=str(PROJECT_ROOT / cfg["scene"]),
                          cameras=cams,
                          pedestal_lift=robot_specs.PEDESTAL_SPECS,

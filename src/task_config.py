@@ -47,6 +47,9 @@ TASK_CFG = {
     "beaker_xy": (1.00, 0.66),
     "hotplate_xy": (0.80, 0.66),
     "beaker_settle_clearance": 0.002,      # m, the beaker is dropped from this height above the bench top
+    # ASSUMPTION until the real lab bench is measured (design plan 4.1): the bench is open below its top, i.e. only the top and the four legs are collidable (the four frame rails
+    # are removed from the model), so the base may drive partly under it. False gives the solid bench (the rails included). A cfg without the key (old recordings) is solid.
+    "bench_open": True,
     "warmup_s": 1.0,                       # start-up as combined_controller.py: arms held at zero while the robot settles,
     "resettle_s": 0.4,                     # then the drooped pose is captured as the resting pose and held
 
@@ -180,6 +183,10 @@ GRASP_MAP_CFG = {
     "n_seeds": 8,                       # spread-out seed points from the quick sample (plus the home pose point)
     "grid_margin": 0.03,                # m, the voxel grid extends this far beyond the outer bound's box
     "seed": 0,
+    # Holes (design plan 3.1 c, revised 2026-10-19): enclosed unreached pockets whose bounding box is at most this wide are filled without any IK test (about one cube); larger ones
+    # stay as real holes.
+    "hole_fill_max_m": 0.010,
+    "sampler_version": 1,               # bump when the flood fill or the hole rule changes: it is part of the map files' staleness hash
     # Stand-in for the base's stopping error (the real value is a hardware question, design plan §11): the sim's own pose-correction thresholds
     "stop_error_xy": 0.01,              # m
     "stop_error_yaw_deg": 1.0,          # deg

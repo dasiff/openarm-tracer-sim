@@ -103,6 +103,35 @@ HOME_MIN_CLEARANCE = 0.040       # m: the arms at home stay this far from the be
 NECK_MAX_SPREAD = 0.06           # rad: the neck framing moves no joint more than this under the small arm perturbations (the neck_once_test limit)
 
 
+def xy_region(chk, tol, x0, y0, heading, q, half, step):
+    """The passing region in the floor plane around a stance, at its pedestal height: on a grid of offsets (+-half, step) every point must have the arms reachable (the finder's tolerance there
+    positive), the arms at home at least HOME_MIN_CLEARANCE from everything, the neck framing spread at most NECK_MAX_SPREAD and the eagle view of the beaker and the hotplate unblocked.
+
+    Returns:
+        dict: "points" (list of {dx, dy, reach, home_mm, neck_spread, view_blocked, ok}), "n_pass", "n_total", "radius_m" (the distance from the stance to the nearest failing grid point,
+        or `half` + step if none fails: the largest circle around the stance that passes), "x_extent_m" and "y_extent_m" (the offsets of the passing points' extremes).
+    """
+    offs = np.round(np.arange(-half, half + 1e-9, step), 4)
+    pts = []
+    for dy in offs:
+        for dx in offs:
+            x, y = x0 + dx, y0 + dy
+            row = {"dx": float(dx), "dy": float(dy), "reach": bool(tol(x, y, q) > 0), "home_mm": None, "neck_spread": None, "view_blocked": None, "ok": False}
+            if row["reach"]:
+                hc = chk.home_clearance((x, y, heading, q))
+                row["home_mm"] = 1000 * hc["arms"]
+                if hc["arms"] >= HOME_MIN_CLEARANCE:
+                    ns = chk.neck_spread((x, y, heading, q))
+                    row["neck_spread"], row["view_blocked"] = ns["spread"], ns["view_blocked"]
+                    row["ok"] = bool(ns["spread"] <= NECK_MAX_SPREAD and not ns["view_blocked"])
+            pts.append(row)
+    fails = [math.hypot(r["dx"], r["dy"]) for r in pts if not r["ok"]]
+    passing = [r for r in pts if r["ok"]]
+    return {"half_m": half, "step_m": step, "points": pts, "n_pass": len(passing), "n_total": len(pts), "radius_m": (min(fails) - 1e-9 if fails else half + step) if passing else 0.0,
+            "x_extent_m": [min((r["dx"] for r in passing), default=0.0), max((r["dx"] for r in passing), default=0.0)],
+            "y_extent_m": [min((r["dy"] for r in passing), default=0.0), max((r["dy"] for r in passing), default=0.0)]}
+
+
 def select_stance(name, args, maps):
     """Chooses the staging stance for a scene from the finder's candidates, so that the pedestal height comes out of the search (David 2026-10-19).
 
@@ -184,6 +213,12 @@ def select_stance(name, args, maps):
     result = {"case": name, "scene": {"beaker_xy": ctx.beaker_xy.tolist(), "hotplate_xy": ctx.hotplate_xy.tolist(), "bench_open": R.open, "grasp_fracs": list(R.fracs)},
               "requirements": {"home_min_clearance_mm": 1000 * HOME_MIN_CLEARANCE, "neck_max_spread_rad": NECK_MAX_SPREAD}, "chosen": chosen, "candidates": table, "verification": verification,
               "seconds": time.time() - t0}
+    if chosen and args.xy_half > 0:
+        chosen["xy_region"] = xy_region(chk, tol, chosen["x"], chosen["y"], heading, chosen["q"], args.xy_half, args.xy_step)
+        result["chosen"] = chosen
+        xr = chosen["xy_region"]
+        log(f"xy region around the chosen stance at pedestal {chosen['q']:.3f} (grid +-{100 * args.xy_half:.0f} cm, {100 * args.xy_step:.0f} cm steps): {xr['n_pass']}/{xr['n_total']} points pass (reach, home clearance, neck and view); "
+            f"largest passing radius {100 * xr['radius_m']:.1f} cm; extent x {100 * xr['x_extent_m'][0]:+.0f}..{100 * xr['x_extent_m'][1]:+.0f} cm, y {100 * xr['y_extent_m'][0]:+.0f}..{100 * xr['y_extent_m'][1]:+.0f} cm")
     save(Path(args.out) / f"{name}_selected.json", result)
     if chosen:
         log(f"CHOSEN: x {chosen['x']:.3f} y {chosen['y']:.3f} heading {chosen['heading_deg']:.0f} pedestal {chosen['q']:.3f} (passing range {chosen['passing_range'][0]:.2f}..{chosen['passing_range'][1]:.2f}); "
@@ -210,6 +245,8 @@ def main():
     ap.add_argument("--n-cand", type=int, default=6, help="--select: how many finder candidates are checked")
     ap.add_argument("--q-step", type=float, default=0.01, help="--select: the pedestal height grid, metres")
     ap.add_argument("--nms", type=float, default=0.04, help="--select: candidates closer than this (m) to a better one are dropped")
+    ap.add_argument("--xy-half", type=float, default=0.0, help="--select: also grade the passing region in the floor plane around the chosen stance, on a grid of +- this (m); 0 = off")
+    ap.add_argument("--xy-step", type=float, default=0.02, help="--select --xy-half: the grid step, m")
     ap.add_argument("--verify-headings", type=int, nargs="*", default=None, help="verify these headings (and the best one) instead of -90 and -100")
     ap.add_argument("--verify-n", type=int, default=2, help="stances verified per heading")
     args = ap.parse_args()

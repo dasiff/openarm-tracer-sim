@@ -17,12 +17,12 @@ least 20 cm) and spread toward the sides (at least 15 cm from the centre line, t
 Requirements, each as a margin that is positive when it is met, in units of the requirement's own limit (1.0 is one limit's worth of slack):
     framing      (slack - 10 %) / 10 %: the largest worst-case margin any neck pose can give for the beaker's and hotplate's corners and both grippers (tool point, hand, finger tips); 10 % required
     occlusion    the largest radius r (0, 2.5, 5, 7.5, 10, 15, 20, 30 mm) around each of the 18 target points (beaker and hotplate: 8 corners and the centre) such that every ray from the eagle
-                 camera, at the neck's framing pose, to the points of the circle of radius r is not blocked by any part of the robot, divided by 20 mm; -1 if a ray to the point itself is blocked
+                 camera, at the neck's framing pose, to the points of the circle of radius r is not blocked by any part of the robot, divided by 20 mm; if a ray to a point itself is blocked: minus the share of the 18 points that are blocked (-1/18 to -1)
     clearance    (distance - minimum) / minimum of every moving arm part to: the bench, the hotplate and the beaker where it stands (40 mm), the torso (30), pedestal (30), base (30), neck (40),
                  battery (40) and the other arm (40) (home_pose_test's minimums); the fingers alone to the bench and the hotplate (40); every arm part to a beaker placed on the hotplate (40)
     joint        (smallest distance of any joint of the pose to its limit, degrees - 10) / 10
     neck         (0.06 - spread) / 0.06: the neck framing's repeatability under 0.1 degree of arm noise
-The score of a pose is the smallest of all these margins at its best pedestal height; the search maximizes it (a simple evolution strategy: samples around the mean of the best poses of the
+The score of a pose is the smallest of all these margins at its best pedestal height; the search maximizes it (with 2 % of the mean margin added as a tie-break, so that it has a direction when the smallest margin is stuck) (a simple evolution strategy: samples around the mean of the best poses of the
 generation, step sizes shrinking, starting from pose C of experiments/home_pose_candidates.py).
 """
 
@@ -126,6 +126,9 @@ class Search:
                     return True
             return False
 
+        n_blocked = sum(blocked(p) for p in pts.values())
+        if n_blocked:
+            return -n_blocked / len(pts), blocker                                          # graded: fewer blocked points is better (-1/18 ... -1)
         best = OCC_RADII[-1]
         for p in pts.values():
             v = np.asarray(p) - cpos
@@ -133,8 +136,6 @@ class Search:
             u1 = np.cross(v, [0.0, 0.0, 1.0])
             u1 /= np.linalg.norm(u1)
             u2 = np.cross(v, u1)
-            if blocked(p):
-                return -1.0, blocker
             for r in OCC_RADII[1:]:
                 if r > best:
                     break
@@ -182,7 +183,7 @@ class Search:
         rec["geometry"] = g
         viol = self.violation(g)
         if viol > 0:
-            rec.update(score=-3.0 - viol, stage="hard", violation=viol)
+            rec.update(score=-3.0 - viol, key=-3.0 - viol, stage="hard", violation=viol)
         else:
             rows = []
             for h in HEIGHTS:
@@ -198,11 +199,12 @@ class Search:
                 mg2, info = self.expensive(st, cheap_min)
                 allm = {**mg, **mg2}
                 sc = min(allm.values())
-                if best is None or sc > best["score"]:
-                    best = {"score": sc, "height": h, "margins": allm, "limiting": min(allm, key=allm.get), "info": info}
+                key = sc + 0.02 * float(np.mean(list(allm.values())))
+                if best is None or key > best["key"]:
+                    best = {"score": sc, "key": key, "height": h, "margins": allm, "limiting": min(allm, key=allm.get), "info": info}
             if best is None:
                 cheap_min, h, mg = rows[0]
-                best = {"score": cheap_min - 0.5, "height": h, "margins": mg, "limiting": min(mg, key=mg.get), "info": None}
+                best = {"score": cheap_min - 0.5, "key": cheap_min - 0.5 + 0.02 * float(np.mean(list(mg.values()))), "height": h, "margins": mg, "limiting": min(mg, key=mg.get), "info": None}
                 rec["stage"] = "cheap"
             else:
                 rec["stage"] = "full"
@@ -225,20 +227,20 @@ def search(args):
     with open(out / "evals.jsonl", "a") as fh:
         rec = S.score(mean, fh)
         print(f"start (pose C): score {rec['score']:+.3f} ({rec.get('limiting')}) stage {rec['stage']}", flush=True)
-        best_all = (rec["score"], mean.copy(), rec)
+        best_all = (rec["key"], mean.copy(), rec)
         gen = 0
         while time.time() - t0 < 60 * args.minutes:
             gen += 1
             pop = [np.clip(mean + sigma * rng.standard_normal(7), LO, HI) for _ in range(args.pop)]
             recs = [S.score(q, fh) for q in pop]
-            order = np.argsort([-r["score"] for r in recs])
+            order = np.argsort([-r["key"] for r in recs])
             parents = [pop[i] for i in order[:max(2, args.pop // 4)]]
-            if recs[order[0]]["score"] > best_all[0]:
-                best_all = (recs[order[0]]["score"], pop[order[0]].copy(), recs[order[0]])
+            if recs[order[0]]["key"] > best_all[0]:
+                best_all = (recs[order[0]]["key"], pop[order[0]].copy(), recs[order[0]])
             mean = 0.5 * np.mean(parents, axis=0) + 0.5 * best_all[1]
             sigma = np.maximum(sigma * 0.93, 0.8)
             full = sum(r["stage"] == "full" for r in recs)
-            print(f"gen {gen:2d} ({(time.time() - t0) / 60:4.1f} min): best of generation {recs[order[0]]['score']:+.3f}, overall {best_all[0]:+.3f} ({best_all[2].get('limiting')}) at q {np.round(best_all[1], 1).tolist()} "
+            print(f"gen {gen:2d} ({(time.time() - t0) / 60:4.1f} min): best of generation {recs[order[0]]['score']:+.3f}, overall {best_all[2]['score']:+.3f} ({best_all[2].get('limiting')}) at q {np.round(best_all[1], 1).tolist()} "
                   f"height {best_all[2].get('height')}; {full}/{len(recs)} fully evaluated, {sum(r['stage'] == 'hard' for r in recs)} broke a hard condition", flush=True)
     print("SEARCH DONE", flush=True)
 

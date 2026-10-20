@@ -21,7 +21,7 @@ otherwise (_deg degrees, _mm millimetres, _s seconds).
     The source is also a stage of src/sequential_policy.py: it has "done", "error", "phase" and "restore" (the restore step, or None when
     nothing is pending), "failure_outcome" ("STAGING_FAILED") and "report_top_level".
 
-Rule (David, 2026-10-19): the arms stay at home (the "waiter pose") at all times except during manipulation. So the arms go to home FIRST, at the spawn in open space, before any
+Rule (David, 2026-10-19): the arms stay at home (the "zombie pose") at all times except during manipulation. So the arms go to home FIRST, at the spawn in open space, before any
 driving, and the robot then drives (the forearms are part of its footprint) and creeps in under the bench with the arms at home. The clearances of the arms and the base to everything
 in the scene are watched every few ticks while the arms move and while the robot drives, and the base lean is checked while it drives with the arms out.
 

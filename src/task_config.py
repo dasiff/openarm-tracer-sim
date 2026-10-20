@@ -83,7 +83,7 @@ TASK_CFG = {
     "pedestal_q": 0.1100,                  # pedestal_lift command, m of height above the collapsed pedestal (0 = collapsed, 0.418 = raised); the torso is 0.3048 + 0.11 = 0.415 m above the pedestal base (finder output)
     "arm": "left",                         # the arm of the task's scripted grasp poses below (LEGACY: staging now moves both arms to home)
 
-    # --- Home pose ("waiter pose"): where the staging ARMS phase puts both arms and where the handoff happens. PLACEHOLDER until the
+    # --- Home pose ("zombie pose"): where the staging ARMS phase puts both arms and where the handoff happens. PLACEHOLDER until the
     # --- hardware team gives the real OpenArm home. Upper arm down at the side and swung 12.5 deg back (j1), elbow 120 deg (j4: the forearm
     # --- points forward and 17.5 deg above horizontal), hand tilted 15 deg down from the forearm (j7), fingers open and level. The right
     # --- arm is the mirror image: qR = (-q1, -q2, -q3, q4, -q5, -q6, -q7) (exact to ~1 cm: the model's right elbow offset differs by 3 cm).

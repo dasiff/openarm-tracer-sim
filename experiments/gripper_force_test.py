@@ -14,7 +14,9 @@ Tests of the gripper force limit (the "max_force" of a gripper command).
    The 1 N closing is measured in its own episode with the beaker held fixed (welded to the bench from the start of the closing, experiments/episode_test_sources.add_beaker_weld;
    David 2026-10-20): a 1 N grip (pad friction 0.4) cannot carry the 0.2 kg beaker's weight, so a free beaker slips and the split of the force between the fingers depends on how it
    slips and so on the pose (at the grasp height 0.50 of the beaker it was [0.883, 1.155] N, at 0.45, 0.55 and 0.60 inside +-0.12 N). With the beaker fixed the test measures the
-   gripper's force control and each finger must be within +-0.10 N of the limit. The 2 N and ceiling closings, and the recorded episode (the 1 N closing in it too, for the replay),
+   gripper's force control and each finger must be within +-0.10 N of the limit. The beaker is first moved to the middle of the finger pads (4.7 mm at this pose: the hand stops a few mm
+   off the beaker's axis): a free beaker slides there by itself, a fixed one cannot, and because both fingers move together (one actuator, a joint equality) the off-centre fixed beaker
+   loaded one finger more (welded where it stood: [0.835, 1.204] N), which is the hand's position and not the force control. The 2 N and ceiling closings, and the recorded episode (the 1 N closing in it too, for the replay),
    use the free beaker; the finger split of the free 1 N closing is printed, not checked.
 3. The episode is recorded; max_force changes mid-run. Its replay must be bit-identical.
 """

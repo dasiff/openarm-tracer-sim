@@ -36,6 +36,7 @@ from src.rate_limit import min_jerk
 from src.task_config import TASK_CFG
 
 from grasp_ik_targets import grasp_targets
+from src.gripper_geometry import grasp_cfg
 
 
 def make_cheat_arm_stage(model, data, delay_s=2.0, task_cfg=TASK_CFG):
@@ -124,6 +125,36 @@ def set_beaker_weld(model, data, on):
     data.eq_active[k] = 1 if on else 0
 
 
+def center_beaker_on_pads(model, data, arm):
+    """Moves the beaker sideways, along the horizontal part of the hand's closing axis, until its axis passes through the centre of the finger pads; returns the shift in metres.
+
+    The hand stops a few mm off the beaker's axis (4.7 mm at the grasp pose of the finger force test: the arm's servos and the solver's tolerance). A free beaker slides to the middle of the
+    pads as the fingers close; a beaker held fixed cannot, and then one finger presses harder than the other because the two fingers move together (one actuator, a joint equality), which says
+    nothing about the force control. So the weld is applied after this shift.
+
+    Args:
+        model (mujoco.MjModel): The compiled model (the beaker's free joint "task_beaker_free").
+        data (mujoco.MjData): Its data, with the arm at the grasp pose and the gripper open (the poses must be current); changed (the beaker's position, its velocity zeroed).
+        arm (str): "left" or "right".
+
+    Returns:
+        float: The shift of the beaker, metres (positive along the horizontal closing axis as the grasp configuration defines it).
+    """
+    C = grasp_cfg(model, arm)
+    hand = model.body(f"openarm_{arm}_hand_tcp").id
+    R = data.xmat[hand].reshape(3, 3)
+    pad = data.xpos[hand] + R @ np.asarray(C["pad_center_in_tcp"], float)
+    axis = R @ np.asarray(C["closing_axis"], float)
+    ah = axis[:2] / np.linalg.norm(axis[:2])
+    b = model.body("task_beaker").id
+    delta = float((pad[:2] - data.xpos[b][:2]) @ ah)
+    jnt = model.joint("task_beaker_free")
+    data.qpos[jnt.qposadr[0]:jnt.qposadr[0] + 2] += delta * ah
+    data.qvel[jnt.dofadr[0]:jnt.dofadr[0] + 6] = 0.0
+    mujoco.mj_forward(model, data)
+    return delta
+
+
 def make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_CFG, move_s=6.0, settle_s=1.0, close_s=3.0, open_s=2.0, measure_s=1.0, weld_forces=()):
     """Makes an arm stage that measures how hard the gripper presses on the beaker for several force limits.
 
@@ -145,8 +176,8 @@ def make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_C
         close_s (float): Duration of each closing, in seconds. Defaults to 3.0.
         open_s (float): Duration of each opening, in seconds. Defaults to 2.0.
         measure_s (float): The last this many seconds of each closing are sampled, in seconds. Defaults to 1.0.
-        weld_forces (tuple): The entries of `forces` whose closing holds the beaker fixed (welded to the bench from the start of the closing, released when the gripper opens; the model must be
-            loaded with load_task(extra_hooks=[add_beaker_weld])). The other closings leave the beaker free. Defaults to () (none).
+        weld_forces (tuple): The entries of `forces` whose closing holds the beaker fixed (first centred between the finger pads, center_beaker_on_pads, then welded to the bench from the
+            start of the closing and released when the gripper opens; the model must be loaded with load_task(extra_hooks=[add_beaker_weld])). The other closings leave the beaker free. Defaults to () (none).
 
     Returns:
         dict: An arm stage {"name": "grasp_force_test", "step": step(obs) -> command or None, "state": state}. state holds
@@ -243,6 +274,8 @@ def make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_C
             return {"mode": "arms", "gripper": {arm: open_g}}
         # close
         if F is not None and F in weld_forces and not state["welded"]:
+            state["weld_shift_mm"] = 1000 * center_beaker_on_pads(model, data, arm)
+            print(f"[beaker weld] closing {F} N: the beaker was {state['weld_shift_mm']:+.2f} mm off the middle of the pads along the closing axis; moved there, then welded to the bench")
             set_beaker_weld(model, data, True)
             state["welded"] = True
         if local >= close_s - measure_s:

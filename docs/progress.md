@@ -1,10 +1,10 @@
 # Progress log
 
-## CURRENT TASK (2026-10-20): D3 minimal scope (David's go 2026-10-20, answers in design plan §1, §3.3, §9)
-Task: D3 = scripted pick, place, release, return-home, left arm, mink + command bridge + pre-flight + sag correction + contact audit + basic panel. Proposal: docs/reports/20261020_1323_d3_design_proposal.md. Deferred to B4: variation tests, gravity-comp-off test, other forced failures, panel polish.
-Re-estimate (minimal scope, about 4 days): step 1 mink install, reduced arm model, pad-centre site, mink_arm module + test (0.5-1 day); step 2 bridge (50 Hz, off by default) + pre-flight (1); step 3 phases, sag integrator, contact audit, 3 forced-failure tests (1.5); step 4 basic panel (0.5); step 5 nominal episode + exact replay, suite, baselines, docs (1).
-Planned steps: 1 mink core, 2 bridge + pre-flight, 3 phases + audit, 4 panel, 5 episode test + suite. David wants a report after step 1.
-CURRENT STEP: 1 (mink core). No run in progress.
+## CURRENT TASK (2026-10-20, David's change of plan): minimal end-to-end MPVI pipeline skeleton (D3 + D4 together), target ~1 day
+Replaces the D3 proposal (docs/reports/20261020_1323_d3_design_proposal.md stays as the record of the fuller design; its answers stay valid for B4). Every piece minimal but connected and swappable: planner = hand-written plan in the paper's segment format; orchestrator = runs segments in order with the paper's grouping and tags, failure = stop and report; navigation = existing staging; manipulation = scripted pick and place with mink through a few waypoints (over, down, in, close, up, over, down, open, home); completion = sim ground truth after gripper close/open events; world model = sim object poses; viewer = current step and status as plain text in the existing panel.
+LATER (dropped for now, recorded in design plan 9): command bridge, sag correction (a simple one only if the grasp misses), contact audit, pre-flight, extra tests, the LLM, the VLM checker, panel polish. One test: a full run to success, recorded and replayed. mink 1.3.0, qpsolvers 4.13.0, daqp 0.10.3 installed and pinned in requirements.txt (done).
+Plan: 1 mink arm module (full model + frozen dofs, pad-centre target through the tcp body); 2 plan/orchestrator/modules/world/checker; 3 manipulation skills; 4 panel text; 5 the one end-to-end test with record+replay. Report when it runs end to end or on a blocker.
+CURRENT STEP: 1. No run in progress.
 
 ## Previous: design plan §12 (real-robot replacements for sim ground truth) added; §11 got the localization-sensor question.
 

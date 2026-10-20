@@ -231,7 +231,7 @@ D4 is the task label for building this section (B7 in §9). The design, in the o
 7. **Navigation targets.** A navigation step's target is resolved through the world model to a stance from the stance finder (§3.4), preferring stances where both arms reach (the VLA picks the hand; §3.4 ranks such stances first).
 8. **LLM plans and tests.** LLM plans are cached by instruction, so tests and replays do not call the model and are deterministic. Each module is tested in isolation with fakes (a fake planner returning a stored plan, a fake checker, a fake world model); the whole pipeline is then tested with the fakes replaced one at a time.
 
-- **[PENDING]** LLM provider: decided when D4 starts.
+- **[DECIDED 2026-10-20, David]** Provider: Gemini for the LLM (planning and labeling) and the VLM (the completion checker's Gemini 2.5 Flash was already decided, D4 item 1). Both LLM calls use Gemini's native structured output with the Pydantic models of `src/mpvi_schemas.py` (the Google GenAI SDK takes the model as the response schema); Instructor stays an option, not a need. The API key is read from the environment variable `GEMINI_API_KEY`; it lives in `~/.config/openarm-tracer-sim/secrets.env` (mode 600, outside the repository), never in the repository, the logs or the reports. **[PENDING]** Which Gemini model for planning and labeling (the VLM is 2.5 Flash); the SDK is not installed yet and the calls are not written.
 
 ### D4 addendum: post-processing call, knowledge base, grounding, search stub [DECIDED 2026-10-20, David; BUILT 2026-10-20 except the LLM provider and the operator's viewer keys]
 

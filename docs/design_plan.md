@@ -175,6 +175,7 @@ Second hollow beaker (which of the two starts with the liquid stand-in is random
 
 - LeRobot format with compressed video (confirm what LeRobot and openpi expect); render only kept episodes, by replay; compress raw recordings; delete intermediate frames after conversion.
 - Every dataset labeled: skill, arm used (metadata only, never in the prompt; prompts are plain task language), episode count, date, sim version (git commit), generator settings.
+- The eagle camera (mount, field of view, when the neck moves, the framing rule, the visibility requirements, and what must match the real robot) is specified in one place: §14. Training images and real teleop data must follow it.
 - Fixed format forever: 7 joints + 1 gripper (0-1) per arm = 16 values; eagle cam -> base_0_rgb, wrist cams -> left/right wrist slots; 30 Hz. Format changes get a version number and conversion.
 - Demos regenerable from logged seeds and settings.
 - Real teleop data (OpenArm leader to OpenArm follower, `mobile_bimanual_ros2`, recorded as MCAP with `scripts/record_mcap.sh`): an MCAP-to-LeRobot converter resamples by time, not by dropping samples. [DECIDED 2026-10-18]
@@ -308,7 +309,7 @@ Build steps are referred to only as B-numbers. Each step shows the section that 
 - Gripper: max force, stiffness, current limit and readback
 - Gripper max opening (gripper owner)
 - Arm controller: interpolate between targets? (assumed yes)
-- Eagle camera / neck: real mount, which 4 SO-101 joints, camera mass
+- Eagle camera / neck: real mount, which 4 SO-101 joints, camera mass (the full list of what must match the real robot: §14.2)
 - Wrist camera mounts and angles
 - Camera model (field of view, resolution), and whether the eagle camera gives depth (for object positions, §13)
 - Base: how the real Tracer holds position when stopped
@@ -384,3 +385,26 @@ Built after VLA manipulation works (B8), on top of the MPVI pipeline of §8. It 
   - Depth from the real camera, if it is a depth camera (hardware question, §11).
   - Stereo from the hand cameras was considered and set aside.
 - As §12 says: test each replacement in sim with simulated noisy sensors first.
+
+## 14. Eagle camera specification [DECIDED 2026-10-20, David]
+
+One place for everything that defines what the eagle camera shows, because its image is a policy input (§7.1, base_0_rgb) and the policy only works if the real robot produces the same view by the same rule. Code: `src/robot_specs.py` (`NECK_SPECS`, `CAMERA_SPECS`, `ORBBEC_*`, `NECK_AUTO_SPECS`), `src/neck.py`, `src/neck_source.py`, `src/neck_framing.py` (`FRAMING_CFG`), `src/stance_checks.py` (`OcclusionMeter`, requirements in `STANCE_REQUIREMENTS`).
+
+### 14.1 The camera, the neck and the rule
+
+- **Camera [ALL PLACEHOLDERS until the hardware team answers, §11]:** an Orbbec-type colour camera on the end of the SO-101 neck (the module of `models/so101/so101_new_calib_camera.xml`, 25 mm in front of its origin, looking along the last link, image level: the neck has no roll joint). Vertical field of view 58 degrees, 640 x 480 pixels (`ORBBEC_FOVY_DEG`, `ORBBEC_RESOLUTION`; the same placeholder for all three policy cameras), 30 Hz (`CAMERA_HZ`); shadows off for this camera. Whether it gives depth is open (§11, §13).
+- **Mount [PLACEHOLDER]:** the neck stands on the torso link `openarm_body_link0` at (-0.01, 0, 0.773) m in that frame, so it rides with the pedestal. Four active SO-101 joints (shoulder_pan, shoulder_lift, elbow_flex, wrist_flex; which four the real neck has is open, §11), speed limit 1.5 rad/s in the loop (`NECK_SPECS`). The head (a face on the neck's end, §2) is visual only and in a geom group the policy cameras never draw.
+- **When the neck moves:**
+  - While the base drives: the neck looks ahead at its drive pose (optical axis 30 degrees below the horizon, straight ahead; `NECK_SPECS["drive_pose"]`), so the operator sees where the robot goes.
+  - Once at the start of each manipulation step, after parking (the base at rest at its stance): it frames the step's targets (14.1 framing rule below), then HOLDS the pose for the whole step; it never follows the grippers while a policy runs or anything is recorded (following the grippers would make the policy's input depend on its own output). Confirmed by the hardware team: camera actuation only during task transitions. A hand-back after an operator took control re-sends the stored targets. Status: the staging's NECK phase frames once after parking (before the first manipulation step); framing again at the start of each later manipulation step is part of the orchestrator (D4/B7) and not built yet.
+  - Neck keys are disabled while recording (`--record`, `--record-run`); following the grippers exists only in unrecorded runs.
+- **Framing rule (`src/neck_framing.py`, `FRAMING_CFG`):** the targets are the points the step needs in view: the beaker and the hotplate (their corners) and both grippers (tool point, hand, finger tips) at home. The neck aims the optical axis at the centre of the targets' bounding box and keeps every target at least 10 % of the image width and height from every edge (`margin` 0.10); if they cannot all fit it returns the best attempt and reports which are outside, never cropping silently. The result is collision-checked (neck geoms at least 5 mm from everything else). Repeatability: the camera has more neck joints than the aim and the margin need, so a weak posture term toward the drive pose (`posture_weight` 0.003, `move_weight` 0 so the start pose does not matter, a wide initial simplex) picks one answer; the same targets give the same joints bit for bit, and 0.1 degree of arm noise moves no neck joint by more than 0.06 rad.
+- **Visibility requirements (the stance and home pose checks, §3.4; pixel areas from a segmentation render of this camera with and without the robot):** with the neck at its framing pose, the robot hides none (0 %) of the beaker's pixels and at most 20 % of the hotplate's; the framing slack is at least 10 % with both grippers in frame; the neck framing spread is at most 0.06 rad. Among stances that pass, the one whose arms cover the least of the image is preferred (§3.4). Current stance: beaker 0 %, hotplate 0.1 % hidden, slack 12.7 %.
+
+### 14.2 Must match the real robot
+
+The policy is trained on simulated eagle images, so the real robot must reproduce them:
+
+1. **The real camera and mount:** the real camera's field of view, resolution and rate, its mount on the neck, the neck's real geometry (which joints, link lengths, the neck's base position on the torso) and the camera mass; then `CAMERA_SPECS`, `NECK_SPECS` and `ORBBEC_*` are edited to match and the data is regenerated (§11).
+2. **The same framing rule on the real neck:** the real neck runs the rule of 14.1 (the same targets, the aim at the bounding-box centre, the 10 % margin, the posture term toward the drive pose, once at the start of each manipulation step, then hold), not the operator's or a hand-tuned view. The stance and home pose requirements (the visibility numbers above) are re-checked with the real camera and neck.
+3. **Teleop recorded under that rule:** real demonstrations (§7.1, OpenArm leader to follower) are recorded with the real neck under the same rule, so the eagle images of the real data come from the same viewpoints as the simulated ones; the operator does not move the neck while recording. The neck's joint targets are logged with every episode.

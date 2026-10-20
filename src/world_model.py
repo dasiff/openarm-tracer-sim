@@ -260,9 +260,11 @@ class SimGroundTruthSource:
 
         Args:
             world (WorldModel): The knowledge base to write.
-            t (float): The sim time, seconds (the entries' last_seen).
+            t (float): The time the world model was last given (unused: this source stamps the entries with the simulator's own clock, data.time).
         """
         m, d, cfg = self.model, self.data, self.task_cfg
+        t = float(d.time)
+        world.time = t
         top_z = bench_top_z(m)
         world.upsert(Entry("beaker", "beaker", ("beaker", "glass beaker"), "object", d.site("beaker_base").xpos.copy(),
                            d.xmat[self.beaker_body].reshape(3, 3)[:, 2].copy(),

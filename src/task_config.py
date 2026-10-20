@@ -407,7 +407,7 @@ MINK_CFG = {
 PICK_PLACE_CFG = {
     "grasp_height_frac": 0.525,            # pad centre height on the beaker, fraction of its height (the middle of BEAKER_CFG["grasp_band"])
     "standoff_m": 0.12,                    # the descent is this far back from the beaker (or the set-down point) along the approach direction
-    "retreat_m": 0.07,                     # after the release the hand backs out this far along the approach direction (clears the beaker: 23 mm for the open fingers plus their half length), then goes home diagonally;
+    "retreat_m": 0.05,                     # after the release the hand backs out this far along the approach direction (clears the beaker: 23 mm for the open fingers plus their half length), then goes home diagonally;
                                            # a full standoff runs the left hand into the right hand at home (first run: stopped at 39.9 mm, the 40 mm limit)
     "clearance_m": 0.20,                   # pad centre height above the surface the target sits on for the 'over' waypoints (design plan 3.3); if unreachable: ~0.12, recorded
     "carry_gap_m": 0.04,                   # the held beaker's bottom passes this far above the hotplate top

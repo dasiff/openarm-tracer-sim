@@ -415,6 +415,7 @@ PICK_PLACE_CFG = {
     "min_move_s": 1.0,
     "tol_m": 0.003, "tol_rad": math.radians(2.0),    # a waypoint is reached within these (measured pad pose) and settled
     "settle_speed_rad_s": 0.02, "settle_dwell_s": 0.2,
+    "sag_gain_per_s": 3.0, "sag_max_m": 0.04, "sag_max_rad": 0.1,   # the simple sag correction: integral gain on the measured pad pose error (1/s) and its limits
     "timeout_factor": 3.0, "timeout_extra_s": 6.0,    # a waypoint move times out after factor * its planned time + extra
     "close_min_s": 1.0, "close_timeout_s": 5.0, "open_timeout_s": 4.0,
     "stall_speed_m_s": 0.002, "stall_dwell_s": 0.3,  # the fingers are stalled below this speed for this long

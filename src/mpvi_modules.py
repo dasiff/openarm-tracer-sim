@@ -24,7 +24,8 @@ the orchestrator calls it only to log the verdict.
 Scripted pick and place (PICK_PLACE_CFG, MINK_CFG in src/task_config.py): the pad centre goes through the waypoints of design plan 3.3 with the hand level, the approach along the
 robot's forward direction. PICK: OVER (at the clearance height, a standoff back from the beaker), DOWN (to the grasp height), IN (the pad centre on the beaker's axis), CLOSE (8 N), UP
 (the carry height, the beaker held). PLACE: OVER (the hotplate, at that height), DOWN (the beaker's bottom just above the plate), OPEN, BACK (a standoff out, the fingers clear of the
-beaker), HOME (the pad centre to the home pose's, then the joints). A waypoint ends when the measured pad centre is within tolerance and the arm is settled; a timeout or a mink
+beaker), HOME (the pad centre to the home pose's, then the joints). The simulator's gravity compensation does not carry the beaker's weight, so the arm sags under it: a simple
+correction integrates the measured pad pose error (the forward kinematics of the measured joints) into the waypoint path (PICK_PLACE_CFG sag_*). A waypoint ends when the measured pad centre is within tolerance and the arm is settled; a timeout or a mink
 failure ends the plan with the reason.
 """
 
@@ -42,6 +43,12 @@ from src.robot_helpers import arm_ids
 from src.staging_source import make_staging_source
 from src.task_beaker_hotplate import bench_top_z, check_success
 from src.task_config import BEAKER_CFG, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
+
+
+def _clip_norm(v, limit):
+    """Scales a vector down to at most `limit` in length."""
+    n = float(np.linalg.norm(v))
+    return v if n <= limit else v * (limit / n)
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -136,6 +143,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
     fq, fv = int(model.jnt_qposadr[f1]), int(model.jnt_dofadr[f1])
     base = model.body("base_link").id
     home_q = np.asarray(home_q, float)
+    C = {"p": np.zeros(3), "r": np.zeros(3)}                 # the sag correction: an integral of the measured pad pose error, added to the waypoint path
     S = {"steps": [], "i": 0, "t0": None, "error": None, "events": [], "started": False, "phase": "IDLE", "still": None, "grip": open_g, "ctx": {}}
 
     def home_pad_pose():
@@ -174,7 +182,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         S["ctx"]["z_rise_ref"] = float(b[2])
         return [move("OVER", [*stand, z_clear], cfg["speed_m_s"], R), move("DOWN", [*stand, hg], cfg["slow_speed_m_s"], R),
                 move("IN", [b[0], b[1], hg], cfg["slow_speed_m_s"], R), {"kind": "close", "name": "CLOSE"},
-                move("UP", [b[0], b[1], z_carry], cfg["slow_speed_m_s"], R), {"kind": "held", "name": "UP"}]
+                move("UP", [b[0], b[1], z_carry], cfg["slow_speed_m_s"], R), {"kind": "held", "name": "CHECK"}]
 
     def plan_place():
         """The waypoints of a place from where the arm and the held beaker are now."""
@@ -197,6 +205,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         prim = segment["primitive"]
         S.update(i=0, t0=None, error=None, events=[], started=True, still=None)
         arm.reset(data)
+        C["p"], C["r"] = np.zeros(3), np.zeros(3)
         try:
             S["steps"] = plan_pick() if prim == "pick" else plan_place() if prim == "place" else None
         except Exception as e:                                # noqa: BLE001 - any planning failure ends the plan with its message
@@ -245,8 +254,13 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         if kind == "move":
             u = min(el / st["T"], 1.0)
             s = min_jerk(u)
+            p_ref, R_ref = st["p0"] + (st["target"] - st["p0"]) * s, st["slerp"](s).as_matrix()
+            p_now, R_now = arm.pad_pose(data)                          # the measured pad pose: what the arm really does under the beaker's weight
+            dt = obs["timestep"] * obs["steps_per_frame"]
+            C["p"] = _clip_norm(C["p"] + cfg["sag_gain_per_s"] * (p_ref - p_now) * dt, cfg["sag_max_m"])
+            C["r"] = _clip_norm(C["r"] + cfg["sag_gain_per_s"] * Rotation.from_matrix(R_ref @ R_now.T).as_rotvec() * dt, cfg["sag_max_rad"])
             try:
-                arm.step(data, st["p0"] + (st["target"] - st["p0"]) * s, st["slerp"](s).as_matrix())
+                arm.step(data, p_ref + C["p"], (Rotation.from_rotvec(C["r"]) * Rotation.from_matrix(R_ref)).as_matrix())
             except mink.NoSolutionFound:
                 fail(f"{st['name']}: mink found no solution (joint limits or collision avoidance leave no motion)")
                 return None
@@ -288,6 +302,8 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                         return None
                     S["ctx"]["z_at_close"] = float(world["object_pose"]("beaker")["position"][2])
                 S["events"].append("gripper_closed" if closing else "gripper_opened")
+                if not closing:
+                    C["p"], C["r"] = np.zeros(3), np.zeros(3)      # the beaker's weight is off the arm
                 advance = True
             elif el > (cfg["close_timeout_s"] if closing else cfg["open_timeout_s"]):
                 fail(f"{st['name']}: the gripper did not stop within {el:.1f} s")

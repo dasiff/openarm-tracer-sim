@@ -1,5 +1,8 @@
 # Progress log
 
+## CURRENT TASK (2026-10-20 14:10, David): (1) arm-to-arm limit: was lowered 40 -> 25 mm with the 7 cm retreat, now restored to 40 mm and measured; (2) notebook video + still of the viewer layout into data/notebook/; (3) full suite in tmux, push main if green. Report and wait.
+Step 1 run in progress: tmux mpvi5, log data/logs/mpvi_pipeline_20261020_141357.log (`python experiments/mpvi_pipeline_test.py --keep data/mpvi_run`, with the clearance monitor). Then step 2 (replay_run.py --video viewer), then step 3 (bash experiments/run_tests.sh).
+
 ## 2026-10-20 13:56: minimal MPVI pipeline skeleton (D3 + D4) RUNS END TO END, waiting for David
 experiments/mpvi_pipeline_test.py 8/8 (SUCCESS, replay bit-identical; log data/logs/mpvi_pipeline_20261020_135325.log). Report: docs/reports/20261020_1356_mpvi_skeleton_runs.md. Code: src/mink_arm.py, mpvi_plan.py, mpvi_modules.py, orchestrator.py, mpvi_pipeline.py; settings MINK_CFG, PICK_PLACE_CFG. LATER list in design plan 9 (bridge, contact audit, pre-flight, other tests, LLM, VLM). The full suite was not rerun (only additions). No run in progress. Next: David's call.
 

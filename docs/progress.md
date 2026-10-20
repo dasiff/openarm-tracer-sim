@@ -1,5 +1,8 @@
 # Progress log
 
+## 2026-10-20 18:45: recovery check after the lost session; waiting for David
+Suite had finished (26/26 exit 0, summary data/logs/suite_20261020_150132_summary.txt; the 16:10 report's "28/28" should read 26), main == origin/main at 08b7e7e, no tmux, nothing lost. Two items added to the LATER list (design plan 9: 4 mm retreat clearance past the placed beaker; reframing at each manipulation step). Report docs/reports/20261020_1845_recovery_check.md. Open: the three questions of docs/reports/20261020_1447_postprocess_tags_origin.md. No run in progress.
+
 ## 2026-10-20 16:10: arm limit restored, video rendered, full suite GREEN (28/28 exit 0), main pushed; waiting for David
 Report docs/reports/20261020_1610_suite_green_push.md. Video: data/notebook/mpvi_pipeline_success/. Open: the post-processing module proposal (docs/reports/20261020_1447_postprocess_tags_origin.md, three questions). MPVI skeleton: src/mink_arm.py, mpvi_plan.py, mpvi_modules.py, orchestrator.py, mpvi_pipeline.py, experiments/mpvi_pipeline_test.py. No run in progress.
 

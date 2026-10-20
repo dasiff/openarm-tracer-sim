@@ -191,21 +191,36 @@ class WorldModel:
         return float(self.get("bench").properties["top_z"])
 
     def stance(self, target):
-        """Gives the staging stance of a navigation target (a fixture with a "stance" property).
+        """Gives the staging stance of a navigation target.
+
+        The target is an entry id ("bench") or any phrase the planner wrote ("the beaker", "hotplate", "lab bench"): it is matched against the entries (src/grounding.resolve); a fixture with a
+        "stance" property gives it, an object or fixture with a "location" property (the id of the fixture it stands on) gives that location's stance ("Navigate to the beaker" is a drive
+        to the bench). A phrase that matches several entries with different stances is ambiguous.
 
         Args:
-            target (str): The fixture's id ("bench").
+            target (str): The navigation segment's target.
 
         Returns:
             dict: {"xy", "yaw", "pedestal_q"}.
 
         Raises:
-            KeyError: If there is no such fixture or it has no stance.
+            KeyError: If nothing matches, or the matches have no stance or several different ones.
         """
+        from src.grounding import resolve
         e = self._entries.get(target)
-        if e is None or "stance" not in e.properties:
+        found = [e] if e is not None else resolve(self, target)
+        stances = []
+        for f in found:
+            where = f if "stance" in f.properties else self._entries.get(f.properties.get("location"))
+            if where is not None and "stance" in where.properties and where.properties["stance"] not in stances:
+                stances.append(where.properties["stance"])
+        if not found:
             raise KeyError(f"the world model has no navigation target {target!r}")
-        return e.properties["stance"]
+        if not stances:
+            raise KeyError(f"navigation target {target!r} ({', '.join(f.id for f in found)}) has no stance")
+        if len(stances) > 1:
+            raise KeyError(f"navigation target {target!r} is ambiguous: {', '.join(f.id for f in found)} have different stances")
+        return stances[0]
 
 
 class SimGroundTruthSource:
@@ -268,10 +283,10 @@ class SimGroundTruthSource:
         top_z = bench_top_z(m)
         world.upsert(Entry("beaker", "beaker", ("beaker", "glass beaker"), "object", d.site("beaker_base").xpos.copy(),
                            d.xmat[self.beaker_body].reshape(3, 3)[:, 2].copy(),
-                           {"contents": "liquid" if self.beaker_cfg["liquid_mass"] > 0 else "empty", "height": self.beaker_cfg["height"], "held_by": self.held_by()},
+                           {"contents": "liquid" if self.beaker_cfg["liquid_mass"] > 0 else "empty", "height": self.beaker_cfg["height"], "held_by": self.held_by(), "location": "bench"},
                            "sim_ground_truth", t))
         world.upsert(Entry("hotplate", "hotplate", ("hotplate", "hot plate"), "fixture", d.site("hotplate_top").xpos.copy(),
-                           d.xmat[self.hotplate_body].reshape(3, 3)[:, 2].copy(), {}, "map", t))
+                           d.xmat[self.hotplate_body].reshape(3, 3)[:, 2].copy(), {"location": "bench"}, "map", t))
         xy = cfg["staging_xy"]
         world.upsert(Entry("bench", "bench", ("bench", "lab bench"), "fixture", np.array([xy[0], xy[1], top_z]), None,
                            {"top_z": top_z, "stance": {"xy": cfg["staging_xy"], "yaw": cfg["staging_yaw"], "pedestal_q": cfg["pedestal_q"]}}, "map", t))

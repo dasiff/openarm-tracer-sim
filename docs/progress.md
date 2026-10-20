@@ -1,5 +1,8 @@
 # Progress log
 
+## 2026-10-20 20:50: TASK verbatim paper prompts, fidelity table, live rerun, experiments/mpvi_trace.py (David's go); then report and wait
+Steps: (1) src/mpvi_prompts.py: the paper's Appendix D task planning prompt and the VLM completion checking prompt, verbatim (fill by replace, not str.format: the JSON braces); planner without the locations list; (2) fidelity table + section 8 text; (3) live rerun with the verbatim prompt (stop_on_disagreement on), new replies into the cache, old placeholder replies removed; the nav target may now be any phrase: resolve it through the world model if needed; (4) experiments/mpvi_trace.py (no simulator, cache by default) and run it for the beaker/hotplate instruction; report path to David. Current step: 1. No run in progress.
+
 ## 2026-10-20 20:35: Gemini planner + labeling calls built, first live test SUCCESS; waiting for David (VLM checker next, on his word)
 Live run text to SUCCESS (stop_on_disagreement ON, no keyword disagreement) and the same from the cache, replay identical. Report docs/reports/20261020_2035_gemini_calls_first_live_test.md. Open for David: model pinned gemini-3.8-flash (2.5 Flash refused for new API users); the planner prompt is a PLACEHOLDER (paper's Appendix D text needed). Key lives in ~/.config/openarm-tracer-sim/secrets.env. Local commits not pushed. No run in progress.
 

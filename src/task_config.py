@@ -447,7 +447,8 @@ LLM_CFG = {
     "model": "gemini-3.8-flash",           # the exact model name, pinned here (a change of model changes every cache key). gemini-2.5-flash, the paper's, is refused for new API users (404, 2026-10-20); 3.8 is what the API itself suggests
     "temperature": 0.0,
     "thinking_budget": 0,                  # tokens for the model's own thinking; 0 = off (the plan and the labels are short and fixed-schema, and the free tier is small)
-    "planner_prompt_version": "planner-placeholder-v0",   # src/mpvi_prompts.py; bump when the text changes: the cache key includes it
+    "planner_prompt_version": "planner-appendix-d-v1",    # the paper's Task Planning Prompt (src/mpvi_prompts.py); bump when the text changes: the cache key includes it
+    "vlm_prompt_version": "vlm-check-appendix-d-v1",      # the paper's VLM Completion Checking Prompt (the completion checker, next step)
     "label_prompt_version": "label-v0",                   # LABEL_PROMPT in src/mpvi_postprocess.py
     "mode": "cache_only",                  # "cache_only": a cache miss is an error, the API is never called (tests, replays); "cache_or_live": read the cache, call on a miss and store;
                                            # "live": always call and store the reply (the cache is bypassed for reading)

@@ -49,7 +49,7 @@ def main(args):
     out.mkdir(parents=True, exist_ok=True)
     for sub in ("episode", "recording"):
         shutil.rmtree(out / sub, ignore_errors=True)
-    caller = GeminiCaller(mode="live" if args.live else "cache_only")
+    caller = GeminiCaller(mode=args.mode or ("live" if args.live else "cache_only"))
     summary = {"instruction": args.instruction, "mode": caller.mode, "model": LLM_CFG["model"], "stop_on_disagreement": not args.no_stop_on_disagreement}
     print(f"instruction: {args.instruction!r}   mode {caller.mode}   model {LLM_CFG['model']}   stop on disagreement {summary['stop_on_disagreement']}")
 
@@ -82,7 +82,8 @@ def main(args):
     state = pipe["orchestrator"]["state"]
     summary.update(outcome=s["outcome"], plan_failure=state["failure"], status=state["status"], grounded=state["grounded"], grounding_log=pipe["grounder"]["log"], verdicts=state["verdicts"])
     print(f"\noutcome {s['outcome']}  plan failure: {state['failure']}")
-    check("the plan: navigation, then a pick, then a place", [(x["type"], x.get("primitive")) for x in tagged["segments"]] == [("navigation", None), ("manipulation", "pick"), ("manipulation", "place")],
+    check("the plan has a pick and then a place, each after a navigation, and ends with the place",
+          [x.get("primitive") for x in tagged["segments"] if x["type"] == "manipulation"] == ["pick", "place"] and tagged["segments"][0]["type"] == "navigation" and tagged["segments"][-1].get("primitive") == "place",
           f"{[(x['type'], x.get('primitive')) for x in tagged['segments']]}")
     check("no keyword disagreement, nothing unmatched or ambiguous", pl == [], f"{pl}")
     check("the episode outcome is SUCCESS and every segment is done", s["outcome"] == "SUCCESS" and all(x == "done" for x in state["status"]), f"{s['outcome']} {state['status']} {state['failure']}")
@@ -90,7 +91,7 @@ def main(args):
     check("the grounded objects are the beaker (pick) and the beaker and the hotplate (place)", ids == [{"manipulated": "beaker"}, {"manipulated": "beaker", "destination": "hotplate"}], f"{ids}")
     calls = caller.log
     check("the log has the planning and the labeling call, each with its prompt and reply", [c["kind"] for c in calls] == ["plan", "label"] and all(c["prompt"] and json.loads(c["reply_text"]) for c in calls)
-          and all(c["from_cache"] == (not args.live) for c in calls), f"{[(c['kind'], c['from_cache'], c['attempts'], c['seconds']) for c in calls]}")
+          and all(c["from_cache"] == (caller.mode == "cache_only") for c in calls if caller.mode != "cache_or_live"), f"{[(c['kind'], c['from_cache'], c['attempts'], c['seconds']) for c in calls]}")
     finish("done")
     blob = (out / "llm_log.json").read_text() + (out / "summary.json").read_text()
     from src.llm_gemini import load_api_key
@@ -109,7 +110,8 @@ def main(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--live", action="store_true", help="call the API (bypass the cache for reading, store the replies)")
+    ap.add_argument("--live", action="store_true", help="call the API (bypass the cache for reading, store the replies); same as --mode live")
+    ap.add_argument("--mode", choices=("cache_only", "cache_or_live", "live"), help="the LLM mode; cache_or_live reads the stored reply of each call and calls the API only for the missing ones")
     ap.add_argument("--instruction", default="put the beaker on the hotplate")
     ap.add_argument("--no-stop-on-disagreement", action="store_true")
     ap.add_argument("--out", help="keep the log, the summary, the episode and the recording here")

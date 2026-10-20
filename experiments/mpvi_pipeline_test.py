@@ -31,7 +31,10 @@ from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.replay import replay_run  # noqa: E402
 from src.robot_helpers import arm_ids  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
-from src.task_config import TASK_CFG  # noqa: E402
+from src.task_config import MINK_CFG, TASK_CFG  # noqa: E402
+
+sys.path.insert(0, str(PROJECT_ROOT / "experiments"))
+from episode_test_sources import make_clearance_monitor  # noqa: E402
 
 results = []
 
@@ -47,7 +50,13 @@ def main(args):
     out = Path(args.keep) if args.keep else Path(tempfile.mkdtemp(prefix="mpvi_pipeline_"))
     for sub in ("episode", "recording"):                 # the recorder does not clear old chunk files: a longer earlier run would leave extra ticks in the replay
         shutil.rmtree(out / sub, ignore_errors=True)
-    s = run_episode(task, sim.model, sim.data, out_dir=out / "episode", record_dir=out / "recording")
+    mon = {}
+
+    def extra(m, d):
+        mon["m"] = make_clearance_monitor(m, d)
+        return {"clearance": mon["m"]}
+
+    s = run_episode(task, sim.model, sim.data, out_dir=out / "episode", record_dir=out / "recording", extra_sources=extra)
     pipe = task["pipeline"]
     state = pipe["orchestrator"]["state"]
     rep = s.get("report", s)
@@ -69,6 +78,15 @@ def main(args):
     log = (out / "episode" / "episode_log.csv").read_text().splitlines()
     phases = {ln.split(",")[1] for ln in log[1:]}
     check("the status text showed every segment", all(any(f"{i}/3" in p for p in phases) for i in (1, 2, 3)), f"{len(phases)} distinct phase texts")
+    print("\nsmallest distances of the left arm's moving parts, per phase (m; the right arm, the bench and the hotplate)")
+    arm_min = 9.0
+    for ph, rec_ in mon["m"]["state"]["min"].items():
+        if "PICK" in ph or "PLACE" in ph:
+            print(f"  {ph:34s} other arm {rec_['other arm'][0]:.4f}  bench {rec_['bench'][0]:.4f}  hotplate+beaker {rec_['hotplate+beaker'][0]:.4f}")
+            if "other arm" in rec_:
+                arm_min = min(arm_min, rec_["other arm"][0])
+    lim = MINK_CFG["min_distance"]["right_arm"]
+    check("the arms stay at least the arm-to-arm limit apart (3 mm of servo lag allowed)", arm_min >= lim - 0.003, f"smallest {1000 * arm_min:.1f} mm, limit {1000 * lim:.0f} mm")
     print("\nreplay of the recording")
     del sim, task, pipe
     gc.collect()

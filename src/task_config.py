@@ -401,7 +401,7 @@ MINK_CFG = {
     "joint_margin_rad": math.radians(10.0),          # stay this far from every joint limit (the map's rule)
     "max_joint_speed": 0.5,                # rad/s, the real bridge's joint speed limit (the bridge itself is LATER); the plan's speeds stay below it
     "collision_gain": 0.85, "detect_distance": 0.05,
-    "min_distance": {"furniture": 0.008, "right_arm": 0.025},   # m: the left arm's links 3 to 7, hand and fingers against the bench and hotplate, and against the right arm
+    "min_distance": {"furniture": 0.008, "right_arm": 0.040},   # m: the left arm's links 3 to 7, hand and fingers against the bench and hotplate, and against the right arm
 }
 
 PICK_PLACE_CFG = {

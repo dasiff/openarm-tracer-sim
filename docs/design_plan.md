@@ -317,6 +317,11 @@ Build steps are referred to only as B-numbers. Each step shows the section that 
   3. Carry and pour: a full beaker from A; at B pick the empty beaker with the free hand and pour.
   4. Two fetches: two beakers from different places to the hotplate (order and hand assignment).
   5. Hazard on the way: carrying liquid past the hot hotplate.
+  6. **Object not where the plan assumes** (David, 2026-10-20): the beaker is on a shelf or in a closet while the LLM, which sees only the instruction and the paper's prompt, plans "go to the bench" (or "navigate to the beaker", which the scripted staging resolves to the bench). Variants: without a door (the shelf or closet is open) and with a door (it must be opened first). The faithful baseline (MPVI as in the paper: the plan as the LLM wrote it, navigation to a guessed location, the paper's failure behavior) is run first; the log must give the failure reason (wrong location, object not found, ambiguous reference). **Candidate improvements to compare against that baseline:**
+     1. *Object-anchored navigation*: the navigation to the next manipulation step's object is resolved through the knowledge base (the object's entry, its location and stance), overriding the location the LLM guessed.
+     2. *Scene-aware planning*: a summary of the knowledge base (what is known, where) goes into the planning prompt, so the plan names the right place. This changes the paper's prompt (a recorded difference).
+     3. *The paper's search* (B8, §13): the open-vocabulary detector on the eagle camera, then frontier exploration, when grounding finds nothing.
+     **Needs:** an "open" skill (the handoff of a door or drawer: approach the handle, open, hold or pass) for the door variant; the second station and staging while holding (below); the stance finder run on the shelf or closet (§3.4), and the knowledge base entries with a `location` that is not the bench.
   - Randomize the positions per run. Log the failure reason (wrong hand, unreachable stance, spill), not just pass or fail.
   - Needs: a second station, staging while holding, and later the handoff skill.
 

@@ -132,6 +132,10 @@ def staging(sim):
     pb = chk.beaker_on_hotplate_clearance((*TASK_CFG["staging_xy"], TASK_CFG["staging_yaw"], TASK_CFG["pedestal_q"]))
     need = STANCE_REQUIREMENTS["placed_beaker_min_clearance"]
     check(f"with both arms at home every arm part is at least {1000 * need:.0f} mm from a beaker resting on the hotplate", pb is None or pb >= need, "no beaker" if pb is None else f"{1000 * pb:.1f} mm")
+    allr = chk.requirements((*TASK_CFG["staging_xy"], TASK_CFG["staging_yaw"], TASK_CFG["pedestal_q"]))
+    check("the configured stance and home pose meet every requirement of STANCE_REQUIREMENTS (src/stance_checks.requirements: home clearance, placed beaker, neck spread, occlusion, framing slack)", allr["ok"],
+          f"failed: {allr['failed']}" if allr["failed"] else f"clearance {1000 * allr['home_clearance']['arms']:.0f} mm, placed beaker {allr['placed_beaker_mm']:.0f} mm, neck spread {allr['neck']['spread']:.3f} rad, hotplate hidden "
+          f"{100 * allr['occlusion']['hotplate_hidden_frac']:.1f} %, framing slack {100 * allr['framing']['slack']:.1f} %")
     check(f"the nominal home leaves a framing slack of at least {100 * STANCE_REQUIREMENTS['framing_min_slack']:.0f} % with the grippers in the frame", bm >= STANCE_REQUIREMENTS["framing_min_slack"], f"{100 * bm:.1f} % (limited by {who})")
 
 

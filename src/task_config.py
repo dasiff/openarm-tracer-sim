@@ -66,30 +66,30 @@ TASK_CFG = {
 
     # --- from experiments/beaker_hotplate_layout_search.py (results in data/beaker_hotplate_layout/); re-run it if the
     # --- objects, spawn, pedestal or the grasp orientation constraint change ---
-    # STAGING STANCE = FINDER OUTPUT for this scene (not hand-typed; 2026-10-19; `MUJOCO_GL=egl python experiments/stance_from_map.py --select --case open_b45`, result
-    # data/stance_map/open_b45_selected.json; design plan 3.4). Scene: the OPEN bench (bench_open), the objects where they are (centres 14 cm from the bench edge), the grasp band 45 to 60 %
-    # (BEAKER_CFG["grasp_band"]), heading -90 deg, left arm. The best candidate (by the finder's tolerance) that passes: the IK verification (all 12 points solve, the open fingers at least 15 mm from
-    # the bench and the hotplate, joint margin 22 deg, xy tolerance at least 8 cm (the check's cap), heading at least +-8 deg, pedestal +-4.2 cm), the home pose clearance (the arms at home at least 40 mm
-    # from everything: 62.6 mm, margin +22.6 mm), the neck repeatability (spread 0.014 rad against the 0.06 limit, margin +0.046) and the eagle camera's view of the beaker and the hotplate not blocked.
-    # The pedestal height is the middle of its passing range 0.09 to 0.13 m. Finder tolerance (distance to the edge of the valid region) 14.9 cm. Re-run the finder when the scene, the band or the
-    # robot changes. (History: (0.750, 1.221) pedestal 0.0452 for the old band and the solid bench; (0.685, 1.015) pedestal 0.08 chosen by hand from the first finder run, which failed the home
-    # clearance (32 mm), the eagle view and the neck repeatability checks.)
-    "staging_xy": (0.6550, 0.9950),        # base_link origin, m (finder output)
+    # STAGING STANCE = FINDER OUTPUT for this scene (not hand-typed; 2026-10-20; `MUJOCO_GL=egl python experiments/home_pose_search.py --finder 1 --tag widest_range`, result
+    # data/home_pose_search/search_rank1_widest_range/open_b45_selected.json; design plan 3.4). Scene: the OPEN bench (bench_open), the objects where they are (centres 14 cm from the bench edge),
+    # the grasp band 45 to 60 % (BEAKER_CFG["grasp_band"]), heading -90 deg, left arm, the home pose below. It passes every requirement of STANCE_REQUIREMENTS (src/stance_checks.py): home clearance
+    # 116 mm (limit 40), a beaker placed on the hotplate 97 mm (40), neck spread 0.007 rad (0.06), beaker 0 % and hotplate 0.1 % hidden by the robot in the eagle image (0 % / 20 %), framing slack 12.7 %
+    # with both grippers in frame (10 %), and the IK verification (all 12 points solve, the open fingers at least 15 mm from the bench and the hotplate, joint margin 30 deg, xy tolerance at least
+    # 7 cm, heading +-8 deg, pedestal +-4.2 cm). The pedestal height is the middle of its passing range 0.10 to 0.21 m (11 cm wide: the finder prefers the widest range). Finder tolerance (distance to the
+    # edge of the valid reach region) 7.1 cm; the xy region around it that passes everything is 39 of 49 points of a +-6 cm grid, radius 5.7 cm. Re-run the finder when the scene, the band, the
+    # home pose or the robot changes. (History: (0.655, 0.995) pedestal 0.11 for the old placeholder home pose; (0.750, 1.221) pedestal 0.0452 for the old band and the solid bench.)
+    "staging_xy": (0.7650, 1.0850),        # base_link origin, m (finder output)
     # Approach spot: the staging pose is under the open bench, so DRIVE (at normal speed, arms at home) ends this far behind it along its heading (0.2063 m: the old staging spot, where the straight
     # arm move was verified at the old stance) and the staging phase CREEP_IN covers the last stretch at creep speed with the clearance and lean checks running every tick. None or 0 = DRIVE
     # goes straight to the staging pose. Not finder output (a staging setting).
     "staging_approach_back_m": 0.2063,
     "staging_yaw": math.radians(-90.0),    # facing the bench
-    "pedestal_q": 0.1100,                  # pedestal_lift command, m of height above the collapsed pedestal (0 = collapsed, 0.418 = raised); the torso is 0.3048 + 0.11 = 0.415 m above the pedestal base (finder output)
+    "pedestal_q": 0.1550,                  # pedestal_lift command, m of height above the collapsed pedestal (0 = collapsed, 0.418 = raised); the torso is 0.3048 + 0.155 = 0.460 m above the pedestal base (finder output: the middle of the passing range 0.10 to 0.21)
     "arm": "left",                         # the arm of the task's scripted grasp poses below (LEGACY: staging now moves both arms to home)
 
-    # --- Home pose ("zombie pose"): where the staging ARMS phase puts both arms and where the handoff happens. PLACEHOLDER until the
-    # --- hardware team gives the real OpenArm home. Upper arm down at the side and swung 12.5 deg back (j1), elbow 120 deg (j4: the forearm
-    # --- points forward and 17.5 deg above horizontal), hand tilted 15 deg down from the forearm (j7), fingers open and level. The right
-    # --- arm is the mirror image: qR = (-q1, -q2, -q3, q4, -q5, -q6, -q7) (exact to ~1 cm: the model's right elbow offset differs by 3 cm).
-    # --- At the staging pose and pedestal height the TCP is 34 cm in front of the base (the bench edge is 42 cm), 99 mm above the bench top.
-    "home_q_left": (math.radians(12.5), 0.0, 0.0, math.radians(120.0), 0.0, 0.0, math.radians(15.0)),     # rad
-    "home_q_right": (math.radians(-12.5), 0.0, 0.0, math.radians(120.0), 0.0, 0.0, math.radians(-15.0)),  # rad
+    # --- Home pose ("zombie pose"; 2026-10-20, David: the search's rank 1, chosen over A and ranks 2 and 3; design plan 1 and 3.4): where the staging ARMS phase puts both arms and where the handoff
+    # --- happens. PLACEHOLDER until the hardware team gives the real OpenArm home. Both arms in front of the chest, elbows bent 126 deg, forearms forward, the grippers facing forward (6 deg outward) and
+    # --- open, the hands 30 cm in front of the torso and 15 cm either side of the centre line, 17 cm below the shoulders. Found by experiments/home_pose_search.py to meet the requirements of
+    # --- STANCE_REQUIREMENTS with the most margin (the search's rank 1, rounded to 0.001 deg). The right arm is the mirror image: qR = (-q1, -q2, -q3, q4, -q5, -q6, -q7) (exact to ~1 cm: the model's
+    # --- right elbow offset differs by 3 cm). The old home (12.5, 0, 0, 120, 0, 0, 15) deg hid 26.8 % of the hotplate from the eagle camera and had a framing slack of 9.8 %.
+    "home_q_left": tuple(math.radians(v) for v in (22.598, -14.709, 15.531, 126.122, -3.746, 27.308, 13.018)),      # rad
+    "home_q_right": tuple(math.radians(v) for v in (-22.598, 14.709, -15.531, 126.122, 3.746, -27.308, -13.018)),   # rad
     "home_variation_rad": (0.0,) * 7,      # per joint (the same for both arms): the home pose is drawn uniformly within +-this around the values above, clipped to
                                            # the joint limits. All zeros = off (the default); the demo generator will set it. The right arm gets its own draw.
     "home_variation_seed": 0,              # seed of that draw (one draw per episode, both arms)

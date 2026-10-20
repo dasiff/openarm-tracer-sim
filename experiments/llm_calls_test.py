@@ -189,7 +189,7 @@ def main():
     check("the paper's prompts are stored verbatim (first and last lines, the JSON example, the fields) and fill_prompt touches only its fields",
           PLANNER_PROMPT.startswith("You are creating a task plan for a robot based on a task description.\nTask description: {task_description}\n") and PLANNER_PROMPT.endswith('"target": null\n}\n]\n}\n```')
           and "Navigate to different areas/rooms in a house" in PLANNER_PROMPT and VLM_CHECK_PROMPT.startswith("You are checking if a robot manipulation task is complete.\nTask: {description}\nCompletion criteria: {completion_criteria}\n")
-          and VLM_CHECK_PROMPT.endswith("Your answer:") and fill_prompt(VLM_CHECK_PROMPT, description="d", completion_criteria="c").count("{") == 0 and fill_prompt(PLANNER_PROMPT, task_description="x").count("{") == 4
+          and VLM_CHECK_PROMPT.endswith("Your answer:") and fill_prompt(VLM_CHECK_PROMPT, description="d", completion_criteria="c").count("{") == 0 and fill_prompt(PLANNER_PROMPT, task_description="x").count("{") == PLANNER_PROMPT.count("{") - 1
           and raises(lambda: fill_prompt(PLANNER_PROMPT, nothing="x"), KeyError))
     check("a valid reply gives the plan dict", plan == PLAN)
     for name, bad in (("an extra key", {**PLAN, "confidence": 1}), ("a missing task_name", {"segments": PLAN["segments"]}), ("no segments", {"task_name": "t", "segments": []}),

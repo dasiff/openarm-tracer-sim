@@ -3,6 +3,7 @@
 
     add_face(spec)            # RobotSimulator calls it after the neck and the cameras, before compiling; returns what it built (or None)
     Face(model).set_smile(b)  # the episode runner shows the neutral face normally and the smile once the success check has passed
+    with face.facing(data, cam): ...   # the viewer and the composite view draw the head turned toward their camera (render time only, see facing())
     set_enabled(False)        # process-wide switch (the --no-face options); None goes back to FACE_CFG["enabled"]
 
 The head is one ellipsoid (robot_specs.FACE_CFG: "head_radii") attached to the body that carries the eagle camera, placed so that the camera sits just in front of

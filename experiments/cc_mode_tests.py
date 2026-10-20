@@ -15,7 +15,7 @@ A   auto / hold stage. At handoff + 100 ticks F9 (operator takes over), the oper
     F9 pressed in teleop mode does not hand back. With timeout_after_handoff = 5 s:
     the switches are logged with cause operator_key, the base moved under the operator, the auto clock was paused while the operator had
     control (auto time 5.0 s, operator time 1.6 s) and the episode ends as an AUTO timeout.
-B   auto / request_operator stage + a test source that teleports the beaker onto the hotplate at 46 s (after the request, so under teleop):
+B   auto / request_operator stage + a test source that teleports the beaker onto the hotplate at 52 s (after the request, so under teleop: the staging hands off at 47 to 48.5 s):
     the policy's request switches to teleop at the handoff (cause policy_request), the auto clock stays at 0, and the episode is
     SUCCESS with operator_assisted true.
 D   abort: the operator takes over (F9) and presses Delete: the episode ends at once as ABORTED_BY_OPERATOR.
@@ -123,9 +123,9 @@ def scenario_A(model, data):
 
 
 def scenario_B(model, data):
-    print("\nB: auto / request_operator, beaker teleported at ~46 s (under teleop)")
+    print("\nB: auto / request_operator, beaker teleported at ~52 s (under teleop; the staging hands off at 47 to 48.5 s since the arms-first order and the creep-in)")
     s = run_episode(lambda m, d: make_request_operator_stage(), model, data,
-                    extra_sources=lambda m, d: {"cheat": make_cheat_arm_stage(m, d, delay_s=44.6)})
+                    extra_sources=lambda m, d: {"cheat": make_cheat_arm_stage(m, d, delay_s=50.6)})
     sw = s["mode_switches"]
     check("policy_request switch at the handoff, stage request_operator", len(sw) == 2 and sw[1]["cause"] == "policy_request" and sw[1]["to"] == "teleop"
           and sw[1]["stage"] == "request_operator" and abs(sw[1]["time"] - s["handoff_time"]) < 0.05, str(sw[-1]))
@@ -343,7 +343,7 @@ def scenario_R1(model, data):
         ss.RESTORE_ON_RESUME, ss.COMPENSATE_PAUSES = restore, comp
         try:
             T, rec, s = _resume_run(model, data, lambda o: o["policy"]["phase"] == "ARMS", {glfw.KEY_F9: [(150, 151)], glfw.KEY_PAGE_UP: [(160, 219)], glfw.KEY_ENTER: [(2350, 2351)]},
-                                    end=4000)
+                                    end=6000)
         finally:
             ss.RESTORE_ON_RESUME, ss.COMPENSATE_PAUSES = True, True
         p = rec["pedestal"]

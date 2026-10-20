@@ -1,5 +1,8 @@
 # Progress log
 
+## 2026-10-20 (evening): TASK face always faces the viewer camera (David: the video shows the back of the head; the face is not for people in the room)
+Plan: (1) Face.facing(data, cam): at render time only, overwrite data.geom_xmat of the head so its front points at the follow camera (restored after; no model change, nothing hashed, no policy camera draws the head); (2) call it in src/viewer_composite.py and src/glfw_viewer.py before mjv_updateScene; (3) test in face_test (geometry, restore, no state change) plus one rendered look from behind; (4) NOT regenerating the 40-minute video unless David asks. Current step: 1. Open: the three post-processing questions still wait.
+
 ## 2026-10-20 18:45: recovery check after the lost session; waiting for David
 Suite had finished (26/26 exit 0, summary data/logs/suite_20261020_150132_summary.txt; the 16:10 report's "28/28" should read 26), main == origin/main at 08b7e7e, no tmux, nothing lost. Two items added to the LATER list (design plan 9: 4 mm retreat clearance past the placed beaker; reframing at each manipulation step). Report docs/reports/20261020_1845_recovery_check.md. Open: the three questions of docs/reports/20261020_1447_postprocess_tags_origin.md. No run in progress.
 

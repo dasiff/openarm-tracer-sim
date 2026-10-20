@@ -20,8 +20,11 @@ and home_pose_test):
   occlusion         with the neck at its framing pose, the robot hides none of the beaker's pixels and at most 20 % of the hotplate's (OcclusionMeter: a segmentation render of the eagle camera
                     with the robot and one with the robot invisible; this replaces the old 18-point ray test, which let a hand hide a quarter of the hotplate).
 
+A preference, not a requirement (David 2026-10-20): the arm coverage, the share of the eagle image's pixels the robot's arms cover (hands protruding into the image); the same render gives it.
+The finder ranks by it after the requirements and the pedestal range, and the home pose search minimizes it once the margins are comfortable.
+
 Contents:
-    OcclusionMeter: the pixel-area occlusion of the beaker and the hotplate for a model and its data.
+    OcclusionMeter: the pixel-area occlusion of the beaker and the hotplate, and the arm coverage, for a model and its data.
     StanceChecks: build once per scene; home_clearance(stance), neck_spread(stance), framing_slack(stance), occlusion(stance), beaker_on_hotplate_clearance(stance) and requirements(stance).
     contiguous_runs(ok): the runs of consecutive True values of a boolean list, as (first, last) index pairs.
 """
@@ -75,6 +78,10 @@ class OcclusionMeter:
         self.model, self.camera = model, camera
         self.targets = {name: model.body(body).id for name, body in targets}
         self._free_model, self._renderers = None, {}
+        bname = lambda g: model.body(int(model.geom_bodyid[g])).name
+        arm = [g for g in range(model.ngeom) if bname(g).startswith(("openarm_left_", "openarm_right_")) and not bname(g).endswith("link0")]       # the arms (the shoulder mounts link0 are not moving parts)
+        self.arm_geoms = np.array(arm, dtype=int)
+        self.hand_geoms = np.array([g for g in arm if "hand" in bname(g) or "finger" in bname(g)], dtype=int)
         spec = next(c for c in robot_specs.CAMERA_SPECS if c["name"] == camera)
         self.width, self.height = spec["resolution"]
 
@@ -107,19 +114,29 @@ class OcclusionMeter:
         ids, types_ = seg[:, :, 0], seg[:, :, 1]
         is_geom = types_ == int(mujoco.mjtObj.mjOBJ_GEOM)
         geom_body = np.asarray(self.model.geom_bodyid)
-        return {name: int((is_geom & np.isin(np.where(is_geom, ids, 0), np.nonzero(geom_body == b)[0])).sum()) for name, b in self.targets.items()}
+        gids = np.where(is_geom, ids, 0)
+        out = {name: int((is_geom & np.isin(gids, np.nonzero(geom_body == b)[0])).sum()) for name, b in self.targets.items()}
+        if key == "scene":                                                      # the arms' share of the image (with the robot in the scene)
+            arm, hand = is_geom & np.isin(gids, self.arm_geoms), is_geom & np.isin(gids, self.hand_geoms)
+            out["_arm_mask"], out["arm_px"], out["hand_px"] = arm, int(arm.sum()), int(hand.sum())
+            out["_pixels"] = int(ids.size)
+        return out
 
-    def measure(self, data):
-        """Measures the occlusion for the state in `data` (the neck must be at the pose to be judged).
+    def measure(self, data, masks=False):
+        """Measures the occlusion and the arm coverage for the state in `data` (the neck must be at the pose to be judged).
 
         Args:
             data (mujoco.MjData): The data with kinematics up to date (mj_forward).
+            masks (bool): Also return the arms' pixel mask ("arm_mask", bool (height, width)). Defaults to False.
 
         Returns:
-            dict: "<name>_px" (pixels with the robot), "<name>_px_free" (without) and "<name>_hidden_frac" for the beaker and the hotplate.
+            dict: "<name>_px" (pixels with the robot), "<name>_px_free" (without) and "<name>_hidden_frac" for the beaker and the hotplate; "arm_frac" and "hand_frac": the share of the image
+            covered by the arms (every moving arm part, hands included) and by the hands alone (hand and fingers).
         """
         with_robot, free = self._count("scene", data), self._count("free", data)
-        out = {}
+        out = {"arm_frac": with_robot["arm_px"] / with_robot["_pixels"], "hand_frac": with_robot["hand_px"] / with_robot["_pixels"]}
+        if masks:
+            out["arm_mask"] = with_robot["_arm_mask"]
         for name in self.targets:
             out[f"{name}_px"], out[f"{name}_px_free"] = with_robot[name], free[name]
             out[f"{name}_hidden_frac"] = 1.0 - with_robot[name] / max(free[name], 1)

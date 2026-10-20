@@ -115,6 +115,7 @@ def req_row(chk, st):
             "placed_beaker_mm": r["placed_beaker_mm"], "neck_spread": None if ns is None else ns["spread"], "neck_spread_test_draws": None if ns is None else ns["spread_test_draws"],
             "beaker_hidden_frac": None if oc is None else oc["beaker_hidden_frac"], "hotplate_hidden_frac": None if oc is None else oc["hotplate_hidden_frac"],
             "beaker_px": None if oc is None else oc["beaker_px"], "hotplate_px": None if oc is None else oc["hotplate_px"],
+            "arm_frac": None if oc is None else oc["arm_frac"], "hand_frac": None if oc is None else oc["hand_frac"],
             "framing_slack": None if fr is None else fr["slack"], "framing_limit": None if fr is None else fr["limit"], "failed": r["failed"], "ok": r["ok"]}
 
 
@@ -164,8 +165,8 @@ def select_stance(name, args, maps):
     home_pose_test): the home pose clearance (every moving arm part of both arms at home at least HOME_MIN_CLEARANCE from everything and PLACED_BEAKER_MIN from a beaker resting on the hotplate), the neck framing spread (at most NECK_MAX_SPREAD), the
     pixel occlusion of the beaker and the hotplate in the eagle camera's image (beaker 0 % hidden, hotplate at most 20 %) and the framing slack with both grippers in the frame (at least 10 %);
     the heights that pass form runs (consecutive grid heights), the longest run of a candidate is its passing range and its middle is the chosen height.
-    Ranking (David 2026-10-19, design plan 3.4): the candidates with a passing range are ranked by the width of the range (the widest first), then, at equal width, by the finder's tolerance at the
-    chosen height; the first whose IK verification passes is the result. The IK verification (all points solve, the open fingers at least 1 cm from the bench and the hotplate) is the last test. (Before: ranked by the
+    Ranking (David 2026-10-19 and 2026-10-20, design plan 3.4): the candidates with a passing range are ranked by the width of the range (the widest first), then, at equal width, by the arm
+    coverage of the eagle image at the chosen height (the smaller first), then by the finder's tolerance there; the first whose IK verification passes is the result. The IK verification (all points solve, the open fingers at least 1 cm from the bench and the hotplate) is the last test. (Before: ranked by the
     tolerance alone, which chose a one-height range.)
     """
     t0 = time.time()
@@ -219,7 +220,7 @@ def select_stance(name, args, maps):
             + " ".join(f"q{r['q']:.2f}:{tag(r)}" for r in rows) + "   (H home clearance, B placed beaker, N neck spread, O occlusion, F framing slack; capital = met, small = failed, - = not checked)"
             + (f"  -> passing run {entry['passing_run']['q_lo']:.2f}..{entry['passing_run']['q_hi']:.2f}, middle {entry['passing_run']['q_mid']:.3f}, tolerance there {entry['passing_run']['tolerance_cm']:.1f} cm" if entry["passing_run"] else "  -> no height passes all"))
         save(Path(args.out) / f"{name}_selected_partial.json", {"table": table})
-    ranked = sorted([e for e in table if e["passing_run"]], key=lambda e: (-e["passing_run"]["width_steps"], -e["passing_run"]["tolerance_cm"]))        # the widest pedestal range first, ties by tolerance
+    ranked = sorted([e for e in table if e["passing_run"]], key=lambda e: (-e["passing_run"]["width_steps"], e["passing_run"]["arm_frac"], -e["passing_run"]["tolerance_cm"]))        # the widest pedestal range first, then the smaller arm coverage, then the larger tolerance
     chosen, verification = None, []
     for e in ranked:
         pr = e["passing_run"]
@@ -233,7 +234,7 @@ def select_stance(name, args, maps):
                       "home_margin_mm": pr["home_clearance_arms_mm"] - 1000 * HOME_MIN_CLEARANCE, "neck_spread_rad": pr["neck_spread"], "neck_margin_rad": NECK_MAX_SPREAD - pr["neck_spread"],
                       "beaker_hidden_frac": pr["beaker_hidden_frac"], "hotplate_hidden_frac": pr["hotplate_hidden_frac"], "beaker_px": pr["beaker_px"], "hotplate_px": pr["hotplate_px"],
                       "hotplate_occlusion_margin": OCC_MAX["hotplate"] - pr["hotplate_hidden_frac"], "framing_slack": pr["framing_slack"], "framing_margin": pr["framing_slack"] - FRAMING_MIN_SLACK,
-                      "framing_limit": pr["framing_limit"], "placed_beaker_clearance_mm": pr["placed_beaker_mm"], "placed_beaker_margin_mm": None if pr["placed_beaker_mm"] is None else pr["placed_beaker_mm"] - 1000 * PLACED_BEAKER_MIN, "range_width_cm": 100 * (pr["q_hi"] - pr["q_lo"]),
+                      "framing_limit": pr["framing_limit"], "arm_frac": pr["arm_frac"], "hand_frac": pr["hand_frac"], "placed_beaker_clearance_mm": pr["placed_beaker_mm"], "placed_beaker_margin_mm": None if pr["placed_beaker_mm"] is None else pr["placed_beaker_mm"] - 1000 * PLACED_BEAKER_MIN, "range_width_cm": 100 * (pr["q_hi"] - pr["q_lo"]),
                       "ik": ev}
             break
     result = {"case": name, "scene": {"beaker_xy": ctx.beaker_xy.tolist(), "hotplate_xy": ctx.hotplate_xy.tolist(), "bench_open": R.open, "grasp_fracs": list(R.fracs)},
@@ -252,7 +253,7 @@ def select_stance(name, args, maps):
             f"neck spread {chosen['neck_spread_rad']:.3f} rad (margin {chosen['neck_margin_rad']:+.3f} rad); occlusion: beaker {100 * chosen['beaker_hidden_frac']:.1f} % hidden "
             f"({chosen['beaker_px']} px visible; limit {100 * OCC_MAX['beaker']:.0f} %), hotplate {100 * chosen['hotplate_hidden_frac']:.1f} % hidden (limit {100 * OCC_MAX['hotplate']:.0f} %, margin {100 * chosen['hotplate_occlusion_margin']:+.1f} points); "
             f"framing slack {100 * chosen['framing_slack']:.1f} % (margin {100 * chosen['framing_margin']:+.1f} points; limited by {chosen['framing_limit']}); "
-            f"arms at home to a beaker standing on the hotplate: {chosen['placed_beaker_clearance_mm']} mm (margin {chosen['placed_beaker_margin_mm']} mm); pedestal range width {chosen['range_width_cm']:.0f} cm")
+            f"arms at home to a beaker standing on the hotplate: {chosen['placed_beaker_clearance_mm']} mm (margin {chosen['placed_beaker_margin_mm']} mm); pedestal range width {chosen['range_width_cm']:.0f} cm; arm coverage of the eagle image {100 * chosen['arm_frac']:.1f} % (hands {100 * chosen['hand_frac']:.1f} %)")
     else:
         log("CHOSEN: none: no candidate passes all requirements")
     return result

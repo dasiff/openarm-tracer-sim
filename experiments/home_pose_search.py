@@ -23,7 +23,9 @@ Requirements, each as a margin that is positive when it is met, in units of the 
                  battery (40) and the other arm (40) (home_pose_test's minimums); the fingers alone to the bench and the hotplate (40); every arm part to a beaker placed on the hotplate (40)
     joint        (smallest distance of any joint of the pose to its limit, degrees - 10) / 10
     neck         (0.06 - spread) / 0.06: the neck framing's repeatability under 0.1 degree of arm noise
-The score of a pose is the smallest of all these margins at its best pedestal height; the search maximizes it (with 2 % of the mean margin added as a tie-break, so that it has a direction when the smallest margin is stuck) (a simple evolution strategy: samples around the mean of the best poses of the
+The score of a pose is the smallest of all these margins at its best pedestal height; the search maximizes its key: the smallest margin up to SCORE_CAP (0.3), plus 2 % of the mean margin (a tie-break, so that
+it has a direction when the smallest margin is stuck), minus COVERAGE_WEIGHT times the arm coverage of the eagle image (the share of its pixels the arms cover, David 2026-10-20: once every margin is
+comfortable the search prefers the pose whose arms cover less of the image) (a simple evolution strategy: samples around the mean of the best poses of the
 generation, step sizes shrinking; four runs of a quarter of the time each, from pose C of experiments/home_pose_candidates.py, from pose B, from a C with the forearms turned out, and from the
 best pose found so far). The stance's offset from the current staging stance (+-6 cm in x and y) is part of what is searched, since it moves the hand relative to the beaker's and the hotplate's line of sight.
 """
@@ -64,12 +66,15 @@ REQ = STANCE_REQUIREMENTS                                              # the sam
 OCC_MAX, FRAMING_MIN = REQ["occlusion_max_hidden"], REQ["framing_min_slack"]
 BEAKER_HIDDEN_UNIT = 0.05                                              # the beaker may hide 0 %: one unit of margin is 5 % of its pixels hidden (below zero), +CAP when none is
 CAP = 3.0                                                              # margins are capped here
+SCORE_CAP = 0.3                                                        # the search key counts the smallest margin only up to here (then it prefers a smaller arm coverage)
+COVERAGE_WEIGHT = 3.0                                                  # key points per unit of arm coverage (a fraction of the eagle image: 10 % of the image = 0.3)
 
 
 class Search:
     """The evaluation of poses on one scene (kept for the whole search)."""
 
-    def __init__(self):
+    def __init__(self, heights=HEIGHTS, yaw_max=15.0):
+        self.heights, self.yaw_max = list(heights), yaw_max
         self.ev = HPC.Evaluator()
         m = self.ev.m
         self.C = grasp_cfg(m, "left")
@@ -99,9 +104,9 @@ class Search:
                 "forward_m": float(rel @ f + (sh - base) @ f), "up_from_shoulder_m": float(rel[2]), "lateral_m": float((p - base) @ l)}
 
     @staticmethod
-    def violation(g):
+    def violation(g, yaw_max=15.0):
         v = 0.0
-        v += max(0.0, abs(g["pitch_deg"]) - 10.0) / 10.0 + max(0.0, abs(g["yaw_deg"]) - 15.0) / 15.0 + max(0.0, abs(g["roll_deg"]) - 8.0) / 8.0
+        v += max(0.0, abs(g["pitch_deg"]) - 10.0) / 10.0 + max(0.0, abs(g["yaw_deg"]) - yaw_max) / yaw_max + max(0.0, abs(g["roll_deg"]) - 8.0) / 8.0
         v += max(0.0, -0.17 - g["up_from_shoulder_m"]) / 0.05 + max(0.0, g["up_from_shoulder_m"] + 0.04) / 0.05
         v += max(0.0, 0.20 - g["forward_m"]) / 0.05 + max(0.0, 0.15 - g["lateral_m"]) / 0.05
         return v
@@ -153,12 +158,12 @@ class Search:
         rec = {"q_deg": [float(v) for v in q_deg[:7]], "offset_cm": [float(q_deg[7]), float(q_deg[8])]}
         g = self.geometry(self.stance(0.12))
         rec["geometry"] = g
-        viol = self.violation(g)
+        viol = self.violation(g, self.yaw_max)
         if viol > 0:
             rec.update(score=-3.0 - viol, key=-3.0 - viol, stage="hard", violation=viol)
         else:
             rows = []
-            for h in HEIGHTS:
+            for h in self.heights:
                 st = self.stance(h)
                 mg, _ = self.cheap(st)
                 rows.append((min(mg.values()), h, mg))
@@ -171,9 +176,10 @@ class Search:
                 mg2, info = self.expensive(st, cheap_min)
                 allm = {**mg, **mg2}
                 sc = min(allm.values())
-                key = sc + 0.02 * float(np.mean(list(allm.values())))
+                cov = None if info["occlusion"] is None else info["occlusion"]["arm_frac"]
+                key = min(sc, SCORE_CAP) + 0.02 * float(np.mean(list(allm.values()))) - (COVERAGE_WEIGHT * cov if cov is not None else 0.0)       # David 2026-10-20: arm coverage of the eagle image
                 if best is None or key > best["key"]:
-                    best = {"score": sc, "key": key, "height": h, "margins": allm, "limiting": min(allm, key=allm.get), "info": info}
+                    best = {"score": sc, "key": key, "arm_frac": cov, "height": h, "margins": allm, "limiting": min(allm, key=allm.get), "info": info}
             if best is None:
                 cheap_min, h, mg = rows[0]
                 best = {"score": cheap_min - 0.5, "key": cheap_min - 0.5 + 0.02 * float(np.mean(list(mg.values()))), "height": h, "margins": mg, "limiting": min(mg, key=mg.get), "info": None}
@@ -279,10 +285,84 @@ def occlusion_area(args):
     print("OCCLUSION DONE", flush=True)
 
 
+VARIANTS_FILE = "variants.json"
+
+
+def load_variants(out):
+    f = Path(out) / VARIANTS_FILE
+    return json.loads(f.read_text()) if f.exists() else {}
+
+
+def make_variant(args):
+    """A variant of a search pose with the grippers pointing straighter forward (David 2026-10-20): only the forearm turn and the wrist joints (j3, j5, j6, j7) change; j1, j2, j4 and the stance stay.
+
+    Step 1, kinematics only: random poses around the base pose in j3, j5, j6, j7 (within the sampling bounds and +-args.spread degrees), kept if they meet the hard conditions with the
+    gripper yaw within +-args.yaw_max degrees (yaw is measured from the heading; positive = toward the robot's left = outward for the left arm). Step 2: the feasible poses closest to the base
+    pose (spread out by at least 2 degrees) are fully evaluated at the base pose's stance and pedestal height; the best by the search key (smallest margin up to SCORE_CAP, then small arm
+    coverage) is stored in variants.json under args.variant_name, together with every evaluation (variant_evals.jsonl).
+    """
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    base = load_best(out, args.variant_of, "evals.jsonl")[args.variant_of - 1]
+    S = Search(heights=[base["height"]], yaw_max=args.yaw_max)
+    q0 = np.array(base["q_deg"] + base["offset_cm"], float)
+    S.shift = (0.01 * q0[7], 0.01 * q0[8])
+    st = S.stance(base["height"])
+    free = [2, 4, 5, 6]
+    rng = np.random.default_rng(args.seed)
+    HPC.set_home(q0[:7])
+    S.ev.refresh_home()
+    g0 = S.geometry(st)
+    print(f"base: rank {args.variant_of}, q {np.round(q0[:7], 1).tolist()}, stance offset {np.round(q0[7:], 2).tolist()} cm, pedestal {base['height']}; gripper yaw {g0['yaw_deg']:+.1f} deg, "
+          f"pitch {g0['pitch_deg']:+.1f}, roll {g0['roll_deg']:+.1f}; score {base['score']:+.3f}", flush=True)
+    feasible = []
+    t0 = time.time()
+    for _ in range(args.samples):
+        q = q0.copy()
+        q[free] += rng.uniform(-args.spread, args.spread, len(free))
+        q[:7] = np.clip(q[:7], LO[:7], HI[:7])
+        HPC.set_home(q[:7])
+        S.ev.refresh_home()
+        g = S.geometry(st)
+        if S.violation(g, args.yaw_max) == 0.0:
+            feasible.append((float(np.linalg.norm((q - q0)[free])), q.copy(), g))
+    print(f"{len(feasible)} of {args.samples} samples meet the hard conditions with |yaw| <= {args.yaw_max} deg ({time.time() - t0:.0f} s)", flush=True)
+    feasible.sort(key=lambda r: r[0])
+    picked = []
+    for d, q, g in feasible:
+        if all(np.abs(q[free] - p[1][free]).max() > 2.0 for p in picked):
+            picked.append((d, q, g))
+        if len(picked) >= args.candidates:
+            break
+    recs = []
+    with open(out / "variant_evals.jsonl", "a") as fh:
+        for i, (d, q, g) in enumerate(picked):
+            rec = S.score(q, fh)
+            rec["distance_deg"] = d
+            recs.append(rec)
+            cov = rec.get("arm_frac")
+            print(f"  candidate {i + 1}/{len(picked)}: moved {d:.1f} deg, q {np.round(q[:7], 1).tolist()}, yaw {g['yaw_deg']:+.1f}: score {rec['score']:+.3f} ({rec.get('limiting')}), "
+                  f"arm coverage {'-' if cov is None else f'{100 * cov:.1f} %'}, stage {rec['stage']}", flush=True)
+    full = [r for r in recs if r["stage"] == "full"]
+    if not full:
+        print("VARIANT: no candidate was fully evaluated", flush=True)
+        return
+    bestv = max(full, key=lambda r: r["key"])
+    variants = load_variants(out)
+    variants[args.variant_name] = {"q_deg": bestv["q_deg"], "offset_cm": bestv["offset_cm"], "height": bestv["height"], "score": bestv["score"], "limiting": bestv["limiting"], "arm_frac": bestv.get("arm_frac"),
+                                   "margins": bestv["margins"], "geometry": bestv["geometry"], "base_rank": args.variant_of, "yaw_max": args.yaw_max}
+    SFM.save(out / VARIANTS_FILE, variants)
+    print(f"VARIANT {args.variant_name}: q {np.round(bestv['q_deg'], 1).tolist()} yaw {bestv['geometry']['yaw_deg']:+.1f} deg, score {bestv['score']:+.3f} (limited by {bestv['limiting']}), arm coverage "
+          f"{100 * bestv['arm_frac']:.1f} %", flush=True)
+    print("VARIANT DONE", flush=True)
+
+
 def finder(args):
     out = Path(args.out)
-    best = load_best(out, args.rank, args.evals_file())[args.rank - 1]
-    name = f"search_rank{args.rank}_{args.tag}"          # a new folder per variant: the earlier finder reruns (search_rank1/, search_rank1_pixel_framing/) are kept
+    if args.variant:
+        best, name = load_variants(out)[args.variant], f"search_{args.variant}_{args.tag}"
+    else:
+        best, name = load_best(out, args.rank, args.evals_file())[args.rank - 1], f"search_rank{args.rank}_{args.tag}"
     fa = types.SimpleNamespace(xy_half=0.06, xy_step=0.02)
     HPC.run_finder(name, best["q_deg"], out / name, fa)
     print("FINDER DONE", flush=True)
@@ -294,6 +374,14 @@ def main():
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--finder", nargs="?", const=1, type=int, default=None)
     ap.add_argument("--occlusion-area", action="store_true", help="pixel-based occlusion of the beaker and the hotplate for pose A and the best poses")
+    ap.add_argument("--make-variant", action="store_true", help="make a variant of rank --variant-of with the grippers straighter forward (j3, j5, j6, j7 only), stored in variants.json")
+    ap.add_argument("--variant-of", type=int, default=2)
+    ap.add_argument("--variant-name", default="rank2_straight")
+    ap.add_argument("--variant", default=None, help="--finder: run the finder for this variant of variants.json instead of a rank")
+    ap.add_argument("--yaw-max", type=float, default=6.0, help="--make-variant: the largest gripper yaw from the heading, degrees")
+    ap.add_argument("--samples", type=int, default=6000)
+    ap.add_argument("--spread", type=float, default=20.0, help="--make-variant: the sampling range around the base pose in j3, j5, j6, j7, degrees")
+    ap.add_argument("--candidates", type=int, default=40, help="--make-variant: poses fully evaluated")
     ap.add_argument("--tag", default="widest_range", help="--finder: the output folder is search_rank<N>_<tag> under --out (default widest_range: placed-beaker requirement, widest-range ranking)")
     ap.add_argument("--minutes", type=float, default=40.0)
     ap.add_argument("--pop", type=int, default=16)
@@ -306,6 +394,8 @@ def main():
     args.evals_file = lambda mode="read": args.evals or ("evals_v3_pixel.jsonl" if mode == "search" else "evals.jsonl")
     if args.finder is not None:
         args.rank = args.finder
+    if args.make_variant:
+        make_variant(args)
     if args.search:
         search(args)
     if args.report:

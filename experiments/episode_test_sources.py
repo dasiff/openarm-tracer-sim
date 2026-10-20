@@ -84,7 +84,47 @@ def make_cheat_arm_stage(model, data, delay_s=2.0, task_cfg=TASK_CFG):
     return {"name": "cheat", "step": step, "state": state}
 
 
-def make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_CFG, move_s=6.0, settle_s=1.0, close_s=3.0, open_s=2.0, measure_s=1.0):
+WELD_NAME = "test_beaker_weld"
+
+
+def add_beaker_weld(spec):
+    """A spec hook (load_task(extra_hooks=[add_beaker_weld])): adds a weld constraint between the beaker and the bench, off until a test switches it on.
+
+    The weld holds the beaker where it stands, for tests that measure the gripper and not the grasp (experiments/gripper_force_test.py, the 1 N closing: a 1 N grip cannot carry the beaker's
+    weight, so the free beaker slips and the force split between the fingers depends on how it slips). set_beaker_weld switches it on and off at run time.
+    """
+    eq = spec.add_equality()
+    eq.name = WELD_NAME
+    eq.type = mujoco.mjtEq.mjEQ_WELD
+    eq.objtype = mujoco.mjtObj.mjOBJ_BODY
+    eq.name1, eq.name2 = "task_beaker", "bench"
+    eq.active = False
+
+
+def set_beaker_weld(model, data, on):
+    """Switches the beaker's weld to the bench on or off. Switching on holds the beaker at the pose it has now (the weld's relative pose is set from the current poses).
+
+    Args:
+        model (mujoco.MjModel): A model compiled with add_beaker_weld.
+        data (mujoco.MjData): Its data (the poses must be current).
+        on (bool): True to weld, False to release.
+    """
+    k = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_EQUALITY, WELD_NAME)
+    if k < 0:
+        raise ValueError("the model has no beaker weld: load it with load_task(extra_hooks=[add_beaker_weld])")
+    if on:
+        b1, b2 = model.body("task_beaker").id, model.body("bench").id
+        q_rel, q1inv = np.zeros(4), np.zeros(4)
+        mujoco.mju_negQuat(q1inv, data.xquat[b1])
+        mujoco.mju_mulQuat(q_rel, q1inv, data.xquat[b2])
+        model.eq_data[k, :] = 0.0
+        model.eq_data[k, 3:6] = data.xmat[b1].reshape(3, 3).T @ (data.xpos[b2] - data.xpos[b1])     # body2 (the bench) in body1's (the beaker's) frame
+        model.eq_data[k, 6:10] = q_rel
+        model.eq_data[k, 10] = 1.0
+    data.eq_active[k] = 1 if on else 0
+
+
+def make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_CFG, move_s=6.0, settle_s=1.0, close_s=3.0, open_s=2.0, measure_s=1.0, weld_forces=()):
     """Makes an arm stage that measures how hard the gripper presses on the beaker for several force limits.
 
     The timeline is: move (home -> IK waypoint -> grasp pose, minimum-jerk interpolation, gripper open), settle (gripper open), then for
@@ -105,6 +145,8 @@ def make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_C
         close_s (float): Duration of each closing, in seconds. Defaults to 3.0.
         open_s (float): Duration of each opening, in seconds. Defaults to 2.0.
         measure_s (float): The last this many seconds of each closing are sampled, in seconds. Defaults to 1.0.
+        weld_forces (tuple): The entries of `forces` whose closing holds the beaker fixed (welded to the bench from the start of the closing, released when the gripper opens; the model must be
+            loaded with load_task(extra_hooks=[add_beaker_weld])). The other closings leave the beaker free. Defaults to () (none).
 
     Returns:
         dict: An arm stage {"name": "grasp_force_test", "step": step(obs) -> command or None, "state": state}. state holds
@@ -126,7 +168,7 @@ def make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_C
     segs, t = [("move", move_s, None), ("settle", settle_s, None)], 0.0
     for F in forces:
         segs += [("close", close_s, F), ("open", open_s, None)]
-    state = {"t0": None, "results": [], "samples": [], "segments": segs, "total_s": sum(d for _, d, _ in segs)}
+    state = {"t0": None, "results": [], "samples": [], "segments": segs, "total_s": sum(d for _, d, _ in segs), "welded": False}
 
     hand = model.body(f"openarm_{arm}_hand").id
 
@@ -195,11 +237,17 @@ def make_grasp_force_stage(model, data, forces=(1.0, 2.0, None), task_cfg=TASK_C
             if kind == "open" and state["samples"]:
                 state["results"].append(_summarise(state["samples"], segs, state))
                 state["samples"] = []
+            if state["welded"]:                                                  # the closing with the beaker held is over: release it
+                set_beaker_weld(model, data, False)
+                state["welded"] = False
             return {"mode": "arms", "gripper": {arm: open_g}}
         # close
+        if F is not None and F in weld_forces and not state["welded"]:
+            set_beaker_weld(model, data, True)
+            state["welded"] = True
         if local >= close_s - measure_s:
             cf = contact_forces()
-            state["samples"].append({"F": F, "contact": dict(cf), "normal_sum": dict(state.get("normal_sum", {})), "axis_z": state.get("axis_z", 0.0), "actuator": [abs(float(data.actuator_force[g_act])) / n_per_act] * 2, "q": [float(data.qpos[a]) for a in f_q],
+            state["samples"].append({"F": F, "contact": dict(cf), "normal_sum": dict(state.get("normal_sum", {})), "axis_z": state.get("axis_z", 0.0), "welded": state["welded"], "actuator": [abs(float(data.actuator_force[g_act])) / n_per_act] * 2, "q": [float(data.qpos[a]) for a in f_q],
                                      "time": obs["time"], "cap": obs["applied"]["gripper_force"][arm]})
         return {"mode": "arms", "gripper": {arm: 0.0 if F is None else {"position": 0.0, "max_force": F}}}
 
@@ -223,7 +271,7 @@ def _summarise(samples, segs, state):
         "closing_axis_z" (mean world z component of the closing axis), "contact_normal_sum_N_per_finger_mean" (the same for the sum
         of the normal magnitudes, N), "contact_normal_N_peak" (largest single-finger force in any sample, N),
         "actuator_force_N_mean" (list of two: mean absolute actuator force per finger, N), "finger_q_mm" (list of two: mean finger
-        position, in millimetres (mm)) and "n_fingers_in_contact" (largest number of touching fingers in a sample).
+        position, in millimetres (mm)) and "n_fingers_in_contact" (largest number of touching fingers in a sample) and "welded" (whether the beaker was held fixed).
     """
     nf = max(len(sm["contact"]) for sm in samples)
     per_finger = [np.mean([sorted(sm["contact"].values())[i] if len(sm["contact"]) > i else 0.0 for sm in samples]) for i in range(max(nf, 1))]
@@ -232,7 +280,7 @@ def _summarise(samples, segs, state):
             "closing_axis_z": float(np.mean([sm["axis_z"] for sm in samples])), "contact_normal_sum_N_per_finger_mean": [float(v) for v in ns],
             "contact_normal_N_peak": float(max((max(sm["contact"].values()) if sm["contact"] else 0.0) for sm in samples)),
             "actuator_force_N_mean": [float(np.mean([sm["actuator"][i] for sm in samples])) for i in range(2)],
-            "finger_q_mm": [1000 * float(np.mean([sm["q"][i] for sm in samples])) for i in range(2)], "n_fingers_in_contact": nf}
+            "finger_q_mm": [1000 * float(np.mean([sm["q"][i] for sm in samples])) for i in range(2)], "n_fingers_in_contact": nf, "welded": any(sm["welded"] for sm in samples)}
 
 
 def _along(path, obs, arm, via, goal, s):

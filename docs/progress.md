@@ -1,8 +1,7 @@
 # Progress log
 
-## CURRENT TASK (2026-10-20 14:10, David): arm limit, notebook video, full suite, push if green
-Done: (1) the 40 mm arm-to-arm limit is restored (the 25 mm was only needed for the 7 cm retreat; 5 cm retreat passes at 41.3 mm); LATER recorded. (2) Notebook video (viewer layout, status panel, 30 fps, 1920x1080, 51 MB): data/notebook/mpvi_pipeline_success/mpvi_pipeline_success.mp4; stills: mpvi_pipeline_success_still_place_down.png (full frame) and mpvi_pipeline_success_panel.png (the panel). Docs: design plan section 14 (eagle camera) added; report docs/reports/20261020_1447_postprocess_tags_origin.md (tags proposal, waiting for David).
-In progress: (3) full suite in tmux session suite: `bash experiments/run_tests.sh 20261020_150132`, summary data/logs/suite_20261020_150132_summary.txt (about 1 hour 10 min, started 15:01). If all green: push main (origin only, HTTPS), then report and wait.
+## 2026-10-20 16:10: arm limit restored, video rendered, full suite GREEN (28/28 exit 0), main pushed; waiting for David
+Report docs/reports/20261020_1610_suite_green_push.md. Video: data/notebook/mpvi_pipeline_success/. Open: the post-processing module proposal (docs/reports/20261020_1447_postprocess_tags_origin.md, three questions). MPVI skeleton: src/mink_arm.py, mpvi_plan.py, mpvi_modules.py, orchestrator.py, mpvi_pipeline.py, experiments/mpvi_pipeline_test.py. No run in progress.
 
 ## 2026-10-20 13:56: minimal MPVI pipeline skeleton (D3 + D4) RUNS END TO END, waiting for David
 experiments/mpvi_pipeline_test.py 8/8 (SUCCESS, replay bit-identical; log data/logs/mpvi_pipeline_20261020_135325.log). Report: docs/reports/20261020_1356_mpvi_skeleton_runs.md. Code: src/mink_arm.py, mpvi_plan.py, mpvi_modules.py, orchestrator.py, mpvi_pipeline.py; settings MINK_CFG, PICK_PLACE_CFG. LATER list in design plan 9 (bridge, contact audit, pre-flight, other tests, LLM, VLM). The full suite was not rerun (only additions). No run in progress. Next: David's call.

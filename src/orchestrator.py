@@ -111,7 +111,7 @@ def make_orchestrator(plan, modules, world_objects=("beaker", "hotplate")):
         seg = steps[i]
         label = LABEL["navigation"] if seg["type"] == "navigation" else LABEL[seg["primitive"]]
         st = S["status"][i]
-        return f"{i + 1}/{n} {label}: {module_of(seg)['phase']()} [{st}{': ' + S['failure'] if S['failure'] else ''}]" if st != "pending" else f"{i + 1}/{n} {label}: starting"
+        return f"{i + 1}/{n} {label}: {module_of(seg)['phase']()} [{st}]" if st != "pending" else f"{i + 1}/{n} {label}: starting"        # the reason is in the console, the report and the policy's error
 
     def status():
         out = {"stage": "ORCHESTRATOR", "phase": phase_text(), "handoff": S["handoff"], "error": S["failure"]}

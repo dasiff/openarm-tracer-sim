@@ -1,9 +1,10 @@
 # Progress log
 
-## CURRENT TASK (2026-10-20 13:23): D3 design proposal (no code), WAITING for David's go
-Task: D3 = scripted pick, place, release, return-home for the left arm with mink, plus the viewer status panel (design plan 3.3, 5, 6, 8 panel). David asked for a proposal only: phases, done-rules, sag correction, mink tasks and weights, new vs reused, tests, time estimate.
-Done: read the plan, the loop, commands, actuators, the old grasp-lift stage; wrote docs/reports/20261020_1323_d3_design_proposal.md (5 days estimate, 7 questions in its section 11). Findings: command bridge limits are in the plan but NOT built (enforcing them everywhere changes the baselines: proposed off by default, on for D3); mink is not installed (mink 1.3.0 + daqp + qpsolvers would install, mujoco untouched); the clearance and standoff points were never checked at the stance; "no contacts" needs a definition.
-Next: wait for David's answers; then step 1 (install mink, spike, pad-centre site, measure the 4.7 mm). No run in progress.
+## CURRENT TASK (2026-10-20): D3 minimal scope (David's go 2026-10-20, answers in design plan §1, §3.3, §9)
+Task: D3 = scripted pick, place, release, return-home, left arm, mink + command bridge + pre-flight + sag correction + contact audit + basic panel. Proposal: docs/reports/20261020_1323_d3_design_proposal.md. Deferred to B4: variation tests, gravity-comp-off test, other forced failures, panel polish.
+Re-estimate (minimal scope, about 4 days): step 1 mink install, reduced arm model, pad-centre site, mink_arm module + test (0.5-1 day); step 2 bridge (50 Hz, off by default) + pre-flight (1); step 3 phases, sag integrator, contact audit, 3 forced-failure tests (1.5); step 4 basic panel (0.5); step 5 nominal episode + exact replay, suite, baselines, docs (1).
+Planned steps: 1 mink core, 2 bridge + pre-flight, 3 phases + audit, 4 panel, 5 episode test + suite. David wants a report after step 1.
+CURRENT STEP: 1 (mink core). No run in progress.
 
 ## Previous: design plan §12 (real-robot replacements for sim ground truth) added; §11 got the localization-sensor question.
 

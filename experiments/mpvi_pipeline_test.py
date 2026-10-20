@@ -45,6 +45,8 @@ def main(args):
     sim = load_task(cameras=True)
     task = make_pipeline_task()
     out = Path(args.keep) if args.keep else Path(tempfile.mkdtemp(prefix="mpvi_pipeline_"))
+    for sub in ("episode", "recording"):                 # the recorder does not clear old chunk files: a longer earlier run would leave extra ticks in the replay
+        shutil.rmtree(out / sub, ignore_errors=True)
     s = run_episode(task, sim.model, sim.data, out_dir=out / "episode", record_dir=out / "recording")
     pipe = task["pipeline"]
     state = pipe["orchestrator"]["state"]

@@ -195,7 +195,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         over = np.array([hp[0] + off[0], hp[1] + off[1], p[2]])
         down = np.array([hp[0] + off[0], hp[1] + off[1], hp[2] + off[2] + cfg["setdown_gap_m"]])
         back = down.copy()
-        back[:2] -= a[:2] * cfg["standoff_m"]
+        back[:2] -= a[:2] * cfg["retreat_m"]
         hp_pose, hR = home_pad_pose()
         return [move("OVER", over, cfg["speed_m_s"], R), move("DOWN", down, cfg["slow_speed_m_s"], R), {"kind": "open", "name": "OPEN"},
                 move("BACK", back, cfg["slow_speed_m_s"], R), move("HOME", hp_pose, cfg["speed_m_s"], hR), {"kind": "joints", "name": "HOME"}]

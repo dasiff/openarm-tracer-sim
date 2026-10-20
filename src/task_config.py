@@ -401,12 +401,14 @@ MINK_CFG = {
     "joint_margin_rad": math.radians(10.0),          # stay this far from every joint limit (the map's rule)
     "max_joint_speed": 0.5,                # rad/s, the real bridge's joint speed limit (the bridge itself is LATER); the plan's speeds stay below it
     "collision_gain": 0.85, "detect_distance": 0.05,
-    "min_distance": {"furniture": 0.008, "right_arm": 0.04},   # m: the left arm's links 3 to 7, hand and fingers against the bench and hotplate, and against the right arm
+    "min_distance": {"furniture": 0.008, "right_arm": 0.025},   # m: the left arm's links 3 to 7, hand and fingers against the bench and hotplate, and against the right arm
 }
 
 PICK_PLACE_CFG = {
     "grasp_height_frac": 0.525,            # pad centre height on the beaker, fraction of its height (the middle of BEAKER_CFG["grasp_band"])
     "standoff_m": 0.12,                    # the descent is this far back from the beaker (or the set-down point) along the approach direction
+    "retreat_m": 0.07,                     # after the release the hand backs out this far along the approach direction (clears the beaker: 23 mm for the open fingers plus their half length), then goes home diagonally;
+                                           # a full standoff runs the left hand into the right hand at home (first run: stopped at 39.9 mm, the 40 mm limit)
     "clearance_m": 0.20,                   # pad centre height above the surface the target sits on for the 'over' waypoints (design plan 3.3); if unreachable: ~0.12, recorded
     "carry_gap_m": 0.04,                   # the held beaker's bottom passes this far above the hotplate top
     "setdown_gap_m": 0.002,                # the beaker's bottom is this far above the plate when the gripper opens

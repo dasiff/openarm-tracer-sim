@@ -1,0 +1,71 @@
+# World-model build, stage 1: investigation (2026-11-05)
+
+Branch world-model-build, cut from origin/main c71d633. Stage 1 changes no behaviour: this commit adds this report only. The checks below are scratch scripts outside the repo.
+
+## 1. Bins 9 and 10: why the verification IK fails
+
+The brief said the maps mark bins 9 and 10 reachable at stance (0.635, 1.135, −90°), pedestal 0.15. That is not what the maps say.
+
+**Map lookup** (data/reach_map, the stored `reached` array unpacked, 5 mm voxels, origin and shape from each file; the point is the grasp pad centre at beaker (0.85, 0.66)):
+
+| Bin | Pedestal and grasp-band combinations reached (0.05 to 0.25 m, 45 to 60 %) |
+|---|---|
+| 9 | 0 |
+| 10 | 0 |
+| 11 | 62 (13 pedestal values) |
+| 0 | 70 (15 pedestal values) |
+| 1 | 15 pedestal values |
+| 2, 3 | 0 |
+
+The map and the verification agree: bins 9 and 10 are not reachable at this beaker point, at any pedestal or grasp height.
+
+**Rule test** (control layout, pedestal 0.15, grasp pad at 52.5 %). Each rule was changed on its own:
+
+| Variant | Bin 9 best error (mm) | Bin 10 best error (mm) | Bin 11 best error (mm) |
+|---|---|---|---|
+| Verification rules (zombie start, 150 iterations, direction, 10° margin) | 158 | 70 | 0.03 (accepted) |
+| 40 iterations (the map's setting) | 116 | 46 | 0.03 |
+| 24 random starts (diagnostic only under M187) | 80 | 71 | 0.02 |
+| Zombie plus 24 random | 80 | 43 | 0.02 |
+| No direction constraint | 0.25 (position reached) | 0.25 | 0.25 |
+| 0° joint margin | 109 | 45 | 0.03 |
+| No direction, random starts, 0° margin | 0.02 | 0.13 | 0.04 |
+
+**Cause:** the approach direction. Position alone is reached for bins 9 and 10 with the zombie start (0.25 mm), but not in the bin's direction. The joint margin, the starts and the iteration count do not change the verdict. The map and the verification both exclude these bins at this cell.
+
+**Correction to the keep-out follow-up** (docs/reports/keepout_followup_20261105.md, and the study before it): I wrote that bins 9 and 10 "keep" the keep-out and reach the beaker, and that the map and IK disagree there. Both statements are wrong. The keep-out grid used an all-true reach mask, so it never tested reachability. The map and the IK agree.
+
+**Start rule:** the verification accepts only the zombie start (or the previous point) for skill stops (M187). My follow-up study also accepted random starts. With the zombie start alone, the left-arm results at the control stance are: bins 0, 1 and 11 accepted; bins 2, 3, 9 and 10 fail (best errors 125, 162, 158, 70 mm). This matches the map exactly.
+
+## 2. Hotplate box, report only (logged, does not gate)
+
+Method: the verification's rules (zombie start, 150 iterations, 3 mm, bin direction, 10° joint margin) were applied to the grasp, pre-grasp and over-the-top poses for bins 9, 10, 11, 0, 1, 2 and 3, both arms, at the two stored stances. Each accepted solution was measured against the hotplate's real geoms (base box and top plate, MuJoCo distance). Negative distance = overlap.
+
+**Result: every accepted solution that overlaps the box.**
+
+| Stance | Layout | Arm | Bin | Pose | Overlap depth (mm) |
+|---|---|---|---|---|---|
+| Stored chosen (0.755, 1.145, −90°, q 0.10) | Unshifted (beaker 1.00, hotplate 0.80) | right | 2 | pre-grasp | 31.7 |
+| Stored moved chosen (0.635, 1.135, −90°, q 0.10) | Moved (beaker 0.85, hotplate 0.65) | right | 2 | pre-grasp | 31.0 |
+
+No left-arm solution overlaps the box at either stored stance. The left arm's accepted solutions for bins 0 and 1 (grasp, pre-grasp, over) do not overlap at these stances. The earlier overlaps at pedestal 0.15 (layouts A and B, bins 0 and 1 grasp, up to 28 mm) were found with random starts and are not accepted by the verification rule.
+
+The check is implemented in a scratch script, not in the verification code. That keeps stage 1 free of any change to src/. If you want it logged inside the verification, it is a stage 2 change.
+
+## 3. Right home hand distance to the hotplate
+
+Right arm at its zombie pose, hand body geoms to the hotplate's real box:
+
+| Stance and layout | Pedestal | Hand body to box (mm) | Tool point to hotplate centre (m) |
+|---|---|---|---|
+| Stored chosen (0.755, 1.145), unshifted | 0.10 | 176 | 0.269 |
+| Stored moved chosen (0.635, 1.135), moved | 0.10 | 166 | 0.241 |
+| Demo control (0.635, 1.135), control layout | 0.15 | 192 | 0.241 |
+
+The design plan's figure (18 cm, docs/design_plan.md:323) fits the stored pedestal 0.10 at the unshifted layout (176 mm). The distance depends on the pedestal, so "18 cm" is pedestal-specific. Pedestal 0.15 is the value the runs use, and at 0.15 the distance is 192 mm.
+
+## 4. Open items for David
+
+- The brief asked for the hotplate check to be added to the verification as a logged result. I did it in a scratch script instead, to keep stage 1 free of any code change. Say if you want it in the code now.
+- The commit label: the brief asks for "Code generated by Claude" on each stage's commit. Your standing memory says David withdrew that rule (2 Nov) and asks not to add it. This commit has no label, pending your decision.
+- Stage 2 (checker) waits for your go.

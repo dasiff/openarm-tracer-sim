@@ -101,6 +101,7 @@ from src.run_record import RunRecorder
 from src.task_config import COMMAND_BRIDGE_CFG
 from src.holding import HoldDetector                          # M253: the holding verdict, the same rule as the signal trace
 from src.open_catch import OpenCatch, SourceGate                # M253: catches an open while holding; gates the sources (always on)
+from src import elbow_guard                                     # the elbow-height guard: clamps the shoulder so the elbow joint centre stays above the table (always on)
 from src.weigh_helper import WeighHelper                         # M258: weighs each grasp once, pausing its source (always on)
 from src.task_config import PICK_PLACE_CFG                       # M258: the weighing's values (liftoff_*, settle_*)
 from src.task_config import CHUNK_CFG
@@ -574,7 +575,16 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         elif mode == "arms":
             moved = []
             for s, q in cmd.get("arm_targets", {}).items():
-                hold_qpos_targets[arm_act[s]] = q
+                guard_scratch.qpos[:] = data.qpos
+                q_g, shift, before, after = elbow_guard.clamp_arm(model, guard_scratch, s, q, guard_min)
+                if shift is None or shift != 0.0:              # the guard acted (or could not): log it
+                    elbow_guard_log.append({"tick": frame, "side": s, "shift_rad": shift, "before_m": round(before, 5), "after_m": round(after, 5)})
+                    print(f"[elbow_guard] tick {frame} {s}: elbow {before:.4f} m below the guard {guard_min:.4f} m; "
+                          + ('no shoulder value clears it, command kept' if shift is None else f"shoulder {math.degrees(shift):+.2f} deg, elbow now {after:.4f} m"), flush=True)
+                if shift is None or shift == 0.0:
+                    hold_qpos_targets[arm_act[s]] = q
+                else:
+                    hold_qpos_targets[arm_act[s]] = q_g
                 moved += arm_act[s]
             for s, g in cmd.get("gripper", {}).items():
                 hold_qpos_targets[fing_act[s]] = g
@@ -595,6 +605,9 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     fv_adr = {s: int(model.jnt_dofadr[model.joint(f"openarm_{s}_finger_joint1").id]) for s in sides}
     hold_det = {s: HoldDetector() for s in sides}
     catch = {s: OpenCatch(model, s, fq_adr[s], fv_adr[s]) for s in sides}
+    guard_min = elbow_guard.min_elbow_z(model)                  # the guard: the lowest allowed elbow joint centre for this table (from the bench top)
+    guard_scratch = mujoco.MjData(model)                        # a copy of the live pose, for the guard's forward kinematics (the live data is not changed)
+    elbow_guard_log = []                                        # entries {"tick", "side", "shift_rad", "before_m", "after_m"}; shift None = no clamp value clears the guard
     gate = SourceGate(max(1, int(round(cfg["source_hz"] / CHUNK_CFG["rate_hz"]))))   # chunks play every 5 ticks at 150 Hz and 30 per second
     open_catch_log = []                                        # entries {"tick", "side", "kind", ...} (caught, repeat_ignored, released, failed_hold, opened, ...)
     # --- M258: the weighing helper (one per hand, always on): the pad centre is the robot's own kinematics (the same point as the script's pad) ---
@@ -1233,4 +1246,4 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         for e in bridge["log"]:
             kinds[e["kind"]] = kinds.get(e["kind"], 0) + e["count"]
         print(f"[bridge] {len(bridge['log'])} log entries, {sum(kinds.values())} events: {kinds}")
-    return {"frames": frame, "open_catch_log": open_catch_log, "weigh_log": {s: weigh[s].log for s in sides}, "hold_log": ex["log"], "routes": routes, "stopped_by": stop_req[0], "mode_log": ctl["log"], "bridge_log": bridge["log"]}
+    return {"frames": frame, "open_catch_log": open_catch_log, "elbow_guard_log": elbow_guard_log, "weigh_log": {s: weigh[s].log for s in sides}, "hold_log": ex["log"], "routes": routes, "stopped_by": stop_req[0], "mode_log": ctl["log"], "bridge_log": bridge["log"]}

@@ -515,7 +515,9 @@ def select_bench_stance(tagged, world, task_cfg, ctx, cfg=BENCH_STANCE_CFG, full
     if len(rep["runs"]) > 1 and any(tuple(np.round(r["stance"]["xy"], 3)) != tuple(np.round(first["stance"]["xy"], 3)) or abs(r["stance"]["q"] - first["stance"]["q"]) > 1e-9 for r in rep["runs"][1:]):
         rep["notes"].append("second stance not supported by the scripted staging: only the first run's stance is parked")
     st = first["stance"]
-    ped = cfg["pedestal_override_m"] if cfg.get("pedestal_override_m") is not None else st["q"]       # M197: the staging's pedestal height (the selection's own when no override is set)
+    from src.elbow_guard import pedestal_for_scene      # the pedestal from the bench top: the override (warned if below the guard minimum), else the minimum plus 5 mm
+    ped, ped_reason = pedestal_for_scene(ctx.model, "left", task_cfg["home_q_left"], ctx.rg["base_z"], cfg.get("pedestal_override_m"))       # M197, M271: the staging's pedestal height
+    rep["pedestal_reason"] = ped_reason
     out["task_cfg"] = dict(task_cfg, staging_xy=(float(st["xy"][0]), float(st["xy"][1])), staging_yaw=yaw, pedestal_q=float(ped))
     plan2 = copy.deepcopy(tagged)
     moving_nav = {n for r in rep["runs"] for n in r["nav"]}

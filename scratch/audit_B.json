@@ -1,0 +1,152 @@
+[
+ {
+  "case": "bin 11 stance (pipeline stance 0.775,1.105 / diagnosis stance), robot heading -90 (staging)",
+  "point": "over",
+  "full_check_xyz": [
+   1.0,
+   0.78,
+   1.16
+  ],
+  "executed_xyz": [
+   1.06,
+   0.7639,
+   1.16
+  ],
+  "delta_xy_mm": 62.1
+ },
+ {
+  "case": "bin 11 stance (pipeline stance 0.775,1.105 / diagnosis stance), robot heading -90 (staging)",
+  "point": "standoff",
+  "full_check_xyz": [
+   1.0,
+   0.78,
+   1.0125
+  ],
+  "executed_xyz": [
+   1.06,
+   0.7639,
+   1.0125
+  ],
+  "delta_xy_mm": 62.1
+ },
+ {
+  "case": "bin 11 stance (pipeline stance 0.775,1.105 / diagnosis stance), robot heading -90 (staging)",
+  "point": "back",
+  "full_check_xyz": [
+   1.0,
+   0.71,
+   1.1125
+  ],
+  "executed_xyz": [
+   1.025,
+   0.7033,
+   1.1125
+  ],
+  "delta_xy_mm": 25.9
+ },
+ {
+  "case": "bin 11 stance (pipeline stance 0.775,1.105 / diagnosis stance), robot heading -90 (staging)",
+  "point": "hand approach direction (angle between check's and executed)",
+  "delta_deg": 0.0
+ },
+ {
+  "case": "bin 11 stance, candidate heading -100 (if the robot stood there)",
+  "point": "over",
+  "full_check_xyz": [
+   1.0,
+   0.78,
+   1.16
+  ],
+  "executed_xyz": [
+   1.0771,
+   0.7519,
+   1.16
+  ],
+  "delta_xy_mm": 82.1
+ },
+ {
+  "case": "bin 11 stance, candidate heading -100 (if the robot stood there)",
+  "point": "standoff",
+  "full_check_xyz": [
+   1.0,
+   0.78,
+   1.0125
+  ],
+  "executed_xyz": [
+   1.0771,
+   0.7519,
+   1.0125
+  ],
+  "delta_xy_mm": 82.1
+ },
+ {
+  "case": "bin 11 stance, candidate heading -100 (if the robot stood there)",
+  "point": "back",
+  "full_check_xyz": [
+   1.0,
+   0.71,
+   1.1125
+  ],
+  "executed_xyz": [
+   1.0321,
+   0.6983,
+   1.1125
+  ],
+  "delta_xy_mm": 34.2
+ },
+ {
+  "case": "bin 11 stance, candidate heading -100 (if the robot stood there)",
+  "point": "hand approach direction (angle between check's and executed)",
+  "delta_deg": 10.0
+ },
+ {
+  "case": "bin 0 stance, heading -90",
+  "point": "over",
+  "full_check_xyz": [
+   1.0,
+   0.78,
+   1.16
+  ],
+  "executed_xyz": [
+   1.0,
+   0.78,
+   1.16
+  ],
+  "delta_xy_mm": 0.0
+ },
+ {
+  "case": "bin 0 stance, heading -90",
+  "point": "standoff",
+  "full_check_xyz": [
+   1.0,
+   0.78,
+   1.0125
+  ],
+  "executed_xyz": [
+   1.0,
+   0.78,
+   1.0125
+  ],
+  "delta_xy_mm": 0.0
+ },
+ {
+  "case": "bin 0 stance, heading -90",
+  "point": "back",
+  "full_check_xyz": [
+   1.0,
+   0.71,
+   1.1125
+  ],
+  "executed_xyz": [
+   1.0,
+   0.71,
+   1.1125
+  ],
+  "delta_xy_mm": 0.0
+ },
+ {
+  "case": "bin 0 stance, heading -90",
+  "point": "hand approach direction (angle between check's and executed)",
+  "delta_deg": 0.0
+ }
+]

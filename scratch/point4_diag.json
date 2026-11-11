@@ -1,0 +1,272 @@
+{
+ "step1_reproduce": {
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "reason": "at the stance 'nominal' point 4 (over, [1.0, 0.78, 1.16]) has no collision-free solution",
+  "tried_arms": [
+   "left"
+  ],
+  "steps": [
+   1,
+   3
+  ]
+ },
+ "step1_points": [
+  {
+   "index": 0,
+   "path": "grasp",
+   "pose": "skill",
+   "p": [
+    1.0,
+    0.66,
+    1.005
+   ]
+  },
+  {
+   "index": 1,
+   "path": "grasp",
+   "pose": "skill",
+   "p": [
+    1.0,
+    0.66,
+    1.01
+   ]
+  },
+  {
+   "index": 2,
+   "path": "grasp",
+   "pose": "skill",
+   "p": [
+    1.0,
+    0.66,
+    1.015
+   ]
+  },
+  {
+   "index": 3,
+   "path": "grasp",
+   "pose": "skill",
+   "p": [
+    1.0,
+    0.66,
+    1.02
+   ]
+  },
+  {
+   "index": 4,
+   "path": "over",
+   "pose": "skill",
+   "p": [
+    1.0,
+    0.78,
+    1.16
+   ]
+  },
+  {
+   "index": 5,
+   "path": "standoff",
+   "pose": "skill",
+   "p": [
+    1.0,
+    0.78,
+    1.0125
+   ]
+  },
+  {
+   "index": 6,
+   "path": "lift",
+   "pose": "skill",
+   "p": [
+    1.0,
+    0.66,
+    1.1125
+   ]
+  },
+  {
+   "index": 7,
+   "path": "back",
+   "pose": "skill",
+   "p": [
+    1.0,
+    0.71,
+    1.1125
+   ]
+  }
+ ],
+ "step1_path": {
+  "ok": false,
+  "failed_point": 4,
+  "failed_path": "over"
+ },
+ "step1_individual": [
+  {
+   "index": 0,
+   "path": "grasp",
+   "kind": "skill pose, zombie start",
+   "solved": true
+  },
+  {
+   "index": 1,
+   "path": "grasp",
+   "kind": "skill pose, zombie start",
+   "solved": true
+  },
+  {
+   "index": 2,
+   "path": "grasp",
+   "kind": "skill pose, zombie start",
+   "solved": true
+  },
+  {
+   "index": 3,
+   "path": "grasp",
+   "kind": "skill pose, zombie start",
+   "solved": true
+  },
+  {
+   "index": 4,
+   "path": "over",
+   "kind": "skill pose, zombie start",
+   "solved": false
+  },
+  {
+   "index": 5,
+   "path": "standoff",
+   "kind": "skill pose, zombie start",
+   "solved": true
+  },
+  {
+   "index": 6,
+   "path": "lift",
+   "kind": "skill pose, zombie start",
+   "solved": true
+  },
+  {
+   "index": 7,
+   "path": "back",
+   "kind": "skill pose, zombie start",
+   "solved": true
+  }
+ ],
+ "step2_points": {
+  "point4": {
+   "index": 4,
+   "path": "over",
+   "straight_mm": 318.3434947343047,
+   "forward_mm": 265.183624308283,
+   "left_mm": 147.98640491063256,
+   "up_mm": -95.50000000000014
+  },
+  "point0": {
+   "index": 0,
+   "path": "grasp",
+   "straight_mm": 488.0749642556386,
+   "forward_mm": 383.36055466974796,
+   "left_mm": 168.82418623066417,
+   "up_mm": -250.50000000000017
+  }
+ },
+ "step2_reach": {
+  "solver_bounds_mm": 745.0678413534645,
+  "hardware_range_mm": 746.5442834496088,
+  "method": "200000 uniform joint samples, batch_fk of the pad centre (src/arm_kinematics.batch_fk), distance from the torso-frame shoulder"
+ },
+ "step3_b_collisions_off": {
+  "starts": 25,
+  "converged_within_tolerance": 0,
+  "best_err_mm": 44.96699637495501,
+  "best_ang_deg": 9.60868408872669,
+  "tolerance_mm": 3.0,
+  "tolerance_deg": 2.0,
+  "zombie_start_err_mm": 143.98903600425675,
+  "zombie_start_ang_deg": 20.63378831544714
+ },
+ "step3_a_collisions_on": {
+  "candidates_within_tolerance": 0,
+  "admissible": 1,
+  "collision_flags": [
+   false
+  ],
+  "hand_min_mm": [
+   100.0
+  ],
+  "hand_pair": [
+   ""
+  ],
+  "arm_min_mm": [
+   100.0
+  ],
+  "arm_pair": [
+   ""
+  ]
+ },
+ "step3_joints_b_best": [
+  {
+   "joint": 1,
+   "deg": -24.1,
+   "hw_lo_deg": -200.0,
+   "hw_hi_deg": 80.0,
+   "nearest_limit_deg": 104.1,
+   "within_2deg": false
+  },
+  {
+   "joint": 2,
+   "deg": -89.54,
+   "hw_lo_deg": -190.0,
+   "hw_hi_deg": 10.0,
+   "nearest_limit_deg": 99.54,
+   "within_2deg": false
+  },
+  {
+   "joint": 3,
+   "deg": 76.37,
+   "hw_lo_deg": -90.0,
+   "hw_hi_deg": 90.0,
+   "nearest_limit_deg": 13.63,
+   "within_2deg": false
+  },
+  {
+   "joint": 4,
+   "deg": 130.0,
+   "hw_lo_deg": 0.0,
+   "hw_hi_deg": 140.0,
+   "nearest_limit_deg": 10.0,
+   "within_2deg": false
+  },
+  {
+   "joint": 5,
+   "deg": -80.0,
+   "hw_lo_deg": -90.0,
+   "hw_hi_deg": 90.0,
+   "nearest_limit_deg": 10.0,
+   "within_2deg": false
+  },
+  {
+   "joint": 6,
+   "deg": 35.0,
+   "hw_lo_deg": -45.0,
+   "hw_hi_deg": 45.0,
+   "nearest_limit_deg": 10.0,
+   "within_2deg": false
+  },
+  {
+   "joint": 7,
+   "deg": -47.56,
+   "hw_lo_deg": -90.0,
+   "hw_hi_deg": 90.0,
+   "nearest_limit_deg": 42.44,
+   "within_2deg": false
+  }
+ ],
+ "step4_pairs_b_best": [],
+ "step6": {
+  "starts": 50,
+  "b_collisions_off_converged": 0,
+  "a_collisions_on_succeeded": 0,
+  "a_failed_by_collision": 0,
+  "worst_pair_counts_among_colliding": {},
+  "start_arm": "uniform random in the solver's joint bounds, seed 2026"
+ }
+}

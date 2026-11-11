@@ -1,0 +1,19 @@
+Progress notes and the remaining reports of 2026-11-08 and 2026-11-09
+
+docs/progress.md: the task log for these days (crash-recovery rule).
+Reports (read-only diagnoses and measurements, no behaviour change):
+- baseline_and_in_move_20261108.md: HEAD baseline of the five tests; the IN-move diagnosis.
+- guard_off_20261108.md: guard off as a setting; reruns (full_check 31/31, transit 26/27,
+  stance_select crash at line 117 unchanged, stance_select_moved 5/9 fails at CLOSE,
+  mpvi_pipeline_test 10/14 fails at place HOME); the elbow height at the clamp.
+- replay_home_close_20261108.md: replay mismatch (deterministic, follows the guard-off
+  trajectory, not the hooks); HOME joint shortfall (sag IK re-solve, not the trim size);
+  CLOSE (fingers closed on the beaker; close timeout expires during the weigh pause).
+- sag_layer_separation_20261109.md: the sag trim is a separate control-loop layer; the
+  mock's output is raw; trim on/off with the mock (pick UP fails with the trim off;
+  place drops the beaker because the mock's reset opens the gripper at segment start).
+- world_model_build_check_20261109.md: world-model-build against HEAD (stage 2 and 3 are
+  in HEAD; the branch's WIP elbow pedestal rule is not).
+Not included: the 2026-11-05 reports and the xlsx (left out; older or not the same pattern).
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>

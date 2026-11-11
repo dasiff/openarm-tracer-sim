@@ -1,0 +1,19 @@
+Docs: decision rows M279 and M280, design plan 3.3, and the per-task angle report
+
+docs/mpvi_decisions.md: M279 (per-task approach-angle lists, the first-passing choice, the missing
+and empty reasons, the place's own angle for recovery, the change of the place angle from the
+window middle to the first passing turn) and M280 (the mock's gripper target when a segment starts
+while holding; a fix, M260 unchanged).
+
+docs/design_plan.md section 3.3: the approach-angle bullet now describes the per-task lists as the
+code has them (M275 to M280).
+
+docs/reports/per_task_angle_lists_20261109.md: the stance search the pipeline runs (Part 0), the
+per-task design, the posture dependency of the place on the pick's end, the mock run at 200 g, the
+51-stance table (per-task check; HEAD on the same reset; same pass or fail on every stance), the
+test results next to the earlier ones, the remaining "bin" identifiers, and the open decisions.
+
+Results are as recorded in the commit before this one; the mpvi_pipeline_test regression (6/14) is
+open and listed under Decisions in the report.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>

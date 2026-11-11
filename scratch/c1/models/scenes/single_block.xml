@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mujoco model="single_block">
+  <include file="../robot/combined_robot.xml"/>
+  
+  <worldbody>
+  <!-- Workbench higher, in arm's natural reach zone -->
+  <body name="workbench" pos="0.1 -0.3 1.0">
+    <inertial mass="50.0" pos="0 0 0" diaginertia="1 1 1" />
+    <geom name="workbench_top" type="box" size="0.2 0.3 0.02" friction="1.0" rgba="1 1 0 1" />
+  </body>
+
+  <!-- Block on workbench -->
+  <body name="block" pos="0.1 -0.3 1.07">
+    <inertial mass="0.5" pos="0 0 0" diaginertia="0.001 0.001 0.001" />
+    <geom name="block_collision" type="box" size="0.05 0.05 0.05" friction="1.0" />
+    <geom name="block_visual" type="box" size="0.05 0.05 0.05" rgba="1 0 0 1" />
+  </body>
+  </worldbody>
+</mujoco>

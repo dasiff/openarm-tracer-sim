@@ -1,0 +1,21 @@
+Elbow clearance logging (M278): per-run elbow height and bench contact, logging only
+
+New src/elbow_clearance_log.py: per arm, the lowest elbow joint centre and when it
+happened, and for the elbow housing (link4), upper arm (link3) and forearm (link5) the
+smallest gap to the bench, whether the part touched the bench, and the largest bench
+contact force. It only reads the simulation; it writes an elbow_clearance.json next to
+the run's episode log.
+
+Hooked into experiments/mpvi_pipeline_test.py and experiments/stance_select_moved_test.py
+(the moved test writes its record to data/logs/ because its temporary folder is removed).
+
+The guard-off setting itself (ELBOW_GUARD_CFG enabled False, decision M278) is in the
+approach-angle commit above, because src/task_config.py is in that earlier group.
+
+Results recorded in the reports (docs/reports/guard_off_20261108.md): with the guard off,
+mpvi_pipeline_test 10/14 (its first failure is the place's HOME, the arm does not settle
+at home); stance_select_moved_test 5/9 (fails at CLOSE). No part touched the bench in any run.
+
+Decision row: M278 (docs/mpvi_decisions.md, committed with the approach-angle commit).
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>

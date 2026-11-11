@@ -1,0 +1,6176 @@
+{
+ "step1": [
+  {
+   "margin_deg": 10,
+   "starts": 25,
+   "off_converged": 0,
+   "off_best_err_mm": 44.96699637495501,
+   "off_best_ang_deg": 9.60868408872669,
+   "on_converged": 0,
+   "off_min_err_q_joints": [
+    {
+     "joint": 1,
+     "deg": -24.1,
+     "nearest_hw_limit_deg": 104.1,
+     "at_margin": false
+    },
+    {
+     "joint": 2,
+     "deg": -89.54,
+     "nearest_hw_limit_deg": 99.54,
+     "at_margin": false
+    },
+    {
+     "joint": 3,
+     "deg": 76.37,
+     "nearest_hw_limit_deg": 13.63,
+     "at_margin": false
+    },
+    {
+     "joint": 4,
+     "deg": 130.0,
+     "nearest_hw_limit_deg": 10.0,
+     "at_margin": true
+    },
+    {
+     "joint": 5,
+     "deg": -80.0,
+     "nearest_hw_limit_deg": 10.0,
+     "at_margin": true
+    },
+    {
+     "joint": 6,
+     "deg": 35.0,
+     "nearest_hw_limit_deg": 10.0,
+     "at_margin": true
+    },
+    {
+     "joint": 7,
+     "deg": -47.56,
+     "nearest_hw_limit_deg": 42.44,
+     "at_margin": false
+    }
+   ]
+  },
+  {
+   "margin_deg": 7,
+   "starts": 25,
+   "off_converged": 0,
+   "off_best_err_mm": 37.277176346202644,
+   "off_best_ang_deg": 8.429258962693838,
+   "on_converged": 0,
+   "off_min_err_q_joints": [
+    {
+     "joint": 1,
+     "deg": -17.14,
+     "nearest_hw_limit_deg": 97.14,
+     "at_margin": false
+    },
+    {
+     "joint": 2,
+     "deg": -87.66,
+     "nearest_hw_limit_deg": 97.66,
+     "at_margin": false
+    },
+    {
+     "joint": 3,
+     "deg": 68.74,
+     "nearest_hw_limit_deg": 21.26,
+     "at_margin": false
+    },
+    {
+     "joint": 4,
+     "deg": 133.0,
+     "nearest_hw_limit_deg": 7.0,
+     "at_margin": true
+    },
+    {
+     "joint": 5,
+     "deg": -83.0,
+     "nearest_hw_limit_deg": 7.0,
+     "at_margin": true
+    },
+    {
+     "joint": 6,
+     "deg": 38.0,
+     "nearest_hw_limit_deg": 7.0,
+     "at_margin": true
+    },
+    {
+     "joint": 7,
+     "deg": -47.82,
+     "nearest_hw_limit_deg": 42.18,
+     "at_margin": false
+    }
+   ]
+  },
+  {
+   "margin_deg": 5,
+   "starts": 25,
+   "off_converged": 0,
+   "off_best_err_mm": 32.45649287655802,
+   "off_best_ang_deg": 8.463280522215292,
+   "on_converged": 0,
+   "off_min_err_q_joints": [
+    {
+     "joint": 1,
+     "deg": -19.59,
+     "nearest_hw_limit_deg": 99.59,
+     "at_margin": false
+    },
+    {
+     "joint": 2,
+     "deg": -86.71,
+     "nearest_hw_limit_deg": 96.71,
+     "at_margin": false
+    },
+    {
+     "joint": 3,
+     "deg": 70.9,
+     "nearest_hw_limit_deg": 19.1,
+     "at_margin": false
+    },
+    {
+     "joint": 4,
+     "deg": 135.0,
+     "nearest_hw_limit_deg": 5.0,
+     "at_margin": true
+    },
+    {
+     "joint": 5,
+     "deg": -85.0,
+     "nearest_hw_limit_deg": 5.0,
+     "at_margin": true
+    },
+    {
+     "joint": 6,
+     "deg": 40.0,
+     "nearest_hw_limit_deg": 5.0,
+     "at_margin": true
+    },
+    {
+     "joint": 7,
+     "deg": -48.19,
+     "nearest_hw_limit_deg": 41.81,
+     "at_margin": false
+    }
+   ]
+  },
+  {
+   "margin_deg": 3,
+   "starts": 25,
+   "off_converged": 0,
+   "off_best_err_mm": 27.114011389829738,
+   "off_best_ang_deg": 8.937251761563697,
+   "on_converged": 0,
+   "off_min_err_q_joints": [
+    {
+     "joint": 1,
+     "deg": -26.25,
+     "nearest_hw_limit_deg": 106.25,
+     "at_margin": false
+    },
+    {
+     "joint": 2,
+     "deg": -86.03,
+     "nearest_hw_limit_deg": 96.03,
+     "at_margin": false
+    },
+    {
+     "joint": 3,
+     "deg": 77.47,
+     "nearest_hw_limit_deg": 12.53,
+     "at_margin": false
+    },
+    {
+     "joint": 4,
+     "deg": 137.0,
+     "nearest_hw_limit_deg": 3.0,
+     "at_margin": true
+    },
+    {
+     "joint": 5,
+     "deg": -87.0,
+     "nearest_hw_limit_deg": 3.0,
+     "at_margin": true
+    },
+    {
+     "joint": 6,
+     "deg": 42.0,
+     "nearest_hw_limit_deg": 3.0,
+     "at_margin": true
+    },
+    {
+     "joint": 7,
+     "deg": -49.09,
+     "nearest_hw_limit_deg": 40.91,
+     "at_margin": false
+    }
+   ]
+  },
+  {
+   "margin_deg": 0,
+   "starts": 25,
+   "off_converged": 0,
+   "off_best_err_mm": 18.83470795754043,
+   "off_best_ang_deg": 9.743615401550326,
+   "on_converged": 0,
+   "off_min_err_q_joints": [
+    {
+     "joint": 1,
+     "deg": -38.01,
+     "nearest_hw_limit_deg": 118.01,
+     "at_margin": false
+    },
+    {
+     "joint": 2,
+     "deg": -85.26,
+     "nearest_hw_limit_deg": 95.26,
+     "at_margin": false
+    },
+    {
+     "joint": 3,
+     "deg": 89.33,
+     "nearest_hw_limit_deg": 0.67,
+     "at_margin": false
+    },
+    {
+     "joint": 4,
+     "deg": 140.0,
+     "nearest_hw_limit_deg": 0.0,
+     "at_margin": true
+    },
+    {
+     "joint": 5,
+     "deg": -89.49,
+     "nearest_hw_limit_deg": 0.51,
+     "at_margin": false
+    },
+    {
+     "joint": 6,
+     "deg": 45.0,
+     "nearest_hw_limit_deg": 0.0,
+     "at_margin": true
+    },
+    {
+     "joint": 7,
+     "deg": -50.92,
+     "nearest_hw_limit_deg": 39.08,
+     "at_margin": false
+    }
+   ]
+  }
+ ],
+ "step1_variant_margin_for_step3": null,
+ "step2": [
+  {
+   "yaw_deg": 0,
+   "converged_on": false,
+   "bin_by_centre_window": 0,
+   "best_err_mm": 44.96699637495501,
+   "best_ang_deg": 9.60868408872669,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 5,
+   "converged_on": false,
+   "bin_by_centre_window": 0,
+   "best_err_mm": 60.74325317689928,
+   "best_ang_deg": 14.51090746697955,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 10,
+   "converged_on": false,
+   "bin_by_centre_window": 0,
+   "best_err_mm": 110.07665610695994,
+   "best_ang_deg": 86.44028394991139,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 15,
+   "converged_on": false,
+   "bin_by_centre_window": 1,
+   "best_err_mm": 63.856455893630034,
+   "best_ang_deg": 41.94831813149027,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 20,
+   "converged_on": false,
+   "bin_by_centre_window": 1,
+   "best_err_mm": 84.1941366683679,
+   "best_ang_deg": 52.137989137677636,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 25,
+   "converged_on": false,
+   "bin_by_centre_window": 1,
+   "best_err_mm": 74.38065746887447,
+   "best_ang_deg": 12.381193025328308,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 30,
+   "converged_on": false,
+   "bin_by_centre_window": 1,
+   "best_err_mm": 56.63092724994332,
+   "best_ang_deg": 14.245165712619972,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 35,
+   "converged_on": false,
+   "bin_by_centre_window": 1,
+   "best_err_mm": 40.433443123755595,
+   "best_ang_deg": 17.66814547889816,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 40,
+   "converged_on": false,
+   "bin_by_centre_window": 1,
+   "best_err_mm": 24.6801302547918,
+   "best_ang_deg": 20.332990075330116,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 45,
+   "converged_on": false,
+   "bin_by_centre_window": 2,
+   "best_err_mm": 17.993861449226557,
+   "best_ang_deg": 23.032156325103966,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 50,
+   "converged_on": false,
+   "bin_by_centre_window": 2,
+   "best_err_mm": 19.402433221145227,
+   "best_ang_deg": 23.844049407558014,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 55,
+   "converged_on": false,
+   "bin_by_centre_window": 2,
+   "best_err_mm": 32.43122862046554,
+   "best_ang_deg": 28.138577241336225,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 60,
+   "converged_on": false,
+   "bin_by_centre_window": 2,
+   "best_err_mm": 45.0775925148944,
+   "best_ang_deg": 32.19992696017645,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 65,
+   "converged_on": false,
+   "bin_by_centre_window": 2,
+   "best_err_mm": 57.51111913164231,
+   "best_ang_deg": 35.8487618058255,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 70,
+   "converged_on": false,
+   "bin_by_centre_window": 2,
+   "best_err_mm": 69.98766303125424,
+   "best_ang_deg": 39.021905063915156,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 75,
+   "converged_on": false,
+   "bin_by_centre_window": 3,
+   "best_err_mm": 76.06300842579762,
+   "best_ang_deg": 50.31358788053663,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 80,
+   "converged_on": false,
+   "bin_by_centre_window": 3,
+   "best_err_mm": 81.11986615657099,
+   "best_ang_deg": 52.3385746570227,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 85,
+   "converged_on": false,
+   "bin_by_centre_window": 3,
+   "best_err_mm": 87.74837926174806,
+   "best_ang_deg": 54.28432942989977,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 90,
+   "converged_on": false,
+   "bin_by_centre_window": 3,
+   "best_err_mm": 95.97260737468515,
+   "best_ang_deg": 56.042886556314976,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 95,
+   "converged_on": false,
+   "bin_by_centre_window": 3,
+   "best_err_mm": 105.56119660145534,
+   "best_ang_deg": 57.58205347748942,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 100,
+   "converged_on": false,
+   "bin_by_centre_window": 3,
+   "best_err_mm": 116.12579142791144,
+   "best_ang_deg": 58.992951882885144,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 105,
+   "converged_on": false,
+   "bin_by_centre_window": 4,
+   "best_err_mm": 127.32210255846604,
+   "best_ang_deg": 60.5299504309308,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 110,
+   "converged_on": false,
+   "bin_by_centre_window": 4,
+   "best_err_mm": 133.840921693442,
+   "best_ang_deg": 64.41894934283043,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 115,
+   "converged_on": false,
+   "bin_by_centre_window": 4,
+   "best_err_mm": 147.29662489234448,
+   "best_ang_deg": 72.06233178830841,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 120,
+   "converged_on": false,
+   "bin_by_centre_window": 4,
+   "best_err_mm": 182.99286246117762,
+   "best_ang_deg": 84.98906287544885,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 125,
+   "converged_on": false,
+   "bin_by_centre_window": 4,
+   "best_err_mm": 209.59286607802176,
+   "best_ang_deg": 96.7928752748914,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 130,
+   "converged_on": false,
+   "bin_by_centre_window": 4,
+   "best_err_mm": 217.86340670374454,
+   "best_ang_deg": 120.80115031898815,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 135,
+   "converged_on": false,
+   "bin_by_centre_window": 5,
+   "best_err_mm": 218.6192161548798,
+   "best_ang_deg": 125.73062526896385,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 140,
+   "converged_on": false,
+   "bin_by_centre_window": 5,
+   "best_err_mm": 218.1615627074397,
+   "best_ang_deg": 126.41107186158477,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 145,
+   "converged_on": false,
+   "bin_by_centre_window": 5,
+   "best_err_mm": 217.80370082624503,
+   "best_ang_deg": 126.87498427460669,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 150,
+   "converged_on": false,
+   "bin_by_centre_window": 5,
+   "best_err_mm": 217.7449557221158,
+   "best_ang_deg": 127.55674981708121,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 155,
+   "converged_on": false,
+   "bin_by_centre_window": 5,
+   "best_err_mm": 217.9201757224363,
+   "best_ang_deg": 128.3369056707707,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 160,
+   "converged_on": false,
+   "bin_by_centre_window": 5,
+   "best_err_mm": 218.28726057724234,
+   "best_ang_deg": 129.27512775592675,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 165,
+   "converged_on": false,
+   "bin_by_centre_window": 6,
+   "best_err_mm": 218.80035836608798,
+   "best_ang_deg": 130.36749625499547,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 170,
+   "converged_on": false,
+   "bin_by_centre_window": 6,
+   "best_err_mm": 219.4204649479174,
+   "best_ang_deg": 131.60984509311837,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 175,
+   "converged_on": false,
+   "bin_by_centre_window": 6,
+   "best_err_mm": 220.11424259471866,
+   "best_ang_deg": 132.99778199610486,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 180,
+   "converged_on": false,
+   "bin_by_centre_window": 6,
+   "best_err_mm": 220.85318303554817,
+   "best_ang_deg": 134.52659300855092,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 185,
+   "converged_on": false,
+   "bin_by_centre_window": 6,
+   "best_err_mm": 221.61269707858054,
+   "best_ang_deg": 136.19140468936337,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 190,
+   "converged_on": false,
+   "bin_by_centre_window": 6,
+   "best_err_mm": 221.08362261703274,
+   "best_ang_deg": 109.76680660773225,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 195,
+   "converged_on": false,
+   "bin_by_centre_window": 7,
+   "best_err_mm": 219.37505772324963,
+   "best_ang_deg": 109.4997386894533,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 200,
+   "converged_on": false,
+   "bin_by_centre_window": 7,
+   "best_err_mm": 219.55874070547105,
+   "best_ang_deg": 109.1851093925046,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 205,
+   "converged_on": false,
+   "bin_by_centre_window": 7,
+   "best_err_mm": 221.5840905957752,
+   "best_ang_deg": 108.83235212696367,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 210,
+   "converged_on": false,
+   "bin_by_centre_window": 7,
+   "best_err_mm": 225.0667106897843,
+   "best_ang_deg": 146.37161990156963,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 215,
+   "converged_on": false,
+   "bin_by_centre_window": 7,
+   "best_err_mm": 225.58939396845642,
+   "best_ang_deg": 148.74045377803654,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 220,
+   "converged_on": false,
+   "bin_by_centre_window": 7,
+   "best_err_mm": 226.0305528992751,
+   "best_ang_deg": 151.20716400917829,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 225,
+   "converged_on": false,
+   "bin_by_centre_window": 8,
+   "best_err_mm": 226.3821217301302,
+   "best_ang_deg": 153.76597483538993,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 230,
+   "converged_on": false,
+   "bin_by_centre_window": 8,
+   "best_err_mm": 226.6362582521012,
+   "best_ang_deg": 156.41148387067648,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 235,
+   "converged_on": false,
+   "bin_by_centre_window": 8,
+   "best_err_mm": 226.78719541107512,
+   "best_ang_deg": 159.1378059049955,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 240,
+   "converged_on": false,
+   "bin_by_centre_window": 8,
+   "best_err_mm": 226.8263537419874,
+   "best_ang_deg": 161.9406360082683,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 245,
+   "converged_on": false,
+   "bin_by_centre_window": 8,
+   "best_err_mm": 226.76807870197902,
+   "best_ang_deg": 164.80676615127416,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 250,
+   "converged_on": false,
+   "bin_by_centre_window": 8,
+   "best_err_mm": 226.5828156417961,
+   "best_ang_deg": 167.74124250187114,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 255,
+   "converged_on": false,
+   "bin_by_centre_window": 9,
+   "best_err_mm": 226.28007701545027,
+   "best_ang_deg": 170.73367486250868,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 260,
+   "converged_on": false,
+   "bin_by_centre_window": 9,
+   "best_err_mm": 113.02947743471776,
+   "best_ang_deg": 62.70143985010378,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 265,
+   "converged_on": false,
+   "bin_by_centre_window": 9,
+   "best_err_mm": 72.35251238929008,
+   "best_ang_deg": 52.50438197748388,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 270,
+   "converged_on": false,
+   "bin_by_centre_window": 9,
+   "best_err_mm": 50.92343486395161,
+   "best_ang_deg": 45.05743897546021,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 275,
+   "converged_on": false,
+   "bin_by_centre_window": 9,
+   "best_err_mm": 48.3732569613316,
+   "best_ang_deg": 18.5501113397903,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 280,
+   "converged_on": false,
+   "bin_by_centre_window": 9,
+   "best_err_mm": 26.18721647608185,
+   "best_ang_deg": 11.128987364401203,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 285,
+   "converged_on": false,
+   "bin_by_centre_window": 10,
+   "best_err_mm": 10.191234595009513,
+   "best_ang_deg": 4.923042516994055,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 290,
+   "converged_on": true,
+   "bin_by_centre_window": 10,
+   "best_err_mm": 0.030929877143594554,
+   "best_ang_deg": 0.05038168645320726,
+   "conv_off": 5
+  },
+  {
+   "yaw_deg": 295,
+   "converged_on": true,
+   "bin_by_centre_window": 10,
+   "best_err_mm": 0.06163788531369579,
+   "best_ang_deg": 0.05153604655547452,
+   "conv_off": 3
+  },
+  {
+   "yaw_deg": 300,
+   "converged_on": true,
+   "bin_by_centre_window": 10,
+   "best_err_mm": 0.07589579017065741,
+   "best_ang_deg": 0.017939683107169757,
+   "conv_off": 3
+  },
+  {
+   "yaw_deg": 305,
+   "converged_on": true,
+   "bin_by_centre_window": 10,
+   "best_err_mm": 0.011399617500274831,
+   "best_ang_deg": 0.004908900692499855,
+   "conv_off": 7
+  },
+  {
+   "yaw_deg": 310,
+   "converged_on": true,
+   "bin_by_centre_window": 10,
+   "best_err_mm": 0.010154685423082777,
+   "best_ang_deg": 0.0042785229377831566,
+   "conv_off": 16
+  },
+  {
+   "yaw_deg": 315,
+   "converged_on": true,
+   "bin_by_centre_window": 11,
+   "best_err_mm": 0.008995936649470088,
+   "best_ang_deg": 0.003677074826166734,
+   "conv_off": 16
+  },
+  {
+   "yaw_deg": 320,
+   "converged_on": true,
+   "bin_by_centre_window": 11,
+   "best_err_mm": 0.0058348316318975685,
+   "best_ang_deg": 0.0017231404070340373,
+   "conv_off": 15
+  },
+  {
+   "yaw_deg": 325,
+   "converged_on": true,
+   "bin_by_centre_window": 11,
+   "best_err_mm": 0.007443500029594368,
+   "best_ang_deg": 0.003134117197518355,
+   "conv_off": 14
+  },
+  {
+   "yaw_deg": 330,
+   "converged_on": true,
+   "bin_by_centre_window": 11,
+   "best_err_mm": 0.3915196146785845,
+   "best_ang_deg": 0.06558874050693186,
+   "conv_off": 14
+  },
+  {
+   "yaw_deg": 335,
+   "converged_on": false,
+   "bin_by_centre_window": 11,
+   "best_err_mm": 23.10662139709628,
+   "best_ang_deg": 3.939171094322101,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 340,
+   "converged_on": false,
+   "bin_by_centre_window": 11,
+   "best_err_mm": 45.43317975204166,
+   "best_ang_deg": 7.733100513202488,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 345,
+   "converged_on": false,
+   "bin_by_centre_window": 0,
+   "best_err_mm": 66.629878289259,
+   "best_ang_deg": 11.41701583751151,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 350,
+   "converged_on": false,
+   "bin_by_centre_window": 0,
+   "best_err_mm": 69.57235762985796,
+   "best_ang_deg": 10.549008846628986,
+   "conv_off": 0
+  },
+  {
+   "yaw_deg": 355,
+   "converged_on": false,
+   "bin_by_centre_window": 0,
+   "best_err_mm": 54.99332141598416,
+   "best_ang_deg": 5.679306690969197,
+   "conv_off": 0
+  }
+ ],
+ "step2_converging_yaws": [
+  290,
+  295,
+  300,
+  305,
+  310,
+  315,
+  320,
+  325,
+  330
+ ],
+ "step2_grasp_check": [
+  {
+   "yaw_deg": 290,
+   "points": [
+    {
+     "index": 0,
+     "converged_on": false,
+     "best_err_mm": 71.74113397484419,
+     "best_ang_deg": 26.47816274613177
+    },
+    {
+     "index": 1,
+     "converged_on": false,
+     "best_err_mm": 66.02210270401024,
+     "best_ang_deg": 26.9758534088982
+    },
+    {
+     "index": 2,
+     "converged_on": false,
+     "best_err_mm": 60.59232926389112,
+     "best_ang_deg": 27.531477970124826
+    },
+    {
+     "index": 3,
+     "converged_on": false,
+     "best_err_mm": 55.59325524508117,
+     "best_ang_deg": 28.145859398385817
+    }
+   ]
+  },
+  {
+   "yaw_deg": 295,
+   "points": [
+    {
+     "index": 0,
+     "converged_on": false,
+     "best_err_mm": 38.497251821085435,
+     "best_ang_deg": 22.893177146812103
+    },
+    {
+     "index": 1,
+     "converged_on": false,
+     "best_err_mm": 33.4395072906533,
+     "best_ang_deg": 23.715522273742746
+    },
+    {
+     "index": 2,
+     "converged_on": false,
+     "best_err_mm": 30.89682133886452,
+     "best_ang_deg": 24.64131851406467
+    },
+    {
+     "index": 3,
+     "converged_on": false,
+     "best_err_mm": 32.0283721510189,
+     "best_ang_deg": 25.679863734452027
+    }
+   ]
+  },
+  {
+   "yaw_deg": 300,
+   "points": [
+    {
+     "index": 0,
+     "converged_on": false,
+     "best_err_mm": 18.06742509422789,
+     "best_ang_deg": 19.65242333246296
+    },
+    {
+     "index": 1,
+     "converged_on": false,
+     "best_err_mm": 18.435921157005616,
+     "best_ang_deg": 19.108604056506593
+    },
+    {
+     "index": 2,
+     "converged_on": false,
+     "best_err_mm": 23.687219046293954,
+     "best_ang_deg": 19.161153965458816
+    },
+    {
+     "index": 3,
+     "converged_on": false,
+     "best_err_mm": 27.756022420573448,
+     "best_ang_deg": 19.267224490082977
+    }
+   ]
+  },
+  {
+   "yaw_deg": 305,
+   "points": [
+    {
+     "index": 0,
+     "converged_on": false,
+     "best_err_mm": 23.588248151857243,
+     "best_ang_deg": 13.46122435039405
+    },
+    {
+     "index": 1,
+     "converged_on": false,
+     "best_err_mm": 24.876409534858862,
+     "best_ang_deg": 13.319116688438509
+    },
+    {
+     "index": 2,
+     "converged_on": false,
+     "best_err_mm": 25.96651190780988,
+     "best_ang_deg": 13.205628304525357
+    },
+    {
+     "index": 3,
+     "converged_on": false,
+     "best_err_mm": 26.914184270910265,
+     "best_ang_deg": 13.116918885182386
+    }
+   ]
+  },
+  {
+   "yaw_deg": 310,
+   "points": [
+    {
+     "index": 0,
+     "converged_on": false,
+     "best_err_mm": 13.914064253046226,
+     "best_ang_deg": 6.395974675529263
+    },
+    {
+     "index": 1,
+     "converged_on": false,
+     "best_err_mm": 13.775491256055371,
+     "best_ang_deg": 6.151291300128242
+    },
+    {
+     "index": 2,
+     "converged_on": false,
+     "best_err_mm": 13.632385138745015,
+     "best_ang_deg": 5.936912318192138
+    },
+    {
+     "index": 3,
+     "converged_on": false,
+     "best_err_mm": 13.495346119616379,
+     "best_ang_deg": 5.750377955048717
+    }
+   ]
+  },
+  {
+   "yaw_deg": 315,
+   "points": [
+    {
+     "index": 0,
+     "converged_on": true,
+     "best_err_mm": 0.050233232212071106,
+     "best_ang_deg": 0.008548676817586877
+    },
+    {
+     "index": 1,
+     "converged_on": true,
+     "best_err_mm": 0.04153606607675765,
+     "best_ang_deg": 0.006985876030270884
+    },
+    {
+     "index": 2,
+     "converged_on": true,
+     "best_err_mm": 0.09406732594569285,
+     "best_ang_deg": 0.01564899845939098
+    },
+    {
+     "index": 3,
+     "converged_on": true,
+     "best_err_mm": 0.07635175265812462,
+     "best_ang_deg": 0.012583165874525992
+    }
+   ]
+  },
+  {
+   "yaw_deg": 320,
+   "points": [
+    {
+     "index": 0,
+     "converged_on": true,
+     "best_err_mm": 0.05060989742430349,
+     "best_ang_deg": 0.018288562807267997
+    },
+    {
+     "index": 1,
+     "converged_on": true,
+     "best_err_mm": 0.041087668472407496,
+     "best_ang_deg": 0.015045882433937193
+    },
+    {
+     "index": 2,
+     "converged_on": true,
+     "best_err_mm": 0.03339113904436895,
+     "best_ang_deg": 0.0123699806982556
+    },
+    {
+     "index": 3,
+     "converged_on": true,
+     "best_err_mm": 0.027051054868943325,
+     "best_ang_deg": 0.010123133472406703
+    }
+   ]
+  },
+  {
+   "yaw_deg": 325,
+   "points": [
+    {
+     "index": 0,
+     "converged_on": true,
+     "best_err_mm": 0.023844152037119332,
+     "best_ang_deg": 0.00860319248854785
+    },
+    {
+     "index": 1,
+     "converged_on": true,
+     "best_err_mm": 0.01954334833408819,
+     "best_ang_deg": 0.007114101018422349
+    },
+    {
+     "index": 2,
+     "converged_on": true,
+     "best_err_mm": 0.015949721788105078,
+     "best_ang_deg": 0.0058516001521744755
+    },
+    {
+     "index": 3,
+     "converged_on": true,
+     "best_err_mm": 0.01294121205342268,
+     "best_ang_deg": 0.004780628085796192
+    }
+   ]
+  },
+  {
+   "yaw_deg": 330,
+   "points": [
+    {
+     "index": 0,
+     "converged_on": true,
+     "best_err_mm": 0.010267425964464982,
+     "best_ang_deg": 0.00367409027350506
+    },
+    {
+     "index": 1,
+     "converged_on": true,
+     "best_err_mm": 0.011565000525252563,
+     "best_ang_deg": 0.0041369941187432875
+    },
+    {
+     "index": 2,
+     "converged_on": true,
+     "best_err_mm": 0.00967495884294172,
+     "best_ang_deg": 0.0034853240029058936
+    },
+    {
+     "index": 3,
+     "converged_on": true,
+     "best_err_mm": 0.012119513414837841,
+     "best_ang_deg": 0.00446806815420881
+    }
+   ]
+  }
+ ],
+ "step3_stances": 49,
+ "step3_variant_ii_margin_deg": 0,
+ "step3_v1": [
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "x+1",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "x+1",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "x+1",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "pedestal-1",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  }
+ ],
+ "step3_v2": [
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "y-1",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "pedestal-1",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": [
+    0.7812,
+    1.051,
+    -90.0,
+    0.15
+   ],
+   "ok": true
+  },
+  {
+   "stance": [
+    0.7479,
+    1.0318,
+    -80.0,
+    0.15
+   ],
+   "ok": true
+  },
+  {
+   "stance": [
+    0.7731,
+    1.053,
+    -90.0,
+    0.15
+   ],
+   "ok": true
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": [
+    0.7305,
+    1.0607,
+    -80.0,
+    0.1
+   ],
+   "ok": true
+  },
+  {
+   "stance": [
+    0.7179,
+    1.0629,
+    -80.0,
+    0.1
+   ],
+   "ok": true
+  },
+  {
+   "stance": [
+    0.7095,
+    1.0644,
+    -80.0,
+    0.1
+   ],
+   "ok": true
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 0,
+   "path": "grasp"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": [
+    0.9963,
+    1.0488,
+    -100.0,
+    0.1
+   ],
+   "ok": true
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "nominal",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  },
+  {
+   "stance": "x+1",
+   "ok": false,
+   "point": 4,
+   "path": "over"
+  }
+ ],
+ "step3_v3": [
+  {
+   "stance": [
+    0.8698,
+    1.0722,
+    -100.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "x+1",
+     "point": 4,
+     "path": "over"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.8421,
+    1.0774,
+    -100.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": true
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.8057,
+    1.0716,
+    -90.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.7935,
+    1.0739,
+    -90.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "x-1",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.7812,
+    1.0761,
+    -90.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "x-1",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.7812,
+    1.051,
+    -90.0,
+    0.15
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.7479,
+    1.0318,
+    -80.0,
+    0.15
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.7731,
+    1.053,
+    -90.0,
+    0.15
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.8221,
+    1.0687,
+    -90.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.7305,
+    1.0607,
+    -80.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.7179,
+    1.0629,
+    -80.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.7095,
+    1.0644,
+    -80.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.6715,
+    1.0121,
+    -70.0,
+    0.15
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.6581,
+    1.0376,
+    -70.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.6538,
+    1.0383,
+    -70.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.613,
+    0.9997,
+    -59.99999999999999,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.6582,
+    1.0149,
+    -70.0,
+    0.15
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.6041,
+    1.001,
+    -59.99999999999999,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.6655,
+    0.9837,
+    -70.0,
+    0.2
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "pedestal+1",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.661,
+    0.9849,
+    -70.0,
+    0.2
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "pedestal+1",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.645,
+    1.0177,
+    -70.0,
+    0.15
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5952,
+    1.0023,
+    -59.99999999999999,
+    0.1
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.6564,
+    0.9862,
+    -70.0,
+    0.2
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "pedestal+1",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "pedestal+1",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5907,
+    1.0029,
+    -59.99999999999999,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.6037,
+    0.9805,
+    -59.99999999999999,
+    0.15
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5608,
+    0.9357,
+    -50.0,
+    0.15
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5899,
+    0.9831,
+    -59.99999999999999,
+    0.15
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "heading+1",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5393,
+    0.9565,
+    -50.0,
+    0.1
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5561,
+    0.9365,
+    -50.0,
+    0.15
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5302,
+    0.9577,
+    -50.0,
+    0.1
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5466,
+    0.938,
+    -50.0,
+    0.15
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5256,
+    0.9583,
+    -50.0,
+    0.1
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5419,
+    0.9388,
+    -50.0,
+    0.15
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.521,
+    0.9588,
+    -50.0,
+    0.1
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5372,
+    0.9396,
+    -50.0,
+    0.15
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5165,
+    0.9594,
+    -50.0,
+    0.1
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.5119,
+    0.96,
+    -50.0,
+    0.1
+   ],
+   "any_bin_passes": false,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    }
+   ]
+  },
+  {
+   "stance": [
+    1.1404,
+    0.9145,
+    -130.0,
+    0.2
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 4,
+     "path": "over"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "pedestal+1",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    1.1877,
+    0.9466,
+    -130.0,
+    0.15
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 4,
+     "path": "over"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": true
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": false,
+     "stance": "nominal",
+     "point": 4,
+     "path": "over"
+    }
+   ]
+  },
+  {
+   "stance": [
+    1.1629,
+    0.9073,
+    -130.0,
+    0.2
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 4,
+     "path": "over"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "pedestal+1",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    1.1661,
+    0.9062,
+    -130.0,
+    0.2
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 4,
+     "path": "over"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "pedestal+1",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    1.1382,
+    1.0108,
+    -119.99999999999999,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    1.1242,
+    0.9795,
+    -119.99999999999999,
+    0.15
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 4,
+     "path": "over"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": true
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    1.059,
+    1.0024,
+    -110.0,
+    0.15
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 4,
+     "path": "over"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 6,
+     "path": "lift"
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    1.0627,
+    1.0014,
+    -110.0,
+    0.15
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 4,
+     "path": "over"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "y+1",
+     "point": 6,
+     "path": "lift"
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    0.9963,
+    1.0488,
+    -100.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    1.0702,
+    0.9996,
+    -110.0,
+    0.15
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "nominal",
+     "point": 4,
+     "path": "over"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": true
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    1.0824,
+    1.033,
+    -110.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": true
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "stance": [
+    1.0081,
+    1.0466,
+    -100.0,
+    0.1
+   ],
+   "any_bin_passes": true,
+   "bins": [
+    {
+     "bin": 0,
+     "ok": false,
+     "stance": "pedestal-1",
+     "point": 4,
+     "path": "over"
+    },
+    {
+     "bin": 1,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 2,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 3,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 4,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 5,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 6,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 7,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 8,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 9,
+     "ok": false,
+     "stance": "nominal",
+     "point": 0,
+     "path": "grasp"
+    },
+    {
+     "bin": 10,
+     "ok": true
+    },
+    {
+     "bin": 11,
+     "ok": true
+    }
+   ]
+  }
+ ]
+}

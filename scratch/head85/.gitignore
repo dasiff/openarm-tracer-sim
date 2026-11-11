@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+*.egg-info/
+dist/
+build/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Data and logs
+data/
+*.hdf5
+*.h5
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Simulation outputs
+*.mp4
+*.avi
+# Virtual envs
+.venv/
+
+# Licensed geo_kin artifacts (never commit)
+*.whl
+*license*.toml
+snapshots/
+MUJOCO_LOG.TXT
+
+# Private assets (face images etc.), never committed
+assets/private/
+
+# CodeGraph index (generated, rebuild with codegraph init)
+.codegraph/

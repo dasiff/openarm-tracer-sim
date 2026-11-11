@@ -1,0 +1,155 @@
+"""Offscreen copy of the live viewer's picture, for the replay tool's `--video viewer` mode.
+
+CompositeRenderer draws one frame per call from a simulation state, without a window:
+
+    comp = CompositeRenderer(model, context, camera_specs, size=(1920, 1080), legend_extra=[...])
+    rgb = comp.render(data, info)          # (H, W, 3) uint8, row 0 on top
+
+The layout is the live viewer's (src/glfw_viewer.py), scaled by the frame height divided by 960 (the live viewer
+window is 1280 by 960 pixels). The follow camera fills the frame (3.5 m behind and 45 degrees above the robot base,
+turning with it, 90 degree vertical field of view (FOV)). The status panel is at the top left, with the same rows and
+the same plan block (src/viewer_layout.py), but no key legend. The simulated cameras (eagle and both wrists) are in a row of tiles along the bottom, each with its name in
+the corner.
+
+Differences from the live viewer, all deliberate and made for a video: shadows are on in the follow view and in
+all the cameras; the tiles come from full-size (640 by 480 pixel) renders of the policy cameras, updated every frame
+(the live insets are 320 by 240 pixels, have shadows off and update once per second per camera); and the rows that only
+mean something live are left out or replaced (the key legend, the frame time and the F6 recording state are not drawn,
+the keyboard's own normalised command is left out, and a "twist lin, ang" row shows the applied base command). The
+"episode" and "controller" rows are filled from the `info` dictionary that render() takes.
+"""
+
+import math
+
+import mujoco
+import numpy as np
+
+from src import robot_specs
+from src.cameras import CameraRig
+from src.face import Face, settle_renderer, show_face_group
+from src.viewer_layout import (FOVY_DEG, REFERENCE_HEIGHT, hud_bitmap, hud_position, hud_rows, inset_layout, inset_tile, order_tiles,
+                               panel_from_status, setup_follow_camera, update_follow_camera)
+
+
+class CompositeRenderer:
+    """Renders the live viewer's layout offscreen, one red-green-blue (RGB) frame per render() call.
+
+    Attributes:
+        model (mujoco.MjModel): The robot model.
+        context (mujoco.MjrContext): Rendering context shared with the camera
+            rig. It must be an offscreen-capable context (the replay tool
+            creates one without a window).
+        W (int): Frame width in pixels.
+        H (int): Frame height in pixels.
+        s (float): Scale factor, H / REFERENCE_HEIGHT, applied to the panel
+            and the camera tiles.
+        opt (mujoco.MjvOption): Visualisation options for the follow view.
+        cam (mujoco.MjvCamera): The free follow camera (distance
+            CAM_DISTANCE, elevation CAM_ELEVATION), moved each frame.
+        scene (mujoco.MjvScene): Scene buffer for the follow view, with shadows
+            and reflections on.
+        rig (src.cameras.CameraRig): Renders the simulated cameras, all with
+            shadows on. The tiles are its images.
+        base_body (int): Id of the body "base_link" that the follow camera
+            tracks (1 if the model has no such body).
+    """
+
+    def __init__(self, model, context, camera_specs, size=(1920, 1080), legend_extra=(), panel_static=None):
+        """Set up the follow camera, the scene and the camera rig.
+
+        Sets model.vis.global_.fovy to FOVY_DEG (90 degrees), as the live
+        viewer does.
+
+        Args:
+            model (mujoco.MjModel): The robot model.
+            context (mujoco.MjrContext): Rendering context to render with. Its
+                offscreen buffer must be at least `size` large.
+            camera_specs (list[dict]): Camera definitions as in
+                robot_specs.CAMERA_SPECS (name, resolution and so on). Each is
+                copied with "shadows" set to True.
+            size (tuple[int, int]): Frame (width, height) in pixels. Defaults
+                to (1920, 1080).
+            legend_extra (Sequence[tuple[str, str]]): Extra (key, label)
+                entries for the key legend, for example ("F9", "take over").
+                Defaults to an empty tuple. Not drawn: the video has no key legend.
+            panel_static (dict or None): The static part of the plan block (the typed instruction and the plan's steps, see
+                viewer_layout.panel_from_status). Defaults to None (no plan block).
+        """
+        self.model, self.context = model, context
+        self.panel_static = panel_static
+        self.W, self.H = size
+        self.s = self.H / REFERENCE_HEIGHT
+        model.vis.global_.fovy = FOVY_DEG                              # as the viewer sets it (the follow camera is a free camera)
+        self.opt = mujoco.MjvOption()
+        self.cam = mujoco.MjvCamera()
+        mujoco.mjv_defaultCamera(self.cam)
+        mujoco.mjv_defaultOption(self.opt)
+        show_face_group(self.opt)                                      # the head is drawn here only, never in a policy camera or an inset
+        self.face = Face(model)                                        # turned to face this view's camera while it is drawn
+        setup_follow_camera(self.cam)
+        self.scene = mujoco.MjvScene(model, maxgeom=10_000)
+        self.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 1
+        self.scene.flags[mujoco.mjtRndFlag.mjRND_REFLECTION] = 1
+        self.rig = CameraRig(model, [{**cs, "shadows": True} for cs in camera_specs], context, shadows=True)
+        self.base_body = max(mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "base_link"), 1)
+
+    def render(self, data, info):
+        """Render one frame: follow view, status panel and camera tiles.
+
+        Renders every camera of the rig, points the follow camera at the base
+        (turning with the base yaw), renders the follow view offscreen, then
+        draws the status panel at the top left and the camera tiles along the
+        bottom edge.
+
+        Args:
+            data (mujoco.MjData): Simulation state to draw.
+            info (dict): What the panel shows. Keys:
+                "time" (float): Simulated time in seconds.
+                "base_vel" (tuple[float, float, float]): Base velocity (vx, vy)
+                  in metres per second and yaw rate in radians per second, in
+                  the world frame.
+                "twist" (tuple[float, float]): Applied base command, forward
+                  speed in metres per second and yaw rate in radians per
+                  second.
+                "status" (str | None): Episode status text, or None for no row.
+                "mode" (str | None): "auto" or "teleop", or None for no row.
+                  Shown in upper case.
+                "fps" (float): Video frame rate (not drawn: the video has no frame-rate row).
+                "panel" (dict, optional): The plan block as viewer_layout.panel_block() takes it, instead of the one worked
+                  out from "status" (used for the phases before the robot moves).
+
+        Returns:
+            numpy.ndarray: Frame of shape (H, W, 3), dtype uint8, in
+            red-green-blue (RGB) order, row 0 at the top.
+        """
+        model, W, H = self.model, self.W, self.H
+        # --- the three cameras, then the follow view ---
+        self.rig.render(data)
+        yaw_deg = update_follow_camera(self.cam, data, self.base_body)
+        mujoco.mjr_setBuffer(mujoco.mjtFramebuffer.mjFB_OFFSCREEN, self.context)
+        viewport = mujoco.MjrRect(0, 0, W, H)
+        with self.face.facing(data, self.cam):
+            mujoco.mjv_updateScene(model, data, self.opt, None, self.cam, mujoco.mjtCatBit.mjCAT_ALL, self.scene)
+        mujoco.mjr_render(viewport, self.scene, self.context)
+        rgb = np.zeros((H, W, 3), dtype=np.uint8)
+        mujoco.mjr_readPixels(rgb, None, viewport, self.context)
+        mujoco.mjr_setBuffer(mujoco.mjtFramebuffer.mjFB_WINDOW, self.context)
+        frame = np.ascontiguousarray(np.flipud(rgb))
+        settle_renderer(self.context, self.scene)                      # the hangover of drawing the textured head (src/face.py)
+
+        # --- the status panel, top left ---
+        lin, ang = info["twist"]
+        panel = info.get("panel") or panel_from_status(self.panel_static, info.get("status"))
+        hud = hud_bitmap(hud_rows(info["time"], info["base_vel"], yaw_deg, data.qpos[0:3],
+                                  middle_rows=[("twist lin, ang", f"{lin:+.2f}, {ang:+.2f}")],
+                                  status=None if panel is not None else info.get("status"), mode=info.get("mode")), (), self.s, panel)
+        left, top = hud_position(self.s)
+        frame[top:top + hud.shape[0], left:left + hud.shape[1]] = hud
+        self.panel_box = (left, top, hud.shape[1], hud.shape[0])        # (left, top, width, height) of the status panel in the frame
+
+        # --- the camera tiles, along the bottom ---
+        tiles = order_tiles(list(self.rig.images.items()))
+        iw, ih, gap, xs = inset_layout(W, len(tiles), self.s)
+        for (name, img), x in zip(tiles, xs):
+            frame[H - gap - ih:H - gap, x:x + iw] = inset_tile(name, img, iw, ih, self.s)
+        return frame

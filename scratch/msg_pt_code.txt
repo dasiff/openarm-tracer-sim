@@ -1,0 +1,29 @@
+Per-task approach-angle lists carried to execution (M279)
+
+A stance is base x, y, heading and pedestal height; it carries no single approach angle.
+The stance check (full_check.check) now solves each task on its own: a pick step's list is
+the approach angles (bin indices 0 to 11) that pass its whole path at the nominal and error
+stances; a place step's list is its passing turns in degrees (the full-circle search, as
+before). A stance passes only if every task has at least one passing angle. The lists go to
+the segments (approach_angles) and execution trusts them.
+
+One choice from a list: approach_angle.choose_approach_angle, the first passing angle for now.
+A missing list or an empty list fails that step with its own reason and nothing is planned
+(no forward fallback). A failed place backs out along the place's own angle
+(approach_angle.place_approach_xy, the same direction plan_place uses).
+
+Results recorded (docs/reports/per_task_angle_lists_20261109.md):
+- experiments/approach_angle_list_test.py: 14/14 (analytic).
+- full_check_test 31/31; scene_heights_test 12/12; transit_clearance_test 26/27 (same as before).
+- The 51 stances: the same pass or fail on every stance as HEAD a85a070 when the random
+  generator is reset per stance (21 pass, 18 grasp IK, 12 place window).
+- mpvi_pipeline_test 6/14, down from 10/14: the place angle is now the first passing turn
+  (-55 deg for the staging stance, the edge of its window) instead of the window middle (-30),
+  and the place's DOWN then fails at 7.2 mm. This is the consequence of the first-passing choice
+  and is open (see Decisions in the report). Not fixed in this commit.
+- stance_select_test: the crash at line 117 is still there (now line 123: the same statement,
+  the test's fake grew).
+
+Decision row: M279 (docs/mpvi_decisions.md, in the docs commit).
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>

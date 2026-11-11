@@ -1,0 +1,1969 @@
+[
+ {
+  "label": "candidate",
+  "stance": [
+   0.8698,
+   1.0722,
+   -100.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10
+  ],
+  "place_theta_deg": -35,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.8421,
+   1.0774,
+   -100.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.8057,
+   1.0716,
+   -90.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10
+  ],
+  "place_theta_deg": -35,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.7935,
+   1.0739,
+   -90.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.7812,
+   1.0761,
+   -90.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.7812,
+   1.051,
+   -90.0,
+   0.15
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     0,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.7479,
+   1.0318,
+   -80.0,
+   0.15
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     0,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -65.0,
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -65,
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20
+  ],
+  "place_theta_deg": -40,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.7731,
+   1.053,
+   -90.0,
+   0.15
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     0,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.8221,
+   1.0687,
+   -90.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -65.0,
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -65,
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20
+  ],
+  "place_theta_deg": -40,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.7305,
+   1.0607,
+   -80.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     0,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10
+  ],
+  "place_theta_deg": -35,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.7179,
+   1.0629,
+   -80.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.7095,
+   1.0644,
+   -80.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.6715,
+   1.0121,
+   -70.0,
+   0.15
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     0,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10
+  ],
+  "place_theta_deg": -35,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.6581,
+   1.0376,
+   -70.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     0,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.6538,
+   1.0383,
+   -70.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     0,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.613,
+   0.9997,
+   -60.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10
+  ],
+  "place_theta_deg": -35,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.6582,
+   1.0149,
+   -70.0,
+   0.15
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.6041,
+   1.001,
+   -60.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10
+  ],
+  "place_theta_deg": -35,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.6655,
+   0.9837,
+   -70.0,
+   0.2
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'pedestal+1' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 0); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.661,
+   0.9849,
+   -70.0,
+   0.2
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'pedestal+1' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 0); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.645,
+   1.0177,
+   -70.0,
+   0.15
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5952,
+   1.0023,
+   -60.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.6564,
+   0.9862,
+   -70.0,
+   0.2
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'pedestal+1' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 0); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5907,
+   1.0029,
+   -60.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.6037,
+   0.9805,
+   -60.0,
+   0.15
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'heading+1' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5608,
+   0.9357,
+   -50.0,
+   0.15
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'nominal' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5899,
+   0.9831,
+   -60.0,
+   0.15
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'x-1' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5393,
+   0.9565,
+   -50.0,
+   0.1
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'nominal' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5561,
+   0.9365,
+   -50.0,
+   0.15
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'nominal' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5302,
+   0.9577,
+   -50.0,
+   0.1
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'nominal' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5466,
+   0.938,
+   -50.0,
+   0.15
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'nominal' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5256,
+   0.9583,
+   -50.0,
+   0.1
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'nominal' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5419,
+   0.9388,
+   -50.0,
+   0.15
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'nominal' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.521,
+   0.9588,
+   -50.0,
+   0.1
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'nominal' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5372,
+   0.9396,
+   -50.0,
+   0.15
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'nominal' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5165,
+   0.9594,
+   -50.0,
+   0.1
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'nominal' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.5119,
+   0.96,
+   -50.0,
+   0.1
+  ],
+  "ok": false,
+  "failed": [
+   "ik"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": null,
+  "place_theta_deg": null,
+  "reason": "task 1 (pick): at the stance 'nominal' point 2 (grasp, [1.0, 0.66, 1.005]) has no collision-free solution in any approach direction (furthest: bin 11); the stance needs every task to pass"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   1.1404,
+   0.9145,
+   -130.0,
+   0.2
+  ],
+  "ok": false,
+  "failed": [
+   "place_angle_window"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     0,
+     10,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": [],
+  "place_theta_deg": null,
+  "reason": "task 3 (place): no place angle window: no hand turn reaches every place stop within the tolerance and passes the collision tests (most common failure: stance 'nominal' stop 'carry' at 63 turns; stance 'nominal' stop 'setdown' at 9 turns)"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   1.1877,
+   0.9466,
+   -130.0,
+   0.15
+  ],
+  "ok": false,
+  "failed": [
+   "place_angle_window"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     10
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": [],
+  "place_theta_deg": null,
+  "reason": "task 3 (place): no place angle window: no hand turn reaches every place stop within the tolerance and passes the collision tests (most common failure: stance 'nominal' stop 'carry' at 71 turns; stance 'nominal' stop 'setdown' at 1 turns)"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   1.1629,
+   0.9073,
+   -130.0,
+   0.2
+  ],
+  "ok": false,
+  "failed": [
+   "place_angle_window"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     10,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": [],
+  "place_theta_deg": null,
+  "reason": "task 3 (place): no place angle window: no hand turn reaches every place stop within the tolerance and passes the collision tests (most common failure: stance 'nominal' stop 'carry' at 68 turns; stance 'nominal' stop 'setdown' at 4 turns)"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   1.1661,
+   0.9062,
+   -130.0,
+   0.2
+  ],
+  "ok": false,
+  "failed": [
+   "place_angle_window"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     10,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": [],
+  "place_theta_deg": null,
+  "reason": "task 3 (place): no place angle window: no hand turn reaches every place stop within the tolerance and passes the collision tests (most common failure: stance 'nominal' stop 'carry' at 70 turns; stance 'nominal' stop 'setdown' at 2 turns)"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   1.1382,
+   1.0108,
+   -120.0,
+   0.1
+  ],
+  "ok": false,
+  "failed": [
+   "place_angle_window"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     10
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": [],
+  "place_theta_deg": null,
+  "reason": "task 3 (place): no place angle window: no hand turn reaches every place stop within the tolerance and passes the collision tests (most common failure: stance 'nominal' stop 'carry' at 67 turns; stance 'nominal' stop 'setdown' at 5 turns)"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   1.1242,
+   0.9795,
+   -120.0,
+   0.15
+  ],
+  "ok": false,
+  "failed": [
+   "place_angle_window"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     10,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": [],
+  "place_theta_deg": null,
+  "reason": "task 3 (place): no place angle window: no hand turn reaches every place stop within the tolerance and passes the collision tests (most common failure: stance 'nominal' stop 'carry' at 65 turns; stance 'nominal' stop 'setdown' at 7 turns)"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   1.059,
+   1.0024,
+   -110.0,
+   0.15
+  ],
+  "ok": false,
+  "failed": [
+   "place_angle_window"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     10
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": [],
+  "place_theta_deg": null,
+  "reason": "task 3 (place): no place angle window: no hand turn reaches every place stop within the tolerance and passes the collision tests (most common failure: stance 'nominal' stop 'carry' at 70 turns; stance 'nominal' stop 'setdown' at 2 turns)"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   1.0627,
+   1.0014,
+   -110.0,
+   0.15
+  ],
+  "ok": false,
+  "failed": [
+   "place_angle_window"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     10,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": [],
+  "place_theta_deg": null,
+  "reason": "task 3 (place): no place angle window: no hand turn reaches every place stop within the tolerance and passes the collision tests (most common failure: stance 'nominal' stop 'carry' at 69 turns; stance 'nominal' stop 'setdown' at 3 turns)"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   0.9963,
+   1.0488,
+   -100.0,
+   0.1
+  ],
+  "ok": false,
+  "failed": [
+   "place_angle_window"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     10
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -70.0,
+     -65.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -70,
+   -65
+  ],
+  "place_theta_deg": null,
+  "reason": "task 3 (place): no place angle window: the widest window of working hand turns is 5 degrees (-70 to -65), under the 10 degrees minimum"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   1.0702,
+   0.9996,
+   -110.0,
+   0.15
+  ],
+  "ok": false,
+  "failed": [
+   "place_angle_window"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     10
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": [],
+  "place_theta_deg": null,
+  "reason": "task 3 (place): no place angle window: no hand turn reaches every place stop within the tolerance and passes the collision tests (most common failure: stance 'nominal' stop 'carry' at 68 turns; stance 'nominal' stop 'setdown' at 4 turns)"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   1.0824,
+   1.033,
+   -110.0,
+   0.1
+  ],
+  "ok": false,
+  "failed": [
+   "place_angle_window"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     10
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": [],
+  "place_theta_deg": null,
+  "reason": "task 3 (place): no place angle window: no hand turn reaches every place stop within the tolerance and passes the collision tests (most common failure: stance 'nominal' stop 'carry' at 65 turns; stance 'nominal' stop 'setdown' at 7 turns)"
+ },
+ {
+  "label": "candidate",
+  "stance": [
+   1.0081,
+   1.0466,
+   -100.0,
+   0.1
+  ],
+  "ok": false,
+  "failed": [
+   "place_angle_window"
+  ],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     10,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": []
+   }
+  ],
+  "place_passing_deg": [],
+  "place_theta_deg": null,
+  "reason": "task 3 (place): no place angle window: no hand turn reaches every place stop within the tolerance and passes the collision tests (most common failure: stance 'nominal' stop 'carry' at 64 turns; stance 'nominal' stop 'setdown' at 4 turns)"
+ },
+ {
+  "label": "staging",
+  "stance": [
+   0.775,
+   1.105,
+   -90.0,
+   0.12
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     0,
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0,
+     -5.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10,
+   -5
+  ],
+  "place_theta_deg": -30,
+  "reason": ""
+ },
+ {
+  "label": "point 4",
+  "stance": [
+   0.8697814538684719,
+   1.0722355522305604,
+   -100.0,
+   0.1
+  ],
+  "ok": true,
+  "failed": [],
+  "task_angle_lists": [
+   {
+    "task": 1,
+    "kind": "pick",
+    "angles": [
+     11
+    ]
+   },
+   {
+    "task": 3,
+    "kind": "place",
+    "angles": [
+     -60.0,
+     -55.0,
+     -50.0,
+     -45.0,
+     -40.0,
+     -35.0,
+     -30.0,
+     -25.0,
+     -20.0,
+     -15.0,
+     -10.0
+    ]
+   }
+  ],
+  "place_passing_deg": [
+   -60,
+   -55,
+   -50,
+   -45,
+   -40,
+   -35,
+   -30,
+   -25,
+   -20,
+   -15,
+   -10
+  ],
+  "place_theta_deg": -35,
+  "reason": ""
+ }
+]

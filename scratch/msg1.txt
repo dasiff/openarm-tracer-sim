@@ -1,0 +1,25 @@
+Approach angle and one shared pick path (M275, M276)
+
+Pick skill points use a free approach angle (M275, David 2026-11-08): the full check
+tries the approach angles 0 to 11 and the executed pick uses the angle the check
+passed. One set of functions (task_points.pick_waypoints, approach_unit,
+expand_pick_points) builds the OVER, standoff, lift and back points for the stance
+check, plan_pick and pick recovery (M276). The stance check, plan_pick and recovery
+now read the plate top through task_points.plate_top_z.
+
+src/task_beaker_hotplate.py is in this commit only because src/task_points.py imports plate_top_z
+from it (a dependency, so this commit imports on its own). Its other changes (scene_heights, task_heights)
+are the heights commit work.
+
+Results recorded in the reports of this commit: full_check_test 31/31 on the
+working copy before this commit.
+
+Same-file overlap, as the grouping rule asks: src/task_config.py, docs/mpvi_decisions.md
+and docs/design_plan.md also hold later changes (the M277 height text, the M278
+elbow-guard setting, the rows M277 and M278 and the OPEN ITEMS entry). They are in
+this commit because it is the earlier group. The M278 setting is ELBOW_GUARD_CFG
+enabled False (an experiment setting, decision M278).
+
+Decision rows: M275, M276 (docs/mpvi_decisions.md).
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>

@@ -1,0 +1,15 @@
+{
+ "pose_err_mm_min": 0.0,
+ "pose_err_mm_zombie": 0.0,
+ "ang_deg_at_best_pos": 25.727651642257268,
+ "rotation_axis_skill_R_z": [
+  1.0000000000000004,
+  -1.2705494208814505e-21,
+  0.0
+ ],
+ "rotation_axis_skill_R_x": [
+  0.0,
+  0.0,
+  1.0000000000000009
+ ]
+}

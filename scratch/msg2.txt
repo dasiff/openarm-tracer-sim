@@ -1,0 +1,18 @@
+Heights from one source (M277)
+
+The scene's heights come from one place: task_beaker_hotplate.scene_heights (bench top,
+hotplate plate top, beaker z, beaker height), read from the model. task_heights reads them
+once for the stance-time world. Before this, the stance-time world (StaticTaskSource)
+reported 0 for the bench top, the hotplate and the beaker; the stance selection corrected
+that with a height shift, which is removed here. The carry height is measured from the
+hotplate plate top (1.028 m); the old executed value already read 1.028 m, so the carry
+does not move.
+
+Test: experiments/scene_heights_test.py, 12/12 at the working copy before this commit.
+A negative check (one zeroed height) was run in a copy: the test fails on it.
+
+Decision row: M277 (docs/mpvi_decisions.md, committed with the approach-angle commit above).
+Report: docs/reports/heights_single_source_20261108.md, with its correction section
+(the IN-move statement in its section 6 was wrong; the 14.9 mm miss is from an older run).
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>

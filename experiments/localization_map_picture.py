@@ -3,7 +3,8 @@
     MUJOCO_GL=egl python experiments/localization_map_picture.py [--out PATH]
 
 Three panels on the same metre axes: the map's cells (outside the room, free, occupied), the distance-lookup grid as a colour map, and the
-free-floor mask (where the robot's base centre may stand). The three stage 1 poses are marked on every panel.
+self-orientation start mask (free in the slice and at least the base's half-width from an obstacle; the bench top ignored). The three stage 1
+poses are marked on every panel.
 """
 
 import argparse
@@ -34,7 +35,7 @@ DISPLAY_CAP_M = 3.0  # m: the distance panel shows distances up to this (the sto
 def main():
     """Builds (or loads) the maps and saves the picture; prints the map size and the cache source."""
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=str(ROOT / "docs" / "reports" / "20261126_localization_map.png"))
+    ap.add_argument("--out", default=str(ROOT / "docs" / "reports" / "20261127_localization_map.png"))
     args = ap.parse_args()
     sim = lt.load_task()
     base_z = lt.settle_base_height(sim)
@@ -66,10 +67,11 @@ def main():
     ax.set_title("distance-lookup grid (the particle filter's lookup)", fontsize=10)
 
     ax = axes[2]
-    ax.imshow(maps["floor"], origin="lower", extent=extent, cmap=ListedColormap(["#ffffff", "#2e7d32"]), vmin=0, vmax=1, interpolation="nearest")
-    ax.legend(handles=[Patch(color="#2e7d32", label="floor: the base centre may stand"), Patch(color="#ffffff", ec="#888888", label="not floor")],
+    ax.imshow(maps["start_mask"], origin="lower", extent=extent, cmap=ListedColormap(["#ffffff", "#2e7d32"]), vmin=0, vmax=1,
+              interpolation="nearest")
+    ax.legend(handles=[Patch(color="#2e7d32", label="self-orientation start mask"), Patch(color="#ffffff", ec="#888888", label="not in the mask")],
               loc="lower left", fontsize=8)
-    ax.set_title("free-floor mask (planner's free space, free for every heading)", fontsize=10)
+    ax.set_title(f"self-orientation start mask\nfree in the slice, at least {m['base_half_width_m']:.4f} m from an obstacle; bench top ignored", fontsize=9)
 
     for ax in axes:
         for label, x, y in poses:
@@ -79,7 +81,7 @@ def main():
         ax.set_ylabel("y (m)")
         ax.set_aspect("equal")
         ax.grid(alpha=0.2)
-    fig.suptitle("Navigation stage 2: the localization map at the lidar's scan plane, its distance grid and the floor mask (2 cm cells, PROVISIONAL)",
+    fig.suptitle("Navigation stage 2: the localization map at the lidar's scan plane, its distance grid and the self-orientation start mask (2 cm cells, PROVISIONAL)",
                  fontsize=11)
     fig.tight_layout()
     out = Path(args.out)

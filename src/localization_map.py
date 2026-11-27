@@ -387,9 +387,12 @@ def _save(path, maps):
 
 
 def _load(path):
-    """Reads a cache file written by _save()."""
-    with np.load(path) as f:
-        return {"state": f["state"], "distance": f["distance"], "start_mask": f["start_mask"], "meta": json.loads(str(f["meta"]))}
+    """Reads a cache file written by _save(); returns None for a file in another layout (an older version), which is then rebuilt."""
+    try:
+        with np.load(path) as f:
+            return {"state": f["state"], "distance": f["distance"], "start_mask": f["start_mask"], "meta": json.loads(str(f["meta"]))}
+    except KeyError:
+        return None
 
 
 def load_or_build_localization_map(model, data=None, specs=None, cache_dir=None):
@@ -410,7 +413,7 @@ def load_or_build_localization_map(model, data=None, specs=None, cache_dir=None)
     t0 = time.time()
     if path.exists():
         cached = _load(path)
-        if cached["meta"].get("key") == build_key_only(model, specs):
+        if cached is not None and cached["meta"].get("key") == build_key_only(model, specs):
             return cached, "cache", round(time.time() - t0, 3)
     maps = build_localization_map(model, specs)
     _save(path, maps)

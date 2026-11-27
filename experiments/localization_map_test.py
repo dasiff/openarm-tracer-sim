@@ -6,8 +6,9 @@ Exits 0 when every check passes. Checks:
   1 known geometry: the bench legs' cells are occupied, the cells just outside them are free, the wall lines are occupied, and the bench
     top's footprint away from the legs is free;
   2 the distance grid at five known points, against the distance worked out from the scene's box and cylinder geometry (one cell, 0.02 m);
-  3 the lidar agreement (the key test): from the three stage 1 poses, each beam's range predicted by stepping through the map, against the
-    noise-free stage 1 scan, for every beam that is not self-blocked, no return or too close;
+  3 the endpoint check (the pass test, M347): for every usable beam of a noise-free scan (not self-blocked, no return or too close), the
+    beam's endpoint is looked up in the distance grid; it must read at most 0.02 m, at the three stage 1 poses and 20 random poses from the
+    start mask (information with lidar noise on; the old beam-tracing check is a diagnostic only);
   4 the self-orientation start mask: the three stage 1 poses are inside; a bench leg, a point outside the room and a point closer to a
     wall than the base's half-width are not;
   5 the cache: a second load comes from the cache; a changed cell size rebuilds.

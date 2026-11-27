@@ -17,12 +17,13 @@ Arrays (rows are y, columns are x; cell (iy, ix) has its centre at x0 + (ix + 0.
   state     uint8: OUTSIDE (0) outside the room's interior and not occupied; FREE (1); OCCUPIED (2).
   distance  float32, metres: from the cell centre to the nearest occupied cell centre (exact Euclidean distance transform, no cap);
             0 on occupied cells.
-  floor     bool: the robot's base centre may stand here. It is the planner grid's free space (src/nav_grid.NavGrid, with the robot's
-            footprint at the drive pedestal height, free for all 8 headings) on the cell that holds this cell's centre, and the cell is
-            FREE.
+  start_mask bool: the self-orientation start mask (design plan 13.1). A cell is in it when it is FREE in the slice and its distance
+            value is at least the base's half-width (read from the model: base_half_width). Deliberately generous: it ignores the bench
+            top and everything else above the scan plane, so a robot parked with its base under the bench top still has its true spot
+            among the first guesses. The A* planner grid (src/nav_grid.py) is not used for it.
 
 Cache: data/localization_map/localization_map.npz (path from LOCALIZATION_MAP_SPECS). It holds a staleness key, a SHA-256 over the version,
-the cell size, the margin, the slice height, the room, the planner settings and the geometry of every fixed geom. A cache whose key differs
+the cell size, the margin, the slice height, the room, the base half-width and the geometry of every fixed geom. A cache whose key differs
 is rebuilt.
 """
 
@@ -41,11 +42,12 @@ from src import robot_specs
 from src.lidar import robot_geom_mask
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "localization_map_v1"  # changing this string forces a rebuild of every cache
+VERSION = "localization_map_v2"  # changing this string forces a rebuild of every cache
 OUTSIDE, FREE, OCCUPIED = 0, 1, 2
 GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_CYLINDER, GEOM_BOX = 0, 2, 3, 5, 6
 TASK_BODY_PREFIXES = ("task_", "pour_ball_")  # bodies a task places or moves: the beakers, the hotplate, the pour balls (src/pour_scene.BALL_PREFIX)
 EXCLUDED_GEOM_PREFIXES = ("fc_slot",)  # object slots, as src/nav_footprint.obstacles_from_model
+CHASSIS_GEOM = "base_link_geom"  # the base's chassis mesh: the base footprint the start mask's half-width is read from
 _SIGNS = np.array([[a, b, c] for a in (-1.0, 1.0) for b in (-1.0, 1.0) for c in (-1.0, 1.0)])
 
 
@@ -167,53 +169,32 @@ def slice_occupancy(model, data, geom_ids, z, xs, ys):
     return out
 
 
-def planner_floor(model, data, xs, ys, pedestal_q):
-    """Where the robot's base centre may stand, from the planner grid's free space (reused as it is: src/nav_grid.NavGrid).
-
-    The planner's footprint (src/nav_footprint.robot_footprint) and obstacles (src/nav_footprint.obstacles_from_model) give its grid;
-    a base centre may stand on a planner cell that is free for every heading (blocked_for is false for k = 0 to 7).
+def base_half_width(model):
+    """Half the base's smaller horizontal side, metres, read from the chassis mesh's bounding box in the base frame (not typed in).
 
     Args:
         model (mujoco.MjModel): The compiled model.
-        data (mujoco.MjData): Its data with the arms at home (the footprint is taken from it).
-        xs (numpy.ndarray): Cell-centre x values, metres.
-        ys (numpy.ndarray): Cell-centre y values, metres.
-        pedestal_q (float): The pedestal command the footprint is taken at (the drive height).
 
     Returns:
-        tuple: (boolean grid (len(ys), len(xs)) of the planner's free-for-all-headings cells at each localization cell's centre,
-        footprint polygon as a numpy array, planner grid origin and cell size, the planner's shape).
+        tuple: (half_width_m, source): the value, and a dict saying where it came from (the geom, the two sides, the rule).
     """
-    from src.nav_footprint import obstacles_from_model, robot_footprint
-    from src.nav_grid import NavGrid
-    from src.task_config import NAV_CFG
-    fp = robot_footprint(model, data, pedestal_q)
-    obstacles = obstacles_from_model(model, data)
-    xo = np.concatenate([np.asarray(o["outline"])[:, 0] for o in obstacles])
-    yo = np.concatenate([np.asarray(o["outline"])[:, 1] for o in obstacles])
-    bounds = (math.floor(xo.min()) - 0.5, math.ceil(xo.max()) + 0.5, math.floor(yo.min()) - 0.5, math.ceil(yo.max()) + 0.5)
-    grid = NavGrid(fp["polygon"], NAV_CFG, bounds, fp["h_top"])
-    grid.rebuild(obstacles)
-    free_all = ~np.logical_or.reduce([grid.blocked_for(k) for k in range(8)])
-    ix = np.floor((xs - grid.origin[0]) / grid.res).astype(int)
-    iy = np.floor((ys - grid.origin[1]) / grid.res).astype(int)
-    inside_x = (ix >= 0) & (ix < grid.shape[1])
-    inside_y = (iy >= 0) & (iy < grid.shape[0])
-    floor = np.zeros((len(ys), len(xs)), dtype=bool)
-    rows = np.flatnonzero(inside_y)
-    cols = np.flatnonzero(inside_x)
-    floor[np.ix_(rows, cols)] = free_all[np.ix_(iy[rows], ix[cols])]
-    return floor, np.asarray(fp["polygon"], float), (grid.origin.copy(), grid.res, grid.shape)
+    g = model.geom(CHASSIS_GEOM).id
+    rot = np.zeros(9)
+    mujoco.mju_quat2Mat(rot, model.geom_quat[g])
+    rot = rot.reshape(3, 3)
+    corners = model.geom_pos[g] + (model.geom_aabb[g, :3] + _SIGNS * model.geom_aabb[g, 3:]) @ rot.T
+    extent = corners.max(axis=0) - corners.min(axis=0)
+    half = float(min(extent[0], extent[1]) / 2.0)
+    return half, {"geom": CHASSIS_GEOM, "x_side_m": float(extent[0]), "y_side_m": float(extent[1]),
+                  "rule": "half of the smaller horizontal side of the chassis bounding box, in the base frame (model geom_aabb, geom_pos, geom_quat)"}
 
 
-def _staleness_key(model, data, specs, geom_ids, z, inner, outer, footprint, pedestal_q):
+def _staleness_key(model, data, specs, geom_ids, z, inner, outer, half_width):
     """The SHA-256 of everything the maps depend on; a cache with another key is rebuilt."""
-    from src.task_config import NAV_CFG
     h = hashlib.sha256()
     h.update(json.dumps({"version": VERSION, "cell_m": specs["cell_m"], "margin_m": specs["margin_m"],
                          "slice_z_m": round(z, 12), "room_inner": [round(v, 12) for v in inner],
-                         "walls_outer": [round(v, 12) for v in outer], "pedestal_q": pedestal_q,
-                         "nav_cell": NAV_CFG["cell"], "nav_min_block_height": NAV_CFG["min_block_height"]},
+                         "walls_outer": [round(v, 12) for v in outer], "base_half_width_m": round(half_width, 12)},
                         sort_keys=True).encode())
     for g in geom_ids:
         h.update((mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g) or "").encode())
@@ -221,7 +202,6 @@ def _staleness_key(model, data, specs, geom_ids, z, inner, outer, footprint, ped
         h.update(np.ascontiguousarray(model.geom_size[g], dtype=np.float64).tobytes())
         h.update(np.ascontiguousarray(data.geom_xpos[g], dtype=np.float64).tobytes())
         h.update(np.ascontiguousarray(data.geom_xmat[g], dtype=np.float64).tobytes())
-    h.update(np.ascontiguousarray(footprint, dtype=np.float64).tobytes())
     return h.hexdigest()
 
 
@@ -236,39 +216,37 @@ def _grid_axes(outer, margin, cell):
     return xs, ys, (x0, y0)
 
 
-def build_localization_map(model, data, specs=None, pedestal_q=None):
-    """Builds the three grids from the scene (no cache).
+def build_localization_map(model, data, specs=None):
+    """Builds the grids from the scene (no cache).
 
     Args:
         model (mujoco.MjModel): The compiled model with the robot and the scene.
-        data (mujoco.MjData): Its data with the kinematics up to date, the arms at home.
+        data (mujoco.MjData): Its data with the kinematics up to date (the robot's base height is read from it).
         specs (dict or None): LOCALIZATION_MAP_SPECS. Defaults to robot_specs.LOCALIZATION_MAP_SPECS.
-        pedestal_q (float or None): The pedestal command for the planner footprint. Defaults to TASK_CFG's pedestal_q.
 
     Returns:
-        dict: "state", "distance", "floor" (the arrays), and "meta": x0, y0, cell_m, shape, slice_z_m, room_inner, walls_outer,
-        fixed_geoms (count), excluded (not used), key, build_s.
+        dict: "state", "distance", "start_mask" (the arrays), and "meta": version, x0, y0, cell_m, shape, slice_z_m, room_inner,
+        walls_outer, base_half_width_m, base_half_width_source, fixed_geoms (count), key, build_s.
     """
-    from src.task_config import TASK_CFG
     specs = dict(robot_specs.LOCALIZATION_MAP_SPECS if specs is None else specs)
-    pedestal_q = TASK_CFG["pedestal_q"] if pedestal_q is None else pedestal_q
     t0 = time.time()
     cell = float(specs["cell_m"])
     z = plane_height(model, data)
     inner, outer = room_bounds(model, data)
+    half_width, half_source = base_half_width(model)
     xs, ys, (x0, y0) = _grid_axes(outer, specs["margin_m"], cell)
     geoms = fixed_geoms(model)
-    floor_planner, footprint, _ = planner_floor(model, data, xs, ys, pedestal_q)
-    key = _staleness_key(model, data, specs, geoms, z, inner, outer, footprint, pedestal_q)
+    key = _staleness_key(model, data, specs, geoms, z, inner, outer, half_width)
     occupied = slice_occupancy(model, data, geoms, z, xs, ys)
     X, Y = np.meshgrid(xs, ys)
     in_room = (X > inner[0]) & (X < inner[1]) & (Y > inner[2]) & (Y < inner[3])
     state = np.where(occupied, OCCUPIED, np.where(in_room, FREE, OUTSIDE)).astype(np.uint8)
     distance = ndimage.distance_transform_edt(~occupied) * cell
-    floor = floor_planner & (state == FREE)
-    return {"state": state, "distance": distance.astype(np.float32), "floor": floor,
+    start_mask = (state == FREE) & (distance >= half_width)
+    return {"state": state, "distance": distance.astype(np.float32), "start_mask": start_mask,
             "meta": {"version": VERSION, "x0": float(x0), "y0": float(y0), "cell_m": cell, "shape": [int(s) for s in state.shape],
                      "slice_z_m": float(z), "room_inner": [float(v) for v in inner], "walls_outer": [float(v) for v in outer],
+                     "base_half_width_m": half_width, "base_half_width_source": half_source,
                      "fixed_geoms": len(geoms), "key": key, "build_s": round(time.time() - t0, 3)}}
 
 
@@ -283,17 +261,17 @@ def _save(path, maps):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.stem + ".tmp.npz")
-    np.savez_compressed(tmp, state=maps["state"], distance=maps["distance"], floor=maps["floor"], meta=np.array(json.dumps(maps["meta"])))
+    np.savez_compressed(tmp, state=maps["state"], distance=maps["distance"], start_mask=maps["start_mask"], meta=np.array(json.dumps(maps["meta"])))
     os.replace(tmp, path)
 
 
 def _load(path):
     """Reads a cache file written by _save()."""
     with np.load(path) as f:
-        return {"state": f["state"], "distance": f["distance"], "floor": f["floor"], "meta": json.loads(str(f["meta"]))}
+        return {"state": f["state"], "distance": f["distance"], "start_mask": f["start_mask"], "meta": json.loads(str(f["meta"]))}
 
 
-def load_or_build_localization_map(model, data, specs=None, cache_dir=None, pedestal_q=None):
+def load_or_build_localization_map(model, data, specs=None, cache_dir=None):
     """Returns the maps from the cache when its staleness key matches the scene; otherwise builds them and writes the cache.
 
     Args:
@@ -301,8 +279,6 @@ def load_or_build_localization_map(model, data, specs=None, cache_dir=None, pede
         data (mujoco.MjData): Its data (kinematics up to date, arms at home).
         specs (dict or None): LOCALIZATION_MAP_SPECS (a test may pass a changed copy). Defaults to the config.
         cache_dir (str or Path or None): Folder for the cache. Defaults to specs["cache_dir"] under the project root.
-        pedestal_q (float or None): The pedestal command for the planner footprint. Defaults to TASK_CFG's.
-
     Returns:
         tuple: (maps, source, seconds): maps as build_localization_map returns them, source "cache" or "built", and the seconds it took.
     """
@@ -312,25 +288,21 @@ def load_or_build_localization_map(model, data, specs=None, cache_dir=None, pede
     if path.exists():
         cached = _load(path)
         # the key depends on the scene, so it is recomputed from the scene before the cache is trusted
-        fresh_key = build_key_only(model, data, specs, pedestal_q)
+        fresh_key = build_key_only(model, data, specs)
         if cached["meta"].get("key") == fresh_key:
             return cached, "cache", round(time.time() - t0, 3)
-    maps = build_localization_map(model, data, specs, pedestal_q)
+    maps = build_localization_map(model, data, specs)
     _save(path, maps)
     return maps, "built", round(time.time() - t0, 3)
 
 
-def build_key_only(model, data, specs=None, pedestal_q=None):
+def build_key_only(model, data, specs=None):
     """The staleness key the scene and the specs would give now (computed without building the grids)."""
-    from src.task_config import TASK_CFG
     specs = dict(robot_specs.LOCALIZATION_MAP_SPECS if specs is None else specs)
-    pedestal_q = TASK_CFG["pedestal_q"] if pedestal_q is None else pedestal_q
     z = plane_height(model, data)
     inner, outer = room_bounds(model, data)
-    xs, ys, _ = _grid_axes(outer, specs["margin_m"], float(specs["cell_m"]))
-    from src.nav_footprint import robot_footprint
-    footprint = np.asarray(robot_footprint(model, data, pedestal_q)["polygon"], float)
-    return _staleness_key(model, data, specs, fixed_geoms(model), z, inner, outer, footprint, pedestal_q)
+    half_width, _ = base_half_width(model)
+    return _staleness_key(model, data, specs, fixed_geoms(model), z, inner, outer, half_width)
 
 
 def cell_of(maps, xy):

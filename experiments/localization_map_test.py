@@ -8,7 +8,8 @@ Exits 0 when every check passes. Checks:
   2 the distance grid at five known points, against the distance worked out from the scene's box and cylinder geometry (one cell, 0.02 m);
   3 the lidar agreement (the key test): from the three stage 1 poses, each beam's range predicted by stepping through the map, against the
     noise-free stage 1 scan, for every beam that is not self-blocked, no return or too close;
-  4 the floor mask: the three stage 1 poses stand on floor; a point in a bench leg and a point outside the room do not;
+  4 the self-orientation start mask: the three stage 1 poses are inside; a bench leg, a point outside the room and a point closer to a
+    wall than the base's half-width are not;
   5 the cache: a second load comes from the cache; a changed cell size rebuilds.
 Check 6 (the manual baseline comparison) is run by hand; see the stage report.
 """
@@ -148,21 +149,21 @@ def check_lidar_agreement(maps, sim, base_z):
                       for e, lab, k, p, r, hit in worst_all[:3]]}
 
 
-def check_floor(maps, sim):
-    """Check 4: the stage 1 poses stand on floor; a bench leg and a point outside the room do not."""
+def check_start_mask(maps, half_width):
+    """Check 4: the self-orientation start mask. The three stage 1 poses are inside; a bench leg, a point outside the room and a point
+    closer to a wall than the base's half-width are not."""
     bad = []
     for label, x, y, _ in POSES:
         ix, iy, on = cell_of(maps, (x, y))
-        if not (on and maps["floor"][iy, ix]):
-            bad.append(f"{label} not on floor")
-    ix, iy, on = cell_of(maps, (-2.0, 0.7))
-    if on and maps["floor"][iy, ix]:
-        bad.append("bench leg counted as floor")
-    ix, iy, on = cell_of(maps, (7.0, 0.0))
-    if on and maps["floor"][iy, ix]:
-        bad.append("outside the room counted as floor")
-    check("4 free-floor mask: the three stage 1 poses are floor; a bench leg and a point outside the room are not", not bad,
-          "as expected" if not bad else "; ".join(bad))
+        if not (on and maps["start_mask"][iy, ix]):
+            bad.append(f"{label} not in the start mask")
+    for label, (x, y) in [("bench leg", (-2.0, 0.7)), ("outside the room", (7.0, 0.0)),
+                          ("closer to the east wall than the half-width", (5.92 - 0.5 * half_width, 0.0))]:
+        ix, iy, on = cell_of(maps, (x, y))
+        if on and maps["start_mask"][iy, ix]:
+            bad.append(f"{label} wrongly in the start mask")
+    check("4 start mask: the three stage 1 poses are inside; a bench leg, a point outside the room and a point closer to a wall than the "
+          "half-width are not", not bad, f"base half-width {half_width:.4f} m; " + ("as expected" if not bad else "; ".join(bad)))
 
 
 def main():
@@ -192,13 +193,13 @@ def main():
     check_geometry(maps, m, d)
     check_distances(maps, m, d, z, geoms)
     agreement = check_lidar_agreement(maps, sim, base_z)
-    check_floor(maps, sim)
+    check_start_mask(maps, meta["base_half_width_m"])
     # check 5: the cache
     cache_file = TEST_CACHE / "localization_map.npz"
     t1 = time.time()
     cached_maps, source2, _ = load_or_build_localization_map(m, d, cache_dir=TEST_CACHE)
     cache_s = time.time() - t1
-    same = np.array_equal(cached_maps["state"], maps["state"]) and np.array_equal(cached_maps["floor"], maps["floor"]) \
+    same = np.array_equal(cached_maps["state"], maps["state"]) and np.array_equal(cached_maps["start_mask"], maps["start_mask"]) \
         and np.array_equal(cached_maps["distance"], maps["distance"])
     check("5 cache: a second load comes from the cache and returns the same grids", source2 == "cache" and same,
           f"source {source2}, load {cache_s:.3f} s (build took {build_s:.2f} s); file {cache_file.stat().st_size / 1e6:.2f} MB")

@@ -22,6 +22,7 @@ import sys
 import time
 from pathlib import Path
 
+import mujoco
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,7 +32,8 @@ sys.path.insert(0, str(ROOT / "experiments"))
 import lidar_test as lt  # noqa: E402
 from src import robot_specs  # noqa: E402
 from src.lidar import Lidar, RANGE  # noqa: E402
-from src.localization_map import FREE, OCCUPIED, cell_of, fixed_geoms, load_or_build_localization_map, predict_ranges  # noqa: E402
+from src.localization_map import (FREE, OCCUPIED, cell_of, fixed_geoms, load_or_build_localization_map,  # noqa: E402
+                                  loose_furniture, predict_ranges, settled_start_state)
 from src.task_config import TASK_CFG  # noqa: E402
 
 RESULTS = []
@@ -203,10 +205,51 @@ def main():
         and np.array_equal(cached_maps["distance"], maps["distance"])
     check("5 cache: a second load comes from the cache and returns the same grids", source2 == "cache" and same,
           f"source {source2}, load {cache_s:.3f} s (build took {build_s:.2f} s); file {cache_file.stat().st_size / 1e6:.2f} MB")
+    # a loose object moved in the running simulation (the scene file is unchanged) must not change the loaded map
+    stool = m.body("lab_stool").id
+    stool_adr = int(m.jnt_qposadr[int(m.body_jntadr[stool])])
+    stool_geom = m.geom("stool_post").id
+    before = d.geom_xpos[stool_geom].copy()
+    d.qpos[stool_adr] += 0.6
+    for _ in range(200):
+        mujoco.mj_step(m, d)
+    moved_m = float(np.linalg.norm(d.geom_xpos[stool_geom] - before))
+    moved_maps, source_moved, _ = load_or_build_localization_map(m, d, cache_dir=TEST_CACHE)
+    unchanged = np.array_equal(moved_maps["state"], maps["state"]) and np.array_equal(moved_maps["start_mask"], maps["start_mask"]) \
+        and np.array_equal(moved_maps["distance"], maps["distance"])
+    check("5 cache: moving a loose object in the running simulation does not change the loaded map",
+          source_moved == "cache" and unchanged and moved_m > 0.1,
+          f"the lab stool moved {moved_m:.2f} m in the running simulation; source {source_moved}; map identical {unchanged}")
+    # the cell size changes the key and rebuilds
     changed = {**robot_specs.LOCALIZATION_MAP_SPECS, "cell_m": 0.03}
     _, source3, build3 = load_or_build_localization_map(m, d, specs=changed, cache_dir=TEST_CACHE)
     check("5 cache: a changed cell size (test copy of the config) rebuilds the maps", source3 == "built",
           f"source {source3} with cell 0.03 m, built in {build3:.2f} s")
+    # a changed starting position of one loose object in a test copy of the scene rebuilds
+    default_again, _, _ = load_or_build_localization_map(m, d, cache_dir=TEST_CACHE)
+    scene_text = (ROOT / "models" / "scenes" / "chemistry_lab_beaker_hotplate.xml").read_text()
+    old_pos = '<body name="lab_stool" pos="0.0 1.6 0.25"'
+    assert scene_text.count(old_pos) == 1, "the lab stool's starting position is not as expected in the scene file"
+    copy_path = ROOT / "models" / "scenes" / "_localization_test_stool_moved.xml"
+    copy_path.write_text(scene_text.replace(old_pos, '<body name="lab_stool" pos="0.9 1.6 0.25"'))
+    try:
+        sim2 = lt.load_task(cfg={**TASK_CFG, "scene": "models/scenes/_localization_test_stool_moved.xml"})
+        m2, d2 = sim2.model, sim2.data
+        lt.place(sim2, TASK_CFG["staging_xy"][0], TASK_CFG["staging_xy"][1], -math.pi / 2, base_z, TASK_CFG["pedestal_q"])
+        moved_start_maps, source_start, build_start = load_or_build_localization_map(m2, d2, cache_dir=TEST_CACHE)
+        key_changed = moved_start_maps["meta"]["key"] != default_again["meta"]["key"]
+        check("5 cache: changing one loose object's starting position in a test copy of the scene rebuilds the map",
+              source_start == "built" and key_changed,
+              f"lab stool start x 0.0 -> 0.9 m in a test copy; source {source_start} in {build_start:.2f} s; key changed {key_changed}")
+    finally:
+        copy_path.unlink(missing_ok=True)
+    loose = [f"{o['body']} at ({o['start_xyz_m'][0]:.3f}, {o['start_xyz_m'][1]:.3f}, {o['start_xyz_m'][2]:.3f}) m"
+             for o in loose_furniture(m)]
+    print("loose furniture, starting positions in the scene file: " + "; ".join(loose), flush=True)
+    rest, _copy = settled_start_state(m)
+    at_rest = [f"{o['body']} at rest ({rest.xpos[m.body(o['body']).id][0]:.3f}, {rest.xpos[m.body(o['body']).id][1]:.3f}, "
+               f"{rest.xpos[m.body(o['body']).id][2]:.3f}) m" for o in loose_furniture(m)]
+    print("loose furniture, as used in the map (settled by physics from those poses): " + "; ".join(at_rest), flush=True)
     failed = [r["check"] for r in RESULTS if not r["pass"]]
     print(f"{len(RESULTS) - len(failed)} of {len(RESULTS)} checks pass; {time.time() - t0:.1f} s", flush=True)
     if args.json:

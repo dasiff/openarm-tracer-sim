@@ -9,9 +9,13 @@ Two maps, two jobs (design plan 13.1):
   * This module's map is one slice at the lidar's scan plane height (LIDAR_SPECS and the model, as src/lidar.py). It holds only what
     the lidar can see. The bench is open underneath, so it appears as its legs only.
 
-Build: the fixed scene's geoms (not the robot, not anything a task moves: a body with a joint, such as the beaker or the hotplate, is
-left out) are tested exactly at the plane height, cell by cell: a cell is occupied when its centre lies inside a primitive geom (box,
-cylinder, capsule or sphere). The same test is used by experiments/lidar_slice_picture.py.
+Build: from the scene file, never from the running simulation. The loose furniture (the lab stool, the waste bin, the rolling cart, the fire
+extinguisher and the other free-jointed objects) starts at its scene-file pose; physics then settles it once onto the floor or the bench
+(settled_start_state, a copy of the model with the robot's collisions off, so the robot does not hit anything while the furniture comes to
+rest). The map stands for the one-time mapping drive, so it shows the furniture where it rests. The fixed scene's geoms are tested exactly at
+the plane height, cell by cell: a cell is occupied when its centre lies inside a primitive geom (box, cylinder, capsule or sphere). The plane
+height comes from the model alone: the base's rest height (its lowest contact sphere, base_rest_height) plus the lidar's mount. The robot and the
+task objects (bodies named task_* and pour_ball_*) are left out. The same containment test is used by experiments/lidar_slice_picture.py.
 
 Arrays (rows are y, columns are x; cell (iy, ix) has its centre at x0 + (ix + 0.5) * cell, y0 + (iy + 0.5) * cell):
   state     uint8: OUTSIDE (0) outside the room's interior and not occupied; FREE (1); OCCUPIED (2).
@@ -42,11 +46,12 @@ from src import robot_specs
 from src.lidar import robot_geom_mask
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "localization_map_v2"  # changing this string forces a rebuild of every cache
+VERSION = "localization_map_v4"  # changing this string forces a rebuild of every cache
 OUTSIDE, FREE, OCCUPIED = 0, 1, 2
 GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_CYLINDER, GEOM_BOX = 0, 2, 3, 5, 6
 TASK_BODY_PREFIXES = ("task_", "pour_ball_")  # bodies a task places or moves: the beakers, the hotplate, the pour balls (src/pour_scene.BALL_PREFIX)
 EXCLUDED_GEOM_PREFIXES = ("fc_slot",)  # object slots, as src/nav_footprint.obstacles_from_model
+BASE_BODY = "base_link"  # the robot base body (its free joint is "base_float")
 CHASSIS_GEOM = "base_link_geom"  # the base's chassis mesh: the base footprint the start mask's half-width is read from
 _SIGNS = np.array([[a, b, c] for a in (-1.0, 1.0) for b in (-1.0, 1.0) for c in (-1.0, 1.0)])
 
@@ -126,13 +131,116 @@ def room_bounds(model, data):
     return inner, outer
 
 
-def plane_height(model, data, specs=None):
-    """The scan plane's height above the floor, metres: the lidar's origin height at the robot's settled base (as src/lidar.py makes it)."""
+def start_state(model):
+    """The scene file's starting state: a data object with the model's qpos0 and its kinematics (no physics). The running simulation is not used.
+
+    Args:
+        model (mujoco.MjModel): The compiled model.
+
+    Returns:
+        mujoco.MjData: Its geom and body poses are the starting positions of the scene file (free-jointed objects included, unsettled).
+    """
+    d = mujoco.MjData(model)
+    d.qpos[:] = model.qpos0
+    mujoco.mj_kinematics(model, d)
+    return d
+
+
+def settled_start_state(model, seconds=1.0):
+    """The loose furniture at rest: the scene file's pose, then physics for `seconds` with the robot's collisions off, in a copy of the model.
+
+    The copy is made by saving the model to a temporary binary file and loading it back, so the model the simulation runs on is not changed.
+    Only the loose objects move in the copy (the robot is kept out of contact, and the fixed scene does not move). Deterministic for a given model.
+
+    Args:
+        model (mujoco.MjModel): The compiled model.
+        seconds (float): Physics time to let the loose objects come to rest, seconds. Defaults to 1.0 (the furniture is at rest after about 0.4 s).
+
+    Returns:
+        mujoco.MjData: Data of the copy, with the poses of every geom at rest.
+    """
+    tmp = ROOT / robot_specs.LOCALIZATION_MAP_SPECS["cache_dir"] / "_settle_copy.mjb"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    mujoco.mj_saveModel(model, str(tmp), None)
+    try:
+        copy = mujoco.MjModel.from_binary_path(str(tmp))
+    finally:
+        tmp.unlink(missing_ok=True)
+    robot = robot_geom_mask(copy)
+    copy.geom_contype[robot] = 0
+    copy.geom_conaffinity[robot] = 0
+    d = mujoco.MjData(copy)
+    d.qpos[:] = copy.qpos0
+    mujoco.mj_forward(copy, d)
+    while d.time < seconds:
+        mujoco.mj_step(copy, d)
+    return d, copy
+
+
+def base_rest_height(model):
+    """The height of the base origin above the floor when the robot stands on its wheels and casters, metres, from the model.
+
+    It is minus the lowest of the base's contact spheres (the geoms named contact_* on base_link, in the base frame): the spheres sit on the
+    floor, so this is the rest height, with no running state involved.
+
+    Args:
+        model (mujoco.MjModel): The compiled model.
+
+    Returns:
+        float: The rest height, metres (0.1527 for this robot).
+    """
+    base = model.body(BASE_BODY).id
+    lowest = None
+    for g in range(model.ngeom):
+        name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g) or ""
+        if int(model.geom_bodyid[g]) == base and name.startswith("contact_") and int(model.geom_type[g]) == GEOM_SPHERE:
+            bottom = float(model.geom_pos[g][2] - model.geom_size[g][0])
+            lowest = bottom if lowest is None else min(lowest, bottom)
+    if lowest is None:
+        raise ValueError("no contact_* sphere on the base: cannot read the rest height from the model")
+    return -lowest
+
+
+def loose_furniture(model):
+    """The loose objects of the scene (free-jointed, not the robot, not a task object) and their starting positions in the scene file.
+
+    Args:
+        model (mujoco.MjModel): The compiled model.
+
+    Returns:
+        list of dict: {"body", "start_xyz_m", "start_quat_wxyz"} from model.qpos0, in model order.
+    """
+    robot_bodies = set()
+    base = model.body("base_link").id
+    for b in range(1, model.nbody):
+        x = b
+        while x > 0:
+            if x == base:
+                robot_bodies.add(b)
+                break
+            x = int(model.body_parentid[x])
+    out = []
+    for b in range(1, model.nbody):
+        if b in robot_bodies or _is_task_body(model, b) or int(model.body_jntnum[b]) == 0:
+            continue
+        for j in range(int(model.body_jntadr[b]), int(model.body_jntadr[b]) + int(model.body_jntnum[b])):
+            if int(model.jnt_type[j]) == int(mujoco.mjtJoint.mjJNT_FREE):
+                a = int(model.jnt_qposadr[j])
+                out.append({"body": mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, b),
+                            "start_xyz_m": [float(v) for v in model.qpos0[a:a + 3]],
+                            "start_quat_wxyz": [float(v) for v in model.qpos0[a + 3:a + 7]]})
+    return out
+
+
+def plane_height(model, specs=None):
+    """The scan plane's height above the floor, metres: the base's rest height plus the lidar's mount height (as src/lidar.py makes it).
+
+    It depends on the model only (not on the running simulation), so the plane does not move when the robot does.
+    """
     from src.lidar import deck_mount
     specs = robot_specs.LIDAR_SPECS if specs is None else specs
     offset, _, _ = deck_mount(model, specs["mount_height_above_deck_m"])
-    base = model.body("base_link").id
-    return float(data.xpos[base][2] + offset[2])
+    return float(base_rest_height(model) + offset[2])
 
 
 def slice_occupancy(model, data, geom_ids, z, xs, ys):
@@ -189,19 +297,30 @@ def base_half_width(model):
                   "rule": "half of the smaller horizontal side of the chassis bounding box, in the base frame (model geom_aabb, geom_pos, geom_quat)"}
 
 
-def _staleness_key(model, data, specs, geom_ids, z, inner, outer, half_width):
-    """The SHA-256 of everything the maps depend on; a cache with another key is rebuilt."""
+def _staleness_key(model, start, specs, geom_ids, z, inner, outer, half_width):
+    """The SHA-256 of everything the maps depend on, including the loose furniture's starting positions; a cache with another key is rebuilt.
+
+    Args:
+        model (mujoco.MjModel): The compiled model.
+        start (mujoco.MjData): The starting state (start_state), whose geom poses are hashed.
+        specs (dict): LOCALIZATION_MAP_SPECS.
+        geom_ids (list of int): The fixed geoms (their starting poses are hashed).
+        z (float): The slice height, metres.
+        inner, outer (tuple): The room's inside and outside faces, metres.
+        half_width (float): The base's half-width, metres.
+    """
+    from src.run_record import model_hash
     h = hashlib.sha256()
-    h.update(json.dumps({"version": VERSION, "cell_m": specs["cell_m"], "margin_m": specs["margin_m"],
+    h.update(json.dumps({"version": VERSION, "model_sha256": model_hash(model), "cell_m": specs["cell_m"], "margin_m": specs["margin_m"],
                          "slice_z_m": round(z, 12), "room_inner": [round(v, 12) for v in inner],
-                         "walls_outer": [round(v, 12) for v in outer], "base_half_width_m": round(half_width, 12)},
-                        sort_keys=True).encode())
+                         "walls_outer": [round(v, 12) for v in outer], "base_half_width_m": round(half_width, 12),
+                         "loose_furniture_start": loose_furniture(model)}, sort_keys=True).encode())
     for g in geom_ids:
         h.update((mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g) or "").encode())
         h.update(np.array([int(model.geom_type[g])], dtype=np.int64).tobytes())
         h.update(np.ascontiguousarray(model.geom_size[g], dtype=np.float64).tobytes())
-        h.update(np.ascontiguousarray(data.geom_xpos[g], dtype=np.float64).tobytes())
-        h.update(np.ascontiguousarray(data.geom_xmat[g], dtype=np.float64).tobytes())
+        h.update(np.ascontiguousarray(start.geom_xpos[g], dtype=np.float64).tobytes())
+        h.update(np.ascontiguousarray(start.geom_xmat[g], dtype=np.float64).tobytes())
     return h.hexdigest()
 
 
@@ -216,28 +335,29 @@ def _grid_axes(outer, margin, cell):
     return xs, ys, (x0, y0)
 
 
-def build_localization_map(model, data, specs=None):
-    """Builds the grids from the scene (no cache).
+def build_localization_map(model, specs=None):
+    """Builds the grids from the scene file (no cache). The running simulation is not read.
 
     Args:
         model (mujoco.MjModel): The compiled model with the robot and the scene.
-        data (mujoco.MjData): Its data with the kinematics up to date (the robot's base height is read from it).
         specs (dict or None): LOCALIZATION_MAP_SPECS. Defaults to robot_specs.LOCALIZATION_MAP_SPECS.
 
     Returns:
         dict: "state", "distance", "start_mask" (the arrays), and "meta": version, x0, y0, cell_m, shape, slice_z_m, room_inner,
-        walls_outer, base_half_width_m, base_half_width_source, fixed_geoms (count), key, build_s.
+        walls_outer, base_half_width_m, base_half_width_source, loose_furniture_start, fixed_geoms (count), key, build_s.
     """
     specs = dict(robot_specs.LOCALIZATION_MAP_SPECS if specs is None else specs)
     t0 = time.time()
     cell = float(specs["cell_m"])
-    z = plane_height(model, data)
-    inner, outer = room_bounds(model, data)
+    start = start_state(model)  # the scene-file poses: the key is taken from these, so it needs no physics
+    z = plane_height(model)
+    inner, outer = room_bounds(model, start)
     half_width, half_source = base_half_width(model)
     xs, ys, (x0, y0) = _grid_axes(outer, specs["margin_m"], cell)
     geoms = fixed_geoms(model)
-    key = _staleness_key(model, data, specs, geoms, z, inner, outer, half_width)
-    occupied = slice_occupancy(model, data, geoms, z, xs, ys)
+    key = _staleness_key(model, start, specs, geoms, z, inner, outer, half_width)
+    rest, _copy = settled_start_state(model)  # the loose furniture at rest, for the grids
+    occupied = slice_occupancy(model, rest, geoms, z, xs, ys)
     X, Y = np.meshgrid(xs, ys)
     in_room = (X > inner[0]) & (X < inner[1]) & (Y > inner[2]) & (Y < inner[3])
     state = np.where(occupied, OCCUPIED, np.where(in_room, FREE, OUTSIDE)).astype(np.uint8)
@@ -247,6 +367,7 @@ def build_localization_map(model, data, specs=None):
             "meta": {"version": VERSION, "x0": float(x0), "y0": float(y0), "cell_m": cell, "shape": [int(s) for s in state.shape],
                      "slice_z_m": float(z), "room_inner": [float(v) for v in inner], "walls_outer": [float(v) for v in outer],
                      "base_half_width_m": half_width, "base_half_width_source": half_source,
+                     "loose_furniture_start": loose_furniture(model),
                      "fixed_geoms": len(geoms), "key": key, "build_s": round(time.time() - t0, 3)}}
 
 
@@ -271,14 +392,16 @@ def _load(path):
         return {"state": f["state"], "distance": f["distance"], "start_mask": f["start_mask"], "meta": json.loads(str(f["meta"]))}
 
 
-def load_or_build_localization_map(model, data, specs=None, cache_dir=None):
-    """Returns the maps from the cache when its staleness key matches the scene; otherwise builds them and writes the cache.
+def load_or_build_localization_map(model, data=None, specs=None, cache_dir=None):
+    """Returns the maps from the cache when its staleness key matches the scene file; otherwise builds them and writes the cache.
 
     Args:
         model (mujoco.MjModel): The compiled model.
-        data (mujoco.MjData): Its data (kinematics up to date, arms at home).
+        data (mujoco.MjData or None): Not used. The maps come from the scene file, never from the running state; the parameter is kept so
+            that callers can pass the simulation's data without the maps depending on it.
         specs (dict or None): LOCALIZATION_MAP_SPECS (a test may pass a changed copy). Defaults to the config.
         cache_dir (str or Path or None): Folder for the cache. Defaults to specs["cache_dir"] under the project root.
+
     Returns:
         tuple: (maps, source, seconds): maps as build_localization_map returns them, source "cache" or "built", and the seconds it took.
     """
@@ -287,22 +410,21 @@ def load_or_build_localization_map(model, data, specs=None, cache_dir=None):
     t0 = time.time()
     if path.exists():
         cached = _load(path)
-        # the key depends on the scene, so it is recomputed from the scene before the cache is trusted
-        fresh_key = build_key_only(model, data, specs)
-        if cached["meta"].get("key") == fresh_key:
+        if cached["meta"].get("key") == build_key_only(model, specs):
             return cached, "cache", round(time.time() - t0, 3)
-    maps = build_localization_map(model, data, specs)
+    maps = build_localization_map(model, specs)
     _save(path, maps)
     return maps, "built", round(time.time() - t0, 3)
 
 
-def build_key_only(model, data, specs=None):
-    """The staleness key the scene and the specs would give now (computed without building the grids)."""
+def build_key_only(model, specs=None):
+    """The staleness key the scene file and the specs give (computed without building the grids and without physics)."""
     specs = dict(robot_specs.LOCALIZATION_MAP_SPECS if specs is None else specs)
-    z = plane_height(model, data)
-    inner, outer = room_bounds(model, data)
+    start = start_state(model)
+    z = plane_height(model)
+    inner, outer = room_bounds(model, start)
     half_width, _ = base_half_width(model)
-    return _staleness_key(model, data, specs, fixed_geoms(model), z, inner, outer, half_width)
+    return _staleness_key(model, start, specs, fixed_geoms(model), z, inner, outer, half_width)
 
 
 def cell_of(maps, xy):

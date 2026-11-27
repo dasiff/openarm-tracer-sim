@@ -32,8 +32,8 @@ sys.path.insert(0, str(ROOT / "experiments"))
 import lidar_test as lt  # noqa: E402
 from src import robot_specs  # noqa: E402
 from src.lidar import Lidar, RANGE  # noqa: E402
-from src.localization_map import (FREE, OCCUPIED, cell_of, fixed_geoms, load_or_build_localization_map,  # noqa: E402
-                                  loose_furniture, predict_ranges, settled_start_state)
+from src.localization_map import (FREE, OCCUPIED, cell_of, endpoint_distances, fixed_geoms,  # noqa: E402
+                                  load_or_build_localization_map, loose_furniture, predict_ranges, settled_start_state)
 from src.task_config import TASK_CFG  # noqa: E402
 
 RESULTS = []
@@ -115,40 +115,80 @@ def check_distances(maps, model, data, z, geoms):
           f"worst difference {worst:.4f} m; " + " | ".join(rows))
 
 
-def check_lidar_agreement(maps, sim, base_z):
-    """Check 3: the predicted ranges (from the map) against the stage 1 noise-free scan, at the three poses."""
+RANDOM_POSE_SEED = 20261126  # the seed of the 20 random poses drawn from the start mask (recorded here and in the report)
+RANDOM_POSE_COUNT = 20
+NOISE_SEED = 7  # the lidar's noise seed for the noise-on information run
+ENDPOINT_TOLERANCE_M = 0.02  # one cell of the 2 cm map
+
+
+def draw_random_poses(maps, count, seed):
+    """Random poses drawn from the self-orientation start mask, with random headings, from a fixed seed. Each is checked to be in the mask."""
+    rng = np.random.default_rng(seed)
+    mask = maps["start_mask"]
+    pick = rng.choice(np.flatnonzero(mask), size=count, replace=False)
+    iy, ix = np.unravel_index(pick, mask.shape)
+    assert bool(mask[iy, ix].all()), "a random pose was not drawn from the start mask"
+    meta = maps["meta"]
+    xs = meta["x0"] + (ix + 0.5) * meta["cell_m"]
+    ys = meta["y0"] + (iy + 0.5) * meta["cell_m"]
+    yaws = rng.uniform(-math.pi, math.pi, count)
+    return [(f"random {k + 1:02d}", float(xs[k]), float(ys[k]), float(yaws[k])) for k in range(count)]
+
+
+def endpoint_rows(maps, sim, poses, base_z, noise):
+    """For each pose: the usable beams (RANGE state), the share whose endpoint reads within the tolerance, and the worst endpoint."""
+    m, d = sim.model, sim.data
+    rows = []
+    for label, x, y, yaw in poses:
+        lt.place(sim, x, y, yaw, base_z, TASK_CFG["pedestal_q"])
+        lidar = Lidar(m, seed=NOISE_SEED, noise=noise)
+        scan = lidar.scan(d)
+        dirs = np.stack([np.cos(scan.yaw + lidar.beam_angles), np.sin(scan.yaw + lidar.beam_angles)], axis=1)
+        usable = scan.states == RANGE
+        measured = scan.ranges if noise else np.where(usable, scan.hit_dist, np.nan)
+        values = endpoint_distances(maps, scan.origin[:2], dirs, measured)
+        v = values[usable]
+        n_usable = int(usable.sum())
+        within = int(np.sum(v <= ENDPOINT_TOLERANCE_M + 1e-9))
+        row = {"pose": label, "x": x, "y": y, "yaw_deg": math.degrees(yaw), "usable": n_usable, "within": within,
+               "share_pct": 100.0 * within / max(n_usable, 1)}
+        if n_usable:
+            usable_idx = np.flatnonzero(usable)
+            k = int(usable_idx[int(np.argmax(v))])
+            row.update(worst_m=float(values[k]), beam_deg=k, hit=m.geom(scan.hit_geom[k]).name, real_m=float(scan.hit_dist[k]))
+        rows.append(row)
+    return rows
+
+
+def beam_tracing_diagnostic(maps, sim, poses, base_z):
+    """The old check, kept as a diagnostic only: each beam traced through the map, against the noise-free real range. No pass or fail."""
     m, d = sim.model, sim.data
     total_usable = total_agree = 0
-    worst_all = []
-    per_pose = []
-    for label, x, y, yaw in POSES:
+    for label, x, y, yaw in poses:
         lt.place(sim, x, y, yaw, base_z, TASK_CFG["pedestal_q"])
         lidar = Lidar(m, seed=1, noise=False)
         scan = lidar.scan(d)
         dirs = np.stack([np.cos(scan.yaw + lidar.beam_angles), np.sin(scan.yaw + lidar.beam_angles)], axis=1)
         predicted = predict_ranges(maps, scan.origin[:2], dirs, lidar.specs["max_range_m"], step=0.002)
         usable = scan.states == RANGE
-        real = scan.hit_dist
-        err = np.abs(predicted - real)
-        agree = usable & np.isfinite(predicted) & (err <= 0.02)
-        n_usable, n_agree = int(usable.sum()), int(agree.sum())
-        total_usable += n_usable
-        total_agree += n_agree
-        per_pose.append(f"{label}: {n_agree} of {n_usable} beams agree ({100.0 * n_agree / max(n_usable, 1):.1f} %)")
-        order = [k for k in np.argsort(np.where(usable & np.isfinite(err), -err, np.inf)) if usable[k]]
-        for k in order[:3]:
-            hit = m.geom(scan.hit_geom[k]).name
-            worst_all.append((float(err[k]), label, int(k), float(predicted[k]), float(real[k]), hit))
-    share = 100.0 * total_agree / max(total_usable, 1)
-    worst_all.sort(key=lambda r: -r[0])
-    top = "; ".join(f"beam {k} deg at {lab} ({hit}): predicted {p:.4f} m, real {r:.4f} m, off by {e * 1000:.1f} mm"
-                    for e, lab, k, p, r, hit in worst_all[:3])
-    check("3 lidar agreement: predicted and real ranges agree within 0.02 m for every usable beam",
-          total_agree == total_usable,
-          f"{total_agree} of {total_usable} usable beams agree ({share:.2f} %). " + " | ".join(per_pose) + ". Worst three: " + top)
-    return {"agree": total_agree, "usable": total_usable, "share_pct": share,
-            "worst": [{"error_m": e, "pose": lab, "beam_deg": k, "predicted_m": p, "real_m": r, "hit": hit}
-                      for e, lab, k, p, r, hit in worst_all[:3]]}
+        agree = usable & np.isfinite(predicted) & (np.abs(predicted - scan.hit_dist) <= ENDPOINT_TOLERANCE_M)
+        total_usable += int(usable.sum())
+        total_agree += int(agree.sum())
+    return {"agree": total_agree, "usable": total_usable, "share_pct": 100.0 * total_agree / max(total_usable, 1)}
+
+
+def check_endpoints(maps, sim, poses, base_z, label_cell):
+    """Check 3 (the pass test): every usable beam's endpoint reads at most 0.02 m in the distance grid, noise-free, at every pose."""
+    rows = endpoint_rows(maps, sim, poses, base_z, noise=False)
+    bad = [r for r in rows if r["within"] != r["usable"]]
+    total_u = sum(r["usable"] for r in rows)
+    total_w = sum(r["within"] for r in rows)
+    worst = max((r for r in rows if r["usable"]), key=lambda r: r["worst_m"])
+    check(f"3 endpoint check ({label_cell} map): every usable beam's endpoint reads at most 0.02 m in the distance grid, at every pose",
+          not bad,
+          f"{total_w} of {total_u} usable endpoints within 0.02 m over {len(rows)} poses; poses failing: {len(bad)}; worst endpoint "
+          f"{worst['worst_m']:.4f} m at {worst['pose']}, beam {worst['beam_deg']} deg, hit {worst['hit']}")
+    return rows
 
 
 def check_start_mask(maps, half_width):
@@ -194,7 +234,29 @@ def main():
           f"{meta['fixed_geoms']} fixed geoms; source {source} in {build_s:.2f} s", flush=True)
     check_geometry(maps, m, d)
     check_distances(maps, m, d, z, geoms)
-    agreement = check_lidar_agreement(maps, sim, base_z)
+    random_poses = draw_random_poses(maps, RANDOM_POSE_COUNT, RANDOM_POSE_SEED)
+    all_poses = POSES + random_poses
+    print(f"random poses from the start mask: seed {RANDOM_POSE_SEED}, {RANDOM_POSE_COUNT} poses, headings uniform in -180..180 deg", flush=True)
+    rows_2cm = check_endpoints(maps, sim, all_poses, base_z, "2 cm")
+    noise_rows = endpoint_rows(maps, sim, all_poses, base_z, noise=True)
+    noise_within = sum(r["within"] for r in noise_rows)
+    noise_usable = sum(r["usable"] for r in noise_rows)
+    print(f"information only (no pass or fail): with lidar noise on (seed {NOISE_SEED}, sd {robot_specs.LIDAR_SPECS['range_noise_sd_m']} m), "
+          f"{noise_within} of {noise_usable} usable endpoints within 0.02 m", flush=True)
+    diagnostic = beam_tracing_diagnostic(maps, sim, POSES, base_z)
+    print(f"diagnostic only (no pass or fail): the old beam-tracing check on the three stage 1 poses agrees on {diagnostic['agree']} of "
+          f"{diagnostic['usable']} usable beams ({diagnostic['share_pct']:.2f} %)", flush=True)
+    fallback = None
+    if any(r["within"] != r["usable"] for r in rows_2cm):
+        spec_1cm = {**robot_specs.LOCALIZATION_MAP_SPECS, "cell_m": 0.01}
+        maps_1cm, _, build_1cm = load_or_build_localization_map(m, d, specs=spec_1cm, cache_dir=TEST_CACHE)
+        rows_1cm = endpoint_rows(maps_1cm, sim, all_poses, base_z, noise=False)
+        fallback = {"cell_m": 0.01, "usable": sum(r["usable"] for r in rows_1cm), "within": sum(r["within"] for r in rows_1cm),
+                    "poses_failing": sum(1 for r in rows_1cm if r["within"] != r["usable"]), "build_s": build_1cm}
+        print(f"fallback (2 cm test failed; the same test on a 0.01 m test copy of the config, the config stays at 0.02 m): "
+              f"{fallback['within']} of {fallback['usable']} usable endpoints within 0.02 m; poses failing {fallback['poses_failing']}; "
+              f"built in {build_1cm:.2f} s", flush=True)
+        _, _, _ = load_or_build_localization_map(m, d, cache_dir=TEST_CACHE)  # restore the 2 cm cache for the cache checks below
     check_start_mask(maps, meta["base_half_width_m"])
     # check 5: the cache
     cache_file = TEST_CACHE / "localization_map.npz"
@@ -253,7 +315,8 @@ def main():
     failed = [r["check"] for r in RESULTS if not r["pass"]]
     print(f"{len(RESULTS) - len(failed)} of {len(RESULTS)} checks pass; {time.time() - t0:.1f} s", flush=True)
     if args.json:
-        Path(args.json).write_text(json.dumps({"results": RESULTS, "agreement": agreement, "meta": meta, "build_s": build_s,
+        Path(args.json).write_text(json.dumps({"results": RESULTS, "endpoint_rows": rows_2cm, "noise_rows": noise_rows,
+                                               "diagnostic": diagnostic, "fallback_1cm": fallback, "meta": meta, "build_s": build_s,
                                                "cache_load_s": cache_s, "cache_file_mb": cache_file.stat().st_size / 1e6}, indent=1, default=str))
     if failed:
         print("FAILED: " + "; ".join(failed), flush=True)

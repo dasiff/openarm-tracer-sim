@@ -460,3 +460,32 @@ def predict_ranges(maps, origin, directions, max_range, step=0.002):
     first = np.argmax(occ, axis=1)
     hit = occ[np.arange(occ.shape[0]), first]
     return np.where(hit, steps[first], np.nan)
+
+
+def endpoint_distances(maps, origin, directions, ranges):
+    """The distance-grid value at each beam's endpoint: the lookup the particle filter makes (AMCL's lidar matching).
+
+    The beam is not traced through the map. Its end is origin + direction * range, and the value read there is the distance from that point's
+    cell to the nearest occupied cell (the stored distance grid). A beam without a range (NaN) gives NaN; an endpoint off the grid gives inf.
+
+    Args:
+        maps (dict): The localization maps.
+        origin (numpy.ndarray): (2,) the lidar's world x, y, metres.
+        directions (numpy.ndarray): (N, 2) unit horizontal directions.
+        ranges (numpy.ndarray): (N,) the measured ranges, metres (NaN where there is none).
+
+    Returns:
+        numpy.ndarray: (N,) distance values, metres.
+    """
+    m = maps["meta"]
+    out = np.full(len(ranges), np.nan)
+    ok = np.isfinite(ranges)
+    ends = origin[None, :] + directions[ok] * ranges[ok][:, None]
+    ix = np.floor((ends[:, 0] - m["x0"]) / m["cell_m"]).astype(int)
+    iy = np.floor((ends[:, 1] - m["y0"]) / m["cell_m"]).astype(int)
+    ny, nx = m["shape"]
+    on = (ix >= 0) & (ix < nx) & (iy >= 0) & (iy < ny)
+    vals = np.full(ends.shape[0], np.inf)
+    vals[on] = maps["distance"][iy[on], ix[on]]
+    out[ok] = vals
+    return out

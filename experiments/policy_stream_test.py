@@ -57,16 +57,14 @@ def main():
     ap.add_argument("--out", default=str(PROJECT_ROOT / "data" / "logs" / "policy_stream"))
     ap.add_argument("--perturb", default="off", choices=["on", "off"], help="the deliberate model error (forearm +15 %%, upper arm +10 %%, forearm centre 10 mm; experiments/perturb_error.py); the gravity term keeps the unperturbed model")
     ap.add_argument("--hold-s", type=float, default=0.0, help="after the stream (--seconds), the final target is held for this many seconds (the hold is part of the run)")
-    ap.add_argument("--rule", default="measure", choices=["measure", "nudge"], help="measure: the production rule (default); nudge: TEST ONLY, the rule of commit 8e45fac (experiments/sag_nudge_rule.py)")
+    ap.add_argument("--rule", default="measure", choices=["measure", "nudge"], help="the sag rule (SAG_LAYER_CFG rule, row SF-139): measure (default, production) or nudge (src/sag_nudge.py)")
     a = ap.parse_args()
     SAG_LAYER_CFG["enabled"] = a.correction == "on"
+    SAG_LAYER_CFG["rule"] = a.rule
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     name = f"{a.variant}_s{a.seed}_{a.correction}" + ("" if a.bridge == "on" else "_nobridge")
     name += ("" if a.perturb == "off" else "_perturb") + ("" if a.rule == "measure" else "_" + a.rule) + ("" if a.hold_s == 0 else f"_hold{a.hold_s:g}")
-    if a.rule == "nudge":
-        import sag_nudge_rule                                       # TEST ONLY (2026-11-25): the rule of 8e45fac, in this process only
-        sag_layer.SagLayer.correct = sag_nudge_rule.correct
 
     # solver success and failure counts of the left layer (wrapped in this process only)
     counts = {"ok": 0, "fail": 0}

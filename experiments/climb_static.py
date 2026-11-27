@@ -67,6 +67,8 @@ def cmd_static(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--nominal-physics", action="store_true", help="control: no perturbation in the physics (the same gravity term)")
+    ap.add_argument("--rule", choices=["measure", "nudge"], default="measure", help="the sag rule (SAG_LAYER_CFG rule, SF-139)")
+    ap.add_argument("--correction", choices=["on", "off"], default="on", help="the sag layer on or off for part (b) (SF-139; part (a) never has it)")
     a = ap.parse_args(argv)
     from src.sag_layer import SagLayer
     from experiments_loader import load
@@ -74,6 +76,8 @@ def cmd_static(argv):
     from src.robot_helpers import arm_ids
     from src.sag_layer import SagLayer, _PadGeometry
     from src.task_config import SAG_LAYER_CFG, TASK_CFG
+    SAG_LAYER_CFG["rule"] = a.rule
+    SAG_LAYER_CFG["enabled"] = a.correction == "on"
     import climb_perturb_diag as C
 
     phys, pdata = load()
@@ -204,25 +208,29 @@ def cmd_static(argv):
         stop = snap(d, layers["left"], qleft)
         tgt = {"left": qleft.copy(), "right": home["right"].copy()}
         hand_1s = None
+        hand_2s = None
         for k in range(n_hold):
             _tick(phys, d, layers, tgt, ctrl_for, steps, t)
             cp.append(np.linalg.norm(layers["left"].C["p"]))
             if k == n_1s - 1:
                 hp, _ = pad_rel(d, qleft)
                 hand_1s = 1e3 * float(np.linalg.norm(hp))
+            if k == 2 * n_1s - 1:                                 # SF-139: the hand error 2 s after the stop too (target pad minus settled pad)
+                hp, _ = pad_rel(d, qleft)
+                hand_2s = 1e3 * float(np.linalg.norm(hp))
             t += NOMINAL
         end = snap(d, layers["left"], qleft)
         cp = np.array(cp)
         clip_ticks += int(np.sum(np.asarray(cp) >= 0.04 * (1 - 1e-9)))
         peak_cp = max(peak_cp, 1e3 * float(cp.max()))
-        seq.append({"name": name, "i": i, "stop": stop, "end": end, "hand_1s": hand_1s, "cp": cp, "qleft": qleft})
+        seq.append({"name": name, "i": i, "stop": stop, "end": end, "hand_1s": hand_1s, "hand_2s": hand_2s, "cp": cp, "qleft": qleft})
     for r in seq:
         i = r["i"]
         droop_pos = 1e3 * np.linalg.norm(droop_a[i][0])
         c_end = r["cp"][-int(round(0.5 / NOMINAL)):].mean()
         stop_off = r["stop"]["C_hand_mm"]
         lines.append(f"- {r['name']}: at the stop, the offset's hand move |J dq| {stop_off:.2f} mm against the at-rest droop of (a) {droop_pos:.2f} mm "
-                     f"(distance {abs(stop_off - droop_pos):.2f} mm); hand error 1 s after the stop {r['hand_1s']:.2f} mm; "
+                     f"(distance {abs(stop_off - droop_pos):.2f} mm); hand error 1 s after the stop {r['hand_1s']:.2f} mm, 2 s after {r['hand_2s']:.2f} mm; "
                      f"|C_p| at the end of the hold {1e3 * c_end:.2f} mm")
     lines.append("")
     lines.append(f"Peak |C_p| over the five holds: {peak_cp:.2f} mm; ticks with |C_p| at the 40 mm clip: {clip_ticks}.")
@@ -240,6 +248,11 @@ def cmd_static(argv):
                          f"{e['hand_droop'][j]:.2f} | {e['hand_sag'][j]:.2f} | {e['hand_dq'][j]:.2f} |")
         lines.append("")
     Path(a.out + ".md").write_text("\n".join(lines) + "\n")
+    summary = {"rule": a.rule, "correction": a.correction, "perturbed": not a.nominal_physics, "poses": [
+        {"name": r["name"], "hand_1s_mm": round(r["hand_1s"], 3), "hand_2s_mm": round(r["hand_2s"], 3),
+         "C_hand_at_stop_mm": round(r["stop"]["C_hand_mm"], 3), "C_p_end_hold_mm": round(1e3 * float(r["cp"][-int(round(0.5 / NOMINAL)):].mean()), 3)}
+        for r in seq], "peak_C_p_mm": round(peak_cp, 3), "ticks_at_clip": clip_ticks}
+    Path(a.out + ".json").write_text(json.dumps(summary, indent=1))
     print("\n".join(lines))
 
 

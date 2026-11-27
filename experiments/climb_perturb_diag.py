@@ -53,6 +53,7 @@ def cmd_run(argv):
     ap.add_argument("--perturb", action="store_true")
     ap.add_argument("--correction", choices=["on", "off"], default="on")
     ap.add_argument("--buffer", choices=["range", "fixed"], default=None, help="SF-125: the bridge buffer rule (default: the config)")
+    ap.add_argument("--rule", choices=["measure", "nudge"], default="measure", help="the sag rule (SAG_LAYER_CFG rule, SF-139); measure is the production default")
     a, rest = ap.parse_known_args(argv)
     if rest and rest[0] == "--":
         rest = rest[1:]
@@ -61,10 +62,13 @@ def cmd_run(argv):
     from src.task_config import SAG_LAYER_CFG
     from src.robot_helpers import arm_ids
     SAG_LAYER_CFG["enabled"] = a.correction == "on"
+    SAG_LAYER_CFG["rule"] = a.rule
     if a.buffer is not None:
         from src.task_config import BRIDGE_BUFFER_CFG as _BB
         _BB["mode"] = a.buffer
-    rule_info = {"rule": "measure (production, stage 2)", "measure_T_s": SAG_LAYER_CFG["measure_T_s"]}
+    rule_info = {"rule": "measure (production, stage 2)" if a.rule == "measure" else "nudge (SF-139, src/sag_nudge.py)", "measure_T_s": SAG_LAYER_CFG["measure_T_s"]}
+    if a.rule == "nudge":
+        rule_info["nudge_leak_tau_s"] = SAG_LAYER_CFG["nudge_leak_tau_s"]
     # SF-125 logging: the raw arm targets the sources sent (the first 60 arms commands, before any validation), and the bridge's clamp counts
     import src.commands as _cmds
     from src.task_config import BRIDGE_BUFFER_CFG

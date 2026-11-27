@@ -29,6 +29,7 @@ def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--correction", choices=["on", "off"], required=True)
+    ap.add_argument("--rule", choices=["measure", "nudge"], default="measure", help="the sag rule (SAG_LAYER_CFG rule, SF-139)")
     a, rest = ap.parse_known_args(argv)
     if rest and rest[0] == "--":
         rest = rest[1:]
@@ -39,6 +40,7 @@ def main(argv):
     from src.task_config import SAG_LAYER_CFG
 
     SAG_LAYER_CFG["enabled"] = a.correction == "on"
+    SAG_LAYER_CFG["rule"] = a.rule
     rec = {"t": [], "q": [], "ref": [], "C_p": [], "C_r": [], "dq": [], "est": [], "err_m": [], "err_rot": [], "susp": [], "skips": [],
            "pred": [], "sag": [], "applied": [], "ctrl": [], "clamp_updates": [], "src": []}
     holder = {}

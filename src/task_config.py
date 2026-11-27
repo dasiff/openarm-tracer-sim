@@ -772,6 +772,14 @@ SAG_LAYER_CFG = {
     # minus measured joints) through a first-order low-pass with this time constant. Seconds. 2.0 is David's choice (SF-127). The integrator and its
     # 5 s leak (SF-118) are removed from production.
     "measure_T_s": 2.0,
+    # Which sag rule runs (David 2026-11-26, row SF-139; both are kept as real options until David chooses the default). "measure" (the default,
+    # the production rule above) or "nudge" (the integrating rule of commit 8e45fac, src/sag_nudge.py: the learned correction integrates the
+    # hand-space error between the expected joints and the measured ones, with the gain and clips of PICK_PLACE_CFG). Both rules share the skip
+    # rules, the reference, the release freeze and the logging; only the update of the correction differs.
+    "rule": "measure",
+    # Nudge rule only: the leak of its learned correction, seconds. The learned correction fades by exp(-dt / this) every tick, so the estimate fades
+    # with a 5 s time constant when nothing feeds it. 5.0 s is the "5 s fade" of commit 8e45fac (SF-118); it is not used by the measure rule.
+    "nudge_leak_tau_s": 5.0,
 }
 
 # ----------------------------------------------------------------------------------------------------------

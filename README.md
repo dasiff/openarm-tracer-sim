@@ -199,7 +199,7 @@ runner shows the neutral face and switches to the smile when the success check p
 `beaker_hotplate_episode.py --stop-after-handoff S` ends an episode S seconds after the handoff (outcome `STAGING_COMPLETE`; the default is 2 s with `--viewer` and the hold arm
 stage). The head has no mass and no collision, is in geom group 5, which every policy camera and inset leaves out (so no training image contains it), and is drawn only by the
 window viewer and the composite picture of the notebook videos. The replay fingerprint (`model_hash`) ignores it, so recordings verify the same with the face on, off or plain.
-The camera tiles of the viewer are in the order eagle, left wrist, right wrist (the left hand's view on the left). `experiments/face_test.py` tests all of this.
+The camera tiles of the viewer are in the order eagle, left wrist, right wrist (the left hand's view on the left).
 
 ## Record live, render offline
 

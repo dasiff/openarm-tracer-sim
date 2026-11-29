@@ -22,7 +22,7 @@ as in robot_specs.CAMERA_SPECS). The argument `video` says what is written:
     "training"  lossless Portable Network Graphics (PNG) frames, one folder per camera, out_dir/<camera>/<tick:06d>.png (the control
                 tick the frame was rendered in)
     "viewer"    one MP4 of the live viewer's picture (src/viewer_composite.py: the follow camera, the status panel, the three camera
-                tiles), 1920x1080 by default, shadows on everywhere, out_dir/<name>.mp4, plus a PNG of the same picture at the
+                tiles), 1920x1080 by default, shadows on everywhere unless shadows="off", out_dir/<name>.mp4, plus a PNG of the same picture at the
                 handoff frame, out_dir/<name>_handoff.png
 In the "preview" and "training" modes the run also writes out_dir/frames.csv (comma-separated values with the columns frame, tick,
 sim_time) and out_dir/replay_report.json; in the "viewer" mode these files are named out_dir/<name>_frames.csv and
@@ -30,6 +30,7 @@ out_dir/<name>_report.json.
 """
 
 import csv
+import ctypes
 import importlib
 import json
 import math
@@ -109,6 +110,18 @@ def build_model(meta):
     return sim.model, sim.data, reset
 
 
+def release_build_memory():
+    """Gives the memory that the model build (MjSpec.compile) freed but the C allocator kept back to the operating system (glibc malloc_trim).
+
+    Compiling the scene transiently needs about 2 GB; the compiled model is 0.4 GB, but without this the process keeps about 1.9 GB resident (video export speed task,
+    2026-11-16, row M323). It changes no value and only does something on Linux with glibc; elsewhere it does nothing.
+    """
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
 CONTAINER = {"mp4v": ".mp4", "avc1": ".mp4", "VP90": ".webm", "VP80": ".webm", "MJPG": ".avi", "XVID": ".avi"}   # file extension per fourcc
 
 
@@ -177,7 +190,7 @@ class PngFrames:
 
 
 def replay_run(run_dir, out_dir=None, cameras=None, video="preview", hz=30.0, size=None, shadows="policy", codec="mp4v", quality=None,
-               verify=True, max_ticks=None, render_ticks=None, quiet=False, name="viewer", after_handoff_s=None, legend_extra=None, face=None, intro=None, still_ticks=None, step_hook=None, render_at_ticks=None, clock_offset_s=None, info_hook=None):
+               verify=True, max_ticks=None, render_ticks=None, quiet=False, name="viewer", after_handoff_s=None, legend_extra=None, face=None, intro=None, still_ticks=None, step_hook=None, render_at_ticks=None, clock_offset_s=None, info_hook=None, on_model_built=None, tile_reuse_tol=None, tile_every=1):
     """Replays a recorded run: verifies its states and optionally renders its cameras.
 
     The recording is rebuilt and re-simulated through src/control_loop.run_loop (see the module docstring for what is checked and
@@ -196,8 +209,8 @@ def replay_run(run_dir, out_dir=None, cameras=None, video="preview", hz=30.0, si
             mode it must not exceed the control tick rate recorded in the metadata. Defaults to 30.0.
         size (tuple or None): (width, height) in pixels that replaces the camera resolution; in "viewer" mode it is the size of the
             whole picture and defaults to (1920, 1080) when None. Defaults to None (the recorded camera resolution).
-        shadows (str): "policy" (each camera as recorded), "on" or "off" for all cameras; "viewer" mode always uses "on".
-            Defaults to "policy".
+        shadows (str): "policy" (each camera as recorded), "on" or "off" for all cameras; in "viewer" mode "policy" means "on"
+            (the follow view and the tiles with shadows, as before) and "off" draws none anywhere (row M322). Defaults to "policy".
         codec (str): OpenCV four-character code (fourcc) of the videos; it also selects the file extension of the "preview" videos
             through CONTAINER. Defaults to "mp4v".
         quality (int or None): Writer quality from 0 to 100, if the codec honours it. Defaults to None (the codec's default).
@@ -224,6 +237,9 @@ def replay_run(run_dir, out_dir=None, cameras=None, video="preview", hz=30.0, si
             whole video. None renders every rendering tick. Defaults to None.
         info_hook (callable or None): "viewer" mode only: called as info_hook(info, data, tick) for every picture; it may add display keys. Defaults to None.
         clock_offset_s (float or None): "viewer" mode only: draws the stance-search video's big clock, reading this many real seconds plus the simulated time (M321). None draws none. Defaults to None.
+        tile_reuse_tol (float or None): "viewer" mode only: see CompositeRenderer; None draws the tiles every picture. Defaults to None.
+        tile_every (int): "viewer" mode only: see CompositeRenderer; the picture number given to it is the real-run frame number. Defaults to 1.
+        on_model_built (callable or None): Called with no arguments once the model is rebuilt and its build memory released (the parallel video export staggers its workers' starts with it). Defaults to None.
         step_hook (callable or None): Called as step_hook(step_count, data) after every physics step (for measurements; it must only read `data`). Defaults to None.
 
     Returns:
@@ -275,6 +291,9 @@ def replay_run(run_dir, out_dir=None, cameras=None, video="preview", hz=30.0, si
         model, data, reset = build_model(meta)
     finally:
         face_mod.set_enabled(previous_face)
+    release_build_memory()
+    if on_model_built is not None:
+        on_model_built()
     head = face_mod.Face(model)
     smile_check = _load_entry(meta["model"].get("success")) if head.textured and isinstance(meta.get("model"), dict) else None
     if model_hash(model) != meta["model_sha256"]:
@@ -298,7 +317,7 @@ def replay_run(run_dir, out_dir=None, cameras=None, video="preview", hz=30.0, si
     composite, still = None, {"path": None, "saved": False, "done": set()}
     if video == "viewer":
         size = tuple(size) if size else (1920, 1080)
-        shadows = "on"
+        shadows = "off" if shadows == "off" else "on"
         model.vis.global_.offwidth = max(model.vis.global_.offwidth, size[0])      # the offscreen buffer must hold the follow view (before the GL context exists)
         model.vis.global_.offheight = max(model.vis.global_.offheight, size[1])
     if video == "training" and hz > meta["source_hz"] + 1e-9:
@@ -328,7 +347,7 @@ def replay_run(run_dir, out_dir=None, cameras=None, video="preview", hz=30.0, si
             from src.viewer_composite import CompositeRenderer
             if legend_extra is None:
                 legend_extra = ([("F9", "take over"), ("Enter", "hand back")] if meta.get("mode") == "auto" else []) + [("Del", "abort")]
-            composite = CompositeRenderer(model, context, specs, size=size, legend_extra=legend_extra, panel_static=(meta.get("task") or {}).get("panel"))
+            composite = CompositeRenderer(model, context, specs, size=size, legend_extra=legend_extra, panel_static=(meta.get("task") or {}).get("panel"), shadows=shadows == "on", tile_reuse_tol=tile_reuse_tol, tile_every=tile_every)
             path = out / f"{name}.mp4"
             writers["viewer"] = open_video(path, hz, size, codec, quality)
             report["videos"]["viewer"] = str(path)
@@ -438,7 +457,9 @@ def replay_run(run_dir, out_dir=None, cameras=None, video="preview", hz=30.0, si
             step_hook(step_count, data_)
         if composite is not None and step_count % every == 0 and (render_ticks is None or render_ticks[0] <= (step_count - 1) // spt <= render_ticks[1]) and (render_at_ticks is None or (step_count - 1) // spt in render_at_ticks):
             tick = (step_count - 1) // spt
-            bgr = cv2.cvtColor(composite.render(data_, composite_info(tick, data_)), cv2.COLOR_RGB2BGR)
+            info_ = composite_info(tick, data_)
+            info_["frame_no"] = step_count // every - 1                      # the picture's number in the whole real run (not in this render range)
+            bgr = cv2.cvtColor(composite.render(data_, info_), cv2.COLOR_RGB2BGR)
             writers["viewer"].write(bgr)
             for label in [l for l, t in (still_ticks or {}).items() if tick >= t and l not in still["done"]]:
                 save_still(label, bgr)

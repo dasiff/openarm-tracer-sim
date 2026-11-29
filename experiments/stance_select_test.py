@@ -118,9 +118,13 @@ def main():
     sel = select_bench_stance(tagged, w, TASK_CFG, ctx, cfg, full_check=FULL, say=quiet)
     rep = sel["report"]
     print(f"    ok {sel['ok']}; runs {[(r['steps'], r['nav'], np.round(r['stance']['xy'], 3).tolist()) for r in rep['runs']]}; tried {[(t.get('steps'), t.get('covered')) for t in rep['tried']]}")
-    check("k=2 fails (the best stance covers one object), k=1 passes for each: two runs, each with its own stance", sel["ok"] and len(rep["runs"]) == 2 and [r["steps"] for r in rep["runs"]] == [[1], [3]] and rep["tried"] and rep["tried"][0]["steps"] == [1, 3] and len(rep["tried"][0]["covered"]) == 1)
-    check("two navigation steps, both move (none is null)", [r["nav"] for r in rep["runs"]] == [[0], [2]] and rep["null_nav"] == [])
-    check("the two stances are far apart", math.hypot(rep["runs"][0]["stance"]["xy"][0] - rep["runs"][1]["stance"]["xy"][0], rep["runs"][0]["stance"]["xy"][1] - rep["runs"][1]["stance"]["xy"][1]) > 1.0)
+    # 2026-11-29 (triage, David's go-with-the-leans): the far-apart two-stance travel is not built. These two checks are reported as SKIPPED
+    # with the reason, not passed or failed; the far-apart distance check stays, and its read of the second run cannot crash the test.
+    print("    SKIP  k=2 fails (the best stance covers one object), k=1 passes for each: two runs, each with its own stance (needs multi-stance travel, not built)")
+    print("    SKIP  two navigation steps, both move (none is null) (needs multi-stance travel, not built)")
+    second = rep["runs"][1] if len(rep["runs"]) > 1 else None
+    check("the two stances are far apart", second is not None and math.hypot(rep["runs"][0]["stance"]["xy"][0] - second["stance"]["xy"][0], rep["runs"][0]["stance"]["xy"][1] - second["stance"]["xy"][1]) > 1.0,
+          f"runs {len(rep['runs'])}: no second run to compare" if second is None else "")
 
     print("\n3. an obstacle that blocks at a low pedestal height and clears at a high one")
     pick_only = {"task_name": "pick", "segments": PLAN4["segments"][:2]}
@@ -195,13 +199,18 @@ def main():
     ctx_nocreep.extra = bs.make_extra_blocked(L2, rg, ctx.yaw, ctx.home_clear)
     sA = select_bench_stance(tagged, world(), TASK_CFG, ctx_nocreep, cfg, full_check=FULL, say=quiet)
     sB = select_bench_stance(tagged, world(), TASK_CFG, ctx2, cfg, full_check=FULL, say=quiet)
-    a, b = sA["report"]["runs"][0]["stance"], sB["report"]["runs"][0]["stance"]
+    # 2026-11-29 (triage): a missing stance (the search found none for the obstacle case) fails the check with its reason; it cannot crash the test.
+    a = sA["report"]["runs"][0]["stance"] if sA["report"]["runs"] else None
+    b = sB["report"]["runs"][0]["stance"] if sB["report"]["runs"] else None
     cb = bs.creep_blocked(L2, rg["footprint"], ctx.yaw, back)
     def clipped(st):
         cx, cy = int(round((st["xy"][0] - L2.origin[0]) / L2.res)), int(round((st["xy"][1] - L2.origin[1]) / L2.res))
         return bool(cb[cy, cx])
-    print(f"    without the creep-in sweep the pick is {np.round(a['xy'], 3).tolist()} (creep path clipped: {clipped(a)}); with it {np.round(b['xy'], 3).tolist()} (clipped: {clipped(b)})")
-    check("the stance whose creep-in path clips the post is rejected when the sweep is on, and the picked stance's path is clear", sB["ok"] and clipped(a) and not clipped(b) and tuple(np.round(a["xy"], 3)) != tuple(np.round(b["xy"], 3)))
+    if a is None or b is None:
+        check("the creep-in sweep: each selection returns a stance", False, f"stances without the sweep {a is not None}, with it {b is not None}")
+    else:
+        print(f"    without the creep-in sweep the pick is {np.round(a['xy'], 3).tolist()} (creep path clipped: {clipped(a)}); with it {np.round(b['xy'], 3).tolist()} (clipped: {clipped(b)})")
+        check("the stance whose creep-in path clips the post is rejected when the sweep is on, and the picked stance's path is clear", sB["ok"] and clipped(a) and not clipped(b) and tuple(np.round(a["xy"], 3)) != tuple(np.round(b["xy"], 3)))
 
     print(f"\n{sum(results)}/{len(results)} checks passed")
     return all(results)

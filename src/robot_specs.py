@@ -225,7 +225,7 @@ LIDAR_SPECS = {
 # The localization map (navigation stage 2; src/localization_map.py; design plan 13.1, two-maps rule). One horizontal slice of the fixed scene at the
 # lidar's scan plane height (LIDAR_SPECS, read from the model: not typed in). The planner grid (src/nav_grid.py, 5 cm) is a different map and is unchanged.
 LOCALIZATION_MAP_SPECS = {
-    "cell_m": 0.02,                        # m: the edge of one cell of the localization map, 2 cm: finer than the lidar's 2 cm range noise, so the map adds no error of its own; every lookup uses this resolution. PROVISIONAL. [row M345]
+    "cell_m": 0.01,                        # m: the edge of one cell of the localization map, 1 cm (David, 2026-11-29; decision row M350). At 2 cm the endpoint check failed: an endpoint on the edge of a thin object (a cart leg, the stool post) read the 2 cm cell diagonal, 0.0283 m. At 1 cm every lidar endpoint on a thin object sits within one cell of an obstacle, and the diagonal is 0.0141 m. The per-beam lookup cost does not change; the grid is 1256 x 1256 cells, the build a few seconds, and the cache a little larger. PROVISIONAL. [rows M345, M350]
     "margin_m": 0.2,                       # m: the map covers the outside faces of the four walls plus this much on every side (room for the particle guesses and for beams that run past the walls). PROVISIONAL. [row M345]
     "cache_dir": "data/localization_map",  # folder under the project root for the cached grids (git-ignored data); rebuilt by itself when its staleness key changes. [row M345]
 }

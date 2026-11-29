@@ -100,7 +100,7 @@ def check_geometry(maps, model, data):
 
 
 def check_distances(maps, model, data, z, geoms):
-    """Check 2: the stored distance at five known points against the geometry, one cell (0.02 m) of tolerance."""
+    """Check 2: the stored distance at five known points against the geometry, within a fixed 0.02 m (not a cell size)."""
     points = [("1.0 m from the east wall", (4.92, 0.0)), ("between the front legs, 0.7 m out", (0.0, 0.7)),
               ("0.5 m from the front-left leg", (-1.44, 0.7)), ("0.3 m from the south wall", (0.0, -5.62)),
               ("in front of the back counter", (0.0, -2.0))]
@@ -112,14 +112,14 @@ def check_distances(maps, model, data, z, geoms):
         err = abs(stored - expected)
         worst = max(worst, err)
         rows.append(f"{label}: stored {stored:.4f} m, geometry {expected:.4f} m")
-    check("2 distance grid: five known points within one cell (0.02 m)", worst <= 0.02,
+    check("2 distance grid: five known points within 0.02 m of the geometry", worst <= 0.02,
           f"worst difference {worst:.4f} m; " + " | ".join(rows))
 
 
 RANDOM_POSE_SEED = 20261126  # the seed of the 20 random poses drawn from the start mask (recorded here and in the report)
 RANDOM_POSE_COUNT = 20
 NOISE_SEED = 7  # the lidar's noise seed for the noise-on information run
-ENDPOINT_TOLERANCE_M = 0.02  # one cell of the 2 cm map
+ENDPOINT_TOLERANCE_M = 0.02  # m: a fixed tolerance, the lidar's range noise scale; not a cell size (David, 2026-11-29)
 
 
 def draw_random_poses(maps, count, seed):
@@ -238,7 +238,7 @@ def main():
     random_poses = draw_random_poses(maps, RANDOM_POSE_COUNT, RANDOM_POSE_SEED)
     all_poses = POSES + random_poses
     print(f"random poses from the start mask: seed {RANDOM_POSE_SEED}, {RANDOM_POSE_COUNT} poses, headings uniform in -180..180 deg", flush=True)
-    rows_2cm = check_endpoints(maps, sim, all_poses, base_z, "2 cm")
+    rows_2cm = check_endpoints(maps, sim, all_poses, base_z, f"{meta['cell_m'] * 100:.0f} cm")
     noise_rows = endpoint_rows(maps, sim, all_poses, base_z, noise=True)
     noise_within = sum(r["within"] for r in noise_rows)
     noise_usable = sum(r["usable"] for r in noise_rows)
@@ -248,16 +248,6 @@ def main():
     print(f"diagnostic only (no pass or fail): the old beam-tracing check on the three stage 1 poses agrees on {diagnostic['agree']} of "
           f"{diagnostic['usable']} usable beams ({diagnostic['share_pct']:.2f} %)", flush=True)
     fallback = None
-    if any(r["within"] != r["usable"] for r in rows_2cm):
-        spec_1cm = {**robot_specs.LOCALIZATION_MAP_SPECS, "cell_m": 0.01}
-        maps_1cm, _, build_1cm = load_or_build_localization_map(m, d, specs=spec_1cm, cache_dir=TEST_CACHE)
-        rows_1cm = endpoint_rows(maps_1cm, sim, all_poses, base_z, noise=False)
-        fallback = {"cell_m": 0.01, "usable": sum(r["usable"] for r in rows_1cm), "within": sum(r["within"] for r in rows_1cm),
-                    "poses_failing": sum(1 for r in rows_1cm if r["within"] != r["usable"]), "build_s": build_1cm}
-        print(f"fallback (2 cm test failed; the same test on a 0.01 m test copy of the config, the config stays at 0.02 m): "
-              f"{fallback['within']} of {fallback['usable']} usable endpoints within 0.02 m; poses failing {fallback['poses_failing']}; "
-              f"built in {build_1cm:.2f} s", flush=True)
-        _, _, _ = load_or_build_localization_map(m, d, cache_dir=TEST_CACHE)  # restore the 2 cm cache for the cache checks below
     check_start_mask(maps, meta["base_half_width_m"])
     # check 5: the cache
     cache_file = TEST_CACHE / "localization_map.npz"
@@ -317,7 +307,7 @@ def main():
     print(f"{len(RESULTS) - len(failed)} of {len(RESULTS)} checks pass; {time.time() - t0:.1f} s", flush=True)
     if args.json:
         Path(args.json).write_text(json.dumps({"results": RESULTS, "endpoint_rows": rows_2cm, "noise_rows": noise_rows,
-                                               "diagnostic": diagnostic, "fallback_1cm": fallback, "meta": meta, "build_s": build_s,
+                                               "diagnostic": diagnostic, "meta": meta, "build_s": build_s,
                                                "cache_load_s": cache_s, "cache_file_mb": cache_file.stat().st_size / 1e6}, indent=1, default=str))
     if failed:
         print("FAILED: " + "; ".join(failed), flush=True)

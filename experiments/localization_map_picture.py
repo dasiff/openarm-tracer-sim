@@ -35,7 +35,7 @@ DISPLAY_CAP_M = 3.0  # m: the distance panel shows distances up to this (the sto
 def main():
     """Builds (or loads) the maps and saves the picture; prints the map size and the cache source."""
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=str(ROOT / "docs" / "reports" / "20261127_localization_map.png"))
+    ap.add_argument("--out", default=str(ROOT / "docs" / "reports" / "20261129_localization_map.png"))
     args = ap.parse_args()
     sim = lt.load_task()
     base_z = lt.settle_base_height(sim)
@@ -81,7 +81,7 @@ def main():
         ax.set_ylabel("y (m)")
         ax.set_aspect("equal")
         ax.grid(alpha=0.2)
-    fig.suptitle("Navigation stage 2: the localization map at the lidar's scan plane, its distance grid and the self-orientation start mask (2 cm cells, PROVISIONAL)",
+    fig.suptitle(f"Navigation stage 2: the localization map at the lidar's scan plane, its distance grid and the self-orientation start mask ({cell * 100:.0f} cm cells, PROVISIONAL)",
                  fontsize=11)
     fig.tight_layout()
     out = Path(args.out)

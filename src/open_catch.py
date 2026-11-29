@@ -6,7 +6,8 @@ checks every open command for one hand:
 2. If the hand IS holding, the open is caught: it does not reach the gripper (the gripper stays closed), the rest of the source's
    current chunk is discarded, and the source is not asked for new commands during the hold.
 3. The hold runs the existing held-mass ramp-out (held_mass_ramp.set_target to 0 and held_mass_ramp.finished, the same 1.0 s as
-   before) with the existing sag-trim freeze (the sag trim does not integrate while a held-mass ramp runs, mpvi_modules _sag_trim_step).
+   before) with the sag correction's freeze: the sag estimate keeps its value while ANY held-mass ramp runs (ramp-in, ramp-out, the weigh
+   helper's cap and cancel ramps to zero) and while the loop sets open_hold for this hand (src/sag_layer.py; decision M346 as amended 2026-11-29).
 4. When the ramp finishes, the open is released and the gripper opens; the stop test below runs (the same test the script's
    close and open steps use). When the fingers have stopped open, the source is asked for fresh commands.
 5. A repeat of the same open during the hold is ignored and logged (the ramp is not restarted).

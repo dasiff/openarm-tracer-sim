@@ -1,5 +1,7 @@
 """Test of the held-mass ramp (rate and target ramps), the freeze of the load change, the lift-off weighing functions, and the trim's one guard
-(src/held_mass_ramp.py, src/weight_estimate.py, src/gravity_ff.py, src/mpvi_modules._sag_trim_step; decisions-log M217 to M219, M222, M226, M235 to M239).
+(src/held_mass_ramp.py, src/weight_estimate.py, src/gravity_ff.py, src/sag_layer.py; decisions-log M217 to M219, M222, M226, M235 to M239, M346).
+Repaired 2026-11-29 (SF-140 open item (e)): cases 13, 18 and 19 are behaviour checks of the sag correction's freeze through the sag layer's
+own interface, once with the "measure" rule and once with "nudge" (see the comment above case 13). Case 19 replaces the old source-text check.
 Exits 0 on pass. No simulation is stepped (the hand height check reads a model and does forward kinematics only).
 
     MUJOCO_GL=egl python experiments/held_mass_ramp_test.py
@@ -17,19 +19,18 @@ Checks, with a stand-in for the model (the ramp is keyed by id(model) and never 
  10. a pick start with no held load does not freeze (10)
  11. the flag: a ramp out holds it until end_load_change (11a, 11b)
  12. the ramp out of a held mass: changing during the ramp, still changing after it, ends at end_load_change (12a to 12c)
- 13. the trim (M238): it does not integrate while a ramp runs (a target ramp out, 13a), and it integrates again after the ramp (13b)
+ 13. the freeze on a held-mass ramp, both rules (2026-11-29): ramp-in (13a) and ramp-out to zero at place (13b) freeze the correction; it changes again after the ramp
  14. the rate mode (M236): the mass rises linearly at rate/g (14a), has no steps (14b), stop holds the value (14c), and the retarget after a stop is minimum jerk (14d)
  15. the lift-off detection (M235): no trigger below the threshold (15a), none for a rise shorter than the hold count (15b), trigger at the threshold (15c),
      and the count restarts after a drop (15d)
  16. the estimate (M236): mass at detection minus the rise divided by the hand height per kilogram (16a); a non-positive hand height raises (16b)
  17. the hand height per kilogram (M236): for 20 random poses, the joint offsets for 1 kg, applied to the joints and run through forward kinematics,
      give the pad z movement; the largest difference from held_pad_z_per_kg is printed as INFO (17), and the value is checked positive (17)
- 18. the trim does not change during a rate ramp, and a reset clears its ramp (18a, 18b)
- 19. the trim helper names no phase, skill, gripper or object (19)
+ 18. the weigh helper's cap (18a) and cancel (18b) ramps to zero, after a rate ramp, freeze the correction, both rules (2026-11-29)
+ 19. open_hold alone (the open-catch hold, no ramp running) freezes the correction, both rules, and it changes again after the hold (2026-11-29)
 """
 
 import contextlib
-import inspect
 import io
 import sys
 
@@ -40,7 +41,6 @@ import numpy as np                                    # noqa: E402
 
 from src import held_mass_ramp as hmr                # noqa: E402
 from src.gravity_ff import ArmGravityFeedforward, held_pad_z_per_kg  # noqa: E402
-from src.sag_layer import _sag_trim_step              # noqa: E402  (M262: the trim moved to the control loop's layer)
 from src.rate_limit import min_jerk                  # noqa: E402
 from src.run_record import load_recording            # noqa: E402
 from src.replay import build_model                   # noqa: E402
@@ -142,27 +142,103 @@ hmr.end_load_change(m5, "left")
 check("11b. end_load_change clears the flag", not hmr.is_load_changing(m5, "left", 6.5))
 
 
-def trim_state(p, r):
-    return {"p": np.array(p, float), "r": np.array(r, float)}
+# ---- 13, 18 and 19 (rewritten 2026-11-29, SF-140 open item (e); decision M346 as amended 2026-11-29): the freeze of the sag correction.
+# The cases drive the sag layer through its own interface (SagLayer.correct, observe, set_applied_offset, the open_hold flag) and the held-mass
+# ramp's public functions (set_target, start_rate, stop_rate, reset), once with the "measure" rule and once with "nudge". A freeze is checked by
+# behaviour only: on every tick where a freeze rule is active (a held-mass ramp runs, or open_hold is set) the hand-space correction (layer.C) must
+# not change, and after the freeze ends it must change on every tick. No case reads source text.
+
+from src.robot_helpers import arm_ids                 # noqa: E402
+from src.sag_layer import SagLayer                    # noqa: E402
+from src.task_config import SAG_LAYER_CFG, TASK_CFG   # noqa: E402
+
+FREEZE_REC = "/home/vboxuser/projects/openarm-tracer-sim/data/closed_loop/on_20261029_1453/recording"
+NOM_DT = 1.0 / 150.0
+RESUME_TICKS = 30                                      # ticks after the last frozen tick on which the correction must change every tick
+ERR = np.array([0.002, -0.002, 0.002, 0.0, 0.0, 0.0, 0.0])   # rad: a constant, non-zero error (target minus measured joints)
+RATE = 0.5 / G                                         # kg/s: a lift-off rate ramp (0.5 N per s over g)
+fmodel, _fd0, _fr0 = build_model(load_recording(FREEZE_REC)["meta"])
 
 
-P_ERR = np.array([0.001, 0.0005, -0.0008])
-R_ERR = np.array([0.002, -0.001, 0.0015])
-CFG_DT = 0.01
+def ev_ramp_to(target):
+    """A held-mass target ramp (the skills' and the weigh helper's ramp-in, and the place's ramp-out to 0)."""
+    return lambda model, layer, t: hmr.set_target(model, "left", target, t, int(round(t / NOM_DT)))
 
-# 13: the trim does not integrate while a ramp runs (M238); it integrates again after the ramp
-m6 = Model()
-hmr.reset(m6)
-ramp_in(m6, "left", 0.2, 0.0, 100)
-ramp_in(m6, "left", 0.0, 2.0, 101)
-C6 = trim_state([0.010, -0.004, 0.017], [0.002, 0.001, -0.003])
-before6 = {k: v.copy() for k, v in C6.items()}
-for t in np.arange(2.0, 2.0 + DUR - 0.01, 0.05):
-    _sag_trim_step(C6, CFG, m6, "left", float(t), P_ERR, R_ERR, CFG_DT)
-check("13a. during a ramp out the trim does not change (position and rotation)", all(np.array_equal(C6[k], before6[k]) for k in C6), f"{C6}")
-_sag_trim_step(C6, CFG, m6, "left", 2.0 + DUR + 0.5, P_ERR, R_ERR, CFG_DT)
-check("13b. after the ramp the trim integrates again (no release by the gripper needed)",
-      not np.array_equal(C6["p"], before6["p"]) and not np.array_equal(C6["r"], before6["r"]))
+
+def ev_rate_on(model, layer, t):
+    """The weigh helper's lift-off rate ramp."""
+    hmr.start_rate(model, "left", RATE, t, int(round(t / NOM_DT)))
+
+
+def ev_cap_or_cancel(model, layer, t):
+    """The weigh helper's cap and cancel branches: stop the rate ramp, then ramp the held mass to zero (src/weigh_helper.py)."""
+    hmr.stop_rate(model, "left", t)
+    hmr.set_target(model, "left", 0.0, t, int(round(t / NOM_DT)))
+
+
+def ev_open_on(model, layer, t):
+    """The loop sets open_hold from the open-catch helper's state before each correction (src/control_loop.py)."""
+    layer.open_hold = True
+
+
+def ev_open_off(model, layer, t):
+    layer.open_hold = False
+
+
+def run_freeze(rule, events, t_end):
+    """One scenario on the left arm: a constant error ERR from home, a 1 s warm-up with no freeze, then the events (time s, function) at their
+    times. Each tick: the due events; the freeze state read (a held-mass ramp running, or open_hold); then correct() and observe(), as the
+    loop calls them, and the command sent to the actuators. Returns the rows (t, frozen, C_p, C_r) for every tick."""
+    hmr.reset(fmodel)
+    SAG_LAYER_CFG["rule"] = rule
+    SAG_LAYER_CFG["enabled"] = True
+    data = mujoco.MjData(fmodel)
+    qadr = np.asarray(arm_ids(fmodel, "left")["qadr"])
+    home = np.asarray(TASK_CFG["home_q_left"], float)
+    data.qpos[qadr] = home
+    mujoco.mj_forward(fmodel, data)
+    layer = SagLayer(fmodel, data, "left", home)
+    layer.set_applied_offset(np.zeros(7))
+    target = home + ERR
+    due = sorted(events, key=lambda e: e[0])
+    rows = []
+    for k in range(int(round(t_end / NOM_DT))):
+        t = k * NOM_DT
+        while due and due[0][0] <= t + 1e-12:
+            with contextlib.redirect_stdout(quiet):
+                due.pop(0)[1](fmodel, layer, t)
+        frozen = bool(hmr.ramp_running(fmodel, "left", t) or layer.open_hold)
+        cmd = layer.correct(target, data, t, NOM_DT)
+        data.ctrl[layer.acts] = cmd
+        layer.observe(cmd, t, False)
+        rows.append((t, frozen, np.array(layer.C["p"], float), np.array(layer.C["r"], float)))
+    return rows
+
+
+def freeze_checks(label, rule, rows):
+    """The behaviour checks of one scenario: a freeze is active; the correction is unchanged on every frozen tick; before the freeze it changed
+    (the control: the check could fail); after the last frozen tick it changes on every tick for RESUME_TICKS ticks."""
+    def unchanged(a, b):
+        return np.array_equal(rows[a][2], rows[b][2]) and np.array_equal(rows[a][3], rows[b][3])
+    frozen = [i for i, r in enumerate(rows) if r[1]]
+    check(f"{label} [{rule}]: a freeze is active on {len(frozen)} ticks", len(frozen) > 0)
+    if not frozen:
+        return
+    check(f"{label} [{rule}]: the correction does not change on any frozen tick",
+          all(unchanged(i, i - 1) for i in frozen if i > 0))
+    pre = range(1, frozen[0])
+    check(f"{label} [{rule}]: before the freeze the correction changes (control)", any(not unchanged(i, i - 1) for i in pre))
+    last = frozen[-1]
+    check(f"{label} [{rule}]: it changes on every tick for {RESUME_TICKS} ticks after the freeze ends",
+          last + RESUME_TICKS < len(rows) and all(not unchanged(j, j - 1) for j in range(last + 1, last + RESUME_TICKS + 1)))
+
+
+# 13 (rewritten 2026-11-29): a held-mass ramp freezes the correction, both rules: ramp-in (13a) and the ramp-out to zero at place (13b)
+for rule in ("measure", "nudge"):
+    rows = run_freeze(rule, [(1.0, ev_ramp_to(1.0))], 1.0 + DUR + 0.5)
+    freeze_checks("13a ramp-in to 1.0 kg", rule, rows)
+    rows = run_freeze(rule, [(1.0, ev_ramp_to(1.0)), (1.0 + DUR + 0.3, ev_ramp_to(0.0))], 1.0 + 2 * DUR + 0.8)
+    freeze_checks("13b ramp-out to zero at place", rule, rows)
 
 # 14: the rate mode (M236)
 RATE = 0.5 / G                                       # kg/s for 0.5 N/s
@@ -254,24 +330,17 @@ print(f"INFO 17. hand height per kilogram: largest difference from forward kinem
 check("17. hand height per kilogram is positive at each of the 20 poses (the estimate's sign)", all_pos, f"{worst_pred}")
 print(f"   hand height per kilogram (first pose): predicted {first[0]:.5f} m, forward kinematics {first[1]:.5f} m; largest difference over 20 poses {worst_mm:.4f} mm")
 
-# 18: the trim does not change during a rate ramp; a reset clears the ramp (so the trim integrates again)
-m8 = Model()
-hmr.reset(m8)
-with contextlib.redirect_stdout(quiet):
-    hmr.start_rate(m8, "left", RATE, 0.0, 300)
-C8 = trim_state([0.010, -0.004, 0.017], [0.002, 0.001, -0.003])
-before8 = {k: v.copy() for k, v in C8.items()}
-for t in np.arange(0.0, 1.0, 0.02):
-    _sag_trim_step(C8, CFG, m8, "left", float(t), P_ERR, R_ERR, CFG_DT)
-check("18a. the trim does not change during a rate ramp", all(np.array_equal(C8[k], before8[k]) for k in C8))
-hmr.reset(m8)
-_sag_trim_step(C8, CFG, m8, "left", 1.0, P_ERR, R_ERR, CFG_DT)
-check("18b. after a reset the trim integrates again", not np.array_equal(C8["p"], before8["p"]))
+# 18 (rewritten 2026-11-29): the weigh helper's cap (18a) and cancel (18b) ramps to zero, after a lift-off rate ramp, freeze the correction, both rules
+for rule in ("measure", "nudge"):
+    rows = run_freeze(rule, [(1.0, ev_ramp_to(1.0)), (1.0 + DUR + 0.3, ev_rate_on), (1.0 + DUR + 0.6, ev_cap_or_cancel)], 1.0 + 2 * DUR + 1.1)
+    freeze_checks("18a cap: rate ramp, then ramp to zero", rule, rows)
+    rows = run_freeze(rule, [(1.0, ev_ramp_to(1.0)), (1.0 + DUR + 0.3, ev_rate_on), (1.0 + DUR + 0.45, ev_cap_or_cancel)], 1.0 + 2 * DUR + 0.95)
+    freeze_checks("18b cancel: rate ramp, verdict off, ramp to zero", rule, rows)
 
-# 19: the trim helper names no phase, skill, gripper or object
-src_text = inspect.getsource(_sag_trim_step).lower()
-bad = [w for w in ("pick", "place", "gripper", "beaker", "object", "skill", "phase", "hotplate") if w in src_text]
-check("19. the trim helper has no phase, skill, gripper or object name", not bad, f"found {bad}")
+# 19 (rewritten 2026-11-29, replaces the source-text check): open_hold alone (no ramp running) freezes the correction, both rules
+for rule in ("measure", "nudge"):
+    rows = run_freeze(rule, [(1.0, ev_ramp_to(1.0)), (1.0 + DUR + 0.3, ev_open_on), (1.0 + DUR + 1.3, ev_open_off)], 1.0 + DUR + 1.8)
+    freeze_checks("19 open_hold, no ramp", rule, rows)
 
 print("\nRESULT:", "PASS" if not fails else f"FAIL ({len(fails)}: {fails})")
 sys.exit(1 if fails else 0)

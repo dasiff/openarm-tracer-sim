@@ -84,6 +84,10 @@ def main(args):
     summary.update(outcome=s["outcome"], plan_failure=state["failure"], status=state["status"], grounded=state["grounded"], grounding_log=pipe["grounder"]["log"], verdicts=state["verdicts"],
                    monitors=state["monitors"], skill_end=state["skill_end"])
     print(f"\noutcome {s['outcome']}  plan failure: {state['failure']}")
+    # 2026-11-29 (triage item 6d, David's go-with-the-leans): a missing stored reply (cache_only) is reported as what it is, not as a PLAN_FAILED.
+    miss = "LLMCacheMiss" in json.dumps(summary, default=str)
+    check("the stored replies match the current scene (no cache miss); if this fails: stored replies do not match the current scene; re-record with --live",
+          not miss, "stored replies do not match the current scene; re-record with: python experiments/mpvi_text_test.py --live")
     check("the plan has a pick and then a place, each after a navigation, and ends with the place",
           [x.get("primitive") for x in tagged["segments"] if x["type"] == "manipulation"] == ["pick", "place"] and tagged["segments"][0]["type"] == "navigation" and tagged["segments"][-1].get("primitive") == "place",
           f"{[(x['type'], x.get('primitive')) for x in tagged['segments']]}")

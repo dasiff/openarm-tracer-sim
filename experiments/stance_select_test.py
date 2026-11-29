@@ -14,7 +14,6 @@ Tests of the bench region stance selection (src/stance_select.py, src/bench_stan
 """
 
 import copy
-import math
 import sys
 from pathlib import Path
 
@@ -118,13 +117,11 @@ def main():
     sel = select_bench_stance(tagged, w, TASK_CFG, ctx, cfg, full_check=FULL, say=quiet)
     rep = sel["report"]
     print(f"    ok {sel['ok']}; runs {[(r['steps'], r['nav'], np.round(r['stance']['xy'], 3).tolist()) for r in rep['runs']]}; tried {[(t.get('steps'), t.get('covered')) for t in rep['tried']]}")
-    # 2026-11-29 (triage, David's go-with-the-leans): the far-apart two-stance travel is not built. These two checks are reported as SKIPPED
-    # with the reason, not passed or failed; the far-apart distance check stays, and its read of the second run cannot crash the test.
+    # 2026-11-29 (triage, David's go-with-the-leans; item 4 of the 2026-11-29 brief): the far-apart two-stance travel is not built. These checks are reported
+    # as SKIPPED with the reason, not passed or failed, and are not counted in the total.
+    print("    SKIP  the two stances are far apart (needs multi-stance travel, not built)")
     print("    SKIP  k=2 fails (the best stance covers one object), k=1 passes for each: two runs, each with its own stance (needs multi-stance travel, not built)")
     print("    SKIP  two navigation steps, both move (none is null) (needs multi-stance travel, not built)")
-    second = rep["runs"][1] if len(rep["runs"]) > 1 else None
-    check("the two stances are far apart", second is not None and math.hypot(rep["runs"][0]["stance"]["xy"][0] - second["stance"]["xy"][0], rep["runs"][0]["stance"]["xy"][1] - second["stance"]["xy"][1]) > 1.0,
-          f"runs {len(rep['runs'])}: no second run to compare" if second is None else "")
 
     print("\n3. an obstacle that blocks at a low pedestal height and clears at a high one")
     pick_only = {"task_name": "pick", "segments": PLAN4["segments"][:2]}

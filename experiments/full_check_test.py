@@ -81,9 +81,34 @@ def main():
     check("the stance of TASK_CFG passes the full check", rA["ok"], f"{tA:.1f} s, {rA['seconds']}")
     check("all 9 stances of the error budget were solved, no collision, none failed", len(rA["ik"]) == 9 and all(e["ok"] for e in rA["ik"]), f"{[e['stance'] for e in rA['ik']]}")
     check("three pedestal heights were checked (the middle, +2 cm, -2 cm) and each passed", [round(h["q"], 3) for h in rA["heights"]] == [0.155, 0.175, 0.135] and all(h.get("view_margin", 0) >= 0.10 for h in rA["heights"]))
-    t0 = time.perf_counter()
-    rB = fc.check((0.855, 0.925, math.radians(-90.0), 0.12), pts)
-    check("a candidate that fails the cheap checks fails fast with the reason", not rB["ok"] and rB["failed"] == ["home_clearance"] and time.perf_counter() - t0 < 1.5, f"{time.perf_counter() - t0:.2f} s: {rB['reason'][:90]}")
+    # 2026-11-29 (triage, David's go-with-the-leans): no wall-clock limit (the VM's speed is not a property of the check). The behaviour is
+    # checked instead: the candidate is rejected by the cheap pre-check with its reason, and the expensive solver is never called for it.
+    solver_names = ("_solve_pose_point", "_solve_stance", "_place_window")
+    calls = {n: 0 for n in solver_names}
+    originals = {n: getattr(fc, n) for n in solver_names}
+
+    def counting(name):
+        def wrapped(*a, **k):
+            calls[name] += 1
+            return originals[name](*a, **k)
+        return wrapped
+
+    # The failure log (M281) re-runs every group on its own for a failed check, so it is switched off for this one call (the documented
+    # None: "writes nothing"); the counting wrappers are removed afterwards, not reset, so copy.copy(fc) below sees the class methods again.
+    log_dir = fc.failure_log_dir
+    fc.failure_log_dir = None
+    for n in solver_names:
+        setattr(fc, n, counting(n))
+    try:
+        rB = fc.check((0.855, 0.925, math.radians(-90.0), 0.12), pts)
+    finally:
+        for n in solver_names:
+            delattr(fc, n)
+        fc.failure_log_dir = log_dir
+    solver_calls = sum(calls.values())
+    check("a candidate that fails the cheap checks is rejected with the reason, and the expensive solver is never called for it",
+          not rB["ok"] and rB["failed"] == ["home_clearance"] and solver_calls == 0,
+          f"failed {rB['failed']}; solver calls {solver_calls}: {rB['reason'][:90]}")
 
     print("\n1. the scratch copy: a running simulation is not changed by a check")
     run = load_task(cameras=False)

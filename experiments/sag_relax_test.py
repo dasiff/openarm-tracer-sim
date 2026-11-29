@@ -21,6 +21,10 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 import sag_solver_free_test as T  # noqa: E402
 from src.task_config import SAG_LAYER_CFG  # noqa: E402
 
+if SAG_LAYER_CFG["rule"] != "measure":   # SF-139 (2026-11-26): this test checks the measure rule's estimate (layer.est) and its time constant; not applicable to "nudge"
+    print("SKIP (measure rule only): this test checks layer.est and measure_T_s, which only the measure rule uses; the nudge rule keeps its correction in layer.C and has no time constant T. Exit 0 here means not applicable, not a pass.", flush=True)
+    raise SystemExit(0)
+
 FAILS = []
 
 

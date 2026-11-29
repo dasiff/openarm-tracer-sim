@@ -772,6 +772,15 @@ SAG_LAYER_CFG = {
     # minus measured joints) through a first-order low-pass with this time constant. Seconds. 2.0 is David's choice (SF-127). The integrator and its
     # 5 s leak (SF-118) are removed from production.
     "measure_T_s": 2.0,
+    # Which sag rule runs. DEFAULT: "measure" = the smoothing rule (David, 2026-11-29, row SF-140). Why: it is steadier in the first second after
+    # a move, it overshoots less after a blocked arm is released (23 mm against 50 mm), and its design is simpler. "nudge" = the integrating rule
+    # (src/sag_nudge.py, the rule of commit 8e45fac): more accurate once a pose has settled, but it overshoots in the first second after a move and
+    # reaches its clip in the blocked-arm and bridge-off tests. The integrating rule stays selectable with this same switch. Both share the skip
+    # rules, the reference, the release freeze and the logging; only the update of the correction differs. Do not rename the values.
+    "rule": "measure",
+    # Nudge rule only: the leak of its learned correction, seconds. The learned correction fades by exp(-dt / this) every tick, so the estimate fades
+    # with a 5 s time constant when nothing feeds it. 5.0 s is the "5 s fade" of commit 8e45fac (SF-118); it is not used by the measure rule.
+    "nudge_leak_tau_s": 5.0,
 }
 
 # ----------------------------------------------------------------------------------------------------------

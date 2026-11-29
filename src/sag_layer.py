@@ -20,6 +20,10 @@ What it does, per arm, every tick (for every arm command a source sends, before 
 The bridge stays the last step before the arm. The loop calls observe() with the bridge's suspension state every bridge update.
 With the setting off (SAG_LAYER_CFG["enabled"] False) the layer returns the source's targets unchanged.
 
+The rule is chosen by SAG_LAYER_CFG["rule"] (SF-139, 2026-11-26): "measure" (the default, everything above) or "nudge" (src/sag_nudge.py: the
+integrating rule of commit 8e45fac). Everything except items c and d is shared: the reference, the skip rules, the release freeze, the logging.
+The measure path below is unchanged by the switch (its outputs are bit-identical with the setting "measure").
+
 Release (M263, David 2026-11-24, decision 2): when the open-catch helper releases a caught open, the release completes (the fingers come to rest open,
 the same stall test as the open catch, and at least close_min_s after the release) and the held-mass freeze flag is cleared (track_open). The
 estimate is NOT zeroed: it re-measures the sag with its 2 s smoothing, like any other load change. An ordinary gripper-open command does nothing,
@@ -32,6 +36,7 @@ import mujoco
 import numpy as np
 
 from src import held_mass_ramp as hmr
+from src import sag_nudge
 from src.gripper_geometry import gripper_frame
 from src.open_catch import stall_done
 from src.robot_helpers import arm_ids
@@ -100,6 +105,9 @@ class SagLayer:
         self.acts = np.array([[i for i in range(model.nu) if model.actuator_trnid[i, 0] == j][0] for j in ids["jnt"]])
         self.off = 0 if side == "left" else 8              # the gravity term's actuator order: left arm 1-7, left gripper, right arm 1-7, right gripper
         self.applied_offset = None                         # tau_ff / kp of this arm's joints, as the LOOP applied it on the last tick (set by set_applied_offset)
+        if SAG_LAYER_CFG["rule"] not in ("measure", "nudge"):
+            raise ValueError(f"sag layer: SAG_LAYER_CFG rule must be 'measure' or 'nudge', got {SAG_LAYER_CFG['rule']!r}")
+        self.expected_reset = True                        # nudge rule only: the expected joints restart at the measured joints
         self.T = float(SAG_LAYER_CFG["measure_T_s"])       # s: the time constant of the average of the measured sag (SF-127)
         self.C = {"p": np.zeros(3), "r": np.zeros(3)}      # the hand-space equivalent of dq (J dq), logging and the signal trace
         SAG_TRACE[side] = self.C
@@ -125,6 +133,7 @@ class SagLayer:
         self.nonfinite_count = 0                           # logging only: ticks on which the command was not finite (the source's targets were sent)
         self.clamp_count = 0                               # logging only, kept for the trace
         self.last_error = None                             # logging only: the measured sag of the last tick that updated (joints), else None
+        self.last_hand_error = None                        # logging only (nudge rule): the hand-space error of the last nudge tick that integrated (6)
         self.last_expected = None                          # logging only: predicted joints of the last tick that updated
         self.last_meas = None                              # logging only: measured joints of the last tick
         self.expected = None                               # logging only: the predicted joints of the last tick (the motor filter's output)
@@ -161,6 +170,8 @@ class SagLayer:
         """The command (7 joint targets) for the source's targets q_src (7), at time t. nominal_dt: the source's command period (s)."""
         if not SAG_LAYER_CFG["enabled"]:
             return np.asarray(q_src, float).copy()
+        if SAG_LAYER_CFG["rule"] == "nudge":
+            return sag_nudge.correct(self, q_src, data, t, nominal_dt)     # SF-139: the other rule (src/sag_nudge.py)
         q_src = np.asarray(q_src, float)
         dt = nominal_dt if self.t_last is None else min(t - self.t_last, nominal_dt)     # after a pause only one nominal period is integrated
         if dt <= 0.0:                                                                        # a second command in the same tick: nothing new to update

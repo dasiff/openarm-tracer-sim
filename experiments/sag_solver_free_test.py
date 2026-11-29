@@ -27,6 +27,10 @@ from src.sag_layer import SagLayer  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import MINK_CFG, SAG_LAYER_CFG, TASK_CFG  # noqa: E402
 
+if SAG_LAYER_CFG["rule"] != "measure":   # SF-139 (2026-11-26): this test checks the measure rule's estimate (layer.est) and its time constant; not applicable to "nudge"
+    print("SKIP (measure rule only): this test checks layer.est and measure_T_s, which only the measure rule uses; the nudge rule keeps its correction in layer.C and has no time constant T. Exit 0 here means not applicable, not a pass.", flush=True)
+    raise SystemExit(0)
+
 HOME = np.asarray(TASK_CFG["home_q_left"], float)
 NOMINAL = 1.0 / 150.0
 EVERY = 3                                    # the bridge updates every third tick (50 Hz)

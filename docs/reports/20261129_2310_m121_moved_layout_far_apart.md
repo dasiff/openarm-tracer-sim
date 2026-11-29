@@ -7,7 +7,7 @@ Written for: David (decision record for the test and config items of the 2026-11
 ## Plain-language summary
 
 - **Item 1 (target_mode_test read point): stopped. No commit, no test change.** The ramp is read where the interpolation is produced (before the bridge, sag and gravity steps). The first tick follows the straight line, then the ramp restarts and reaches the target too early. The three ramp-shape checks would fail at this layer. Details below.
-- **Item 2 (M121 amendment and the comment on `src/control_loop.py` line 133): done.** The decision log now records that `target_mode` is still undecided. The comment points to that amendment. No value changed.
+- **Item 2 (M121 amendment and the comment on `src/control_loop.py` line 133): done.** The decision log now records David's decision: `target_mode` = "interpolate" is the working default, decided for now (see the correction below). The comment points to that amendment. No value changed.
 - **Item 3 (stance_select_moved_test reads the pipeline's stance): done, and the test still fails.** The selection now reads the chosen stance, its full check and its dry run, and all three of those checks pass. The episode fails: the beaker is dropped during the place. Run time 332 s, under the 10-minute flag.
 - **Item 4 (far-apart check SKIPPED): done, not run.** The check is reported as SKIPPED with the reason "needs multi-stance travel, not built" and is not counted.
 - **Item 5 (decision row and progress): done** (decision row M352, progress entry).
@@ -28,12 +28,12 @@ The recorder stores the interpolation output, so I read it there. The run used t
 
 From step 6 the ramp runs over 5 steps from 0.10, not over the rest of the 25-step line. `apply_cmd` (src/control_loop.py ~622) starts a new ramp of `period_steps` on each arms command, and the ramp length comes from `command_steps(src)` (5 steps for this source). I have not yet found which second command triggers the restart. Settling that needs a count of `apply_cmd` calls per tick, which is not done.
 
-Decision for David: whether the ramp should run over the whole source period, and whether the restart is a bug. Recorded as a dated amendment in M121. Nothing was changed in `src/` or `target_mode_test.py`.
+Open: whether the restart is a bug (diagnosis in the 2026-11-29 follow-up brief). Recorded in M121 as an open finding, not a decision. Nothing was changed in `src/` or `target_mode_test.py`.
 
 ## Item 2: M121 amendment and line 133 comment
 
-- `docs/mpvi_decisions.md`, row M121: a dated amendment (2026-11-29) says `target_mode` is still undecided, the configured value is kept, and records the ramp finding above.
-- `src/control_loop.py` line 133: the comment now says the M121 amendment is still undecided and the configured value is kept. Comment only.
+- `docs/mpvi_decisions.md`, row M121: a dated amendment (2026-11-29) records David's decision (interpolate is the working default, decided for now, to be revisited with the real arm's controller) and the ramp restart as an open finding.
+- `src/control_loop.py` line 133: the comment states the same decision. Comment only.
 
 ## Item 3: stance_select_moved_test
 

@@ -130,7 +130,7 @@ BRIDGE_TIME = []    # SF-122 timing (logging only): seconds spent in each bridge
 LOOP_CFG = {
     "source_hz": 150.0,            # command / viewer tick; the physics rate must be a whole multiple (5 steps at 750 Hz) [row M121 PENDING David: no decision recorded]
     "command_bridge": None,        # None: no bridge. A dict overrides entries of task_config.COMMAND_BRIDGE_CFG ({"enabled": True} turns the real arms' command limits on, see "The command bridge" below) [row M193]
-    "target_mode": "interpolate",  # arm and gripper targets between commands: "interpolate" (ramp over the source's period) or "hold" [row M121 PENDING David: no decision recorded; 2026-11-29 amendment in docs/mpvi_decisions.md: still undecided, the configured value is kept]
+    "target_mode": "interpolate",  # arm and gripper targets between commands: "interpolate" (ramp over the source's period) or "hold" [row M121: "interpolate" is the working default, DECIDED FOR NOW by David (2026-11-29), to be revisited when the real arm's controller is chosen; a switch to "hold" means re-recording demonstrations made before it]
     "camera_hz": None,             # None = robot_specs.CAMERA_HZ (30) [row M121 PENDING David: no decision recorded]
     "camera_roundrobin": True,     # one camera per render tick (a virtual-machine performance setting); False renders all each tick [row M121 PENDING David: no decision recorded]
     "camera_shadows": True,  # True: the policy cameras draw shadows (slower, closer to a real camera) [row M121 PENDING David: no decision recorded]

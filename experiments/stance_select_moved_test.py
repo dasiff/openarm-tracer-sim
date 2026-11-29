@@ -6,7 +6,7 @@ from selection to the placed beaker, recorded and replayed bit-identically.
 
     MUJOCO_GL=egl python experiments/stance_select_moved_test.py
 
-Steps: (1) the full check's scene gets the moved layout (apply_stance_selection passes task_cfg); (2) the selection (stance, distance from TASK_CFG's, pedestal run, region counts, full check verdict);
+Steps: (1) the full check's scene gets the moved layout (apply_stance_selection passes task_cfg); (2) the selection (the chosen stance, distance from TASK_CFG's, its full check and dry-run verdicts);
 (3) the pipeline episode on the moved scene; (4) the replay. Writes data/stance_select_moved_report.json. If the episode fails the failing step and reason are printed; no setting is tuned.
 """
 
@@ -62,16 +62,18 @@ def main():
     gc.collect()
     rep = task["stance_selection"]
     run = rep["runs"][0]
-    st = run["stance"]
+    st = run["stance"]                                # the pipeline's chosen stance (the sampler's first candidate that passed the full check and the dry run)
     d = float(np.hypot(*(np.array(st["xy"]) - np.array(TASK_CFG["staging_xy"]))))
-    fcr = run["full_check"][-1]
-    first = run["ranked"][0]
-    same = abs(first["xy"][0] - st["xy"][0]) < 1e-9 and abs(first["xy"][1] - st["xy"][1]) < 1e-9 and abs(first["q"] - st["q"]) < 1e-9
+    tries = run["full_check"]                         # one entry per candidate that reached the full check; the loop stops at the chosen one, so it is the last
+    fcr = tries[-1] if tries else {}
+    chosen_checked = bool(tries) and np.allclose(fcr["xy"], st["xy"], atol=1e-9) and abs(fcr["q"] - st["q"]) < 1e-9
+    dry = rep.get("dryrun") or {}
     print(f"  chosen stance {np.round(st['xy'], 3).tolist()} pedestal {st['q']} (TASK_CFG's {TASK_CFG['staging_xy']} pedestal {TASK_CFG['pedestal_q']}): {1000 * d:.0f} mm from TASK_CFG's, {1000 * (st['xy'][0] - TASK_CFG['staging_xy'][0]):.0f} mm in x\n"
-          f"  region counts {run['counts']}, score {run['score']}, pedestal run of the overlay's best spot {run['overlay_run_q']} (the chosen stance is the overlay's best: {same})\n"
-          f"  full check {[(np.round(t['xy'], 3).tolist(), t['q'], t.get('full_check_ok'), t.get('failed')) for t in run['full_check']]}\n  selection time {t_sel:.1f} s", flush=True)
-    check("a stance was chosen and passed the full check", fcr.get("full_check_ok") is True, f"{fcr.get('failed')}")
-    check("the region and the full check agree on the chosen stance (counts above zero for both objects, full check passes on the first ranked stance)", all(v > 0 for v in run["counts"].values()) and same and len(run["full_check"]) == 1, f"{run['counts']}, {len(run['full_check'])} full check(s)")
+          f"  score {run['score']}, candidates through the full check {len(tries)}\n"
+          f"  full check {[(np.round(t['xy'], 3).tolist(), t['q'], t.get('full_check_ok'), t.get('failed')) for t in tries]}\n"
+          f"  dry run of the chosen stance: ok {dry.get('ok')}, reason {dry.get('reason')}\n  selection time {t_sel:.1f} s", flush=True)
+    check("the chosen stance passed the full check (the last candidate checked is the chosen stance)", chosen_checked and fcr.get("full_check_ok") is True, f"{fcr.get('failed')}")
+    check("the chosen stance passed the trajectory dry run", dry.get("ok") is True, f"{dry.get('reason')}")
     check("one run, the second navigation step is null", len(rep["runs"]) == 1 and rep["null_nav"] == [2] and run["steps"] == [1, 3], f"{rep['null_nav']}")
 
     print("\n3. the pipeline on the moved scene", flush=True)

@@ -92,17 +92,9 @@ Items 1 and 4 are excluded here until they are fixed (see above). Full tables: `
 | zero-mean control: largest |C_p| (mm) / |C_r| (mrad) | 0.00 / 0.00 | 7.78 / 22.49 | 1.32 / 3.81 |
 | zero-mean control: grows in the last 2 s | False | False | False |
 
-### 5. Five poses with the mass error (static holds): hand error 1 s and 2 s after each stop (mm)
+### 5. Five poses with the mass error (static holds): CORRECTED 2026-11-29
 
-| pose | 1 s: off | 1 s: nudge | 1 s: measure | 2 s: off | 2 s: nudge | 2 s: measure |
-|---|---|---|---|---|---|---|
-| home | 2.42 | 11.15 | 2.42 | 2.73 | 2.00 | 2.73 |
-| pick (held run tick 9300) | 1.91 | 1.53 | 1.91 | 1.37 | 0.58 | 1.37 |
-| policy B path t=7.4 s | 3.36 | 7.27 | 3.36 | 2.91 | 0.20 | 2.91 |
-| policy B path t=13.4 s | 2.44 | 3.60 | 2.44 | 2.22 | 0.52 | 2.22 |
-| policy B path t=21.4 s | 1.91 | 0.61 | 1.91 | 1.06 | 0.65 | 1.06 |
-| peak |C_p| over the holds (mm) | 6.60 | 40.00 | 6.60 | | | |
-| ticks at the 40 mm clip | 0 | 9 | 0 | | | |
+The table that was here quoted an invalid "no correction" column: the static run kept the sag layer on (climb_static.py set the switch back on before part (b)). That is fixed, and the numbers are in `docs/reports/20261129_1450_rest_grids_five_poses_move_stop.md` (Table 1, with rotation and the validity check). The integrating and smoothing columns of the earlier table were from valid runs (their values are the same as in the corrected report, to 0.01 mm).
 
 ### 6. Bridge OFF, report only: policy B and D, seed 1, mass error, 6 s hold (no off column: correction off is not part of this item)
 

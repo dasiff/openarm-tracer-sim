@@ -111,9 +111,13 @@ def main(argv):
             rpad, Rr = layer._pose(data.qpos, ref)
             rec["herr"].append(np.asarray(rpad - pad, float))
             rec["ref_pad"].append(np.asarray(rpad, float))
+            # rotation error of the same pad (rotation vector, rad): reference pad rotation relative to the measured pad rotation (SF-139, 2026-11-29)
+            from scipy.spatial.transform import Rotation as _Rot
+            rec["rerr"].append(np.asarray(_Rot.from_matrix(Rr @ Rp.T).as_rotvec(), float))
         else:
             rec["herr"].append(np.full(3, np.nan))
             rec["ref_pad"].append(np.full(3, np.nan))
+            rec["rerr"].append(np.full(3, np.nan))
         rec["meas_pad"].append(np.asarray(pad, float).copy())
         return None
 

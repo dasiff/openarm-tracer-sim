@@ -162,7 +162,8 @@ def cmd_static(argv):
     from src.bridge_clamp import buffer_margins
     from src.task_config import MINK_CFG
     lines += ["## (b) correction on: learned offset against the droop of (a); the stop-time numbers; the per-joint breakdown at the end of each hold", ""]
-    SAG_LAYER_CFG["enabled"] = True
+    # SF-139 harness fix (2026-11-29): the switch was set once at the top of this function (a.correction) and is NOT reset here, so the
+    # "no correction" case really has the sag layer off. The validity block of the JSON checks it (largest correction must be exactly zero).
     d = mujoco.MjData(phys)
     layers = {s: SagLayer(phys, d, s, home[s]) for s in sides}
     set_pose(d, poses[0][1])
@@ -194,43 +195,53 @@ def cmd_static(argv):
     seq = []
     clip_ticks = 0
     peak_cp = 0.0
+    peak_cr = 0.0
     for i, (name, qleft) in enumerate(poses):
         start = poses[i - 1][1] if i > 0 else poses[0][1]
-        cp = []
+        cp, cr = [], []
+        cp_hold, cr_hold = [], []
         if i > 0:
             for k in range(n_ramp):
                 frac = (k + 1) / n_ramp
                 tgt = {"left": start + frac * (qleft - start), "right": home["right"].copy()}
                 _tick(phys, d, layers, tgt, ctrl_for, steps, t)
                 cp.append(np.linalg.norm(layers["left"].C["p"]))
+                cr.append(np.linalg.norm(layers["left"].C["r"]))
                 t += NOMINAL
         ramp_end = t
         stop = snap(d, layers["left"], qleft)
         tgt = {"left": qleft.copy(), "right": home["right"].copy()}
-        hand_1s = None
-        hand_2s = None
+        hand_1s = hand_2s = rot_1s = rot_2s = None
         for k in range(n_hold):
             _tick(phys, d, layers, tgt, ctrl_for, steps, t)
             cp.append(np.linalg.norm(layers["left"].C["p"]))
+            cr.append(np.linalg.norm(layers["left"].C["r"]))
+            cp_hold.append(cp[-1])
+            cr_hold.append(cr[-1])
             if k == n_1s - 1:
-                hp, _ = pad_rel(d, qleft)
+                hp, hr = pad_rel(d, qleft)
                 hand_1s = 1e3 * float(np.linalg.norm(hp))
-            if k == 2 * n_1s - 1:                                 # SF-139: the hand error 2 s after the stop too (target pad minus settled pad)
-                hp, _ = pad_rel(d, qleft)
+                rot_1s = 1e3 * float(np.linalg.norm(hr))
+            if k == 2 * n_1s - 1:                                 # the hand error 2 s after the stop too (target pad minus settled pad)
+                hp, hr = pad_rel(d, qleft)
                 hand_2s = 1e3 * float(np.linalg.norm(hp))
+                rot_2s = 1e3 * float(np.linalg.norm(hr))
             t += NOMINAL
         end = snap(d, layers["left"], qleft)
         cp = np.array(cp)
+        cr = np.array(cr)
         clip_ticks += int(np.sum(np.asarray(cp) >= 0.04 * (1 - 1e-9)))
         peak_cp = max(peak_cp, 1e3 * float(cp.max()))
-        seq.append({"name": name, "i": i, "stop": stop, "end": end, "hand_1s": hand_1s, "hand_2s": hand_2s, "cp": cp, "qleft": qleft})
+        peak_cr = max(peak_cr, 1e3 * float(cr.max()))
+        seq.append({"name": name, "i": i, "stop": stop, "end": end, "hand_1s": hand_1s, "hand_2s": hand_2s, "rot_1s": rot_1s, "rot_2s": rot_2s,
+                    "cp_hold_max": 1e3 * float(np.max(cp_hold)), "cr_hold_max": 1e3 * float(np.max(cr_hold)), "cp": cp, "qleft": qleft})
     for r in seq:
         i = r["i"]
         droop_pos = 1e3 * np.linalg.norm(droop_a[i][0])
         c_end = r["cp"][-int(round(0.5 / NOMINAL)):].mean()
         stop_off = r["stop"]["C_hand_mm"]
         lines.append(f"- {r['name']}: at the stop, the offset's hand move |J dq| {stop_off:.2f} mm against the at-rest droop of (a) {droop_pos:.2f} mm "
-                     f"(distance {abs(stop_off - droop_pos):.2f} mm); hand error 1 s after the stop {r['hand_1s']:.2f} mm, 2 s after {r['hand_2s']:.2f} mm; "
+                     f"(distance {abs(stop_off - droop_pos):.2f} mm); hand error 1 s after the stop {r['hand_1s']:.2f} mm, 2 s after {r['hand_2s']:.2f} mm; rotation 1 s {r['rot_1s']:.2f} mrad, 2 s {r['rot_2s']:.2f} mrad; "
                      f"|C_p| at the end of the hold {1e3 * c_end:.2f} mm")
     lines.append("")
     lines.append(f"Peak |C_p| over the five holds: {peak_cp:.2f} mm; ticks with |C_p| at the 40 mm clip: {clip_ticks}.")
@@ -248,10 +259,23 @@ def cmd_static(argv):
                          f"{e['hand_droop'][j]:.2f} | {e['hand_sag'][j]:.2f} | {e['hand_dq'][j]:.2f} |")
         lines.append("")
     Path(a.out + ".md").write_text("\n".join(lines) + "\n")
-    summary = {"rule": a.rule, "correction": a.correction, "perturbed": not a.nominal_physics, "poses": [
+    # validity (SF-139, 2026-11-29): the rule and the switch as the run READ them; "no correction" must show an exactly zero correction
+    rule_read = SAG_LAYER_CFG["rule"]
+    enabled_read = bool(SAG_LAYER_CFG["enabled"])
+    if a.correction == "off":
+        valid = bool(enabled_read is False and peak_cp == 0.0 and peak_cr == 0.0)
+    else:
+        valid = bool(enabled_read is True and rule_read == a.rule)
+    summary = {"rule_requested": a.rule, "rule_read_from_config": rule_read, "correction": a.correction, "enabled_read": enabled_read,
+               "perturbed": not a.nominal_physics,
+               "validity": {"valid": valid, "largest_C_p_mm_whole_run": round(peak_cp, 6), "largest_C_r_mrad_whole_run": round(peak_cr, 6),
+                            "rule_for_check": rule_read},
+               "poses": [
         {"name": r["name"], "hand_1s_mm": round(r["hand_1s"], 3), "hand_2s_mm": round(r["hand_2s"], 3),
-         "C_hand_at_stop_mm": round(r["stop"]["C_hand_mm"], 3), "C_p_end_hold_mm": round(1e3 * float(r["cp"][-int(round(0.5 / NOMINAL)):].mean()), 3)}
-        for r in seq], "peak_C_p_mm": round(peak_cp, 3), "ticks_at_clip": clip_ticks}
+         "rot_1s_mrad": round(r["rot_1s"], 3), "rot_2s_mrad": round(r["rot_2s"], 3),
+         "C_hand_at_stop_mm": round(r["stop"]["C_hand_mm"], 3), "C_p_end_hold_mm": round(1e3 * float(r["cp"][-int(round(0.5 / NOMINAL)):].mean()), 3),
+         "largest_C_p_hold_mm": round(r["cp_hold_max"], 6), "largest_C_r_hold_mrad": round(r["cr_hold_max"], 6)}
+        for r in seq], "peak_C_p_mm": round(peak_cp, 3), "peak_C_r_mrad": round(peak_cr, 3), "ticks_at_clip": clip_ticks}
     Path(a.out + ".json").write_text(json.dumps(summary, indent=1))
     print("\n".join(lines))
 

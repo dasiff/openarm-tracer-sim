@@ -62,8 +62,10 @@ def run(script_sources, mode, frames, out, owners="script"):
     model, data = _sim["sim"].model, _sim["sim"].data
     mujoco.mj_resetData(model, data)
     routes = {k: owners for k in ("base", "pedestal", "arms.left", "arms.right", "gripper.left", "gripper.right")}
+    # 2026-11-29 (triage, David's decision): the command bridge is ON by default (M193, amended 2026-11-29). These ramp checks test the
+    # interpolation of the ctrl itself, so the bridge is turned off here, explicitly, for this test only (through the config, not src/).
     cfg = {"spawn_pos": SPAWN, "cameras": False, "target_mode": mode, "routes": routes, "bench_frames": frames, "record_run": str(out),
-           "record_meta": {"model": {"kind": "scene", "scene": SCENE}}}
+           "record_meta": {"model": {"kind": "scene", "scene": SCENE}}, "command_bridge": {"enabled": False}}
     run_loop(model, data, script_sources, cfg, viewer=None)
     return load_recording(out), model
 

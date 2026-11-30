@@ -103,6 +103,7 @@ from src.base_control import apply_base_velocity, base_yaw, find_base_dof, twist
 from src.cameras import CameraRig
 from src.commands import validate_command
 from src.run_record import RunRecorder
+from src.weight_estimate import live_held_weight                  # 2026-11-30: the live hanging load (logged in the run record; the landing rule uses it in the manipulation module)
 from src.task_config import COMMAND_BRIDGE_CFG
 from src.holding import HoldDetector                          # M253: the holding verdict, the same rule as the signal trace
 from src.bridge_shrink import apply_shrink, shrink_factor     # stage 3 (David d0bc 2026-11-24): the bridge's one uniform shrink
@@ -1255,7 +1256,10 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         SERVO_LOG["tau_cmd"] = block[0].copy() if block.ndim > 1 else block.copy()
         set_grip_force([grip_force[s] for s in sides])
         if recorder is not None:
-            recorder.tick(frame, block, (base_vx, base_vy, base_wz), [grip_force[s] for s in sides])
+            # 2026-11-30 (logging for the VLA dataset, no effect on the control): the applied joint torques of both arms and the live hanging load per hand (the landing rule's estimate)
+            rec_torque = np.concatenate([np.asarray(data.actuator_force, float)[arm_act[s]] for s in sides]) if all(len(arm_act[s]) == 7 for s in sides) else None
+            rec_load = [live_held_weight(model, data, gff, s) for s in sides]
+            recorder.tick(frame, block, (base_vx, base_vy, base_wz), [grip_force[s] for s in sides], arm_torque=rec_torque, held_load=rec_load)
             recorder.label(frame, status.split("  (")[0] if isinstance(status, str) else status)
         advance(base_vx, base_vy, base_wz, block)
         if recorder is not None:

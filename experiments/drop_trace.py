@@ -35,7 +35,8 @@ import numpy as np  # noqa: E402
 OLD_COLUMNS = ["t", "tick", "status", "current", "grip_cmd", "fing_j1", "fing_j2", "F_fingers_N", "F_beaker_total_N",
                "beaker_x", "beaker_y", "beaker_z", "beaker_tilt_deg", "arm_err_max_rad"]
 NEW_COLUMNS = ["segment_status", "fA_normal_N", "fA_tangential_N", "fB_normal_N", "fB_tangential_N", "beaker_touch", "arm_contacts",
-               "left_q1", "left_q2", "left_q3", "left_q4", "left_q5", "left_q6", "left_q7", "hand_tcp_x", "hand_tcp_y", "hand_tcp_z", "pedestal_m"]
+               "left_q1", "left_q2", "left_q3", "left_q4", "left_q5", "left_q6", "left_q7", "hand_tcp_x", "hand_tcp_y", "hand_tcp_z", "pedestal_m",
+               "live_load_N", "applied_tau_j1", "applied_tau_j2", "applied_tau_j3", "applied_tau_j4", "applied_tau_j5", "applied_tau_j6", "applied_tau_j7"]
 FINGER_BODIES = {"fA": "openarm_left_left_finger", "fB": "openarm_left_right_finger"}          # the two finger bodies of the left gripper
 ARM_GROUPS = {"forearm": ["openarm_left_link3", "openarm_left_link4"], "wrist": ["openarm_left_link5", "openarm_left_link6", "openarm_left_link7"],
               "hand": ["openarm_left_hand", "openarm_left_left_finger", "openarm_left_right_finger"]}
@@ -57,6 +58,9 @@ def make_trace(m, d, task_holder):
     fj = {n: m.joint(n).qposadr[0] for n in ["openarm_left_finger_joint1", "openarm_left_finger_joint2"]}
     grip_act = m.actuator("left_gripper_ctrl").id
     hand_tcp_id = m.body("openarm_left_hand_tcp").id                 # the hand's tool centre point (the place pose is set on it)
+    from src.gravity_ff import ArmGravityFeedforward                 # 2026-11-30: the live load (logging) needs the arm's own gravity model
+    from src.weight_estimate import live_held_weight
+    gff_left = ArmGravityFeedforward.from_model(m, sides=("left",))
     ped_q = int(m.jnt_qposadr[m.actuator("pedestal_lift").trnid[0]])  # the pedestal's height joint
     arm = [(m.actuator(f"left_joint{i}_ctrl").id, m.joint(f"openarm_left_joint{i}").qposadr[0]) for i in range(1, 8)]
     rows = []
@@ -99,6 +103,10 @@ def make_trace(m, d, task_holder):
         pose = {f"left_q{i + 1}": round(float(d.qpos[q]), 5) for i, (_, q) in enumerate(arm)}
         pose.update({"hand_tcp_x": round(float(hand[0]), 4), "hand_tcp_y": round(float(hand[1]), 4), "hand_tcp_z": round(float(hand[2]), 4),
                      "pedestal_m": round(float(d.qpos[ped_q]), 5)})
+        # 2026-11-30 (logging): the live load the landing rule uses (joint torques and angles only) and the applied joint torques
+        pose["live_load_N"] = round(float(live_held_weight(m, d, gff_left, "left")), 3)
+        for i, (aid, _) in enumerate(arm):
+            pose[f"applied_tau_j{i + 1}"] = round(float(d.actuator_force[aid]), 3)
         row = {"t": round(float(d.time), 4), "tick": obs.get("tick") if isinstance(obs, dict) else None,
                "status": "", "current": "",                                   # kept blank as before (see the module docstring)
                "grip_cmd": round(float(d.ctrl[grip_act]), 5), "fing_j1": round(float(d.qpos[fj["openarm_left_finger_joint1"]]), 5),

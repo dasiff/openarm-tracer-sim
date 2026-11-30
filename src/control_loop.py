@@ -1259,7 +1259,9 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             # 2026-11-30 (logging for the VLA dataset, no effect on the control): the applied joint torques of both arms and the live hanging load per hand (the landing rule's estimate)
             rec_torque = np.concatenate([np.asarray(data.actuator_force, float)[arm_act[s]] for s in sides]) if all(len(arm_act[s]) == 7 for s in sides) else None
             rec_load = [live_held_weight(model, data, gff, s) for s in sides]
-            recorder.tick(frame, block, (base_vx, base_vy, base_wz), [grip_force[s] for s in sides], arm_torque=rec_torque, held_load=rec_load)
+            rec_valid = [not (float(np.max(np.abs(data.qvel[arm_vadr[s]]))) > PICK_PLACE_CFG["held_load_valid_speed_rad_s"]
+                              or float(np.max(np.abs(data.qacc[arm_vadr[s]]))) > PICK_PLACE_CFG["held_load_valid_acc_rad_s2"]) for s in sides]     # 2026-11-30: the estimate is valid while no joint of that arm moves fast
+            recorder.tick(frame, block, (base_vx, base_vy, base_wz), [grip_force[s] for s in sides], arm_torque=rec_torque, held_load=rec_load, held_valid=rec_valid)
             recorder.label(frame, status.split("  (")[0] if isinstance(status, str) else status)
         advance(base_vx, base_vy, base_wz, block)
         if recorder is not None:

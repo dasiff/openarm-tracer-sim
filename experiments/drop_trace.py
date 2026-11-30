@@ -164,6 +164,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--sampler-seed", type=int, default=None)
     ap.add_argument("--fullcheck-seed", type=int, default=None)
+    ap.add_argument("--keep-recording", action="store_true", help="copy the episode recording (its chunks, with the arm torques and the held-load flag) into OUT/recording")
     ap.add_argument("--force-stance", nargs=4, type=float, metavar=("X", "Y", "YAW", "PEDESTAL"), default=None,
                     help="one-case diagnosis: the stance is given, not drawn (its full check and dry run must pass)")
     a = ap.parse_args()
@@ -209,6 +210,9 @@ def main():
         w.writeheader()
         w.writerows(rows)
     sel = (task.get("stance_selection") or {}).get("runs", [{}])[0] if task.get("stance_selection") else {}
+    if a.keep_recording and (scratch / "recording").exists():
+        import shutil
+        shutil.copytree(scratch / "recording", out / "recording", dirs_exist_ok=True)
     rec_meta = scratch / "recording" / "meta.json"
     if rec_meta.exists():                                         # the run record's metadata (it carries the stance search's seeds, M354)
         (out / "recording_meta.json").write_text(rec_meta.read_text())

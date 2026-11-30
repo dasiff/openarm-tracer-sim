@@ -89,6 +89,20 @@ class ArmGravityFeedforward:
         fing_act = {s: [mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, f"{s}_gripper_ctrl")] for s in sides}
         return cls(model, arm_act, fing_act, sides)
 
+    def torques_arm_only(self, data):
+        """2026-11-30 (landing detection and logging): the arms' own gravity torques only, without the held-object term, per actuator in self.ids order, at the measured pose.
+        The same numbers as torques() when no held mass is ramped; torques() itself is unchanged."""
+        d, m = self.scratch, self.model
+        d.qpos[:] = data.qpos
+        mujoco.mj_kinematics(m, d)
+        mujoco.mj_comPos(m, d)
+        W = np.zeros((3, m.nv))
+        for b, mass in self.bodies:
+            mujoco.mj_jacBodyCom(m, d, self.jac, None, b)
+            W += mass * self.jac
+        t = -(self.g @ W)
+        return np.array([t[ds].sum() for ds in self.dofs])
+
     def torques(self, data):
         """tau_ff (N m, N for the gripper) of each actuator in `self.ids` at the pose `data.qpos`: the torque that holds the arms' own bodies against gravity."""
         d, m = self.scratch, self.model

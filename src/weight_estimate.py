@@ -131,3 +131,28 @@ def liftoff_estimate(mass_at_detection_kg, rise_m, hand_m_per_kg):
     if not hand_m_per_kg > 0.0:
         raise ValueError(f"lift-off estimate: the hand height per kilogram must be positive, got {hand_m_per_kg!r}")
     return float(mass_at_detection_kg - rise_m / hand_m_per_kg)
+
+
+def live_held_weight(model, data, gff, side):
+    """2026-11-30 (landing detection, logging only in the record): the load (N, positive = hanging down) that the hand of `side` carries, at this tick.
+
+    The same fit as hand_load (the pad centre's vertical Jacobian row), but per tick and without a standstill window: extra torque = applied joint torque minus the arm's own
+    gravity torque (gff.torques_arm_only: no held-object term, so a ramp of the held mass does not enter). The inputs are what the real arm has: the joint angles and the joint
+    torques the motors apply. Nothing here reads an object's mass or a simulation contact force.
+    gff holds the arm(s) it was built for (its `sides`); the left arm's actuators come first, then its gripper, then the right arm's, as in ArmGravityFeedforward.ids.
+    """
+    slots, k = {}, 0
+    for s in gff.sides:
+        slots[s] = list(range(k, k + 7))
+        k += 8
+    idx = slots[side]
+    applied = np.asarray(data.actuator_force, float)[gff.ids[idx]]
+    tau_arm = np.asarray(gff.torques_arm_only(data), float)[idx]
+    extra = applied - tau_arm
+    tcp, pad = gff.pads[side]
+    point = data.xpos[tcp] + data.xmat[tcp].reshape(3, 3) @ pad
+    jac = np.zeros((3, model.nv))
+    mujoco.mj_jac(model, data, jac, None, point, tcp)
+    dofs = [gff.dofs[i][0] for i in idx]
+    jz = jac[2][dofs]
+    return float(jz @ extra / (jz @ jz))

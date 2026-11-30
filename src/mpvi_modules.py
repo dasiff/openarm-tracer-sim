@@ -56,7 +56,7 @@ from src.staging_source import make_staging_source
 from src.task_beaker_hotplate import bench_top_z, check_success
 from src.open_catch import stall_done
 from src.task_config import BEAKER_CFG, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG, WEIGHT_READING_CFG
-from src.weight_estimate import hand_load, reading_status
+from src.weight_estimate import hand_load, live_held_weight, reading_status
 from src.weigh_helper import settle_check
 from src.world_model import SimGroundTruthSource, WorldModel
 
@@ -321,6 +321,40 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         S["phase"] = S["steps"][0]["name"] if S["steps"] else "IDLE"
         print(f"[manipulation] {prim}: " + " -> ".join(s["name"] for s in S["steps"]))
 
+    def landing_update(st, t, u, p_ref):
+        """2026-11-30 (David's decision, M357): the place's DOWN move ends when the beaker has LANDED (the surface carries its weight), not when the hand reaches a height.
+        Landed = the live held load (live_held_weight: the applied joint torques minus the arm's own gravity; no simulation contact force) has dropped by
+        cfg["landing_drop_frac"] of the weighed load for cfg["landing_dwell_s"]. Until then the hand creeps below the target at cfg["place_creep_m_s"], up to
+        cfg["place_floor_m"] below it; at the floor without landing the step fails (no open). Returns (p_ref, landed, problem)."""
+        L = S.get("land")
+        if L is None or L["i"] != S["i"]:
+            w0 = float(hmr.mass_at(model, side, t)) * 9.81                       # the weighed load: the held-mass ramp's value at the start of the place (the reading of the pick)
+            L = S["land"] = {"i": S["i"], "w0": w0, "below_since": None, "landed": False, "t_end": None, "t_landed": None}
+            print(f"[manipulation] place DOWN starts: the weighed load is {w0:.2f} N; the beaker lands when the load drops {100 * cfg['landing_drop_frac']:.0f}% for {cfg['landing_dwell_s']} s")
+        if L["w0"] < 0.05:
+            return p_ref, False, "place DOWN: no weighed load to judge a landing (no weighing reading at the pick)"
+        w = live_held_weight(model, data, gff_arm, side)
+        L["w"] = w
+        if w <= (1.0 - cfg["landing_drop_frac"]) * L["w0"]:
+            if L["below_since"] is None:
+                L["below_since"] = t
+            if t - L["below_since"] >= cfg["landing_dwell_s"]:
+                L["landed"], L["t_landed"] = True, t
+                pz = float(arm.pad_pose(data)[0][2])
+                print(f"[manipulation] place DOWN: LANDED at t={t:.2f} s: the live load {w:.2f} N (weighed {L['w0']:.2f} N); hand z {pz:.4f} m, target z {float(st['target'][2]):.4f} m; the hand holds here, then the gripper opens")
+                return p_ref, True, None
+        else:
+            L["below_since"] = None
+        if u >= 1.0:
+            if L["t_end"] is None:
+                L["t_end"] = t
+            creep = min(cfg["place_floor_m"], cfg["place_creep_m_s"] * (t - L["t_end"]))
+            p_ref = np.asarray(st["target"], float) - np.array([0.0, 0.0, creep])
+            if creep >= cfg["place_floor_m"] - 1e-9:
+                return p_ref, False, (f"place DOWN: the floor ({1000 * cfg['place_floor_m']:.0f} mm below the target) reached without landing "
+                                      f"(the live load {w:.2f} N, weighed {L['w0']:.2f} N)")
+        return p_ref, False, None
+
     def beaker_on_place_surface():
         """2026-11-30 (David approved the behaviour): the beaker's bottom is within cfg["recovery_contact_margin_m"] of the hotplate's top face. Sim ground truth through the
         world model (the beaker's pose and the plate height from the scene); on the real arm the same test uses the perceived beaker height and the plate height from the scene model."""
@@ -428,6 +462,13 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                 p_ref = st["p0"] + st["v0"] * st["T"] * (u - 2 * u * u + u ** 3) + (st["target"] - st["p0"]) * (3 * u * u - 2 * u ** 3)
             else:
                 p_ref = st["p0"] + (st["target"] - st["p0"]) * s
+            is_landing_down = st["name"] == "DOWN" and S["ctx"].get("primitive") == "place"
+            landed_now = False
+            if is_landing_down:                                          # 2026-11-30 (M357): the place's DOWN ends at landing; below the target it creeps to the floor
+                p_ref, landed_now, problem = landing_update(st, t, u, p_ref)
+                if problem:
+                    fail(problem)
+                    return None
             R_ref = st["slerp"](s).as_matrix()
             TRACE[side]["ref"] = p_ref.copy()
             PLAN_TRACE[side].update(p=p_ref.copy(), R=R_ref.copy())                             # logging only (M263)
@@ -448,10 +489,13 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             v_pad = (p - prev[1]) / (t - prev[0]) if prev is not None and t > prev[0] else np.zeros(3)      # M200: the pad's speed now (m/s)
             S["pad_prev"] = (t, p.copy())
             nxt = S["steps"][S["i"] + 1] if S["i"] + 1 < len(S["steps"]) else None
-            if u >= 1.0 and cfg["blend_radius_m"] > 0 and err < cfg["blend_radius_m"] and nxt is not None and nxt["kind"] == "move":
+            if is_landing_down:
+                if landed_now:
+                    advance = True                                     # 2026-11-30 (M357): the place's DOWN ends at landing (the surface carries the weight); the open follows
+            elif u >= 1.0 and cfg["blend_radius_m"] > 0 and err < cfg["blend_radius_m"] and nxt is not None and nxt["kind"] == "move":
                 advance = True                                         # M200: within the blend radius the next move starts now, at the current pad speed (no stop, no ramp)
                 S["blend_v"], S["blend_handover"] = v_pad, True
-            elif u >= 1.0 and err < (cfg["place_down_tol_m"] if (st["name"] == "DOWN" and S["ctx"].get("primitive") == "place") else cfg["tol_m"]) and ang < cfg["tol_rad"] and settled(t, cfg["settle_dwell_s"]):   # place DOWN has its own settle tolerance (decision M303); every other move uses tol_m
+            elif u >= 1.0 and err < cfg["tol_m"] and ang < cfg["tol_rad"] and settled(t, cfg["settle_dwell_s"]):   # every other move uses tol_m (the place's DOWN has its own landing rule, above)
                 advance = True
             elif el > cfg["timeout_factor"] * st["T"] + cfg["timeout_extra_s"]:
                 fail(f"{st['name']}: not reached after {el:.1f} s: {1000 * err:.1f} mm and {math.degrees(ang):.1f} deg from the waypoint")

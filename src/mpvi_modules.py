@@ -323,10 +323,10 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
 
     def move_class(st, primitive):
         """2026-11-30 (M360): the stop-tolerance class of a move. place DOWN: landing cues only (no distance rule). The pick's approach (OVER, DOWN, IN): 5 mm.
-        Every other move (the place's OVER, LIFT, BACK, HOME; the pick's UP, BACK, HOME; the recovery's BACK and HOME): a transit move, 15 mm."""
+        Every other move (the pick's OVER, UP, BACK, HOME; the place's OVER, LIFT, BACK, HOME; the recovery's BACK and HOME): a transit move, 15 mm."""
         if primitive == "place" and st["name"] == "DOWN":
             return "place_down"
-        if primitive == "pick" and st["name"] in ("OVER", "DOWN", "IN"):
+        if primitive == "pick" and st["name"] in ("DOWN", "IN"):          # 2026-11-30 (David): the pick's OVER is a transit move (15 mm)
             return "pick"
         return "transit"
 

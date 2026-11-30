@@ -29,8 +29,10 @@ from src.task_config import EPISODE_CFG, PICK_PLACE_CFG, SUCCESS_CFG, STAGING_CF
 
 def make_pipeline_task(plan=BEAKER_ON_HOTPLATE_PLAN, task_cfg=TASK_CFG, staging_cfg=STAGING_CFG, episode_cfg=EPISODE_CFG, success_cfg=SUCCESS_CFG, arm="left",
                        operator=None, search=None, stop_on_disagreement=False, checker="oracle", vlm_caller=None, drop_monitor=True, orch_cfg=None, grip_force=None, module_hook=None, instruction=None, manipulation="scripted", mock_stats_path=None,
-                       run_dir=None):
+                       run_dir=None, stance_seed=None):
     """Packages the pipeline as a task for the generic episode runner.
+
+        stance_seed (int or None): the stance sampler's seed (2026-11-30, logging and reproduction only). None: the clock, as before.
 
     Args:
         plan (dict): The plan in the paper's segment format. Defaults to the hand-written beaker-on-hotplate plan.
@@ -66,7 +68,7 @@ def make_pipeline_task(plan=BEAKER_ON_HOTPLATE_PLAN, task_cfg=TASK_CFG, staging_
         raise ValueError("checker is 'oracle' or 'vlm' (the latter needs vlm_caller)")
     tagged = postprocess(plan, stop_on_disagreement)
     from src.stance_select import StanceSelectionError, apply_stance_selection       # the stance of the plan's first run comes from the inverse-reach region and the full check (M175, M178, M179)
-    sel = apply_stance_selection(tagged, task_cfg, run_dir=run_dir)
+    sel = apply_stance_selection(tagged, task_cfg, run_dir=run_dir, seed=stance_seed)
     stance_report = sel["report"]
     if not sel["ok"]:
         raise StanceSelectionError(sel["stop"])

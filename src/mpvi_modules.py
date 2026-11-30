@@ -374,6 +374,8 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         if load_fire or block_fire:
             cue = "load" if load_fire and not block_fire else ("blocked" if block_fire and not load_fire else ("load" if (L["t_load"] or t) <= (L["t_block"] or t) else "blocked"))
             L["landed"], L["t_landed"], L["cue"] = True, t, cue
+            if cfg["landing_ramp_out_s"] != cfg["held_mass_ramp_s"]:                    # 2026-11-30 (item 4): the ramp-out that starts at landing takes landing_ramp_out_s (the open catch then finds the same target and changes nothing)
+                hmr.set_target(model, side, 0.0, t, S.get("tick", -1), dur=cfg["landing_ramp_out_s"])
             print(f"[manipulation] place DOWN: LANDED at t={t:.2f} s, first cue: {cue} (load cue at {L['t_load']}, blocked cue at {L['t_block']}); "
                   f"live load {w:.2f} N (weighed {L['w0']:.2f} N); hand z {pz:.4f} m, target z {float(st['target'][2]):.4f} m; the hand holds here, then the gripper opens")
             return pm, True, None

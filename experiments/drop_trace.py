@@ -36,6 +36,7 @@ OLD_COLUMNS = ["t", "tick", "status", "current", "grip_cmd", "fing_j1", "fing_j2
                "beaker_x", "beaker_y", "beaker_z", "beaker_tilt_deg", "arm_err_max_rad"]
 NEW_COLUMNS = ["segment_status", "fA_normal_N", "fA_tangential_N", "fB_normal_N", "fB_tangential_N", "beaker_touch", "arm_contacts",
                "left_q1", "left_q2", "left_q3", "left_q4", "left_q5", "left_q6", "left_q7", "hand_tcp_x", "hand_tcp_y", "hand_tcp_z", "pedestal_m",
+               "track_err_j1", "track_err_j2", "track_err_j3", "track_err_j4", "track_err_j5", "track_err_j6", "track_err_j7",
                "live_load_N", "applied_tau_j1", "applied_tau_j2", "applied_tau_j3", "applied_tau_j4", "applied_tau_j5", "applied_tau_j6", "applied_tau_j7"]
 FINGER_BODIES = {"fA": "openarm_left_left_finger", "fB": "openarm_left_right_finger"}          # the two finger bodies of the left gripper
 ARM_GROUPS = {"forearm": ["openarm_left_link3", "openarm_left_link4"], "wrist": ["openarm_left_link5", "openarm_left_link6", "openarm_left_link7"],
@@ -105,6 +106,10 @@ def make_trace(m, d, task_holder):
                      "pedestal_m": round(float(d.qpos[ped_q]), 5)})
         # 2026-11-30 (logging): the live load the landing rule uses (joint torques and angles only) and the applied joint torques
         pose["live_load_N"] = round(float(live_held_weight(m, d, gff_left, "left")), 3)
+        # 2026-11-30 (item 4): the tracking error the controller has, commanded minus measured, after removing the feedforward offset (ctrl - q - tau_ff / kp)
+        tau_ff = np.asarray(gff_left.torques(d), float)[:7]
+        for i, (aid, qadr_) in enumerate(arm):
+            pose[f"track_err_j{i + 1}"] = round(float(d.ctrl[aid] - d.qpos[qadr_] - tau_ff[i] / gff_left.kp[i]), 5)
         for i, (aid, _) in enumerate(arm):
             pose[f"applied_tau_j{i + 1}"] = round(float(d.actuator_force[aid]), 3)
         row = {"t": round(float(d.time), 4), "tick": obs.get("tick") if isinstance(obs, dict) else None,
@@ -166,11 +171,14 @@ def main():
     ap.add_argument("--fullcheck-seed", type=int, default=None)
     ap.add_argument("--only-blocked-cue", action="store_true", help="TEST: the load cue is disabled, so the blocked cue alone can land the beaker")
     ap.add_argument("--only-load-cue", action="store_true", help="TEST: the blocked cue is disabled, so the load cue alone can land the beaker")
+    ap.add_argument("--landing-ramp-out-s", type=float, default=None, help="TEST: the held-mass ramp-out that starts at landing (default: the config value)")
     ap.add_argument("--keep-recording", action="store_true", help="copy the episode recording (its chunks, with the arm torques and the held-load flag) into OUT/recording")
     ap.add_argument("--force-stance", nargs=4, type=float, metavar=("X", "Y", "YAW", "PEDESTAL"), default=None,
                     help="one-case diagnosis: the stance is given, not drawn (its full check and dry run must pass)")
     a = ap.parse_args()
     from src.task_config import PICK_PLACE_CFG as _PPC
+    if a.landing_ramp_out_s is not None:
+        _PPC["landing_ramp_out_s"] = a.landing_ramp_out_s
     if a.only_blocked_cue:
         _PPC["landing_load_cue"] = False
     if a.only_load_cue:

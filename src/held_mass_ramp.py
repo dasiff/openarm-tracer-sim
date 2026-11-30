@@ -99,7 +99,7 @@ def stop_rate(model, side, t):
     rec.update(start=m, target=m, t0=float(t), now=m, rate=None)
 
 
-def set_target(model, side, target_kg, t, tick):
+def set_target(model, side, target_kg, t, tick, dur=None):
     """Sets the target mass (kg) of one side at simulation time t (s) on tick `tick`.
 
     A target equal to the current one changes nothing. A new target while a ramp runs restarts it from the current mass, over the full duration, and prints one line (M219).
@@ -112,7 +112,7 @@ def set_target(model, side, target_kg, t, tick):
         print(f"[held mass ramp] retarget at tick {tick}: old target {rec['target']:.3f} kg, new target {float(target_kg):.3f} kg "
               f"(restart from {cur:.3f} kg over {PICK_PLACE_CFG['held_mass_ramp_s']:g} s)")
     changing = (rec is not None and rec["changing"]) or (float(target_kg) == 0.0 and cur > 0.0)     # M226 c: a ramp out of a held mass starts the freeze
-    RAMP.setdefault(id(model), {})[side] = {"start": cur, "target": float(target_kg), "t0": float(t), "dur": float(PICK_PLACE_CFG["held_mass_ramp_s"]), "now": cur,
+    RAMP.setdefault(id(model), {})[side] = {"start": cur, "target": float(target_kg), "t0": float(t), "dur": float(PICK_PLACE_CFG["held_mass_ramp_s"] if dur is None else dur), "now": cur,
                                              "rate": None, "changing": changing}
 
 

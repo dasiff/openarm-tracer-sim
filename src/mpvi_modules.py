@@ -329,28 +329,29 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         L = S.get("land")
         if L is None or L["i"] != S["i"]:
             w0 = float(hmr.mass_at(model, side, t)) * 9.81                       # the weighed load: the held-mass ramp's value at the start of the place (the reading of the pick)
-            L = S["land"] = {"i": S["i"], "w0": w0, "below_since": None, "landed": False, "t_end": None, "t_landed": None}
+            L = S["land"] = {"i": S["i"], "w0": w0, "win": [], "landed": False, "t_end": None, "t_landed": None}
             print(f"[manipulation] place DOWN starts: the weighed load is {w0:.2f} N; the beaker lands when the load drops {100 * cfg['landing_drop_frac']:.0f}% for {cfg['landing_dwell_s']} s")
         if L["w0"] < 0.05:
             return p_ref, False, "place DOWN: no weighed load to judge a landing (no weighing reading at the pick)"
         w = live_held_weight(model, data, gff_arm, side)
         L["w"] = w
-        if w <= (1.0 - cfg["landing_drop_frac"]) * L["w0"]:
-            if L["below_since"] is None:
-                L["below_since"] = t
-            if t - L["below_since"] >= cfg["landing_dwell_s"]:
-                L["landed"], L["t_landed"] = True, t
-                pz = float(arm.pad_pose(data)[0][2])
-                print(f"[manipulation] place DOWN: LANDED at t={t:.2f} s: the live load {w:.2f} N (weighed {L['w0']:.2f} N); hand z {pz:.4f} m, target z {float(st['target'][2]):.4f} m; the hand holds here, then the gripper opens")
-                return p_ref, True, None
-        else:
-            L["below_since"] = None
+        win = [(tt, ww) for tt, ww in L.get("win", []) + [(t, w)] if t - tt <= cfg["landing_dwell_s"] + 0.02]   # the last landing_dwell_s of live loads (a window mean: the measured torque is noisy)
+        L["win"] = win
+        mean_w = float(np.mean([ww for _, ww in win]))
+        full = t - win[0][0] >= cfg["landing_dwell_s"] - 0.01        # the window covers the dwell (a tick is about 7 ms)
+        if full and mean_w <= (1.0 - cfg["landing_drop_frac"]) * L["w0"]:
+            L["landed"], L["t_landed"] = True, t
+            pm = np.asarray(arm.pad_pose(data)[0], float)                  # hold where the hand is now (the creep is not pushed on)
+            pz = float(pm[2])
+            print(f"[manipulation] place DOWN: LANDED at t={t:.2f} s: the live load {w:.2f} N (weighed {L['w0']:.2f} N); hand z {pz:.4f} m, target z {float(st['target'][2]):.4f} m; the hand holds here, then the gripper opens")
+            return pm, True, None
         if u >= 1.0:
             if L["t_end"] is None:
                 L["t_end"] = t
             creep = min(cfg["place_floor_m"], cfg["place_creep_m_s"] * (t - L["t_end"]))
             p_ref = np.asarray(st["target"], float) - np.array([0.0, 0.0, creep])
-            if creep >= cfg["place_floor_m"] - 1e-9:
+            # the floor counts as reached only when the MEASURED hand is there (a beaker resting on the plate can stop the hand above it)
+            if creep >= cfg["place_floor_m"] - 1e-9 and float(arm.pad_pose(data)[0][2]) <= float(st["target"][2]) - cfg["place_floor_m"] + 0.003:
                 return p_ref, False, (f"place DOWN: the floor ({1000 * cfg['place_floor_m']:.0f} mm below the target) reached without landing "
                                       f"(the live load {w:.2f} N, weighed {L['w0']:.2f} N)")
         return p_ref, False, None
@@ -492,6 +493,9 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             if is_landing_down:
                 if landed_now:
                     advance = True                                     # 2026-11-30 (M357): the place's DOWN ends at landing (the surface carries the weight); the open follows
+                elif el > cfg["timeout_factor"] * st["T"] + cfg["timeout_extra_s"]:
+                    fail(f"{st['name']}: no landing within {el:.1f} s (the hand stopped at {1000 * err:.1f} mm from the target): place failed, no open")
+                    return None
             elif u >= 1.0 and cfg["blend_radius_m"] > 0 and err < cfg["blend_radius_m"] and nxt is not None and nxt["kind"] == "move":
                 advance = True                                         # M200: within the blend radius the next move starts now, at the current pad speed (no stop, no ramp)
                 S["blend_v"], S["blend_handover"] = v_pad, True

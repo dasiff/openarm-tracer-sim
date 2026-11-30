@@ -164,10 +164,17 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--sampler-seed", type=int, default=None)
     ap.add_argument("--fullcheck-seed", type=int, default=None)
+    ap.add_argument("--only-blocked-cue", action="store_true", help="TEST: the load cue is disabled, so the blocked cue alone can land the beaker")
+    ap.add_argument("--only-load-cue", action="store_true", help="TEST: the blocked cue is disabled, so the load cue alone can land the beaker")
     ap.add_argument("--keep-recording", action="store_true", help="copy the episode recording (its chunks, with the arm torques and the held-load flag) into OUT/recording")
     ap.add_argument("--force-stance", nargs=4, type=float, metavar=("X", "Y", "YAW", "PEDESTAL"), default=None,
                     help="one-case diagnosis: the stance is given, not drawn (its full check and dry run must pass)")
     a = ap.parse_args()
+    from src.task_config import PICK_PLACE_CFG as _PPC
+    if a.only_blocked_cue:
+        _PPC["landing_load_cue"] = False
+    if a.only_load_cue:
+        _PPC["landing_blocked_cue"] = False
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     global stance_forced

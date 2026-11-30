@@ -445,6 +445,8 @@ PICK_PLACE_CFG = {
     "hand_stall_dwell_s": 2.0,                       # PROPOSAL (M358): s, both hold this long; decision for David
     "held_load_valid_speed_rad_s": 0.1,              # PROPOSAL (2026-11-30, record flag held_load_valid): rad/s, a joint above this makes the held-load estimate invalid for that arm; decision for David
     "held_load_valid_acc_rad_s2": 1.0,               # PROPOSAL (same): rad/s^2, likewise for the joint accelerations
+    "landing_load_cue": True,                        # TEST ONLY (2026-11-30, landing_cue_test): False disables the load cue so the blocked cue lands alone; production keeps True
+    "landing_blocked_cue": True,                     # TEST ONLY (same): False disables the blocked cue so the load cue lands alone; production keeps True
     "place_floor_m": 0.015,                          # PROPOSAL (2026-11-30, landing-based place, M357): m, the place DOWN may go this far below its target before it gives up (the floor); decision for David
     "landing_drop_frac": 0.70,                       # PROPOSAL (M357): the place is landed when the live held load has dropped by this fraction of the weighed load; decision for David
     "landing_dwell_s": 0.2,                          # PROPOSAL (M357): s, the drop must hold this long; decision for David

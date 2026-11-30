@@ -352,7 +352,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         L["win"] = win
         mean_w = float(np.mean([ww for _, ww in win]))
         full = t - win[0][0] >= cfg["landing_dwell_s"] - 0.01        # the window covers the dwell (a tick is about 7 ms)
-        load_fire = full and mean_w <= (1.0 - cfg["landing_drop_frac"]) * L["w0"]
+        load_fire = cfg["landing_load_cue"] and full and mean_w <= (1.0 - cfg["landing_drop_frac"]) * L["w0"]
         if load_fire and L["t_load"] is None:
             L["t_load"] = t
         pm = np.asarray(arm.pad_pose(data)[0], float)                  # the measured pad (the hand's position from the measured joints)
@@ -368,7 +368,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         cmd_z = float(p_ref[2])
         blocked_now = u >= 1.0 and abs(vz) < cfg["landing_block_speed_m_s"] and (pz - cmd_z) > cfg["landing_block_gap_m"]
         L["blk_since"] = (L["blk_since"] if L["blk_since"] is not None else t) if blocked_now else None
-        block_fire = L["blk_since"] is not None and t - L["blk_since"] >= cfg["landing_block_dwell_s"] - 0.01
+        block_fire = cfg["landing_blocked_cue"] and L["blk_since"] is not None and t - L["blk_since"] >= cfg["landing_block_dwell_s"] - 0.01
         if block_fire and L["t_block"] is None:
             L["t_block"] = t
         if load_fire or block_fire:

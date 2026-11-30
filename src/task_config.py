@@ -438,6 +438,9 @@ PICK_PLACE_CFG = {
     "hand_stall_err_m": 0.010,                       # PROPOSAL (M358, the 2026-11-30 correction): m, the stall backstop: the hand (from the measured joints) is more than this from the segment's waypoint; decision for David
     "hand_stall_speed_m_s": 0.002,                   # PROPOSAL (M358): m/s, the hand moves slower than this; decision for David
     "hand_stall_dwell_s": 2.0,                       # PROPOSAL (M358): s, both hold this long; decision for David
+    "landing_block_speed_m_s": 0.002,                # PROPOSAL (M360): m/s, the blocked cue: the measured hand moves slower than this; decision for David
+    "landing_block_gap_m": 0.003,                    # PROPOSAL (M360): m, the blocked cue: the measured hand is this far above the commanded hand; decision for David
+    "landing_block_dwell_s": 0.2,                    # PROPOSAL (M360): s, the blocked cue holds this long; decision for David
     "place_floor_m": 0.015,                          # PROPOSAL (2026-11-30, landing-based place, M357): m, the place DOWN may go this far below its target before it gives up (the floor); decision for David
     "landing_drop_frac": 0.70,                       # PROPOSAL (M357): the place is landed when the live held load has dropped by this fraction of the weighed load; decision for David
     "landing_dwell_s": 0.2,                          # PROPOSAL (M357): s, the drop must hold this long; decision for David

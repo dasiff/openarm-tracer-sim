@@ -504,6 +504,16 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             elif el > cfg["timeout_factor"] * st["T"] + cfg["timeout_extra_s"]:
                 fail(f"{st['name']}: not reached after {el:.1f} s: {1000 * err:.1f} mm and {math.degrees(ang):.1f} deg from the waypoint")
                 return None
+            if not advance:                                            # 2026-11-30 (M358): the stall backstop. The hand (from the MEASURED joints) is far from the waypoint and not moving
+                speed = float(np.linalg.norm(v_pad))                  # for stall_dwell_s: a stall (the existing recovery runs; the segment is failed). The commanded-minus-measured joint error is NOT used (it holds the feedforward offset).
+                if err > cfg["hand_stall_err_m"] and speed < cfg["hand_stall_speed_m_s"]:
+                    if S.get("stall") is None or S["stall"][0] != S["i"]:
+                        S["stall"] = (S["i"], t)
+                    if t - S["stall"][1] >= cfg["hand_stall_dwell_s"]:
+                        fail(f"STALL: {st['name']}: the hand has not moved for {t - S['stall'][1]:.1f} s and is {1000 * err:.1f} mm from its waypoint (the stall backstop; the recovery runs)")
+                        return None
+                else:
+                    S["stall"] = None
             out = command()
         elif kind == "joints":
             u = min(el / st["T"], 1.0)

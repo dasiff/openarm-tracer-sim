@@ -435,6 +435,9 @@ PICK_PLACE_CFG = {
     "min_move_s": 1.0,  # s: the shortest duration of a waypoint move [row M112 PENDING David: no decision recorded]
     "blend_radius_m": 0.020,               # m: within this distance of a move's waypoint (at the end of its time law) the next move starts at once, at the pad's current speed, instead of stopping; only between two moves of one skill (the last move before a gripper step keeps the strict stop). 0 turns it off (David 2026-10-29: "at 20 mm we can start blending into the next movement starting at current speed") [row M200]
     "stall_speed_m_s": 0.002, "stall_dwell_s": 0.3,  # m/s and s: the fingers count as stopped when slower than 0.002 m/s for 0.3 s; chosen so the gripper event fires once the grip has settled and the image is not taken mid-motion (row M020) [row M020]
+    "hand_stall_err_m": 0.010,                       # PROPOSAL (M358, the 2026-11-30 correction): m, the stall backstop: the hand (from the measured joints) is more than this from the segment's waypoint; decision for David
+    "hand_stall_speed_m_s": 0.002,                   # PROPOSAL (M358): m/s, the hand moves slower than this; decision for David
+    "hand_stall_dwell_s": 2.0,                       # PROPOSAL (M358): s, both hold this long; decision for David
     "place_floor_m": 0.015,                          # PROPOSAL (2026-11-30, landing-based place, M357): m, the place DOWN may go this far below its target before it gives up (the floor); decision for David
     "landing_drop_frac": 0.70,                       # PROPOSAL (M357): the place is landed when the live held load has dropped by this fraction of the weighed load; decision for David
     "landing_dwell_s": 0.2,                          # PROPOSAL (M357): s, the drop must hold this long; decision for David

@@ -620,7 +620,11 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
                 hold_qpos_targets[fing_act[s]] = g
                 moved += fing_act[s]
             if interpolate and moved:                       # a new ramp from where the ctrl is now to the new target
-                ramp_from[moved], ramp_k[moved], ramp_len[moved] = last_ctrl[moved], 0.0, cmd.get("period_steps", steps_per_frame)
+                idx = np.asarray(moved, int)
+                # 2026-11-30 (David, approved): the hold re-send (cmd["continue_ramp"]) does not restart a ramp still in progress; it keeps the source's ramp
+                fresh = np.ones(len(idx), bool) if not cmd.get("continue_ramp") else ~(ramp_k[idx] < ramp_len[idx])
+                fi = idx[fresh]
+                ramp_from[fi], ramp_k[fi], ramp_len[fi] = last_ctrl[fi], 0.0, cmd.get("period_steps", steps_per_frame)
             for s, F in cmd.get("gripper_force", {}).items():
                 grip_force[s] = ceiling if F is None else F
 
@@ -1230,6 +1234,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
                 for s_, q_ in hcmd["arm_targets"].items():
                     sag[s_].observe(np.array(q_, float), data.time, False)
             if hcmd is not None:
+                hcmd["continue_ramp"] = True                  # 2026-11-30 (David): a ramp in progress continues (see apply_cmd)
                 apply_cmd(hcmd)
         if sf_plugin is not None and sf_plugin.take_override():       # Part 2: braking had to exceed the bridge limits
             bridge_override(frame)

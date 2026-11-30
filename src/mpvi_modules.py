@@ -321,6 +321,15 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         S["phase"] = S["steps"][0]["name"] if S["steps"] else "IDLE"
         print(f"[manipulation] {prim}: " + " -> ".join(s["name"] for s in S["steps"]))
 
+    def move_class(st, primitive):
+        """2026-11-30 (M360): the stop-tolerance class of a move. place DOWN: landing cues only (no distance rule). The pick's approach (OVER, DOWN, IN): 5 mm.
+        Every other move (the place's OVER, LIFT, BACK, HOME; the pick's UP, BACK, HOME; the recovery's BACK and HOME): a transit move, 15 mm."""
+        if primitive == "place" and st["name"] == "DOWN":
+            return "place_down"
+        if primitive == "pick" and st["name"] in ("OVER", "DOWN", "IN"):
+            return "pick"
+        return "transit"
+
     def landing_update(st, t, u, p_ref):
         """2026-11-30 (David, M357; second cue M360): the place's DOWN move ends when the beaker has LANDED (the surface carries its weight).
         Two cues, from signals a real arm has (joint angles and motor torques only; no simulation contact force):
@@ -522,16 +531,24 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             elif el > cfg["timeout_factor"] * st["T"] + cfg["timeout_extra_s"]:
                 fail(f"{st['name']}: not reached after {el:.1f} s: {1000 * err:.1f} mm and {math.degrees(ang):.1f} deg from the waypoint")
                 return None
-            if not advance:                                            # 2026-11-30 (M358): the stall backstop. The hand (from the MEASURED joints) is far from the waypoint and not moving
-                speed = float(np.linalg.norm(v_pad))                  # for stall_dwell_s: a stall (the existing recovery runs; the segment is failed). The commanded-minus-measured joint error is NOT used (it holds the feedforward offset).
-                if err > cfg["hand_stall_err_m"] and speed < cfg["hand_stall_speed_m_s"]:
-                    if S.get("stall") is None or S["stall"][0] != S["i"]:
-                        S["stall"] = (S["i"], t)
-                    if t - S["stall"][1] >= cfg["hand_stall_dwell_s"]:
-                        fail(f"STALL: {st['name']}: the hand has not moved for {t - S['stall'][1]:.1f} s and is {1000 * err:.1f} mm from its waypoint (the stall backstop; the recovery runs)")
-                        return None
+            if not advance:                                            # 2026-11-30 (M358, replaced by M360): the hand (from the MEASURED joints) has stopped (speed below hand_stall_speed_m_s)
+                cls = move_class(st, S["ctx"].get("primitive"))       # 'place_down' | 'pick' | 'transit' (see move_class)
+                if float(np.linalg.norm(v_pad)) < cfg["hand_stall_speed_m_s"]:
+                    if S.get("stopped") is None or S["stopped"][0] != S["i"]:
+                        S["stopped"] = (S["i"], t)
                 else:
-                    S["stall"] = None
+                    S["stopped"] = None
+                if S.get("stopped") is not None and S["stopped"][0] == S["i"]:
+                    stopped_for = t - S["stopped"][1]
+                    tol = None if cls == "place_down" else (cfg["stop_tol_pick_m"] if cls == "pick" else cfg["stop_tol_transit_m"])
+                    if tol is not None and stopped_for >= cfg["stop_dwell_s"] and u >= 1.0 and err <= tol and ang < cfg["tol_rad"]:
+                        advance = True                                 # stopped short, but within the move's stop tolerance: accepted (logged with its distance)
+                        print(f"[manipulation] {st['name']} ({cls}): stopped {1000 * err:.1f} mm short of its waypoint, within the {1000 * tol:.0f} mm stop tolerance: accepted")
+                        S.setdefault("stop_events", []).append({"t": round(t, 3), "segment": S["i"], "name": st["name"], "class": cls, "distance_mm": round(1000 * err, 2), "tolerance_mm": round(1000 * tol, 1)})
+                    elif stopped_for >= cfg["hand_stall_dwell_s"]:
+                        fail(f"STALL: {st['name']} ({cls}): the hand has stopped for {stopped_for:.1f} s, {1000 * err:.1f} mm from its waypoint"
+                             + (f", outside the {1000 * tol:.0f} mm stop tolerance" if tol is not None else ", before a landing (the load has not dropped)") + "; the recovery runs")
+                        return None
             out = command()
         elif kind == "joints":
             u = min(el / st["T"], 1.0)

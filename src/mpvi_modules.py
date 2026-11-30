@@ -321,6 +321,15 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         S["phase"] = S["steps"][0]["name"] if S["steps"] else "IDLE"
         print(f"[manipulation] {prim}: " + " -> ".join(s["name"] for s in S["steps"]))
 
+    def beaker_on_place_surface():
+        """2026-11-30 (David approved the behaviour): the beaker's bottom is within cfg["recovery_contact_margin_m"] of the hotplate's top face. Sim ground truth through the
+        world model (the beaker's pose and the plate height from the scene); on the real arm the same test uses the perceived beaker height and the plate height from the scene model."""
+        obj = S["ctx"].get("obj")
+        if obj is None:
+            return False
+        bottom = float(world.object_pose(obj)["position"][2])                 # the beaker's body origin is its base
+        return bottom <= plate_top_z(model, data) + cfg["recovery_contact_margin_m"]
+
     def recover():
         """Begins the recovery of a failed step: the failing arm goes back to its zombie pose (the home pose), nothing else moves (the other arm is not commanded).
 
@@ -359,7 +368,12 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             back = p.copy()
             back[:2] -= a[:2] * cfg["retreat_m"]
         hp_pose, hR = home_pad_pose()
-        steps = [] if world.held_by(side) else [{"kind": "open", "name": "OPEN"}]
+        held = world.held_by(side)
+        on_surface = failed_prim == "place" and held and beaker_on_place_surface()
+        if on_surface:
+            print("[manipulation] recover: the beaker rests on the hotplate: the gripper opens first, then the retract")
+        # the hand keeps its grip when it holds the beaker in the air (as before); a beaker resting on the place surface is released first (2026-11-30)
+        steps = [] if (held and not on_surface) else [{"kind": "open", "name": "OPEN"}]
         S["steps"] = steps + [move("BACK", back, cfg["slow_speed_m_s"], R), move("HOME", hp_pose, cfg["speed_m_s"], hR), {"kind": "joints", "name": "HOME"}]
         S["phase"] = S["steps"][0]["name"]
         print(f"[manipulation] recover (zombie pose): " + " -> ".join(s["name"] for s in S["steps"]))

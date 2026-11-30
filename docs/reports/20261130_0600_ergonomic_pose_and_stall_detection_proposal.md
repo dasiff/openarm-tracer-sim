@@ -136,3 +136,10 @@ Recording this needs no change to the search's behaviour: the measures are compu
 - Force ranges (N·m): 40, 40, 27, 27, 7, 7, 7; kp: 70, 70, 70, 60, 10, 10, 10; beaker mass 0.2 kg.
 - Stall rule check: stall traces `scratchpad/stall/fail2/stall.csv` and `contrast2/stall.csv`; drop traces above.
 - Sag sweep: 4,000 random joint configurations within the joint limits, seed 1.
+
+
+## Dated correction, 2026-11-30 (later the same day)
+
+- **The 85–125 mm "static droop" was computed without the gravity feedforward.** The feedforward supplies the arm's own gravity torque (it matches the model's gravity term to 0.01 N·m), so the uncompensated number is not what the sag layer has to correct. With the feedforward, the arm's own gravity is cancelled, and the remaining offset is the held-mass term alone, about 0.012 rad at the shoulder (a few millimetres at the hand). That is well below the 40 mm sag cap.
+- **The cap decision stands.** The sag cap stays at 40 mm and 100 mrad (David, 2026-11-30). The corrected analysis supports it.
+- **The stall-detection rule proposed here is superseded.** It measured commanded-minus-measured error, which includes the feedforward offset. The adopted rule is the hand-to-waypoint one (M358), and the per-move stop tolerances (M360).

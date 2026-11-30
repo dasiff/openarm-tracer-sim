@@ -115,3 +115,13 @@ The bridge's smallest shrink factor (0.082) occurred before the window and is th
 - Scratchpad (outside the repo): stall traces `scratchpad/stall/fail2/stall.csv`, `scratchpad/stall/contrast2/stall.csv`; byte-check traces `scratchpad/recovery/base_default/trace.csv` (before), `scratchpad/recovery/after_default/trace.csv` (after), `scratchpad/fix/cmp3/contrast/trace.csv` (contrast before), `scratchpad/recovery/after_contrast/trace.csv` (after), forced after-fix trace `scratchpad/recovery/after_forced_fail/trace.csv`.
 - Force ranges (N·m), `j1`–`j7`: 40, 40, 27, 27, 7, 7, 7. Position gains kp: 70, 70, 70, 60, 10, 10, 10.
 - Bridge counters: `control_loop.BRIDGE_CLAMP` and `BRIDGE_SHRINK` (module-level).
+
+
+## Dated correction, 2026-11-30 (later the same day)
+
+The item 1 numbers above stand (the sag correction, the motor use, the bridge and the filter). Two conclusions are wrong:
+
+- **The "0.13 rad steady error under load" is the gravity feedforward offset, not a tracking error.** The logged `ctrl − q` includes the feedforward term `tau_ff / kp` (about −9.4 N·m / 70 ≈ −0.13 rad on the shoulder). The true tracking error, commanded position minus measured position after removing the feedforward, is at most 0.017 rad on every joint in both runs (see the torque breakdown, 2026-11-30).
+- **The stall was a commanded-pose stop, not a servo droop.** The commanded pose stopped about 6.6 mm above the DOWN waypoint, and the servo followed it. The waypoint itself was reachable (about 2 mm above the lowest pad height possible with the beaker on the plate).
+
+The "stall-window" numbers in the tables are correct as logged; only their interpretation above is corrected.

@@ -51,7 +51,7 @@ def check(name, ok, detail=""):
 _sim = {}
 
 
-def run(script_sources, mode, frames, out, owners="script"):
+def run(script_sources, mode, frames, out, owners="script", sag=True):
     """Runs `frames` ticks with the given sources and target mode, recording to `out`; returns (recording, model).
 
     One model is built and reused (a model with cameras takes about 1.4 GB of memory); the data is reset for each run. `owners` is the
@@ -66,7 +66,13 @@ def run(script_sources, mode, frames, out, owners="script"):
     # interpolation of the ctrl itself, so the bridge is turned off here, explicitly, for this test only (through the config, not src/).
     cfg = {"spawn_pos": SPAWN, "cameras": False, "target_mode": mode, "routes": routes, "bench_frames": frames, "record_run": str(out),
            "record_meta": {"model": {"kind": "scene", "scene": SCENE}}, "command_bridge": {"enabled": False}}
-    run_loop(model, data, script_sources, cfg, viewer=None)
+    from src.task_config import SAG_LAYER_CFG                     # 2026-11-30 (David): the ramp-shape checks run with the sag layer OFF (they test the interpolation alone); the rest keep its default
+    was = SAG_LAYER_CFG["enabled"]
+    SAG_LAYER_CFG["enabled"] = bool(sag)
+    try:
+        run_loop(model, data, script_sources, cfg, viewer=None)
+    finally:
+        SAG_LAYER_CFG["enabled"] = was
     return load_recording(out), model
 
 
@@ -91,7 +97,7 @@ def ramp_case(tmp):
               45: {"mode": "arms", "arm_targets": {"left": [0, 0, base_targets[2], 0, 0, 0, 0]}}}
 
     print("\n1. interpolate, source at 30 Hz: a linear ramp over 25 physics steps")
-    rec, model = run({"script": scripted(events, hz=30)}, "interpolate", 80, tmp / "i30")
+    rec, model = run({"script": scripted(events, hz=30)}, "interpolate", 80, tmp / "i30", sag=False)
     j3 = left_joint3(model)
     c = rec["ctrl"][:, :, j3].reshape(-1)                # one value per physics step
     s0 = 20 * STEPS
@@ -104,16 +110,17 @@ def ramp_case(tmp):
     s1 = 45 * STEPS
     exp2 = T1 + (base_targets[2] - T1) * (np.arange(1, 26) / 25.0)
     check("the second command ramps from the first target", np.allclose(c[s1:s1 + 25], exp2, atol=1e-12, rtol=0))
-    check("the applied target (what policies see) is the final one at once: the recorded state hashes exist for every tick", len(rec["hashes"]) == len(rec["ctrl"]))
-    check("the recording holds the ctrl of every physics step, shape (ticks, 5, nu)", rec["ctrl"].shape[1:] == (STEPS, model.nu), str(rec["ctrl"].shape))
+    rec_def, _ = run({"script": scripted(events, hz=30)}, "interpolate", 80, tmp / "i30_default")      # the sag layer at its default
+    check("the applied target (what policies see) is the final one at once: the recorded state hashes exist for every tick", len(rec_def["hashes"]) == len(rec_def["ctrl"]))
+    check("the recording holds the ctrl of every physics step, shape (ticks, 5, nu)", rec_def["ctrl"].shape[1:] == (STEPS, model.nu), str(rec_def["ctrl"].shape))
 
     print("\n2. hold, source at 30 Hz: a step on the first physics step")
-    rec, model = run({"script": scripted(events, hz=30)}, "hold", 80, tmp / "h30")
+    rec, model = run({"script": scripted(events, hz=30)}, "hold", 80, tmp / "h30", sag=False)
     c = rec["ctrl"][:, :, j3].reshape(-1)
     check("the ctrl steps to the target on the first physics step of the tick", c[s0 - 1] != T1 and np.all(c[s0:s1] == T1), f"{c[s0 - 1]:.4f} -> {c[s0]:.4f}")
 
     print("\n3. interpolate, source at the tick rate (150 Hz): a ramp over the 5 physics steps of the tick")
-    rec, model = run({"script": scripted(events)}, "interpolate", 80, tmp / "i150")
+    rec, model = run({"script": scripted(events)}, "interpolate", 80, tmp / "i150", sag=False)
     c = rec["ctrl"][:, :, j3].reshape(-1)
     before = c[s0 - 1]
     check("a 5-step ramp", np.allclose(c[s0:s0 + 5], before + (T1 - before) * np.arange(1, 6) / 5.0, atol=1e-12, rtol=0) and np.all(c[s0 + 4:s1] == T1))
@@ -122,7 +129,7 @@ def ramp_case(tmp):
     ev = {20: {"mode": "arms", "arm_targets": {"left": [0, 0, 0.5, 0, 0, 0, 0]}}}
     extra = {"mode": "arms", "arm_targets": {"left": [0, 0, 0.1, 0, 0, 0, 0]}}
     other = {"name": "other", "step": lambda obs: extra if obs["tick"] == 23 else None}      # at the tick rate (5-step ramp), 3 ticks = 15 steps into the 25-step ramp
-    rec, model = run({"script": scripted(ev, hz=30), "other": other}, "interpolate", 60, tmp / "mid", owners=("script", "other"))
+    rec, model = run({"script": scripted(ev, hz=30), "other": other}, "interpolate", 60, tmp / "mid", owners=("script", "other"), sag=False)
     c = rec["ctrl"][:, :, j3].reshape(-1)
     start = c[s0 - 1]
     at23 = c[23 * STEPS - 1]
@@ -131,7 +138,7 @@ def ramp_case(tmp):
 
     print("\n5. the gripper is interpolated; the pedestal is not")
     gr = {20: {"mode": "arms", "gripper": {"left": 0.02}}, 30: {"mode": "pedestal", "height": 0.30}}
-    rec, model = run({"script": scripted(gr, hz=30)}, "interpolate", 80, tmp / "misc")
+    rec, model = run({"script": scripted(gr, hz=30)}, "interpolate", 80, tmp / "misc", sag=False)
     f1 = model.actuator("left_gripper_ctrl").id
     cg = rec["ctrl"][:, :, f1].reshape(-1)
     g0 = cg[s0 - 1]
@@ -143,7 +150,7 @@ def ramp_case(tmp):
     _sim.clear()                                          # the replay builds its own model
     import gc
     gc.collect()
-    rep = replay_run(tmp / "i30", video="none", quiet=True)
+    rep = replay_run(tmp / "i30_default", video="none", quiet=True)
     check("bit-identical replay", rep["ok"], f"{rep['ticks']} ticks, mismatch {rep['mismatch']}")
 
 

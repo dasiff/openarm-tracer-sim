@@ -58,6 +58,7 @@ from src import robot_specs
 from src.control_loop import run_loop
 from src.keyboard_source import DRIVE_CFG, make_keyboard_source
 from src.robot_helpers import arm_ids, make_contact_monitor
+from src.task_config import FULLCHECK_CFG
 from src import signal_trace                    # diagnostic logging only, off unless OPENARM_SIGNAL_TRACE=1
 
 TICK_HZ = 150           # the command tick: physics_hz / TICK_HZ = 5 physics steps (the window is redrawn every 5th tick, 30 Hz) [row M127 PENDING David: no decision recorded]
@@ -264,7 +265,10 @@ def run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hando
     if record_dir is not None:      # src/run_record.py: replayable with src/replay.py (labels = the phases)
         cfg.update(record_run=str(record_dir),
                    record_meta={"model": task["recipe"], "mode": mode, "handoff_label": task.get("handoff_label", "DONE"),
-                                "task": {"name": task["name"], "limits": lim, **task.get("meta", {})}})
+                                "task": {"name": task["name"], "limits": lim, **task.get("meta", {})},
+                                # 2026-11-30 (logging only, David's request): the stance search's seeds, so that a run can be reproduced. None: no stance search in this task
+                                "stance_search": {"sampler_seed": ((task.get("stance_selection") or {}).get("sampler") or {}).get("seed"),
+                                                  "full_check_seed_pin": FULLCHECK_CFG["seed_pin"]}})
     cfg.update(loop_cfg or {})
     result = run_loop(model, data, sources, cfg, viewer=viewer)
     if log_file is not None:

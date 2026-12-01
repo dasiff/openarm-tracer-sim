@@ -26,7 +26,12 @@ from src import bench_stance as bs  # noqa: E402
 from src.furniture_map import FurnitureMap  # noqa: E402
 from src.full_check import FullCheck  # noqa: E402  (plumbing 2026-11-06: the selection gets a full-check object, as in the pipeline)
 from src.mpvi_postprocess import postprocess  # noqa: E402
-from src.stance_select import make_context, select_bench_stance  # noqa: E402
+from src.stance_select import make_context  # noqa: E402
+
+
+def select_bench_stance(*args, **kwargs):
+    """Retired with the overlay (M370, 2026-12-01): this test's checks are parked until their retarget to the sampler is specified. The PLAN4 plan below is still used by other scripts."""
+    raise RuntimeError("select_bench_stance is retired (M370): stance_select_test's checks are parked, not run")
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import BENCH_STANCE_CFG, TASK_CFG  # noqa: E402
 from src.world_model import Entry, StaticTaskSource, WorldModel  # noqa: E402

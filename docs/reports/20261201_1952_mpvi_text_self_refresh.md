@@ -8,7 +8,7 @@ Make experiments/mpvi_text_test.py fetch any missing Gemini reply live (cache_or
 
 ## What happened
 
-Run 1 (`--out scratch/4d5f/mpvi_a`, log `scratch/4d5f/logs/MPVI_refresh_1.log`), started 19:0x, exit 1:
+Run 1 (`--out scratch/4d5f/mpvi_a`, log `scratch/4d5f/logs/MPVI_refresh_1.log`), start time not recorded, exit 1:
 - The planner reply was served from the store.
 - The VLM checker call for segment 1 (gripper_closed, eagle_cam) got `503 UNAVAILABLE` ("This model is currently experiencing high demand") after 1 try. The 503 is a server overload, not a rate-limit or quota error, so the 60 s retry rule did not apply.
 - The episode became PLAN_FAILED at segment 2/4 (Pick up the beaker), so the test's pipeline checks failed as a consequence.

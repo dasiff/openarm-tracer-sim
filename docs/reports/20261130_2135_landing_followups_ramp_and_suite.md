@@ -70,3 +70,21 @@ Committed 1f64f8d. Classes: pick OVER is a transit move (15 mm); pick DOWN and p
 - Proposal values (for David): `held_load_valid_speed_rad_s` 0.1, `held_load_valid_acc_rad_s2` 1.0, `landing_ramp_out_s` 0.3, plus the item 1 tolerances (15 mm transit, 5 mm pick) and the landing values listed in M357–M361.
 - Not changed: gripper stop keys, the sag cap, the load estimate, the landing cue settings.
 - Nothing pushed.
+
+## Item 5: full suite (on 2e6d70a)
+
+- Command (detached tmux session `suite_main`): `SKIP="face_test" bash experiments/run_tests.sh main_2e6d70a_20261130_2130`. Wrapper log `data/logs/suite_main_2e6d70a_20261130_2130.log`; summary `data/logs/suite_main_2e6d70a_20261130_2130_summary.txt` (ALL_DONE at the end). Started 21:30, ended about 00:09 (2 h 39 min, longer than the one-hour estimate).
+- Result: 72 tests run, 69 passed, 3 failed. `face_test` is not in `run_tests.sh`, so nothing was skipped by name.
+- Compared with report 20261129_1920 (7 failures, all pre-existing):
+
+| Test | Result now | Category | Note |
+|---|---|---|---|
+| stance_select_test | exit 1, 10 of 12 checks | (b) | Two checks fail: "with the obstacle the algorithm picks a higher pedestal" (obstacle) and "the creep-in sweep" (creep-in). Both are the overlay-deletion cases. The reference's OpenGL EGL error no longer happens; the test now runs to the end. |
+| transit_clearance_test | exit 1, 26 of 27 checks | (b) | Same check as the reference run: "the chosen spot's own carry is clear and it is one of the ranked spots of the baseline". |
+| mpvi_text_test | exit 1, 6 of 12 checks | (c) | `LLMCacheMiss`: the stored VLM replies do not match the current scene (the reference run had 11 checks; the new twelfth check, "the stored replies match the current scene", fails). Cached replies not yet re-recorded. |
+
+- No new failures (category d).
+- Back to passing since the reference run: target_mode_test (16/16, was 9/16), full_check_test (31/31, was 30/31), stance_select_moved_test (9/9, was an IndexError), and cc_mode_tests (39/39).
+- Not in this run: `elbow_guard_test` was in the reference report's failure list but is not in `run_tests.sh` now, so it did not run. Whether it should be back in the list is a question for you.
+- `landing_cue_test` (new) passed 4/4 in the suite. `held_mass_ramp_test` passed.
+- Suite run on 2e6d70a. The only later code change is the comment in `src/task_config.py` (0.4 mm to 0.6 mm); it does not change behaviour.

@@ -739,6 +739,11 @@ HOLD_STILL_CFG = {
 # in the control loop (src/control_loop.py) for every hand. Always on: there is no switch. The 1.0 s held-mass ramp-out is
 # PICK_PLACE_CFG["held_mass_ramp_s"] (reused, not repeated here); the stop test uses PICK_PLACE_CFG stall_speed_m_s, stall_dwell_s and
 # open_reached_margin_m (reused).
+# M365 (David, 2026-12-01): the scripted place routine takes its command from the measured arm at release. One switch; see src/mpvi_modules.release_feedback and docs/mpvi_decisions.md row M365.
+SCRIPT_RELEASE_FEEDBACK_CFG = {
+    "enabled": True,                 # On: on the tick the scripted place issues its gripper open, the routine's own arm command is set to the arm's measured joints, so every later command starts from where the arm really is (not from a command the arm never reached). Off: the routine keeps its own command as before. Decision row M365.
+}
+
 # M364 (David, 2026-12-01): relax the arm at release. One switch; see src/release_relax.py and docs/mpvi_decisions.md row M364.
 RELEASE_RELAX_CFG = {
     "enabled": True,                 # On: when a held beaker is released, the arm's joint target becomes the arm's measured angles (so it stops pressing down on the beaker) until the source sends a different arm command. Off: the source target is sent as before. Decision row M364.

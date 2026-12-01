@@ -55,6 +55,7 @@ from src.robot_helpers import arm_ids
 from src.staging_source import make_staging_source
 from src.task_beaker_hotplate import bench_top_z, check_success
 from src.open_catch import stall_done
+from src.task_config import SCRIPT_RELEASE_FEEDBACK_CFG                    # M365 (2026-12-01): the place's release feedback switch
 from src.task_config import BEAKER_CFG, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG, WEIGHT_READING_CFG
 from src.weight_estimate import hand_load, live_held_weight, reading_status
 from src.weigh_helper import settle_check
@@ -164,6 +165,13 @@ def place_back_waypoints(down, a, cfg):
     back = lift.copy()
     back[:2] -= np.asarray(a, float)[:2] * float(cfg["retreat_m"])
     return lift, back
+
+
+def release_feedback(arm, data):
+    """M365 (David, 2026-12-01): at the place's release, the routine's own arm command becomes the arm's MEASURED joint angles, so every later
+    command starts from the real arm position (not from a command the arm never reached). Returns the new command (7,), radians."""
+    arm.reset(data)
+    return arm.q_cmd.copy()
 
 
 def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_CFG, cfg=PICK_PLACE_CFG, mink_cfg=MINK_CFG, force=None, carry_ref="hotplate"):
@@ -467,6 +475,10 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         PLAN_TRACE[side] = {"label": TRACE[side]["label"], "p": None, "R": None}                 # logging only (M263)
         if S["t0"] is None:
             S["t0"], S["still"] = t, None
+            if st["kind"] == "open" and S["ctx"].get("primitive") == "place" and SCRIPT_RELEASE_FEEDBACK_CFG["enabled"]:      # M365: the place's open: the routine's command = the measured joints
+                q_new = release_feedback(arm, data)
+                S["ramp_k"] = 10 ** 9          # no phase-start ramp for this snap: the next command is the measured joints exactly
+                print(f"[manipulation] release feedback (M365): the routine's command set to the measured joints at t={t:.2f} s ({len(q_new)} joints)")
             if st["kind"] == "move":
                 if cfg["restart_from_commanded"]:                   # M195: the reference starts where the command is (its pad pose), not at the measured pad pose
                     p0, R0 = commanded_pad_pose()

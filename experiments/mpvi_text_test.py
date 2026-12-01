@@ -20,6 +20,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -28,7 +29,7 @@ if not os.environ.get("DISPLAY"):
     os.environ.setdefault("MUJOCO_GL", "egl")
 
 from src.episode_runner import run_episode  # noqa: E402
-from src.llm_gemini import GeminiCaller, LLMError  # noqa: E402
+from src.llm_gemini import GeminiCaller, LLMCacheMiss, LLMDailyQuota, LLMError, load_api_key  # noqa: E402
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.mpvi_planner import PlannerError, make_llm_planner  # noqa: E402
 from src.mpvi_postprocess import PostprocessError  # noqa: E402
@@ -38,10 +39,68 @@ from src.task_config import LLM_CFG  # noqa: E402
 
 results = []
 
+# 2026-12-01 (David): the test refreshes its own Gemini replies when they are missing. Live calls one at a time, at least REFRESH_SPACING_S apart;
+# a rate-limit or quota error waits QUOTA_WAIT_S and retries, at most QUOTA_RETRIES times per call. The API key never appears in a message.
+REFRESH_SPACING_S = 15.0
+QUOTA_WAIT_S = 60.0
+QUOTA_RETRIES = 3
+
+
+def refreshing_caller(mode):
+    """A GeminiCaller whose live calls are paced and retried by the rule above. The caller's own retries are off here (max_retries 0), so the
+    rule is the only one. A per-day quota is not retried (it is reported as GEMINI UNAVAILABLE)."""
+    caller = GeminiCaller(cfg={**LLM_CFG, "max_retries": 0}, mode=mode)
+    orig = caller._generate
+    last = {"t": None}
+
+    def paced(prompt, response_model, system, image_png=None, choices=None):
+        for attempt in range(QUOTA_RETRIES + 1):
+            if last["t"] is not None:
+                wait = REFRESH_SPACING_S - (time.time() - last["t"])
+                if wait > 0:
+                    time.sleep(wait)
+            last["t"] = time.time()
+            try:
+                return orig(prompt, response_model, system, image_png, choices)
+            except LLMDailyQuota:
+                raise
+            except LLMError as e:
+                msg = str(e)
+                limited = "429" in msg or "RESOURCE_EXHAUSTED" in msg or "quota" in msg.lower()
+                if limited and attempt < QUOTA_RETRIES:
+                    print(f"[refresh] rate limit or quota error: waiting {QUOTA_WAIT_S:.0f} s, retry {attempt + 1}/{QUOTA_RETRIES}")
+                    time.sleep(QUOTA_WAIT_S)
+                    continue
+                raise
+
+    caller._generate = paced
+    return caller
+
+
+def scrub(text):
+    """The text with the API key removed (the key is read from the environment or the secrets file, never printed)."""
+    try:
+        key = load_api_key()
+    except LLMError:
+        key = None
+    return text.replace(key, "<key removed>") if key else text
+
 
 def check(name, ok, detail=""):
     results.append(bool(ok))
     print(f"  {'PASS' if ok else 'FAIL'}  {name}  {detail}")
+
+
+def report_refresh(caller, summary):
+    """Prints REFRESHED: n Gemini replies recorded, and which requests were new (a reply that was not in the stored replies when this run started)."""
+    new = [c for c in caller.log if not c.get("from_cache")]
+    summary["refreshed"] = [{"kind": c["kind"], "version": c["version"], "key": c["key"][:12], "image": c.get("image_sha256", "")[:12]} for c in new]
+    if new:
+        print(f"REFRESHED: {len(new)} Gemini replies recorded")
+        for c in new:
+            print(f"  new: {c['kind']} (version {c['version']}, key {c['key'][:12]}" + (f", image {c['image_sha256'][:12]}" if c.get("image_sha256") else "") + ")")
+    else:
+        print("no live call: every reply was stored")
 
 
 def main(args):
@@ -49,7 +108,7 @@ def main(args):
     out.mkdir(parents=True, exist_ok=True)
     for sub in ("episode", "recording"):
         shutil.rmtree(out / sub, ignore_errors=True)
-    caller = GeminiCaller(mode=args.mode or ("live" if args.live else "cache_only"))
+    caller = refreshing_caller(args.mode or ("live" if args.live else "cache_or_live"))
     summary = {"instruction": args.instruction, "mode": caller.mode, "checker": args.checker, "model": LLM_CFG["model"], "stop_on_disagreement": not args.no_stop_on_disagreement}
     print(f"instruction: {args.instruction!r}   mode {caller.mode}   model {LLM_CFG['model']}   stop on disagreement {summary['stop_on_disagreement']}   checker {args.checker}")
 
@@ -69,7 +128,11 @@ def main(args):
     except (LLMError, PlannerError, PostprocessError) as e:
         print(f"\nSTOPPED before the episode: {type(e).__name__}: {e}")
         finish("stopped", f"{type(e).__name__}: {e}")
-        check("the planner produced a usable, agreeing plan (with the primitive and the objects on its manipulation segments)", False, f"{type(e).__name__}: {str(e)[:200]}")
+        if isinstance(e, LLMError) and not isinstance(e, LLMCacheMiss):
+            check(f"GEMINI UNAVAILABLE: {scrub(str(e))[:300]}", False, "a live call failed; this is not a pipeline failure")
+        else:
+            check("the planner produced a usable, agreeing plan (with the primitive and the objects on its manipulation segments)", False, f"{type(e).__name__}: {str(e)[:200]}")
+        report_refresh(caller, summary)
         return
     tagged = task["tagged_plan"]
     summary["tagged_plan"] = tagged
@@ -84,6 +147,10 @@ def main(args):
     summary.update(outcome=s["outcome"], plan_failure=state["failure"], status=state["status"], grounded=state["grounded"], grounding_log=pipe["grounder"]["log"], verdicts=state["verdicts"],
                    monitors=state["monitors"], skill_end=state["skill_end"])
     print(f"\noutcome {s['outcome']}  plan failure: {state['failure']}")
+    state_text = json.dumps({"verdicts": state["verdicts"], "failure": state["failure"], "status": state["status"]}, default=str)
+    if "checker call failed" in state_text and "LLMCacheMiss" not in state_text:
+        at = state_text.index("checker call failed")
+        check("GEMINI UNAVAILABLE: " + scrub(state_text[at:at + 300]), False, "a live VLM call failed; this is not a pipeline failure")
     # 2026-11-29 (triage item 6d, David's go-with-the-leans): a missing stored reply (cache_only) is reported as what it is, not as a PLAN_FAILED.
     miss = "LLMCacheMiss" in json.dumps(summary, default=str)
     check("the stored replies match the current scene (no cache miss); if this fails: stored replies do not match the current scene; re-record with --live",
@@ -124,6 +191,7 @@ def main(args):
     print(f"the carry slice monitor (logs only): {carry}")
     check("the place's return to home is its own log line after the skill ended, with the arm at home", len(state["skill_end"]) == 1 and state["skill_end"][0]["at_home"], f"{state['skill_end']}")
     finish("done")
+    report_refresh(caller, summary)
     blob = (out / "llm_log.json").read_text() + (out / "summary.json").read_text()
     from src.llm_gemini import load_api_key
     try:

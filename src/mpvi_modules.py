@@ -475,6 +475,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         PLAN_TRACE[side] = {"label": TRACE[side]["label"], "p": None, "R": None}                 # logging only (M263)
         if S["t0"] is None:
             S["t0"], S["still"] = t, None
+            S["clock_last"], S["paused"] = t, 0.0          # 2026-12-01 (item 2): the step's own clock: time in which it is not stepped does not count against its deadlines
             if st["kind"] == "open" and st.get("reset_arm") and SCRIPT_RELEASE_FEEDBACK_CFG["enabled"]:      # M365 (amended 2026-12-01): the place's open and the recovery's open on a surface: the routine's command = the measured joints
                 q_new = release_feedback(arm, data)
                 S["ramp_k"] = 10 ** 9          # no phase-start ramp for this snap: the next command is the measured joints exactly
@@ -495,6 +496,12 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                 st["T"] = joints_duration(st["q0"], home_q, cfg)
             print(f"[manipulation] {st['name']} ({st['kind']}) at t={t:.2f} s" + (f", {st['T']:.1f} s planned" + (f" (joint arc {st['arc']:.2f} rad, endpoint {st['end']:.2f} rad)" if "arc" in st else "") if "T" in st else ""))
         el = t - S["t0"]
+        _dt_tick = obs["timestep"] * obs["steps_per_frame"]
+        _gap = t - S["clock_last"] - _dt_tick                # time since the last tick in which this step was stepped, beyond one tick (0 when it is stepped every tick)
+        if _gap > 0.5 * _dt_tick:
+            S["paused"] += _gap                             # the routine was paused (the weighing helper or another pause): not counted
+        S["clock_last"] = t
+        el_active = el - S["paused"]                       # the time the step has actually been stepped (the deadlines use this)
         kind = st["kind"]
         advance = False
         if kind == "move":
@@ -594,8 +601,9 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                     S["ctx"]["z_at_close"] = float(world.object_pose(S["ctx"]["obj"])["position"][2])
                 S["events"].append("gripper_closed" if closing else "gripper_opened")
                 advance = True
-            elif el > (cfg["close_timeout_s"] if closing else cfg["open_timeout_s"]):
-                fail(f"{st['name']}: the gripper did not stop within {el:.1f} s")
+            elif el_active > (cfg["close_timeout_s"] if closing else cfg["open_timeout_s"]):
+                fail(f"{st['name']}: the gripper did not stop within {el_active:.1f} s"
+                     + (f" (not counting {S['paused']:.1f} s of pause)" if S["paused"] > 0 else ""))
                 return None
         elif kind == "held":
             rise = float(world.object_pose(S["ctx"]["obj"])["position"][2]) - S["ctx"]["z_rise_ref"]        # a LOGGED measurement of the lift (sim ground truth): it no longer decides, the drop monitor does

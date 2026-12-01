@@ -412,6 +412,18 @@ MINK_CFG = {
     "min_distance": {"furniture": 0.008, "right_arm": 0.040},   # m: the left arm's links 3 to 7, hand and fingers against the bench and hotplate, and against the right arm [row M088]
 }
 
+# The weighing at the controller's own lift (DECIDED by David, 2026-12-01; decisions-log M369; src/lift_weigh.py). Replaces the lift-off weighing
+# of PICK_PLACE_CFG's liftoff_* keys (removed with it, M369). Units: seconds (s), metres (m), kilograms (kg).
+LIFT_WEIGH_CFG = {
+    "zero_window_s": 0.2,        # s: the hand-empty load is the mean of the last this many seconds before the gripper closes [M369]
+    "lift_trigger_m": 0.02,      # m: the weighing starts once the measured pad is this far above the height where the grip began [M369]
+    "still_dwell_s": 0.2,        # s: the slow-motion (validity) flag must show the arm still this long before the reading starts [M369]
+    "read_window_s": 0.3,        # s: the load is averaged over this long once the arm is still [M369]
+    "still_timeout_s": 2.0,      # s: the arm must be still this soon after the trigger, or there is no reading [M369]
+    "min_kg": 0.02,              # kg: a reading below this is not believed: a warning, no weight support [M369]
+    "max_kg": 1.0,               # kg: a reading above this is not believed: a warning, no weight support [M369]
+}
+
 PICK_PLACE_CFG = {
     "grasp_height_frac": 0.525,            # pad centre height on the beaker, fraction of its height (the middle of BEAKER_CFG["grasp_band"]) [row M089]
     "standoff_m": 0.12,                    # the descent is this far back from the beaker (or the set-down point) along the approach direction [row M089]
@@ -458,11 +470,6 @@ PICK_PLACE_CFG = {
     "tol_m": 0.003, "tol_rad": math.radians(2.0),    # a waypoint is reached within these (measured pad pose) and settled [row M112 PENDING David: no decision recorded]
     "settle_speed_rad_s": 0.02, "settle_dwell_s": 0.2,  # rad/s and s: a waypoint counts as settled when the arm's joints are slower than the speed for the dwell time [row M112 PENDING David: no decision recorded]
     "sag_gain_per_s": 3.0, "sag_max_m": 0.04, "sag_max_rad": 0.1,   # the simple sag correction: integral gain on the measured pad pose error (1/s; 3.0 is the original value of the existing sag on run, back on by row M225; it replaces M215's 0; 0 would be off) and its limits in m and rad (0.04 m, 0.1 rad) [row M112 PENDING David: no decision recorded for the limits]
-    "liftoff_rate_n_per_s": 0.5,           # N/s: the held mass rises at this force rate (kg/s = this divided by g) while the weighing helper (src/weigh_helper.py, M258) looks for lift-off; a slow rate so the lift-off shows on the pad before the mass is far too large [row M236]
-    "liftoff_baseline_ticks": 10,          # ticks: the pad height baseline for lift-off is the mean of this many ticks before the rate ramp starts (about 67 ms at 150 Hz) [row M235]
-    "liftoff_rise_mm": 0.3,                # mm: the pad must rise this far above its baseline to count as lift-off (the same mm as the trace) [row M235]
-    "liftoff_hold_ticks": 5,               # ticks in a row the rise must stay at or above liftoff_rise_mm (about 33 ms at 150 Hz), so a single noisy tick does not trigger [row M235]
-    "liftoff_max_mass_kg": 1.0,            # kg: if no lift-off is seen up to this mass, the held mass is set to 0 and the step advances (the cap) [row M237]
     "timeout_factor": 3.0, "timeout_extra_s": 6.0,    # a waypoint move times out after factor * its planned time + extra [row M112 PENDING David: no decision recorded]
     "close_min_s": 1.0, "close_timeout_s": 5.0, "open_timeout_s": 4.0,  # s: the gripper's closing is not judged before close_min_s; it fails after close_timeout_s (closing) or open_timeout_s (opening) without stopping [row M020] [row M112 PENDING David: no decision recorded]
     "held_travel_range_m": (0.003, 0.040),            # m: finger travel at the stall must lie in this range: under 3 mm is "closed on nothing" (no event, a module error), over 40 mm is "did not close"; the 3 mm is the "stopped short of fully closed" margin (row M020) [row M020]

@@ -109,9 +109,9 @@ from src.task_config import COMMAND_BRIDGE_CFG
 from src.holding import HoldDetector                          # M253: the holding verdict, the same rule as the signal trace
 from src.bridge_shrink import apply_shrink, shrink_factor     # stage 3 (David d0bc 2026-11-24): the bridge's one uniform shrink
 from src.open_catch import OpenCatch, SourceGate                # M253: catches an open while holding; gates the sources (always on)
-from src.weigh_helper import WeighHelper                         # M258: weighs each grasp once, pausing its source (always on)
+from src.lift_weigh import LiftWeigh                              # M369 (2026-12-01): the weighing at the controller's own lift, pausing its source (replaces the lift-off weighing of M258)
 from src.sag_layer import SAG_TRACE, SagLayer, correct_command
-from src.task_config import PICK_PLACE_CFG                       # M258: the weighing's values (liftoff_*, settle_*)
+from src.task_config import LIFT_WEIGH_CFG, PICK_PLACE_CFG          # M369: the weighing's values (LIFT_WEIGH_CFG); PICK_PLACE_CFG for the rest
 from src.task_config import RELEASE_RELAX_CFG                    # M364 (2026-12-01): the relax-at-release switch
 from src.task_config import OPEN_CATCH_CFG                       # M367 / M364 amendment (2026-12-01): the open threshold and the open-catch deadline
 from src.release_relax import ReleaseRelax                      # M364: the relax rule (src/release_relax.py)
@@ -403,7 +403,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     vadr = lambda a: int(model.jnt_dofadr[model.actuator_trnid[a, 0]])
     arm_vadr = {s: [vadr(a) for a in arm_act[s]] for s in sides}
     fing_vadr = [vadr(a) for s in sides for a in fing_act[s]]
-    from src.gravity_ff import ArmGravityFeedforward, clear_held_mass, held_mass, held_pad_z_per_kg
+    from src.gravity_ff import ArmGravityFeedforward, clear_held_mass, held_mass
     gff = ArmGravityFeedforward(model, arm_act, fing_act, sides)          # M185: the arm's gravity torque as a feedforward on the targets
     clear_held_mass(model)                                                # M196: no held-object compensation left over from an earlier run
     ped_aid = aid(robot_specs.PEDESTAL_SPECS["actuator_name"])
@@ -667,11 +667,12 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     sag_home = cfg.get("sag_home_q") or {}
     sag = {s: SagLayer(model, data, s, sag_home[s] if s in sag_home else data.qpos[arm_qadr[s]].copy()) for s in sides}   # stage 2: the measure rule (T = 2 s, SF-127) is the production layer
     elbow_guard = ElbowGuard(model, sides, arm_qadr, ped_qadr)     # M269: the elbow joint centre stays above ELBOW_GUARD_CFG["min_joint_z_m"]
-    # --- M258: the weighing helper (one per hand, always on): the pad centre is the robot's own kinematics (the same point as the script's pad) ---
+    # --- M369 (2026-12-01): the weighing of each hand at the controller's own lift (one per hand, always on; src/lift_weigh.py). The pad centre is the robot's own kinematics (the same point as the script's pad) ---
     def pad_point(s):
         tcp, pad = gff.pads[s]
         return lambda data: data.xpos[tcp] + data.xmat[tcp].reshape(3, 3) @ pad
-    weigh = {s: WeighHelper(model, s, pad_point(s), lambda data, s=s: held_pad_z_per_kg(model, data, s), arm_vadr[s], PICK_PLACE_CFG) for s in sides}
+    lw = {s: LiftWeigh(s, LIFT_WEIGH_CFG) for s in sides}
+    lift_grip_open = {s: catch[s].is_open(float(hold_qpos_targets[fing_act[s][0]])) for s in sides}    # the hand's gripper command was open (the close event is a change of this)
 
     def release_cap(f):
         """M255: the force cap (N per finger) of a released open: the caught command's own max_force, clipped to the hardware ceiling as
@@ -1156,12 +1157,22 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             hold_det[s].update(float(data.actuator_force[fing_act[s][0]]), float(data.qpos[fq_adr[s]]))
         for s in sides:                                     # M263: the sag reset after a caught open's release, watched every tick (the release arms it; see src/sag_layer.py)
             sag[s].track_open(data, t)
-        for s in sides:                                     # M258: the weighing of each hand: a grasp that holds and is not weighed pauses its source until it is weighed
-            act = weigh[s].step(data, t, frame, hold_det[s].holding)
+        valid_by_side = held_validity.update(data.time, {s: np.asarray(data.qpos[arm_qadr[s]], float) for s in sides})   # M362 (2026-12-01): valid while the arm is nearly still (measured joints, 0.1 s smoothing); every tick, for the weighing and the record
+        for s in sides:                                     # M369: the weighing of each hand at the controller's own lift: a grasp that holds, is lifted 2 cm and is not weighed pauses its source until it is read
+            cur_open = catch[s].is_open(float(hold_qpos_targets[fing_act[s][0]]))
+            ev = "close" if (lift_grip_open[s] and not cur_open) else ("open" if (cur_open and not lift_grip_open[s]) else None)
+            lift_grip_open[s] = cur_open                    # the gripper command applied in the last tick (a close is seen one tick after it is applied)
+            act = lw[s].step(t, live_held_weight(model, data, gff, s), valid_by_side[s], float(pad_point(s)(data)[2]), hold_det[s].holding, ev)
             if act == "pause":
-                gate.hold_source(s, "weigh")                # no source has commanded this hand yet: nothing to pause (the weighing still runs; NEEDS DECISION)
+                gate.hold_source(s, "weigh")                # no source has commanded this hand yet: nothing to pause (the reading still runs)
             elif act == "resume":
+                res = lw[s].result
+                if res is not None and res["kind"] == "weighed":
+                    hmr.set_target(model, s, res["kg"], t, frame)          # M369: the weight support, the existing ramp-in (held_mass_ramp_s)
                 gate.release_source(s, "weigh")
+                owner = gate.owner.get(s)
+                if owner in sources and "weigh_resume" in sources[owner]:
+                    sources[owner]["weigh_resume"](s, data)               # M369: the scripted routine takes its command from the measured arm (the M365 mechanism)
         cmds = []
         request = None
         for name, src in sources.items():
@@ -1290,7 +1301,6 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             # 2026-11-30 (logging for the VLA dataset, no effect on the control): the applied joint torques of both arms and the live hanging load per hand (the landing rule's estimate)
             rec_torque = np.concatenate([np.asarray(data.actuator_force, float)[arm_act[s]] for s in sides]) if all(len(arm_act[s]) == 7 for s in sides) else None
             rec_load = [live_held_weight(model, data, gff, s) for s in sides]
-            valid_by_side = held_validity.update(data.time, {s: np.asarray(data.qpos[arm_qadr[s]], float) for s in sides})   # M362 (2026-12-01): valid while the arm is nearly still (measured joints, 0.1 s smoothing)
             rec_valid = [valid_by_side[s] for s in sides]
             RELAX_LOG["active"] = {s: relax.active(s) for s in sides}     # M364: the relax state of this tick (logging)
             recorder.tick(frame, block, (base_vx, base_vy, base_wz), [grip_force[s] for s in sides], arm_torque=rec_torque, held_load=rec_load, held_valid=rec_valid,
@@ -1408,4 +1418,4 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         for e in bridge["log"]:
             kinds[e["kind"]] = kinds.get(e["kind"], 0) + e["count"]
         print(f"[bridge] {len(bridge['log'])} log entries, {sum(kinds.values())} events: {kinds}")
-    return {"frames": frame, "open_catch_log": open_catch_log, "sag_log": {s: sag[s].log for s in sides}, "weigh_log": {s: weigh[s].log for s in sides}, "hold_log": ex["log"], "routes": routes, "stopped_by": stop_req[0], "mode_log": ctl["log"], "bridge_log": bridge["log"], "bridge_shrink": bridge["shrink_log"]}
+    return {"frames": frame, "open_catch_log": open_catch_log, "sag_log": {s: sag[s].log for s in sides}, "weigh_log": {s: lw[s].log for s in sides}, "hold_log": ex["log"], "routes": routes, "stopped_by": stop_req[0], "mode_log": ctl["log"], "bridge_log": bridge["log"], "bridge_shrink": bridge["shrink_log"]}

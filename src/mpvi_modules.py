@@ -58,7 +58,6 @@ from src.open_catch import stall_done
 from src.task_config import SCRIPT_RELEASE_FEEDBACK_CFG                    # M365 (2026-12-01): the place's release feedback switch
 from src.task_config import BEAKER_CFG, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG, WEIGHT_READING_CFG
 from src.weight_estimate import hand_load, live_held_weight, reading_status
-from src.weigh_helper import settle_check
 from src.world_model import SimGroundTruthSource, WorldModel
 
 
@@ -176,6 +175,16 @@ def stepped_elapsed(S, t, dt_tick):
         S["paused"] += gap
     S["clock_last"] = t
     return (t - S["t0"]) - S["paused"]
+
+
+def settle_check(qvel_max, t, still, speed_limit, dwell):
+    """The joint settle test the script's waypoints use: the joints have been slower than speed_limit (rad/s) for dwell (s).
+    Returns (done, still), where still is the time the joints first went slow (None while they are not). Moved here from src/weigh_helper.py (M258; that helper is removed, M369)."""
+    if qvel_max < speed_limit:
+        if still is None:
+            still = t
+        return t - still >= dwell, still
+    return False, None
 
 
 def release_feedback(arm, data):
@@ -363,15 +372,17 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             L = S["land"] = {"i": S["i"], "w0": w0, "win": [], "landed": False, "t_end": None, "t_landed": None, "prev": None, "blk_since": None,
                              "t_load": None, "t_block": None, "cue": None}
             print(f"[manipulation] place DOWN starts: the weighed load is {w0:.2f} N; landing = the load drops {100 * cfg['landing_drop_frac']:.0f}% for {cfg['landing_dwell_s']} s, or the hand is blocked (creep)")
-        if L["w0"] < 0.05:
-            return p_ref, False, "place DOWN: no weighed load to judge a landing (no weighing reading at the pick)"
+        no_weight = L["w0"] < 0.05          # M369 (2026-12-01): no weight at the pick: the load cue cannot fire; the blocked cue still judges the landing (no failure here)
+        if no_weight and not L.get("noted"):
+            L["noted"] = True
+            print("[manipulation] place DOWN: no weight at the pick (M369): the load cue is off; the blocked cue judges the landing")
         w = live_held_weight(model, data, gff_arm, side)
         L["w"] = w
         win = [(tt, ww) for tt, ww in L.get("win", []) + [(t, w)] if t - tt <= cfg["landing_dwell_s"] + 0.02]   # the last landing_dwell_s of live loads (a window mean: the measured torque is noisy)
         L["win"] = win
         mean_w = float(np.mean([ww for _, ww in win]))
         full = t - win[0][0] >= cfg["landing_dwell_s"] - 0.01        # the window covers the dwell (a tick is about 7 ms)
-        load_fire = cfg["landing_load_cue"] and full and mean_w <= (1.0 - cfg["landing_drop_frac"]) * L["w0"]
+        load_fire = (not no_weight) and cfg["landing_load_cue"] and full and mean_w <= (1.0 - cfg["landing_drop_frac"]) * L["w0"]
         if load_fire and L["t_load"] is None:
             L["t_load"] = t
         pm = np.asarray(arm.pad_pose(data)[0], float)                  # the measured pad (the hand's position from the measured joints)
@@ -683,8 +694,16 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         ev, S["events"] = S["events"], []
         return ev
 
+    def weigh_resume(side_, data):
+        """M369 (2026-12-01): the loop's weighing pause ends. The routine's own command becomes the arm's measured joints (the M365 mechanism, release_feedback), with no phase-start ramp, so the next command starts from the real arm."""
+        if side_ != side:
+            return
+        release_feedback(arm, data)
+        S["ramp_k"] = 10 ** 9
+        print(f"[manipulation] weighing pause ended (M369): the routine's command set to the measured joints at t={data.time:.2f} s")
+
     return {"name": "scripted manipulation", "start": start, "step": step, "done": done, "plan": lambda: S["steps"], "error": lambda: S["error"], "phase": lambda: S["phase"], "events": pop_events,
-            "resume": lambda: None, "report": lambda: {"steps_done": S["i"], "error": S["error"], "task_text": S["ctx"].get("task_text"), "lift_rise_m": S["ctx"].get("lift_rise_m")}, "end_report": end_report, "recover": recover, "side": side, "pad_pose": lambda: arm.pad_pose(data), "arm": arm, "state": S}
+            "resume": lambda: None, "weigh_resume": weigh_resume, "report": lambda: {"steps_done": S["i"], "error": S["error"], "task_text": S["ctx"].get("task_text"), "lift_rise_m": S["ctx"].get("lift_rise_m")}, "end_report": end_report, "recover": recover, "side": side, "pad_pose": lambda: arm.pad_pose(data), "arm": arm, "state": S}
 
 
 # ----------------------------------------------------------------------------------------------------------

@@ -40,12 +40,12 @@ import mujoco                                         # noqa: E402
 import numpy as np                                    # noqa: E402
 
 from src import held_mass_ramp as hmr                # noqa: E402
-from src.gravity_ff import ArmGravityFeedforward, held_pad_z_per_kg  # noqa: E402
+from src.gravity_ff import ArmGravityFeedforward  # noqa: E402
 from src.rate_limit import min_jerk                  # noqa: E402
 from src.run_record import load_recording            # noqa: E402
 from src.replay import build_model                   # noqa: E402
 from src.task_config import PICK_PLACE_CFG           # noqa: E402
-from src.weight_estimate import G, liftoff_check, liftoff_estimate  # noqa: E402
+from src.weight_estimate import G  # noqa: E402
 
 DUR = PICK_PLACE_CFG["held_mass_ramp_s"]
 CFG = PICK_PLACE_CFG
@@ -262,73 +262,6 @@ with contextlib.redirect_stdout(quiet):
 mid_est = min_jerk(0.5) * (0.205 - m_det) + m_det
 check("14d. the retarget to the estimate is minimum jerk from the held value over 1.0 s",
       abs(hmr.mass_at(m7, "left", 1.5) - mid_est) < 1e-12 and abs(hmr.mass_at(m7, "left", 2.0) - 0.205) < 1e-12)
-
-# 15: the lift-off detection (M235)
-THR = 0.3e-3
-st = {"n": 0}
-trig = [liftoff_check(st, 0.25e-3, THR, 5) for _ in range(50)]
-check("15a. a rise below the threshold never triggers", not any(trig))
-st = {"n": 0}
-trig = [liftoff_check(st, 0.31e-3, THR, 5) for _ in range(4)]
-check("15b. a rise above the threshold but shorter than the hold count does not trigger", not any(trig))
-st = {"n": 0}
-trig = [liftoff_check(st, 0.3e-3, THR, 5) for _ in range(5)]
-check("15c. a rise exactly at the threshold triggers on the hold count (the fifth tick)", trig == [False, False, False, False, True], f"{trig}")
-st = {"n": 0}
-seq = [0.31e-3, 0.31e-3, 0.0, 0.31e-3, 0.31e-3, 0.31e-3, 0.31e-3, 0.31e-3]
-trig = [liftoff_check(st, r, THR, 5) for r in seq]
-check("15d. a drop below the threshold restarts the count", trig[-1] and not any(trig[:-1]), f"{trig}")
-
-# 16: the estimate (M236)
-check("16a. estimate = mass at detection minus rise over hand height per kilogram",
-      abs(liftoff_estimate(0.30, 0.0006, 0.1) - (0.30 - 0.006)) < 1e-12)
-raised = False
-try:
-    liftoff_estimate(0.3, 0.001, 0.0)
-except ValueError:
-    raised = True
-check("16b. a non-positive hand height raises", raised)
-
-# 17: the hand height per kilogram (M236), against forward kinematics on the recorded model (no simulation step)
-rec = load_recording("/home/vboxuser/projects/openarm-tracer-sim/data/closed_loop/on_20261029_1453/recording")
-model, _d0, _r0 = build_model(rec["meta"])
-ff = ArmGravityFeedforward.from_model(model, sides=("left",))
-tcp, pad_local = ff.pads["left"][0], ff.pads["left"][1]
-rng = np.random.default_rng(7)
-qadr = [int(model.jnt_qposadr[model.actuator_trnid[int(a), 0]]) for a in ff.ids[:7]]
-dofs = [ff.dofs[k][0] for k in range(7)]
-jlo = np.array([model.jnt_range[model.actuator_trnid[int(a), 0]][0] for a in ff.ids[:7]])
-jhi = np.array([model.jnt_range[model.actuator_trnid[int(a), 0]][1] for a in ff.ids[:7]])
-worst_mm = 0.0
-all_pos = True
-worst_pred = []
-for trial in range(20):
-    d = mujoco.MjData(model)
-    d.qpos[:] = _d0.qpos[:] if _d0 is not None else d.qpos
-    q = jlo + (jhi - jlo) * rng.uniform(0.2, 0.8, 7)
-    for k, a in enumerate(qadr):
-        d.qpos[a] = q[k]
-    mujoco.mj_forward(model, d)
-    hpz_pred = held_pad_z_per_kg(model, d, "left")
-    point0 = d.xpos[tcp] + d.xmat[tcp].reshape(3, 3) @ pad_local
-    z0 = float(point0[2])
-    jac = np.zeros((3, model.nv))
-    mujoco.mj_jac(model, d, jac, None, point0, tcp)
-    d2 = mujoco.MjData(model)
-    d2.qpos[:] = d.qpos[:]
-    for k, a in enumerate(qadr):
-        d2.qpos[a] = q[k] + G * jac[2, dofs[k]] / ff.kp[k]          # the joint offset the 1 kg held torque makes (tau / kp)
-    mujoco.mj_forward(model, d2)
-    point1 = d2.xpos[tcp] + d2.xmat[tcp].reshape(3, 3) @ pad_local
-    moved = float(point1[2] - z0)
-    worst_mm = max(worst_mm, 1000.0 * abs(moved - hpz_pred))
-    all_pos = all_pos and hpz_pred > 0.0
-    worst_pred.append(round(hpz_pred, 4))
-    if trial == 0:
-        first = (hpz_pred, moved)
-print(f"INFO 17. hand height per kilogram: largest difference from forward kinematics over 20 poses = {worst_mm:.3f} mm (the 1 kg offsets are not small for the low-gain joints, so the linear map is approximate)")
-check("17. hand height per kilogram is positive at each of the 20 poses (the estimate's sign)", all_pos, f"{worst_pred}")
-print(f"   hand height per kilogram (first pose): predicted {first[0]:.5f} m, forward kinematics {first[1]:.5f} m; largest difference over 20 poses {worst_mm:.4f} mm")
 
 # 18 (rewritten 2026-11-29): the weigh helper's cap (18a) and cancel (18b) ramps to zero, after a lift-off rate ramp, freeze the correction, both rules
 for rule in ("measure", "nudge"):

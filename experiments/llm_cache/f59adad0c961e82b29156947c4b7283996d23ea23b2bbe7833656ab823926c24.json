@@ -1,0 +1,11 @@
+{
+ "key": "f59adad0c961e82b29156947c4b7283996d23ea23b2bbe7833656ab823926c24",
+ "kind": "vlm",
+ "model": "gemini-3.8-flash",
+ "version": "vlm-check-appendix-d-v1",
+ "schema": "text",
+ "prompt": "You are checking if a robot manipulation task is complete.\nTask: Pick up the beaker\nCompletion criteria: The beaker is held securely in the gripper\nLook at the image and determine if the completion criteria has been met.\nAnswer with:\n- \"YES, the task is complete\" if the criteria is clearly satisfied\n- \"NO, the task is not complete\" if the criteria is not yet satisfied\nBe strict: only say YES if you are confident the criteria is met.\nYour answer:",
+ "reply_text": "YES, the task is complete",
+ "created": "2026-12-01T23:06:10",
+ "image_sha256": "66e0a033ef4ac7e9f652b150ca621bb27851d9a5ee9676dd78a2e5420ee39eb1"
+}

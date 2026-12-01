@@ -1,0 +1,11 @@
+{
+ "key": "c0d19b40918a1008000d8528018fcb89f6d810ef29596c15faace158f70e0b41",
+ "kind": "vlm",
+ "model": "gemini-3.8-flash",
+ "version": "vlm-check-appendix-d-v1",
+ "schema": "text",
+ "prompt": "You are checking if a robot manipulation task is complete.\nTask: Place the beaker on the hotplate\nCompletion criteria: The beaker is resting on top of the hotplate and released from the gripper\nLook at the image and determine if the completion criteria has been met.\nAnswer with:\n- \"YES, the task is complete\" if the criteria is clearly satisfied\n- \"NO, the task is not complete\" if the criteria is not yet satisfied\nBe strict: only say YES if you are confident the criteria is met.\nYour answer:",
+ "reply_text": "NO, the task is not complete",
+ "created": "2026-12-01T23:06:34",
+ "image_sha256": "a26974f130cbaf434001a31e03fc15ac59c424143f625995c3dae25d4620e855"
+}

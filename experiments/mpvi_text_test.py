@@ -73,7 +73,17 @@ def refreshing_caller(mode):
                     continue
                 raise
 
-    caller._generate = paced
+    caller.live_attempts, caller.live_failures = [], []
+
+    def counted(prompt, response_model, system, image_png=None, choices=None):
+        caller.live_attempts.append(1)
+        try:
+            return paced(prompt, response_model, system, image_png, choices)
+        except LLMError as e:
+            caller.live_failures.append(str(e)[:200])
+            raise
+
+    caller._generate = counted
     return caller
 
 
@@ -94,12 +104,16 @@ def check(name, ok, detail=""):
 def report_refresh(caller, summary):
     """Prints REFRESHED: n Gemini replies recorded, and which requests were new (a reply that was not in the stored replies when this run started)."""
     new = [c for c in caller.log if not c.get("from_cache")]
+    attempts, failures = getattr(caller, "live_attempts", []), getattr(caller, "live_failures", [])
+    summary["live_attempts"], summary["live_failures"] = len(attempts), [scrub(f) for f in failures]
+    if failures:
+        print(f"live calls attempted: {len(attempts)}, failed: {len(failures)}: {scrub(failures[0])[:200]}")
     summary["refreshed"] = [{"kind": c["kind"], "version": c["version"], "key": c["key"][:12], "image": c.get("image_sha256", "")[:12]} for c in new]
     if new:
         print(f"REFRESHED: {len(new)} Gemini replies recorded")
         for c in new:
             print(f"  new: {c['kind']} (version {c['version']}, key {c['key'][:12]}" + (f", image {c['image_sha256'][:12]}" if c.get("image_sha256") else "") + ")")
-    else:
+    elif not failures:
         print("no live call: every reply was stored")
 
 

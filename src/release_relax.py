@@ -43,6 +43,14 @@ class ReleaseRelax:
         self.state[side] = {"q": q.copy(), "ref": ref, "t": t}
         return q.copy()
 
+    def gripper_close(self, side):
+        """2026-12-01 (M364 amended, item 4): this hand's gripper command changes to close. Ends the relax (whatever the arm command). Returns the reason ('gripper close') or None when no relax was on."""
+        if self.state[side] is None:
+            return None
+        self.state[side] = None
+        self.last_end[side] = "gripper close"
+        return "gripper close"
+
     def source_command(self, side, target):
         """A new arm command of this hand from a source (7,), radians. Returns (target to use, ended_reason or None).
         While the relax is on: a command equal to the reference (no joint more than TOL_RAD away) gives the relaxed target; a different one

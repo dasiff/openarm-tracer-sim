@@ -113,6 +113,7 @@ from src.weigh_helper import WeighHelper                         # M258: weighs 
 from src.sag_layer import SAG_TRACE, SagLayer, correct_command
 from src.task_config import PICK_PLACE_CFG                       # M258: the weighing's values (liftoff_*, settle_*)
 from src.task_config import RELEASE_RELAX_CFG                    # M364 (2026-12-01): the relax-at-release switch
+from src.task_config import OPEN_CATCH_CFG                       # M367 / M364 amendment (2026-12-01): the open threshold and the open-catch deadline
 from src.release_relax import ReleaseRelax                      # M364: the relax rule (src/release_relax.py)
 from src.task_config import CHUNK_CFG
 from src.elbow_guard import ElbowGuard                        # M269: the elbow height guard, clamps the arm targets (ctrl_block)
@@ -1222,6 +1223,11 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         if not cfg["exclusive"] and any(c["mode"] == "idle" for c in cmds):
             stop_base()
         for cmd in to_apply:
+            if cmd.get("mode") == "arms" and cmd.get("gripper"):      # 2026-12-01 (M364 amended, item 4): a gripper close ends a release relax on that hand, whatever the arm command does
+                for s_, v_ in cmd["gripper"].items():
+                    p_ = OpenCatch.position(v_)
+                    if p_ is not None and p_ < OPEN_CATCH_CFG["open_command_min_m"] and relax.gripper_close(s_):
+                        RELAX_LOG["events"].append((frame, s_, "gripper close"))
             if cmd.get("mode") == "arms" and cmd.get("arm_targets"):
                 src_arm_targets.update({s_: [float(v) for v in q_] for s_, q_ in cmd["arm_targets"].items()})   # SF-119: the sources' view (applied()) is what the source commanded here
             if cmd.get("mode") == "arms" and cmd.get("arm_targets"):

@@ -754,6 +754,9 @@ OPEN_CATCH_CFG = {
     # Open command threshold, metres: a gripper target at or above this is an "open" command. The open position is 0.044 m (TASK_CFG
     # finger_open), and a close is 0.0 m. 0.02 m sits between them. Units: metres of finger travel.
     "open_command_min_m": 0.02,
+    # 2026-12-01 (M367, David, item 3): the open-catch wait (the fingers must stop open before the source is asked again) ends after this many seconds
+    # if the fingers have not stopped by then: the wait ends with a warning and the source resumes, as at a normal end. Units: seconds. Value from David.
+    "opening_deadline_s": 4.0,
 }
 
 # Chunk player (David, Nov 4, 2026; decision row M253). A source may return a chunk of future commands; the loop plays the first

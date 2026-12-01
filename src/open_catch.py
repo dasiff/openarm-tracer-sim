@@ -47,6 +47,7 @@ class OpenCatch:
         self.value = None          # the open command kept (its gripper target)
         self.force = None          # the kept command's own max_force (N), None if the command had none (M255)
         self.still = None          # stop-test state of the opening
+        self.opening_t0 = None     # 2026-12-01 (M367): the time the open was released (the opening wait starts)
         self.log = []              # entries {"tick", "kind", ...} for the report
 
     @staticmethod
@@ -99,6 +100,7 @@ class OpenCatch:
                 return "resume"
             if hmr.finished(self.model, self.side, t):
                 self.state = "opening"
+                self.opening_t0 = t
                 self.log.append({"tick": tick, "kind": "released"})
                 return "release"
             return "hold"
@@ -107,6 +109,11 @@ class OpenCatch:
         if done:
             self.state = "pass"
             self.log.append({"tick": tick, "kind": "opened"})
+            return "resume"
+        if t - self.opening_t0 >= OPEN_CATCH_CFG["opening_deadline_s"]:          # 2026-12-01 (M367): the fingers did not stop open in time: the wait ends as at a normal end, with a warning
+            print(f"[open-catch] open-catch wait timed out after {OPEN_CATCH_CFG['opening_deadline_s']:.0f} s (arm {self.side}, t={t:.2f} s): the source resumes; the episode goes on")
+            self.state = "pass"
+            self.log.append({"tick": tick, "kind": "wait_timed_out", "t": round(float(t), 4), "travel": travel})
             return "resume"
         return "open"
 

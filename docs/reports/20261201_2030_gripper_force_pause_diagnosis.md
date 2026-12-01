@@ -1,5 +1,8 @@
 # gripper_force_test: what holds the source between lift-off and resume (relax on and off)
 
+> **Correction (2026-12-01, report 20261201_2050):** the rise values quoted for the lift search below are wrong. The 0.328 mm at lift start is the stale rise from the earlier weigh; the real rise during the lift is −0.03 mm at 59.5 s and −0.05 mm at 59.8 s, rising to +0.32 mm at 62.0 s. There is no 0.15 mm dip. See report 20261201_2050 for the pad decomposition. The lift-off delay, the mass-ramp arithmetic and the sampling-window conclusions stand.
+
+
 Date 2026-12-01. Diagnosis only: no change to src/ or to any test. The per-tick logger is a scratch wrapper outside the repo (`scratch/4d5f/gf_pause/gf_pause.py`) that patches the classes at run time. Two runs of experiments/gripper_force_test.py unchanged: `GF_RELAX=on` (log `data/logs/gf_pause_on_20261201_2000.log`) and `GF_RELAX=off` (log `data/logs/gf_pause_off_20261201_2000.log`). Logs written to `scratch/4d5f/gf_pause/on` and `.../off` (ticks.csv, events.csv). Nothing pushed.
 
 ## Results of the two runs

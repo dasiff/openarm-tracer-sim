@@ -623,6 +623,8 @@ INSTRUCTION_CFG = {
 # Bench stance selection by an inverse-reach region (David 2026-10-23, step 3 part C; src/bench_stance.py; replaced the measured rectangle, which is on record in the design plan as not built)
 # ----------------------------------------------------------------------------------------------------------
 BENCH_STANCE_CFG = {
+    "path_in_margin_m": 0.01,           # m: the path-in check widens the base footprint by this stopping error along the creep-in path (as the old creep sweep did) [M370, DECIDED 2026-12-01]
+    "path_in_heading_err_deg": 1.0,     # deg: the path-in check also sweeps the heading +- this much (the old creep sweep's value) [M370]
     # The stance selection (David 2026-10-23, C3, M175): the pipeline's one way to choose where to park. The planner's runs of consecutive steps on one bench surface are given a stance by the inverse-reach region
     # and the full check (src/stance_select.py, behind make_pipeline_task), so it works for any layout of the objects on the bench. The older fixed-stance method ("task_cfg": park at TASK_CFG's stance, valid
     # only for the test scene's layout) was the default until 2026-10-25 (M178) and was deleted the same day (David, row M179), so there is no mode setting any more.

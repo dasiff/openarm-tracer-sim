@@ -338,9 +338,11 @@ def select_edge_stance(objects, pieces, geom, arm, cfg, check, gate=None, seed=N
                 rec["gate_pairs"][g_pair] = rec["gate_pairs"].get(g_pair, 0) + 1
                 rec["gate_rows"].append({"n": rec["gate_failures"], "x": stance[0], "y": stance[1], "heading": stance[2], "pedestal": stance[3], "pair": g_pair, "distance_m": float(g_dist)})
                 say(f"[gate] failure {rec['gate_failures']}: x {stance[0]:.4f} y {stance[1]:.4f} pedestal {stance[3]:.4f}: touches {g_pair} ({1000 * float(g_dist):.1f} mm)")
-                if rec["gate_failures"] >= cap_gate:
-                    rec["stop"] = f"the body-check gate failed {rec['gate_failures']} times (cap {cap_gate}): selection stopped"
-                    return _finish(rec, record_dir, t0)
+                if not str(g_pair).startswith("path-in"):                  # M370: path-in rejections do not count toward the body-check cap
+                    rec["body_gate_failures"] = rec.get("body_gate_failures", 0) + 1
+                    if rec["body_gate_failures"] >= cap_gate:
+                        rec["stop"] = f"the body-check gate failed {rec['body_gate_failures']} times (cap {cap_gate}): selection stopped"
+                        return _finish(rec, record_dir, t0)
                 continue
         k += 1
         r = check(stance)

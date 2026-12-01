@@ -45,6 +45,22 @@ from src.task_points import CARRY_LIFT_M, plate_top_z
 from src.task_points import ABOVE_M
 
 
+def path_in_clear_at(furn, footprint, stance, back_m, margin_m, heading_err_deg):
+    """M370 (DECIDED 2026-12-01): True when the creep-in path of a candidate stance is clear. The robot creeps straight along the stance's own heading from the approach spot
+    (back_m behind the stance) to the stance; the footprint, grown by the stopping error (margin_m, heading_err_deg), swept along that path must stay off the furniture's base
+    layer (bench legs, walls, other fixed furniture). The sweep is bench_stance.creep_blocked, the one the overlay used. A stance outside the map counts as blocked.
+
+    Args:
+        furn (FurnitureMap): the scene's furniture map (base layer).
+        footprint (array): the base footprint, base frame (robot_geometry(model)["footprint"]).
+        stance (tuple): (x, y, heading, pedestal).
+    """
+    x, y, th, _q = stance
+    mask = bs.creep_blocked(furn, footprint, th, float(back_m), margin_m=margin_m, heading_err_deg=heading_err_deg)
+    iy, ix, inb = furn.cell_of((x, y))
+    return bool(inb[0]) and not bool(mask[iy[0], ix[0]])
+
+
 class StanceSelectionError(RuntimeError):
     """The plan cannot be given a stance; the message is the reason (the plan stops before it starts)."""
 
@@ -495,9 +511,32 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
             logger.add_dryrun(n, dryrun_record(k, th, res))
             return {"ok": res["ok"], "failed": res["failed"], "reason": res["reason"], "seconds": res["seconds"], "subtasks": res["subtasks"], "pick_k": int(k), "place_theta_deg": th}
 
+        # M370 (DECIDED 2026-12-01): the path-in check. The robot creeps straight along the candidate's own heading from the approach spot (the stance moved back by
+        # staging_approach_back_m, the existing staging setting) to the stance. The swept footprint (grown by the stopping error) must stay off the furniture's base layer
+        # (bench legs, walls, other fixed furniture): bs.creep_blocked, the sweep the overlay used. Run right after the draw, before the body check and the arm checks.
+        path_back = task_cfg.get("staging_approach_back_m")
+        path_stats = {"checked": 0, "passed": 0}
+        if path_back is not None:
+            from src.furniture_map import FurnitureMap
+            furn_path = FurnitureMap.from_model(fc.model, mujoco.MjData(fc.model), exclude_bodies=("task_beaker",))
+            rg_path = robot_geometry(fc.model)
+
+            def path_in_clear(stance):
+                """True when the creep-in path of this candidate is clear (see path_in_clear, module level)."""
+                return path_in_clear_at(furn_path, rg_path["footprint"], stance, float(path_back), cfg["path_in_margin_m"], cfg["path_in_heading_err_deg"])
+
         def gate(stance):
-            """The full check's own body check at the stance (FullCheck.clear.body_distance, the limit of its body group): a stance that touches the scene is discarded before the full check (M299)."""
+            """The full check's own body check at the stance (FullCheck.clear.body_distance, the limit of its body group): a stance that touches the scene is discarded before the full check (M299).
+            M370: the path-in check runs first (see above); a stance whose creep-in path is not clear is discarded with the pair "path-in" (not counted toward the body-check cap)."""
             n = logger.new_candidate(stance, clocks())
+            if path_back is not None:
+                logger.begin_check(n, "path_in", clocks())
+                pin = path_in_clear(stance)
+                path_stats["checked"] += 1
+                path_stats["passed"] += int(pin)
+                logger.end_check(n, "path_in", pin, "" if pin else "the creep-in path from the approach spot clips the furniture's base layer", clocks())
+                if not pin:
+                    return False, "path-in", float("nan")
             logger.begin_check(n, "body_check", clocks())
             bd, pair = fc.clear.body_distance(stance)
             passed = bd > fc.cfg["body_clearance"]
@@ -531,10 +570,19 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         logger.start()
         gen = iter_verified_stances(objects, pieces, geom, cfg["arm"], cfg, check, verify, gate=gate, say=say, record_dir=record_dir, base_metric=base_metric, point_labels=labels, rec=rec, seed=seed)
         got = next(gen, None)                                 # M301, M302: the first candidate that passes the full check and the dry-run; None when none does
+        if path_back is not None:
+            rec["path_in"] = {"creep_back_m": float(path_back), "margin_m": cfg["path_in_margin_m"], "heading_err_deg": cfg["path_in_heading_err_deg"],
+                              "checked": path_stats["checked"], "passed": path_stats["passed"]}
+            if got is None and path_stats["checked"] > 0 and path_stats["passed"] == 0:
+                rec["stop"] = "no stance with a clear path in"                 # M370: no drawn candidate has a clear creep-in path
         rep["sampler"] = rec
         if got is not None:
             logger.accept(number_of[got["stance"]])
 
+        if got is None and rec.get("stop") == "no stance with a clear path in":
+            out["stop"] = "no stance with a clear path in"
+            rep["notes"].append(out["stop"])
+            return out
         if got is None:
             out["stop"] = "stance sampler: " + str(rec.get("stop"))
             rep["notes"].append(out["stop"])

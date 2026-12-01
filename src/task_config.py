@@ -629,19 +629,14 @@ BENCH_STANCE_CFG = {
     # Plain words: with navigation ON the robot may be driven to the stance the algorithm chooses (the first navigation step moves it, later ones are null when the next objects are served from the same stance);
     # with navigation OFF it stays at TASK_CFG's stance and a plan that stance does not serve stops with "needs navigation on".
     "navigation": True,                         # [row M182: ON by default (David, Oct 25); False is kept for tests (stance_select_test section 6, the held-beaker script's --at-reference-stance); row M175: what navigation on and off mean in stance selection]
-    "max_run_steps": 4,                         # count: the most manipulation steps in one run (the longest-run search starts at min(this, the steps left)) [row M175: David]
-    "full_check_fallbacks": 3,                  # count: when the full check fails the best stance of a run, this many of the next ranked stances are tried [row M175: David]
     # Plain words: every one of the 12 approach bins of the reach maps is a level side grasp (the hand's approach axis and finger axis within 5 degrees of horizontal), so none is "from above or below". What
     # the bench rules out is the hand coming from the far side of the object: the robot stands in front of the bench facing it, and the hand cannot get behind an object on the bench. The bin k points the hand
     # k * 30 degrees from the robot's forward axis (towards the left); the bins whose direction has a forward component are 9, 10, 11, 0, 1, 2, 3 (-90 to +90 degrees: 9 and 3 are the hand moving
     # along the bench edge, to the right and to the left). The bins 4 to 8 point back at the robot and are never used at the bench.
     "approach_bins": (9, 10, 11, 0, 1, 2, 3),   # [row M172 PENDING David: the list is geometric, not from data]
     "arm": "left",                              # the arm whose reach maps are used (the pipeline's manipulating arm) [row M170]
-    "grid_m": 0.01,                             # m, the floor grid of the region and of the overlay [row M170]
     "pedestal_range": (0.05, 0.25),             # m, the pedestal commands searched (lowest, highest), every `pedestal_step` [row M170: David: roughly 0.05 to 0.25]
     "pedestal_step": 0.01,                      # m [row M170]
-    "forward_range": (0.10, 0.90),              # m, how far ahead of the base origin (base frame x) the object may be in the region [row M170]
-    "lateral_range": (-0.60, 0.60),             # m, how far left (+) of the base origin (base frame y) the object may be in the region [row M170]
     "cache_dir": "data/bench_region_cache",     # folder of the cached regions [row M170]
     # Obstacle filter (plan time): every other object on the bench is a vertical cylinder grown by `obstacle_margin_m`; the arm's swept volume for an approach bin is the chain shoulder -> pre-grasp point ->
     # grasp point (the pre-grasp point is `hand_standoff_m` back from the grasp point along the approach direction) thickened by `arm_radius_m`. A bin whose chain meets any cylinder is removed.
@@ -670,17 +665,8 @@ BENCH_STANCE_CFG = {
         "pos": (54.56863224200311, -126.60794779115575),     # rad, rad per m of z: the bearing width for theta >= 0 (the wide side)
         "z_cut": -0.395,                        # m: below this vertical offset from the shoulder the count is 0
     },
-    "stance_check_mode": os.environ.get("OPENARM_STANCE_CHECK_MODE", "current"),             # "current": the stance search as before (the overlay ranking, rank_keep and full_check_fallbacks); "two_pass": the cheap pass (reach score and nominal IK, any bin), then the slow pass (hand, fingers and forearm box clearance per object, bench included), then the full check on the top two_pass_full_check_cap survivors (David 2026-11-06; rows M272 and M274). Default stays "current".
-    "two_pass_full_check_cap": 8,               # count: "two_pass" only: the full check is run on at most this many slow-pass survivors, no deeper (David 2026-11-06, row M274)
-    "two_pass_tol_m": 0.003,                    # m, the slow pass's IK tolerance per pose (src/stance_passes.py evaluate_cell; the stage 3 value, world_model_build_stage3 report section 1) [row M274]
-    "two_pass_iters": 150,                      # count, the slow pass's IK iterations (the stage 3 value) [row M274]
-    "two_pass_log_dir": "data/logs/selection_failures",  # folder: one JSON per "two_pass" selection in which no candidate passes the full check (layout, candidates, failed checks) [row M274]
-    "world_margin_m": 0.03,                     # PROVISIONAL, m: the one global clearance margin of the world-model collision check (src/world_collision.py), started from obstacle_margin_m. It caps the clearance and gates nothing yet [row M271 PROVISIONAL: David 2026-11-05, value to be confirmed]
-    "hand_standoff_m": 0.15,                    # m, how far behind the grasp point the hand's body reaches along the approach direction (conservative) [row M170 PENDING David: placeholder]
     # The robot-hides-target filter counts sample points on the object's surface that fall on the robot's silhouette in the eagle image (a stand-in for the finder's pixel count). The beaker's limit is 0 %
     # (STANCE_REQUIREMENTS["occlusion_max_hidden"]); a sampled share of exactly 0 is too brittle on a 1 cm grid (one sample on a pixel edge flips it), so this much is allowed on top of the limit.
-    "hidden_tolerance": 0.02,                   # share of the sample points [row M173 PENDING David: placeholder]
-    "home_clearance_m": STANCE_REQUIREMENTS["home_min_clearance"],   # m: the arms at the zombie pose keep this far from the target object (the finder's requirement; the furniture part is the overlay's) [row M173]
     # Which stance method serves which root surface (G2, M174): one block per surface root of the world model, keyed by its name. The bench's values are the ones the region builder used to hard-code; a root with no
     # block stops with "no stance method for surface: <name>" (a cabinet or shelf is LATER, design plan 10).
     "surfaces": {"bench": {"entry": "bench",                       # the world-model entry that is the surface (its top_z is the surface height)
@@ -694,9 +680,6 @@ BENCH_STANCE_CFG = {
     "bench_max_raise_m": 0.1325,                  # [row M174, rule fixed by David 2026-10-23]
     # The measured reach band (G0 b): the lowest and highest grasp-point height above the floor some stance serves at some pedestal height, written by experiments/g0_reach_band.py.
     "reach_band_file": "docs/measured/bench_reach_band.json",   # [row M174]
-    "rank_keep": 4,                             # count: the ranked stances the overlay returns (the best and the next three the full check falls back to) [row M175]
-    "rank_min_distance_m": 0.10,                # m: a ranked stance is at least this far from a better one (the finder's nms_distance) [row M175]
-    "chain_samples": 24,                        # count: points along each chain segment tested against a cylinder [row M170]
     # Transit check (J1, M176): a run of two or more manipulation steps (the beaker is carried from one grasp point to the next with no navigation between) is rejected when the straight line between the
     # consecutive grasp points, at the height of the carried object's top standing on the higher of the two surfaces, comes within `obstacle_margin_m` + `arm_radius_m` of any cylinder that is not a
     # target of either step (the filter's own cylinders and margin). The longest-run search then drops to k-1; at k=1 each step has its own navigation. True: on. False: off (a test switch). Conservative by

@@ -1,7 +1,7 @@
 """Bench stance selection by the inverse-reach region: the planner's run logic (David 2026-10-23, step 3 part C3, decisions-log M170 to M175; replaces the measured bench rectangle).
 
     ctx = make_context(model, data, maps)                                       # once per scene: robot, camera silhouettes, furniture masks (src/bench_stance.py)
-    sel = select_bench_stance(tagged_plan, world, task_cfg, ctx, cfg=BENCH_STANCE_CFG, full_check=fc, say=print)
+    sel = apply_stance_selection(tagged_plan, task_cfg, cfg=BENCH_STANCE_CFG, say=print)
     sel["ok"], sel["stop"]   # a stop message when the plan cannot be given a stance
     sel["task_cfg"]          # task_cfg with staging_xy, staging_yaw and pedestal_q set to the first run's stance (the staging goes there as today)
     sel["plan"]              # the tagged plan with "end_at_zombie" set on the picks that are followed by a navigation step that moves (M074)
@@ -22,7 +22,7 @@ Rules (David 2026-10-23):
   * The scripted staging supports ONE stance: a second run that has another stance is reported ("second stance not supported by the scripted staging") and the first run's stance is returned.
 
 Contents:
-    StanceSelectionError, StanceContext, make_context, step_target, select_bench_stance, apply_stance_selection.
+    StanceSelectionError, StanceContext, make_context, step_target, apply_stance_selection.
 """
 
 import copy
@@ -58,8 +58,6 @@ class StanceContext:
         chk (StanceChecks): Places the robot at a stance with the arms at home.
         cams (dict): camera_poses with the silhouettes.
         maps (dict): The left arm's reach maps ({(side, bin): ReachMap}).
-        extra (callable): bench_stance.make_extra_blocked of the scene: the furniture footprint, the arms-at-home clearance and the creep-in path.
-        bench (dict): {"yaw", "open"}.
         world (WorldModel): The scene's objects read from the simulator (SimGroundTruthSource); the selection and the home clearance use it.
         near (float): The bench's near edge along the facing direction (the object's depth is its position along it minus this).
     """
@@ -82,35 +80,13 @@ class StanceContext:
         self.world.refresh(data.time)
         hcm = HomeClearanceMap(model, data, self.chk, np.array(self.world.object_pose("beaker")["position"][:2], float), robot_geometry=self.rg, slack=0.0)
         self.home_clear = hcm.clear_mask
-        self.hcm, self._extra_held = hcm, {}
-        self.extra = bs.make_extra_blocked(furn, self.rg, self.yaw, hcm.clear_mask, creep_back_m=task_cfg.get("staging_approach_back_m"))
-        self.bench = {"yaw": self.yaw, "open": task_cfg["bench_open"]}
+        self.hcm = hcm
         g = model.geom("bench_top")
         c, hs = data.geom_xpos[g.id], model.geom_size[g.id]
         n, _ = bs.bench_frame(self.yaw)
         corners = np.array([[c[0] + sx * hs[0], c[1] + sy * hs[1]] for sx in (-1, 1) for sy in (-1, 1)])
         self.near = float((corners @ n).min())
 
-
-def _extra_held(self, radius, height, frac):
-    """J2: the overlay's `extra_blocked` for a run that is reached while the beaker is held (the gripper closed): the same furniture map and creep-in sweep, and the home-clearance mask with the beaker's cylinder at the
-    pad centre counted, at the stance (with the arms) and along the creep-in path (the beaker alone); the 40 mm threshold is the home clearance's. Built once per beaker size, and the masks are kept."""
-    key = (round(float(radius), 4), round(float(height), 4), round(float(frac), 4))
-    if key not in self._extra_held:
-        back = self.task_cfg.get("staging_approach_back_m")
-        memo = {}
-
-        def held_clear(heading, qs, X, Y):
-            k = (float(heading), tuple(float(q) for q in qs), X.shape, round(float(X.sum()), 6), round(float(Y.sum()), 6))
-            if k not in memo:
-                memo[k] = self.hcm.held_clear_mask(heading, qs, X, Y, radius, height, frac, back)
-            return memo[k]
-
-        self._extra_held[key] = bs.make_extra_blocked(self.furniture, self.rg, self.yaw, held_clear, creep_back_m=back)
-    return self._extra_held[key]
-
-
-StanceContext.extra_held = _extra_held
 
 
 def make_context(model, data, maps, task_cfg=TASK_CFG, cfg=BENCH_STANCE_CFG, chk=None, say=print):
@@ -311,336 +287,9 @@ def run_transit_blocked(objs, cfg=BENCH_STANCE_CFG, shoulder=None, prev=None):
     return None
 
 
-def carry_blocked_mask(objs, X, Y, yaw, rg, arm, cfg=BENCH_STANCE_CFG):
-    """The carry check as a quick filter on the overlay's grid (M180): True where a robot standing at the base position (X, Y) facing `yaw` has an obstacle in the carry slice of a consecutive pair of `objs`.
-
-    The same rule as `carry_blocked` (the slice from the shoulder at that spot, grown by `carry_slice_margin_m`, the obstacles whose top is above the carried beaker's bottom, the steps' own targets left out),
-    for every grid cell at once. The pedestal height does not move the shoulder sideways, so the mask is the same for every height.
-
-    Args:
-        objs (list of dict): The run's steps (step_target dicts), in order.
-        X, Y (numpy.ndarray): The grid of base positions (ny, nx), metres.
-        yaw (float): The heading that faces the bench.
-        rg (dict): robot_geometry (the shoulder offset).
-        arm (str): The carrying arm.
-        cfg (dict): BENCH_STANCE_CFG.
-
-    Returns:
-        numpy.ndarray: Bool (ny, nx), True where the carry is blocked.
-    """
-    apex = shoulder_xy(rg, arm, np.stack([X, Y], axis=-1), yaw)
-    out = np.zeros(X.shape, bool)
-    for i in range(len(objs) - 1):
-        a, b = objs[i], objs[i + 1]
-        zb = carry_bottom_z(a, b, cfg)
-        others = [{"name": o["name"], "xy": o["xy"], "radius": o["radius"], "z0": o["z0"], "z1": o["z1"]} for o in objs if o is not a and o is not b]
-        seen = {a.get("entry"), b.get("entry")}
-        for c in list(a.get("extra_obstacles") or []) + list(b.get("extra_obstacles") or []) + others:
-            if c["name"] in seen:
-                continue
-            seen.add(c["name"])
-            if c["z1"] <= zb:
-                continue
-            out |= np.maximum(slice_distance(c["xy"], apex, a["xy"], b["xy"]) - c["radius"], 0.0) <= cfg["carry_slice_margin_m"]
-    return out
-
-
 def _manip_steps(tagged):
     return [i for i, s in enumerate(tagged["segments"]) if s["type"] == "manipulation"]
 
-
-
-def _grasp_z(ob):
-    """The height of an object's grasp point (its first "grasp" point; a place target has none and uses its first point)."""
-    gp = [p for p in ob["points"] if p.get("path") == "grasp"]
-    return float((gp[0] if gp else ob["points"][0])["p"][2])
-
-
-def _two_pass(ranked, objs, ctx, fc, cfg, say):
-    """The cheap and slow passes of stance_check_mode "two_pass" (David 2026-11-06, row M274), on the overlay's full thinned list.
-
-    Cheap: the stance's nominal IK for every point of the run (the full check's own solver, any bin, placed at the stance); no solution drops it.
-    Slow: for each cheap survivor, the robot at the same base pose and pedestal; each object of the run is checked on its own with
-    src/stance_passes.evaluate_cell (the hand, fingers and forearm against the world boxes, the bench included); an object fails when no
-    approach bin of cfg["approach_bins"] gives a non-hard verdict (stage 3's hard reject: the grasp IK fails or the grasp penetrates a box).
-    Reject the candidate if any object fails.
-
-    Returns:
-        (list of dict, list of dict): the survivors in the overlay's order (each the ranked entry plus "slow"), and one row per candidate
-        with its cheap and slow verdicts (for the report and the failure log).
-    """
-    model, chk = fc.model, fc.chk
-    pts = [p for o in objs for p in o["points"] if p.get("pose") != "place"]
-    boxes = boxes_from_world(ctx.world) + bench_boxes(model, bench_geoms(model))
-    arm = ArmPoses(model, cfg["arm"], TASK_CFG[f"home_q_{cfg['arm']}"])
-    survivors, rows = [], []
-    for cand in ranked:
-        st = (float(cand["xy"][0]), float(cand["xy"][1]), ctx.yaw, float(cand["q"]))
-        if pts:
-            info = fc._solve_stance(st, pts, None)
-        else:                                                    # a place-only run has no IK points here (the full check tests its place points by the hand turns): nothing to solve, so no cheap-pass failure (2026-11-06)
-            info = {"ok": True, "failed_point": None}
-        row = {"xy": [round(st[0], 4), round(st[1], 4)], "q": round(st[3], 4), "cheap_ok": bool(info["ok"]), "cheap_failed_point": info["failed_point"], "slow": None, "ok": False}
-        rows.append(row)
-        if not info["ok"]:
-            continue
-        chk.place(st)
-        slow = []
-        for o in objs:
-            bins = tuple(cfg["approach_bins"])
-            rowsb = evaluate_cell(model, chk.d, arm, st, ctx.rg, boxes, cfg["world_margin_m"], bins, o["xy"], _grasp_z(o), o["surface_z"],
-                                  cfg["hand_standoff_m"], cfg["two_pass_tol_m"], cfg["two_pass_iters"])
-            verdict = {k: classify(rowsb[k], cfg["world_margin_m"]) for k in bins}
-            ok_bins = [k for k in bins if verdict[k] != "hard"]
-            slow.append({"object": o["name"], "ok": bool(ok_bins), "bins_not_hard": ok_bins, "verdicts": verdict})
-        row["slow"] = slow
-        if all(x["ok"] for x in slow):
-            row["ok"] = True
-            survivors.append(dict(cand, slow=slow))
-    say(f"[stance] two_pass: {len(rows)} candidates; cheap pass keeps {sum(r['cheap_ok'] for r in rows)}; slow pass keeps {len(survivors)}")
-    return survivors, rows
-
-
-def _log_two_pass_failure(cfg, task_cfg, objs, ctx, steps, tries, tp_rows, say):
-    """Writes the failure log of a "two_pass" selection in which no candidate passed the full check (David 2026-11-06, row M274): enough state to replicate it.
-
-    Returns:
-        str: the path of the JSON file.
-    """
-    import json
-    import os
-    from datetime import datetime
-    slow_by_xy = {(r["xy"][0], r["xy"][1], r["q"]): r["slow"] for r in tp_rows}
-    cands = []
-    for t in tries:
-        key = (round(float(t["xy"][0]), 4), round(float(t["xy"][1]), 4), round(float(t["q"]), 4))
-        slow = slow_by_xy.get(key)
-        bins = {o["object"]: [{"bin": k, "heading_deg": 30 * k} for k in o["bins_not_hard"]] for o in slow} if slow else None
-        cands.append({"parking_spot_xy": [round(float(t["xy"][0]), 4), round(float(t["xy"][1]), 4)], "pedestal_q": float(t["q"]), "arm": cfg["arm"],
-                      "approach_bins_passing_slow_pass": bins, "full_check_failed": list(t.get("failed", [])), "full_check_reason": str(t.get("reason", ""))[:400],
-                      "reach_score": [float(v) for v in t["score"]] if t.get("score") is not None else None})
-    doc = {"when": datetime.now().isoformat(timespec="seconds"), "steps": list(steps), "yaw": float(ctx.yaw),
-           "layout": {"beaker_xy": list(task_cfg["beaker_xy"]), "hotplate_xy": list(task_cfg["hotplate_xy"]), "staging_xy": list(task_cfg["staging_xy"]), "staging_yaw": task_cfg["staging_yaw"]},
-           "objects": [{"name": o["name"], "xy": [float(v) for v in o["xy"]], "surface_z": float(o["surface_z"]), "height": float(o["height"]), "radius": float(o.get("radius", 0.0)),
-                        "points": [{"path": p.get("path"), "pose": p.get("pose"), "p": [float(v) for v in p["p"]]} for p in o["points"]]} for o in objs],
-           "world_entries": [{"id": e.id, "kind": e.kind, "position": [float(v) for v in e.position]} for e in ctx.world.entries()],
-           "cheap_and_slow_summary": {"candidates": len(tp_rows), "cheap_kept": sum(r["cheap_ok"] for r in tp_rows), "slow_kept": sum(r["ok"] for r in tp_rows)},
-           "candidates_full_checked": cands, "arm_pose_home": {"left": [float(v) for v in TASK_CFG["home_q_left"]]}}
-    d = cfg["two_pass_log_dir"]
-    os.makedirs(d, exist_ok=True)
-    path = os.path.join(d, f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_steps{'-'.join(str(i) for i in steps)}.json")
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(doc, f, indent=1, default=str)
-    say(f"[stance] two_pass failure logged: {path}")
-    return path
-
-def select_bench_stance(tagged, world, task_cfg, ctx, cfg=BENCH_STANCE_CFG, full_check=None, say=print):
-    """Chooses the stance of every run of the plan (see the module docstring).
-
-    Args:
-        tagged (dict): The tagged plan (src/mpvi_postprocess.postprocess).
-        world (WorldModel): Filled (the config source is enough; the heights come from its support chain).
-        task_cfg (dict): TASK_CFG.
-        ctx (StanceContext): The scene.
-        cfg (dict): BENCH_STANCE_CFG.
-        full_check (FullCheck or callable or None): The validation of a chosen stance: an object with check(stance, points) (src/full_check.FullCheck); None: not run (the report says so).
-        say (callable): Progress lines.
-
-    Returns:
-        dict: "ok", "stop" (the message when not ok), "task_cfg", "plan", "report".
-    """
-    segs = tagged["segments"]
-    rep = {"runs": [], "null_nav": [], "tried": [], "notes": []}
-    out = {"ok": False, "stop": None, "task_cfg": task_cfg, "plan": tagged, "report": rep}
-    steps = _manip_steps(tagged)
-    try:
-        targets = {i: step_target(ctx, world, segs[i], i, say) for i in steps}
-    except SupportError as e:
-        out["stop"] = str(e)
-        rep["notes"].append(str(e))
-        return out
-    yaw = ctx.yaw
-    cur = None
-    cur_nav_ok = bool(cfg["navigation"])
-    if not cur_nav_ok:
-        cur = {"xy": tuple(task_cfg["staging_xy"]), "q": float(task_cfg["pedestal_q"]), "surface": None, "fixed": True}      # navigation off: the robot stays at TASK_CFG's stance
-    pos = 0
-    kmax = cfg["max_run_steps"]
-    while pos < len(steps):
-        rest = steps[pos:]
-        surf = targets[rest[0]]["surface"]
-        same = 1
-        while same < min(kmax, len(rest)) and targets[rest[same]]["surface"] == surf:
-            same += 1
-        cand = rest[:same]
-        # 1. the null navigation step: how many of the next steps are served from the current stance
-        if cur is not None:
-            res = _overlay(ctx, [targets[i] for i in cand], cfg)
-            kk = 0
-            if res is not None and (cur.get("surface") in (None, surf)):
-                qi = int(np.argmin(abs(np.array(ctx.cams["qs"]) - cur["q"])))
-                X, Y = res["grid"]
-                iy, ix = int(np.argmin(abs(Y[:, 0] - cur["xy"][1]))), int(np.argmin(abs(X[0] - cur["xy"][0])))
-                prev_last = targets[rep["runs"][-1]["steps"][-1]] if rep["runs"] and rep["runs"][-1]["steps"] else None
-                for k in range(len(cand)):
-                    if res["stack"][k, qi, iy, ix] > 0 and res["allowed"][qi, iy, ix]:
-                        if cfg.get("transit_check", True):
-                            blk = run_transit_blocked([targets[cand[k]]], cfg, shoulder_xy(ctx.rg, cfg["arm"], cur["xy"], yaw), prev=targets[cand[k - 1]] if k else prev_last)
-                            if blk:
-                                rep["tried"].append({"steps": cand[:k + 1], "transit_blocked": blk})
-                                say(f"[stance] transit from step {blk['from_step']} to {blk['to_step']} blocked by {blk['obstacle']} ({1000 * blk['distance_m']:.0f} mm, limit {1000 * blk['limit_m']:.0f} mm): the current stance does not serve it")
-                                break
-                        kk += 1
-                    else:
-                        break
-            if kk:
-                if cur.get("fixed") and not rep["runs"]:                       # navigation off: the staging parks at TASK_CFG's stance, its navigation step is the one that moves
-                    rep["runs"].append({"stance": {"xy": cur["xy"], "q": cur["q"], "yaw": yaw}, "steps": [], "nav": [], "surface": surf, "fixed": True})
-                    first_nav = True
-                else:
-                    first_nav = False
-                run = rep["runs"][-1]
-                for i in cand[:kk]:                                            # M184: a place step served from the current stance has no angle from a full check: search it here, at this stance
-                    if targets[i]["primitive"] == "place" and hasattr(full_check, "place_theta_at") and i not in run.get("approach_angles", {}):
-                        pp = [p for p in targets[i]["points"] if p.get("pose") == "place"]
-                        win = full_check.place_theta_at((cur["xy"][0], cur["xy"][1], yaw, cur["q"]), pp)
-                        rep.setdefault("place_search_at_current_stance", []).append({"step": i, "stance": [float(cur["xy"][0]), float(cur["xy"][1]), float(cur["q"])], "theta_deg": win["theta_deg"], "window_deg": win["window_deg"], "width_deg": win["width_deg"], "reason": win["reason"]})
-                        if win["theta_deg"] is None:
-                            out["stop"] = win["reason"]
-                            rep["notes"].append(win["reason"])
-                            return out
-                        run.setdefault("approach_angles", {})[i] = [float(d) for d in win["passing_deg"]]      # M279: the place's list of passing turns, the same form as a pick's
-                for i in cand[:kk]:
-                    nj = _nav_before(segs, i)
-                    if nj is not None:
-                        (run["nav"] if first_nav and not run["steps"] else rep["null_nav"]).append(nj)
-                    run["steps"].append(i)
-                cur["surface"] = surf
-                pos += kk
-                continue
-            if not cfg["navigation"]:
-                best = _best_stance(ctx, targets, cand, cfg, say)
-                msg = f"needs navigation on: the current stance is ({cur['xy'][0]:.3f}, {cur['xy'][1]:.3f}) at pedestal {cur['q']:.3f}, the best stance for step {cand[0]} is " + (
-                    f"({best['xy'][0]:.3f}, {best['xy'][1]:.3f}) at pedestal {best['q']:.3f}" if best else "not found")
-                out["stop"] = msg
-                rep["notes"].append(msg)
-                return out
-        # 2. a new run: the longest group from the next step on
-        chosen = None
-        prev = targets[steps[pos - 1]] if pos > 0 else None
-        held = prev is not None and prev["primitive"] == "pick"        # J2: the robot drives to this run's stance holding the beaker (the previous step picked it and nothing has placed it)
-        extra = ctx.extra_held(BEAKER_CFG["outer_diameter"] / 2, prev["height"], PICK_PLACE_CFG["grasp_height_frac"]) if held else ctx.extra
-        if held:
-            rep["notes"].append(f"run from step {cand[0]}: reached holding the beaker: the home clearance and the creep-in sweep count the held beaker")
-        for k in range(len(cand), 0, -1):
-            objs = [targets[i] for i in cand[:k]]
-            extra_k = extra
-            if k >= 2 and cfg.get("transit_check", True):               # J1 (M180): the beaker is carried between the grasp points: the carry slice depends on the spot, so it is a quick filter on every candidate spot of the overlay (before the ranking)
-                def extra_k(X, Y, qs, _objs=objs, _extra=extra, _k=k):
-                    t_c = time.perf_counter()
-                    cm = carry_blocked_mask(_objs, X, Y, yaw, ctx.rg, cfg["arm"], cfg)
-                    rep["carry_check_seconds"] = rep.get("carry_check_seconds", 0.0) + time.perf_counter() - t_c
-                    rep.setdefault("carry_filter", []).append({"steps": cand[:_k], "spots_removed": int(cm.sum()), "spots": int(cm.size)})
-                    return np.asarray(_extra(X, Y, qs), bool) | cm[None]
-            try:
-                res = bs.overlay(objs, ctx.maps, ctx.rg, ctx.cams, ctx.bench, extra_k, arm=cfg["arm"], cfg=cfg, say=say)
-            except bs.BenchStanceError as e:
-                rep["tried"].append({"steps": cand[:k], "stop": str(e)[:300]})
-                if k == 1:
-                    out["stop"] = str(e)
-                    rep["notes"].append(str(e))
-                    return out
-                continue
-            if len(res["covered"]) == k and res["score"][0] == k:
-                chosen = (k, res, objs)
-                break
-            rep["tried"].append({"steps": cand[:k], "covered": res["covered"], "uncovered": res["uncovered"]})
-        if chosen is None:
-            out["stop"] = f"no stance covers step {cand[0]}"
-            return out
-        k, res, objs = chosen
-        # 3. the full check on the best stance, the next ranked ones if it fails
-        passed, tries = None, []
-        pts = [p for o in objs for p in o["points"]]
-        if cfg.get("stance_check_mode", "current") == "two_pass":
-            if full_check is None:
-                out["stop"] = "stance_check_mode two_pass needs the full check object (none given)"
-                rep["notes"].append(out["stop"])
-                return out
-            survivors, tp_rows = _two_pass(res["ranked"], objs, ctx, full_check, cfg, say)
-            rep.setdefault("two_pass", []).append({"steps": cand[:k], "rows": tp_rows})
-            cands = survivors[: cfg["two_pass_full_check_cap"]]
-            if not cands:
-                out["stop"] = f"two_pass: no stance survived the cheap and slow passes for steps {cand[:k]}"
-                rep["notes"].append(out["stop"])
-                return out
-        else:
-            cands = res["ranked"][: cfg["rank_keep"]][: 1 + cfg["full_check_fallbacks"]]      # the overlay returns every thinned stance; the rank_keep cap is applied here (2026-11-06)
-        for cand_st in cands:
-            st = {"xy": cand_st["xy"], "q": cand_st["q"], "score": cand_st["score"], "counts": cand_st["counts"]}
-            if full_check is None:
-                st["full_check_ok"] = None
-                passed = st
-                tries.append(st)
-                break
-            r = full_check.check((cand_st["xy"][0], cand_st["xy"][1], yaw, cand_st["q"]), pts)
-            st.update(full_check_ok=bool(r["ok"]), failed=list(r.get("failed", [])), reason=str(r.get("reason", ""))[:300], place=r.get("place"), task_lists=r.get("task_angle_lists"))      # M279: each task's list of passing approach angles in
-            tries.append(st)
-            say(f"[stance] run of steps {cand[:k]}: stance {np.round(cand_st['xy'], 3).tolist()} pedestal {cand_st['q']:.2f}: full check {'PASS' if r['ok'] else 'FAIL ' + str(r.get('failed'))}")
-            if r["ok"]:
-                passed = st
-                break
-        if passed is None:
-            out["stop"] = "no stance passed the full check: " + "; ".join(f"({t['xy'][0]:.3f}, {t['xy'][1]:.3f}) pedestal {t['q']:.2f}: {t.get('failed')} {t.get('reason', '')[:120]}" for t in tries)
-            rep["tried"].append({"steps": cand[:k], "full_check": tries})
-            if cfg.get("stance_check_mode", "current") == "two_pass":
-                rep["failure_log"] = _log_two_pass_failure(cfg, task_cfg, objs, ctx, cand[:k], tries, rep["two_pass"][-1]["rows"], say)
-                out["stop"] += f" [failure log: {rep['failure_log']}]"
-            return out
-        lists = {int(t["task"]): list(t["angles"]) for t in (passed.get("task_lists") or []) if t.get("task") is not None}
-        run = {"stance": {"xy": passed["xy"], "q": passed["q"], "yaw": yaw}, "steps": list(cand[:k]), "nav": [], "approach_angles": lists,
-               "place_theta_deg": next((lists[int(i)][0] for i in cand[:k] if targets[i]["primitive"] == "place" and lists.get(int(i))), None), "surface": surf, "counts": passed["counts"], "score": passed["score"], "full_check": tries,
-               "ranked": res["ranked"][: cfg["rank_keep"]], "overlay_run_q": [float(x) for x in res["run"]], "seconds": res["seconds"]}
-        nj = _nav_before(segs, cand[0])
-        if nj is not None:
-            run["nav"].append(nj)
-        for i in cand[1:k]:
-            nj = _nav_before(segs, i)
-            if nj is not None:
-                rep["null_nav"].append(nj)
-        rep["runs"].append(run)
-        cur = {"xy": passed["xy"], "q": passed["q"], "surface": surf}
-        if not cfg["navigation"]:
-            cur["fixed"] = False
-        pos += k
-    first = rep["runs"][0] if rep["runs"] else None
-    if first is None:
-        out["stop"] = "the plan has no manipulation step"
-        return out
-    if len(rep["runs"]) > 1 and any(tuple(np.round(r["stance"]["xy"], 3)) != tuple(np.round(first["stance"]["xy"], 3)) or abs(r["stance"]["q"] - first["stance"]["q"]) > 1e-9 for r in rep["runs"][1:]):
-        rep["notes"].append("second stance not supported by the scripted staging: only the first run's stance is parked")
-    st = first["stance"]
-    out["task_cfg"] = dict(task_cfg, staging_xy=(float(st["xy"][0]), float(st["xy"][1])), staging_yaw=yaw, pedestal_q=float(st["q"]))      # M284: the staging parks at the pedestal height the full check passed (no override)
-    plan2 = copy.deepcopy(tagged)
-    moving_nav = {n for r in rep["runs"] for n in r["nav"]}
-    for j, seg in enumerate(plan2["segments"]):                       # M074: a pick returns to the zombie pose unless the next navigation step is null
-        nxt = plan2["segments"][j + 1] if j + 1 < len(plan2["segments"]) else None
-        if seg["type"] == "manipulation" and seg.get("primitive") == "pick" and nxt is not None and nxt["type"] == "navigation" and (j + 1) in moving_nav and (j + 1) != min(moving_nav):
-            seg["end_at_zombie"] = True
-    for r in rep["runs"]:                                             # M279: each task's own list of passing approach angles goes to its step: pick angles as bin indices, place angles as turns in degrees
-        for i in r["steps"]:
-            lst = r.get("approach_angles", {}).get(i)
-            if lst is None:
-                continue
-            prim = plan2["segments"][i].get("primitive")
-            plan2["segments"][i]["approach_angles"] = [int(x) for x in lst] if prim == "pick" else [float(x) for x in lst]
-    if full_check is not None and getattr(full_check, "pose_ik_log", None):
-        from src.full_check import pose_ik_summary
-        rep["pose_ik"] = pose_ik_summary(full_check.pose_ik_log, full_check.cfg["pose_ik_iterations"])
-        say(f"[stance] pose IK iterations: {rep['pose_ik']}")
-    out.update(ok=True, plan=plan2)
-    rep["chosen"] = {"xy": list(st["xy"]), "yaw": yaw, "pedestal_q": st["q"], "task_cfg_xy": list(task_cfg["staging_xy"]), "task_cfg_q": task_cfg["pedestal_q"]}
-    return out
 
 
 def _nav_before(segs, i):
@@ -650,21 +299,6 @@ def _nav_before(segs, i):
         if segs[j]["type"] == "navigation":
             return j
         j -= 1
-    return None
-
-
-def _overlay(ctx, objs, cfg):
-    try:
-        return bs.overlay(objs, ctx.maps, ctx.rg, ctx.cams, ctx.bench, ctx.extra, arm=cfg["arm"], cfg=cfg, say=lambda *_: None)
-    except bs.BenchStanceError:
-        return None
-
-
-def _best_stance(ctx, targets, cand, cfg, say):
-    for k in range(len(cand), 0, -1):
-        res = _overlay(ctx, [targets[i] for i in cand[:k]], cfg)
-        if res is not None and len(res["covered"]) == k:
-            return {"xy": res["xy"], "q": res["q"]}
     return None
 
 

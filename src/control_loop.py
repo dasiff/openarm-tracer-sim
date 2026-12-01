@@ -103,6 +103,7 @@ from src.base_control import apply_base_velocity, base_yaw, find_base_dof, twist
 from src.cameras import CameraRig
 from src.commands import validate_command
 from src.run_record import RunRecorder
+from src.held_load_valid import HeldLoadValidity                    # M362 (2026-12-01): the record flag, from the measured joint angles smoothed over 0.1 s (recording only)
 from src.weight_estimate import live_held_weight                  # 2026-11-30: the live hanging load (logged in the run record; the landing rule uses it in the manipulation module)
 from src.task_config import COMMAND_BRIDGE_CFG
 from src.holding import HoldDetector                          # M253: the holding verdict, the same rule as the signal trace
@@ -643,6 +644,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     BRIDGE_SHRINK.update({"updates": 0, "min_factor": 1.0, "rule": {"speed": 0, "step": 0}, "arm": {"left": 0, "right": 0}})
     del BRIDGE_TIME[:]
     arm_qadr = {s: [int(model.jnt_qposadr[model.actuator_trnid[a, 0]]) for a in arm_act[s]] for s in sides}
+    held_validity = HeldLoadValidity(sides, PICK_PLACE_CFG["held_load_valid_window_s"], PICK_PLACE_CFG["held_load_valid_speed_rad_s"],
+                                     PICK_PLACE_CFG["held_load_valid_acc_rad_s2"])     # M362 (2026-12-01): the record flag's state (one history per arm)
     # --- M253: the open catch (one per hand, always on) and the chunk player ---
     fq_adr = {s: int(model.jnt_qposadr[model.joint(f"openarm_{s}_finger_joint1").id]) for s in sides}
     fv_adr = {s: int(model.jnt_dofadr[model.joint(f"openarm_{s}_finger_joint1").id]) for s in sides}
@@ -1259,8 +1262,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             # 2026-11-30 (logging for the VLA dataset, no effect on the control): the applied joint torques of both arms and the live hanging load per hand (the landing rule's estimate)
             rec_torque = np.concatenate([np.asarray(data.actuator_force, float)[arm_act[s]] for s in sides]) if all(len(arm_act[s]) == 7 for s in sides) else None
             rec_load = [live_held_weight(model, data, gff, s) for s in sides]
-            rec_valid = [not (float(np.max(np.abs(data.qvel[arm_vadr[s]]))) > PICK_PLACE_CFG["held_load_valid_speed_rad_s"]
-                              or float(np.max(np.abs(data.qacc[arm_vadr[s]]))) > PICK_PLACE_CFG["held_load_valid_acc_rad_s2"]) for s in sides]     # 2026-11-30: the estimate is valid while no joint of that arm moves fast
+            valid_by_side = held_validity.update(data.time, {s: np.asarray(data.qpos[arm_qadr[s]], float) for s in sides})   # M362 (2026-12-01): valid while the arm is nearly still (measured joints, 0.1 s smoothing)
+            rec_valid = [valid_by_side[s] for s in sides]
             recorder.tick(frame, block, (base_vx, base_vy, base_wz), [grip_force[s] for s in sides], arm_torque=rec_torque, held_load=rec_load, held_valid=rec_valid)
             recorder.label(frame, status.split("  (")[0] if isinstance(status, str) else status)
         advance(base_vx, base_vy, base_wz, block)

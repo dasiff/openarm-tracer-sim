@@ -167,6 +167,17 @@ def place_back_waypoints(down, a, cfg):
     return lift, back
 
 
+def stepped_elapsed(S, t, dt_tick):
+    """2026-12-01 (M366): the time in which a scripted step has actually been stepped. S holds t0 (the step's start), clock_last (the time of its
+    last stepped tick) and paused (the time so far not counted). A gap between two stepped ticks longer than half a tick is a pause and is added to
+    paused. Returns (t - t0) minus paused. Updates S."""
+    gap = t - S["clock_last"] - dt_tick
+    if gap > 0.5 * dt_tick:
+        S["paused"] += gap
+    S["clock_last"] = t
+    return (t - S["t0"]) - S["paused"]
+
+
 def release_feedback(arm, data):
     """M365 (David, 2026-12-01): at the place's release, the routine's own arm command becomes the arm's MEASURED joint angles, so every later
     command starts from the real arm position (not from a command the arm never reached). Returns the new command (7,), radians."""
@@ -496,12 +507,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                 st["T"] = joints_duration(st["q0"], home_q, cfg)
             print(f"[manipulation] {st['name']} ({st['kind']}) at t={t:.2f} s" + (f", {st['T']:.1f} s planned" + (f" (joint arc {st['arc']:.2f} rad, endpoint {st['end']:.2f} rad)" if "arc" in st else "") if "T" in st else ""))
         el = t - S["t0"]
-        _dt_tick = obs["timestep"] * obs["steps_per_frame"]
-        _gap = t - S["clock_last"] - _dt_tick                # time since the last tick in which this step was stepped, beyond one tick (0 when it is stepped every tick)
-        if _gap > 0.5 * _dt_tick:
-            S["paused"] += _gap                             # the routine was paused (the weighing helper or another pause): not counted
-        S["clock_last"] = t
-        el_active = el - S["paused"]                       # the time the step has actually been stepped (the deadlines use this)
+        el_active = stepped_elapsed(S, t, obs["timestep"] * obs["steps_per_frame"])      # the time the step has actually been stepped (the deadlines use this; M366)
         kind = st["kind"]
         advance = False
         if kind == "move":

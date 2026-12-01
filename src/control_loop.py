@@ -112,6 +112,8 @@ from src.open_catch import OpenCatch, SourceGate                # M253: catches 
 from src.weigh_helper import WeighHelper                         # M258: weighs each grasp once, pausing its source (always on)
 from src.sag_layer import SAG_TRACE, SagLayer, correct_command
 from src.task_config import PICK_PLACE_CFG                       # M258: the weighing's values (liftoff_*, settle_*)
+from src.task_config import RELEASE_RELAX_CFG                    # M364 (2026-12-01): the relax-at-release switch
+from src.release_relax import ReleaseRelax                      # M364: the relax rule (src/release_relax.py)
 from src.task_config import CHUNK_CFG
 from src.elbow_guard import ElbowGuard                        # M269: the elbow height guard, clamps the arm targets (ctrl_block)
 
@@ -127,6 +129,7 @@ BRIDGE_ACCEPTED_LOG = {"tick": -1, "accepted_L": None, "accepted_R": None, "limi
 # command is not clamped: it follows the target at the bridge's speed and step rules. Reset at the start of each run_loop.
 BRIDGE_CLAMP = {"target": {"left": np.zeros(7, int), "right": np.zeros(7, int)}, "updates": {"left": np.zeros(7, int), "right": np.zeros(7, int)}}
 BRIDGE_SHRINK = {"updates": 0, "min_factor": 1.0, "rule": {"speed": 0, "step": 0}, "arm": {"left": 0, "right": 0}}   # stage 3: the shrink counts of the run (updates shrunk, smallest factor, binding rule, arm)   # "target": source commands clamped (per command); "updates": bridge updates that used a clamped target (per joint)
+RELAX_LOG = {"active": {}, "events": []}    # M364 (logging only): per side, whether the relax is on at this tick; events (tick, side, reason) when a relax starts or ends
 BRIDGE_TIME = []    # SF-122 timing (logging only): seconds spent in each bridge call (bridge_take per arms command, bridge_update per update)
 
 LOOP_CFG = {
@@ -650,6 +653,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     fq_adr = {s: int(model.jnt_qposadr[model.joint(f"openarm_{s}_finger_joint1").id]) for s in sides}
     fv_adr = {s: int(model.jnt_dofadr[model.joint(f"openarm_{s}_finger_joint1").id]) for s in sides}
     hold_det = {s: HoldDetector() for s in sides}
+    relax = ReleaseRelax(sides)                                 # M364: the relax at release, one state per hand
     sf_plugin = None
     src_arm_targets = {}                 # Phase C step 3: the arm targets the sources commanded, before the safety filter's shaping (see applied())
     if cfg["safety_filter_mode"] != "off" and cfg["replay"] is None:     # row SF-59: off imports nothing; a replay feeds recorded inputs and is never filtered
@@ -1190,8 +1194,19 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
                     clean["period_steps"] = command_steps(src)
                     clean["manip"] = is_manipulation(name)            # the safety filter's manipulation flag (the sag trim no longer reads it, S5)
                     cmds.append(clean)
+        def release_hand(s_, v_, f_):
+            """M253/M255/M263 (the open goes through) and M364: the open is sent to the hand; with the relax on, the hand's joint target becomes its measured angles
+            (minus the sag offset that is added after it) until the source sends a different command. The catch releases only while the hand holds."""
+            sag[s_].release_open(t)
+            apply_cmd({"mode": "arms", "gripper": {s_: v_}, "gripper_force": {s_: release_cap(f_)}})
+            if RELEASE_RELAX_CFG["enabled"]:
+                relaxed = relax.trigger(s_, np.asarray(data.qpos[arm_qadr[s_]], float), sag[s_].dq, src_arm_targets.get(s_),
+                                        hold_det[s_].holding, t)
+                if relaxed is not None:
+                    sag_held[s_] = relaxed
+                    RELAX_LOG["events"].append((frame, s_, "start"))
         gate.hold_steps(catch, hold_det, data, t, frame,
-                        lambda s_, v_, f_: (sag[s_].release_open(t), apply_cmd({"mode": "arms", "gripper": {s_: v_}, "gripper_force": {s_: release_cap(f_)}})),   # M253/M255: the release carries the caught command's own force cap; M263: it arms the sag reset (the only arming)
+                        lambda s_, v_, f_: release_hand(s_, v_, f_),   # M253/M255: the release carries the caught command's own force cap; M263: it arms the sag reset (the only arming)
                         open_catch_log)   # M253: release the open after the ramp; resume the source after the opening
         if request is not None:
             cmds = []
@@ -1209,6 +1224,13 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         for cmd in to_apply:
             if cmd.get("mode") == "arms" and cmd.get("arm_targets"):
                 src_arm_targets.update({s_: [float(v) for v in q_] for s_, q_ in cmd["arm_targets"].items()})   # SF-119: the sources' view (applied()) is what the source commanded here
+            if cmd.get("mode") == "arms" and cmd.get("arm_targets"):
+                for s_ in sides:                    # M364: while the relax is on, the source's own command is checked here (before the safety filter)
+                    if s_ in cmd["arm_targets"] and relax.active(s_):
+                        use, ended = relax.source_command(s_, cmd["arm_targets"][s_])
+                        cmd = {**cmd, "arm_targets": {**cmd["arm_targets"], s_: [float(v) for v in use]}}
+                        if ended is not None:
+                            RELAX_LOG["events"].append((frame, s_, ended))
             if sf_plugin is not None and cmd.get("mode") == "arms" and cmd.get("arm_targets"):   # row SF-59: the safety filter sits after the helpers (open catch, weighing) and before the sag trim
                 # The filter's current targets (read at its first call only). With the braking layer on: the targets it was given, as before SF-119.
                 # Otherwise the held targets, as before SF-119 (applied() now shows the commanded ones, which the filter must not read).
@@ -1264,7 +1286,9 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             rec_load = [live_held_weight(model, data, gff, s) for s in sides]
             valid_by_side = held_validity.update(data.time, {s: np.asarray(data.qpos[arm_qadr[s]], float) for s in sides})   # M362 (2026-12-01): valid while the arm is nearly still (measured joints, 0.1 s smoothing)
             rec_valid = [valid_by_side[s] for s in sides]
-            recorder.tick(frame, block, (base_vx, base_vy, base_wz), [grip_force[s] for s in sides], arm_torque=rec_torque, held_load=rec_load, held_valid=rec_valid)
+            RELAX_LOG["active"] = {s: relax.active(s) for s in sides}     # M364: the relax state of this tick (logging)
+            recorder.tick(frame, block, (base_vx, base_vy, base_wz), [grip_force[s] for s in sides], arm_torque=rec_torque, held_load=rec_load, held_valid=rec_valid,
+                          relax_active=[relax.active(s) for s in sides])
             recorder.label(frame, status.split("  (")[0] if isinstance(status, str) else status)
         advance(base_vx, base_vy, base_wz, block)
         if recorder is not None:

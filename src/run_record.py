@@ -284,6 +284,7 @@ class RunRecorder:
         self.buf = new_state_buffer(model)
         self.ctrl, self.basevel, self.hashes, self.gripforce, self.heldmass = [], [], [], [], []
         self.arm_torque, self.held_load, self.held_valid = [], [], []   # 2026-11-30 (held_load_valid: false while the arm moves fast; the held-load estimate is not valid then)
+        self.relax_active = []                                         # M364 (2026-12-01): (left, right) the release relax is on at this tick
         # 2026-11-30 (logging for the VLA dataset): the applied joint torques of both arms (14, N m) and the live hanging load per hand (2, N)
         self.ck_ticks, self.ck_states = [], []
         self.start_tick, self.n_chunks, self.n_ticks = 0, 0, 0
@@ -303,7 +304,7 @@ class RunRecorder:
         """Writes meta.json from self.meta plus the current labels and tick count."""
         (self.dir / "meta.json").write_text(json.dumps({**self.meta, "labels": self.labels, "n_ticks": self.n_ticks}, indent=1))
 
-    def tick(self, frame, ctrl, basevel, gripforce=None, heldmass=None, arm_torque=None, held_load=None, held_valid=None):
+    def tick(self, frame, ctrl, basevel, gripforce=None, heldmass=None, arm_torque=None, held_load=None, held_valid=None, relax_active=None):
         """Records the inputs of one tick, before the tick's physics steps.
 
         Args:
@@ -318,6 +319,7 @@ class RunRecorder:
         self.heldmass.append(np.array(heldmass if heldmass is not None else [0.0, 0.0], dtype=np.float64))
         self.arm_torque.append(np.array(arm_torque if arm_torque is not None else np.full(14, np.nan), dtype=np.float64))     # 2026-11-30: left arm's 7 then right arm's 7 (applied joint torques, N m)
         self.held_valid.append(np.array(held_valid if held_valid is not None else [False, False], dtype=bool))                # 2026-11-30: (left, right) the held-load estimate is valid (the arm is not moving fast)
+        self.relax_active.append(np.array(relax_active if relax_active is not None else [False, False], dtype=bool))                         # M364: (left, right) the release relax is on
         self.held_load.append(np.array(held_load if held_load is not None else [np.nan, np.nan], dtype=np.float64))             # 2026-11-30: the live hanging load at (left, right) hand, N (landing rule's estimate)
         self.gripforce.append(np.array(gripforce if gripforce is not None else [np.nan, np.nan], dtype=np.float64))
         self.ctrl.append(np.array(ctrl, dtype=np.float64))
@@ -370,12 +372,13 @@ class RunRecorder:
             return
         n = len(self.hashes)                        # a tick whose physics did not finish has inputs but no hash: dropped
         np.savez(self.dir / "chunks" / f"chunk_{self.n_chunks:05d}.npz", start=self.start_tick, ctrl=np.array(self.ctrl[:n]),
-                 basevel=np.array(self.basevel[:n]), gripforce=np.array(self.gripforce[:n]), heldmass=np.array(self.heldmass[:n]), arm_torque=np.array(self.arm_torque[:n]), held_load=np.array(self.held_load[:n]), held_load_valid=np.array(self.held_valid[:n], dtype=bool), hashes=np.array(self.hashes, dtype=np.uint64), ck_ticks=np.array(self.ck_ticks, dtype=np.int64),
+                 basevel=np.array(self.basevel[:n]), gripforce=np.array(self.gripforce[:n]), heldmass=np.array(self.heldmass[:n]), arm_torque=np.array(self.arm_torque[:n]), held_load=np.array(self.held_load[:n]), held_load_valid=np.array(self.held_valid[:n], dtype=bool), relax_active=np.array(self.relax_active[:n], dtype=bool), hashes=np.array(self.hashes, dtype=np.uint64), ck_ticks=np.array(self.ck_ticks, dtype=np.int64),
                  ck_states=np.array(self.ck_states).reshape(len(self.ck_states), -1))
         self.start_tick += n
         self.n_chunks += 1
         self.ctrl, self.basevel, self.hashes, self.gripforce, self.heldmass, self.ck_ticks, self.ck_states = [], [], [], [], [], [], []
         self.arm_torque, self.held_load, self.held_valid = [], [], []
+        self.relax_active = []
         self._write_meta()
 
     def close(self, extra=None):
@@ -427,11 +430,12 @@ def load_recording(run_dir):
     arm_torque = np.concatenate([p["arm_torque"] for p in parts]) if all("arm_torque" in p.files for p in parts) else None  # 2026-11-30 logging; older recordings: none
     held_load = np.concatenate([p["held_load"] for p in parts]) if all("held_load" in p.files for p in parts) else None    # 2026-11-30 logging; older recordings: none
     held_load_valid = np.concatenate([p["held_load_valid"] for p in parts]) if all("held_load_valid" in p.files for p in parts) else None
+    relax_active = np.concatenate([p["relax_active"] for p in parts]) if all("relax_active" in p.files for p in parts) else None   # M364; older recordings: none
     hashes = np.concatenate([p["hashes"] for p in parts])
     ck = {int(t): s for p in parts for t, s in zip(p["ck_ticks"], p["ck_states"])}
     if int(parts[0]["start"]) != 0:
         raise ValueError(f"{run_dir}: the first chunk does not start at tick 0")
     if not meta.get("complete"):
         print(f"WARNING: {run_dir} was not closed cleanly (crash?); using the {len(ctrl)} ticks that were written")
-    return {"meta": meta, "initial_state": np.load(run_dir / "initial_state.npy"), "ctrl": ctrl, "basevel": basevel, "gripforce": gripforce, "heldmass": heldmass, "arm_torque": arm_torque, "held_load": held_load, "held_load_valid": held_load_valid,
+    return {"meta": meta, "initial_state": np.load(run_dir / "initial_state.npy"), "ctrl": ctrl, "basevel": basevel, "gripforce": gripforce, "heldmass": heldmass, "arm_torque": arm_torque, "held_load": held_load, "held_load_valid": held_load_valid, "relax_active": relax_active,
             "hashes": hashes, "checkpoints": ck}

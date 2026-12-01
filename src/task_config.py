@@ -444,8 +444,8 @@ PICK_PLACE_CFG = {
     "hand_stall_speed_m_s": 0.002,                   # PROPOSAL (M358): m/s, the hand moves slower than this; decision for David
     "hand_stall_dwell_s": 2.0,                       # PROPOSAL (M358): s, both hold this long; decision for David
     "held_load_valid_window_s": 0.1,                 # s, M362 (revised 2026-12-01, David's request: smooth over 0.1 s): the window over which the joint speed and acceleration of the record flag held_load_valid are averaged (from the measured joint angles only). Unit s. Value from David's request.
-    "held_load_valid_speed_rad_s": 0.25,             # PROPOSAL (M362, 2026-12-01): rad/s, the largest joint speed (0.1 s average) above which the held-load estimate is invalid for that arm. Value from the forced run (creep 91% valid, held still 100%, carry 34%, pick approach 30%); decision for David
-    "held_load_valid_acc_rad_s2": 1.5,               # PROPOSAL (M362, 2026-12-01): rad/s^2, likewise for the largest joint acceleration (0.1 s average). Same run; decision for David
+    "held_load_valid_speed_rad_s": 0.25,             # DECIDED (M362, David, 2026-12-01): rad/s, the largest joint speed (0.1 s average) above which the held-load estimate is invalid for that arm. Chosen over 0.30 because wrongly trusting a fast move is worse than losing some of the slow place creep; unit rad/s.
+    "held_load_valid_acc_rad_s2": 1.5,               # DECIDED (M362, David, 2026-12-01): rad/s^2, likewise for the largest joint acceleration (0.1 s average). Chosen over 2.0 for the same reason as the speed.
     "landing_load_cue": True,                        # TEST ONLY (2026-11-30, landing_cue_test): False disables the load cue so the blocked cue lands alone; production keeps True
     "landing_blocked_cue": True,                     # TEST ONLY (same): False disables the blocked cue so the load cue lands alone; production keeps True
     "landing_ramp_out_s": 0.3,                       # s, the held-mass ramp-out that starts at landing (M363): PROPOSAL 0.3 s, adopted 2026-11-30 because the hand moved at most 0.6 mm during the ramp and the beaker stayed upright in all six runs (the 6-11 mm release drop is the same at 1.0 s; see the report); the other ramps keep held_mass_ramp_s (1.0)
@@ -739,6 +739,11 @@ HOLD_STILL_CFG = {
 # in the control loop (src/control_loop.py) for every hand. Always on: there is no switch. The 1.0 s held-mass ramp-out is
 # PICK_PLACE_CFG["held_mass_ramp_s"] (reused, not repeated here); the stop test uses PICK_PLACE_CFG stall_speed_m_s, stall_dwell_s and
 # open_reached_margin_m (reused).
+# M364 (David, 2026-12-01): relax the arm at release. One switch; see src/release_relax.py and docs/mpvi_decisions.md row M364.
+RELEASE_RELAX_CFG = {
+    "enabled": True,                 # On: when a held beaker is released, the arm's joint target becomes the arm's measured angles (so it stops pressing down on the beaker) until the source sends a different arm command. Off: the source target is sent as before. Decision row M364.
+}
+
 OPEN_CATCH_CFG = {
     # PROVISIONAL, SIM-ONLY PLACEHOLDER. Chosen arbitrarily on Nov 4, 2026, not from data. Recalibrate on hardware. [row M253]
     # Open command threshold, metres: a gripper target at or above this is an "open" command. The open position is 0.044 m (TASK_CFG

@@ -289,7 +289,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         down = np.array([hp[0] + off[0], hp[1] + off[1], hp[2] + off[2] + cfg["setdown_gap_m"]])
         lift, back = place_back_waypoints(down, a, cfg)      # Phase H fix 1 (SF-87): lift straight up first, then retreat level above the release
         hp_pose, hR = home_pad_pose()
-        return [move("OVER", over, cfg["speed_m_s"], R), move("DOWN", down, cfg["slow_speed_m_s"], R), {"kind": "open", "name": "OPEN"},
+        return [move("OVER", over, cfg["speed_m_s"], R), move("DOWN", down, cfg["slow_speed_m_s"], R), {"kind": "open", "name": "OPEN", "reset_arm": True},
                 move("LIFT", lift, cfg["slow_speed_m_s"], R), move("BACK", back, cfg["slow_speed_m_s"], R), move("HOME", hp_pose, cfg["speed_m_s"], hR),
                 {"kind": "joints", "name": "HOME"}]
 
@@ -445,7 +445,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         if on_surface:
             print("[manipulation] recover: the beaker rests on the hotplate: the gripper opens first, then the retract")
         # the hand keeps its grip when it holds the beaker in the air (as before); a beaker resting on the place surface is released first (2026-11-30)
-        steps = [] if (held and not on_surface) else [{"kind": "open", "name": "OPEN"}]
+        steps = [] if (held and not on_surface) else [{"kind": "open", "name": "OPEN", "reset_arm": bool(on_surface)}]     # 2026-12-01 (M365 amended): an open that releases a beaker resting on the surface resets the arm command too
         S["steps"] = steps + [move("BACK", back, cfg["slow_speed_m_s"], R), move("HOME", hp_pose, cfg["speed_m_s"], hR), {"kind": "joints", "name": "HOME"}]
         S["phase"] = S["steps"][0]["name"]
         print(f"[manipulation] recover (zombie pose): " + " -> ".join(s["name"] for s in S["steps"]))
@@ -475,7 +475,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         PLAN_TRACE[side] = {"label": TRACE[side]["label"], "p": None, "R": None}                 # logging only (M263)
         if S["t0"] is None:
             S["t0"], S["still"] = t, None
-            if st["kind"] == "open" and S["ctx"].get("primitive") == "place" and SCRIPT_RELEASE_FEEDBACK_CFG["enabled"]:      # M365: the place's open: the routine's command = the measured joints
+            if st["kind"] == "open" and st.get("reset_arm") and SCRIPT_RELEASE_FEEDBACK_CFG["enabled"]:      # M365 (amended 2026-12-01): the place's open and the recovery's open on a surface: the routine's command = the measured joints
                 q_new = release_feedback(arm, data)
                 S["ramp_k"] = 10 ** 9          # no phase-start ramp for this snap: the next command is the measured joints exactly
                 print(f"[manipulation] release feedback (M365): the routine's command set to the measured joints at t={t:.2f} s ({len(q_new)} joints)")

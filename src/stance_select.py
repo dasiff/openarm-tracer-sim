@@ -568,13 +568,15 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
             return out
         rec = {"stance_search_dir": str(logger.folder)}
         logger.start()
+        if path_back is not None:                                             # M370: the path-in counts go into the record (the generator writes the record when it finishes; path_stats is updated in place)
+            rec["path_in"] = path_stats
+            rec["path_in_params"] = {"creep_back_m": float(path_back), "margin_m": cfg["path_in_margin_m"], "heading_err_deg": cfg["path_in_heading_err_deg"]}
         gen = iter_verified_stances(objects, pieces, geom, cfg["arm"], cfg, check, verify, gate=gate, say=say, record_dir=record_dir, base_metric=base_metric, point_labels=labels, rec=rec, seed=seed)
         got = next(gen, None)                                 # M301, M302: the first candidate that passes the full check and the dry-run; None when none does
-        if path_back is not None:
-            rec["path_in"] = {"creep_back_m": float(path_back), "margin_m": cfg["path_in_margin_m"], "heading_err_deg": cfg["path_in_heading_err_deg"],
-                              "checked": path_stats["checked"], "passed": path_stats["passed"]}
-            if got is None and path_stats["checked"] > 0 and path_stats["passed"] == 0:
-                rec["stop"] = "no stance with a clear path in"                 # M370: no drawn candidate has a clear creep-in path
+        if path_back is not None and got is None and path_stats["checked"] > 0 and path_stats["passed"] == 0:
+            rec["stop"] = "no stance with a clear path in"                     # M370: no drawn candidate has a clear creep-in path
+            if rec.get("record_path"):
+                write_record(rec, Path(rec["record_path"]))                    # the record file carries the stop reason too
         rep["sampler"] = rec
         if got is not None:
             logger.accept(number_of[got["stance"]])

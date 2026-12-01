@@ -40,7 +40,7 @@ from src.task_config import LLM_CFG  # noqa: E402
 results = []
 
 # 2026-12-01 (David): the test refreshes its own Gemini replies when they are missing. Live calls one at a time, at least REFRESH_SPACING_S apart;
-# a rate-limit or quota error waits QUOTA_WAIT_S and retries, at most QUOTA_RETRIES times per call. The API key never appears in a message.
+# a rate-limit, quota or temporary server error (503 and the other 'try again later' errors, M368 note) waits QUOTA_WAIT_S and retries, at most QUOTA_RETRIES times per call. The API key never appears in a message.
 REFRESH_SPACING_S = 15.0
 QUOTA_WAIT_S = 60.0
 QUOTA_RETRIES = 3
@@ -66,7 +66,11 @@ def refreshing_caller(mode):
                 raise
             except LLMError as e:
                 msg = str(e)
-                limited = "429" in msg or "RESOURCE_EXHAUSTED" in msg or "quota" in msg.lower()
+                # M368 (dated note 2026-12-01, David): a temporary server error is treated like a rate limit: 429 and quota, and the server errors
+                # 500 (INTERNAL), 502 (BAD_GATEWAY), 503 (UNAVAILABLE, "high demand") and 504 (DEADLINE_EXCEEDED), or any message that says "try again later"
+                low = msg.lower()
+                limited = any(tok in msg for tok in ("429", "RESOURCE_EXHAUSTED", "500", "502", "503", "504", "UNAVAILABLE", "INTERNAL", "DEADLINE_EXCEEDED")) \
+                    or "quota" in low or "try again later" in low
                 if limited and attempt < QUOTA_RETRIES:
                     print(f"[refresh] rate limit or quota error: waiting {QUOTA_WAIT_S:.0f} s, retry {attempt + 1}/{QUOTA_RETRIES}")
                     time.sleep(QUOTA_WAIT_S)

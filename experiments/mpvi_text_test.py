@@ -42,6 +42,9 @@ results = []
 # 2026-12-01 (David): the test refreshes its own Gemini replies when they are missing. Live calls one at a time, at least REFRESH_SPACING_S apart;
 # a rate-limit, quota or temporary server error (503 and the other 'try again later' errors, M368 note) waits QUOTA_WAIT_S and retries, at most QUOTA_RETRIES times per call. The API key never appears in a message.
 REFRESH_SPACING_S = 15.0
+# 2026-12-02 (David): the sampler's seed is pinned, so a rerun draws the same stances and renders the same images (the cache keys match). 811929025 is the
+# seed of the refresh run whose two VLM replies are stored, so with this seed the stored replies are the ones used.
+STANCE_SEED = 811929025
 QUOTA_WAIT_S = 60.0
 QUOTA_RETRIES = 3
 
@@ -142,7 +145,7 @@ def main(args):
         print("\nthe plan:\n" + "\n".join(f"  {i}. [{s['type']}] {s['description']}  (done when: {s['completion_criteria']}; target {s['target']})" for i, s in enumerate(plan["segments"])))
         sim = load_task(cameras=True)
         task = make_pipeline_task(plan, stop_on_disagreement=not args.no_stop_on_disagreement,
-                                  checker=args.checker, vlm_caller=caller)
+                                  checker=args.checker, vlm_caller=caller, stance_seed=args.stance_seed)
     except (LLMError, PlannerError, PostprocessError) as e:
         print(f"\nSTOPPED before the episode: {type(e).__name__}: {e}")
         finish("stopped", f"{type(e).__name__}: {e}")
@@ -233,6 +236,7 @@ if __name__ == "__main__":
     ap.add_argument("--no-stop-on-disagreement", action="store_true")
     ap.add_argument("--checker", choices=("oracle", "vlm"), default="vlm", help="who decides the completion checks: the VLM (the paper; default) or the sim oracle")
     ap.add_argument("--out", help="keep the log, the summary, the episode and the recording here")
+    ap.add_argument("--stance-seed", type=int, default=STANCE_SEED, help="the sampler's seed (pinned, 2026-12-02: a rerun draws the same stances, so the cache keys match)")
     a = ap.parse_args()
     main(a)
     print(f"\n{sum(results)}/{len(results)} checks passed")

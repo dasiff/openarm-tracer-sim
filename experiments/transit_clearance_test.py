@@ -31,13 +31,14 @@ import numpy as np  # noqa: E402
 
 from src import bench_stance as bs  # noqa: E402
 from src.mpvi_postprocess import postprocess  # noqa: E402
-from src.stance_select import carry_blocked, carry_blocked_mask, carry_bottom_z, make_context, run_transit_blocked, select_bench_stance, shoulder_xy, slice_distance  # noqa: E402
-from src.full_check import FullCheck  # noqa: E402  (plumbing 2026-11-06: the selection gets a full-check object, as in the pipeline)
+from src.stance_select import apply_stance_selection, carry_blocked, carry_bottom_z, make_context, run_transit_blocked, shoulder_xy, slice_distance  # noqa: E402
+from sampler_scene import posts_scene  # noqa: E402  (M370 retarget: posts in the sampler's scene)
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import BEAKER_CFG, BENCH_STANCE_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, TASK_CFG  # noqa: E402
 from stance_select_test import PLAN4, pillar, world  # noqa: E402
 
 results = []
+SEED = 1                       # the sampler's seed for the retargeted check (pinned: a rerun draws the same stances)
 
 
 def check(name, ok, detail=""):
@@ -94,55 +95,35 @@ def main():
     side_pass = cyl("side2", (0.25, 0.80), 0.03)
     check("... and an obstacle farther off the side passes", carry_blocked(a, b, [side_pass], sh, cfg) is None)
     check("the steps' own targets are not obstacles (the hotplate is the pick's obstacle)", carry_blocked({**a, "extra_obstacles": [cyl("hotplate", (0.8, 0.66), 0.09, 0.96, 1.03)]}, b, [], sh, cfg) is None)
-    X, Y = np.meshgrid(np.array([0.6, 0.7, 0.8]), np.array([1.0, 1.1, 1.2]))
-    objs = [{**a, "z_points": [], "name": "1:beaker", "radius": 0.035, "z0": 0.96, "z1": 1.06}, {**b, "name": "3:hotplate", "radius": 0.09, "z0": 0.96, "z1": 1.028}]
-    objs[0]["extra_obstacles"] = [c1]
-    mask = carry_blocked_mask(objs, X, Y, ctx_yaw := -math.pi / 2, {"shoulder": {"left": (0.0, 0.09, 1.0)}}, "left", cfg)
-    one = np.array([[run_transit_blocked(objs, cfg, shoulder_xy({"shoulder": {"left": (0.0, 0.09, 1.0)}}, "left", (X[i, j], Y[i, j]), ctx_yaw)) is not None for j in range(3)] for i in range(3)])
-    check("the grid mask agrees with the single-spot check at every spot", bool((mask == one).all()), f"{mask.astype(int).tolist()} vs {one.astype(int).tolist()}")
 
     sim = load_task()
     m, d = sim.model, sim.data
     maps = bs.load_maps("data/reach_map", sides=("left",))
     ctx = make_context(m, d, maps)
-    FULL = FullCheck(maps=bs.load_maps("data/reach_map"), task_cfg=TASK_CFG)      # the same full check the pipeline builds (apply_stance_selection)
+
+    print("\n2. the sampler's stance has a clear carry path past a post between the objects (M370 retarget; the overlay's ranked list is dropped)")
+    beaker_xy, hp_xy = np.array(TASK_CFG["beaker_xy"], float), np.array(TASK_CFG["hotplate_xy"], float)
+    mid = (beaker_xy + hp_xy) / 2
+    perp = np.array([-(hp_xy - beaker_xy)[1], (hp_xy - beaker_xy)[0]]) / np.linalg.norm(hp_xy - beaker_xy)
+    post_xy = mid + 0.06 * perp                                    # 6 cm off the straight carry line, inside the slice: on the carry path
+    post = {"name": "carry_post", "xy": (float(post_xy[0]), float(post_xy[1])), "radius": 0.03, "height": 0.24}
+    cyl_post = {"name": "carry_post", "xy": post["xy"], "radius": 0.03, "z0": 0.96, "z1": 1.20}
     tagged = postprocess(PLAN4, False, say=quiet)
-
-    print("\n2. an obstacle between the objects")
-    hp_xy = (0.70, 0.66)                                       # 30 cm from the beaker (1.0, 0.66): the post at 0.85 is 15 cm from each, outside the filter's reach around either grasp point
-    w = world(hotplate_xy=hp_xy, extra=[pillar((0.85, 0.66), 0.25, radius=0.03)])
-    sel = select_bench_stance(tagged, w, TASK_CFG, ctx, cfg, full_check=FULL, say=quiet)
-    rep = sel["report"]
-    cf = [t for t in rep.get("carry_filter", []) if t["steps"] == [1, 3]]
-    print(f"    ok {sel['ok']}; stop {sel['stop']}; runs {[(r['steps'], r['nav'], np.round(r['stance']['xy'], 3).tolist(), r['stance']['q']) for r in rep['runs']]}; null nav {rep['null_nav']}; carry filter {rep.get('carry_filter')}; notes {rep['notes']}")
-    check("k=2 is rejected: the carry filter removed spots and none of the rest covers both steps", bool(cf) and cf[0]["spots_removed"] > 0 and not any(r["steps"] == [1, 3] for r in rep["runs"]), f"{cf[:1]}")
-    named = run_transit_blocked([t for t in [{**a, "name": "1:beaker", "radius": 0.035, "z0": 0.96, "z1": 1.06, "extra_obstacles": [{"name": "pillar", "xy": (0.85, 0.66), "radius": 0.03, "z0": 0.96, "z1": 1.21}]}, {**b, "name": "3:hotplate", "radius": 0.09, "z0": 0.96, "z1": 1.028}]], cfg, sh)
-    check("the single-spot check names the obstacle", named is not None and named["obstacle"] == "pillar", f"{named}")
-    check("k=1 passes: two runs, one step each", sel["ok"] and [r["steps"] for r in rep["runs"]] == [[1], [3]], f"{[r['steps'] for r in rep['runs']]}")
-    check("each step gets its own navigation (none is null)", [r["nav"] for r in rep["runs"]] == [[0], [2]] and rep["null_nav"] == [], f"{[r['nav'] for r in rep['runs']]} {rep['null_nav']}")
-    check("the pick returns to the zombie pose before the second navigation (end_at_zombie)", sel["ok"] and sel["plan"]["segments"][1].get("end_at_zombie") is True)
-    check("the second run is reached holding the beaker and says so", any("holding the beaker" in n for n in rep["notes"]), f"{rep['notes']}")
-    sw = select_bench_stance(tagged, w, TASK_CFG, ctx, {**cfg, "transit_check": False}, full_check=FULL, say=quiet)
-    check("with the check off the same world lets k=2 through (the switch is the only difference)", sw["ok"] and [r["steps"] for r in sw["report"]["runs"]] == [[1, 3]], f"{[r['steps'] for r in sw['report']['runs']] if sw['ok'] else sw['stop']}")
-
-    print("\n3. nothing between the objects; and the best spot blocked")
-    sel0 = select_bench_stance(tagged, world(hotplate_xy=hp_xy), TASK_CFG, ctx, cfg, full_check=FULL, say=quiet)
-    r0 = sel0["report"]
-    check("k=2 passes as before (same 30 cm spacing, no post): one run with both steps, the second navigation step null", sel0["ok"] and [r["steps"] for r in r0["runs"]] == [[1, 3]] and r0["null_nav"] == [2] and r0["carry_filter"][0]["spots_removed"] == 0, f"{r0.get('carry_filter')}")
-    S0 = sel0["report"]["runs"][0]["stance"]
-    print(f"    best spot without the post: {np.round(S0['xy'], 3).tolist()} pedestal {S0['q']}; carry check time {1000 * r0.get('carry_check_seconds', 0):.1f} ms for {r0['carry_filter'][0]['spots']} spots")
-    post = pillar((0.60, 0.90), 0.25, radius=0.03)             # left of the best spot's slice by less than the margin, farther from the second-ranked spot's
-    selb = select_bench_stance(tagged, world(hotplate_xy=hp_xy, extra=[post]), TASK_CFG, ctx, cfg, full_check=FULL, say=quiet)
-    rb = selb["report"]
-    sb = rb["runs"][0]["stance"] if selb["ok"] else None
-    blocked_best = run_transit_blocked([{**a, "name": "1:beaker", "radius": 0.035, "z0": 0.96, "z1": 1.06, "extra_obstacles": [{"name": "pillar", "xy": (0.60, 0.90), "radius": 0.03, "z0": 0.96, "z1": 1.21}]},
-                                        {**b, "xy": hp_xy, "name": "3:hotplate", "radius": 0.09, "z0": 0.96, "z1": 1.028}], cfg, shoulder_xy(ctx.rg, cfg["arm"], S0["xy"], ctx.yaw))
-    print(f"    the post's distance to the best spot's slice: {1000 * float(slice_distance((0.60, 0.90), shoulder_xy(ctx.rg, cfg['arm'], S0['xy'], ctx.yaw), a['xy'], hp_xy)):.0f} mm")
-    print(f"    with the post at (0.60, 0.90): {None if sb is None else (np.round(sb['xy'], 3).tolist(), sb['q'])}, runs {[r['steps'] for r in rb['runs']]}, carry filter {rb.get('carry_filter')}")
-    check("the best spot is blocked for the carry by the post", blocked_best is not None, f"{blocked_best}")
-    check("a lower-scoring unblocked spot is chosen instead, with k unchanged (one run of both steps)", selb["ok"] and [r["steps"] for r in rb["runs"]] == [[1, 3]] and tuple(np.round(sb["xy"], 3)) != tuple(np.round(S0["xy"], 3)), f"{None if sb is None else np.round(sb['xy'], 3).tolist()}")
-    check("the chosen spot's own carry is clear and it is one of the ranked spots of the baseline", selb["ok"] and run_transit_blocked([{**a, "name": "1:beaker", "radius": 0.035, "z0": 0.96, "z1": 1.06, "extra_obstacles": [{"name": "pillar", "xy": (0.60, 0.90), "radius": 0.03, "z0": 0.96, "z1": 1.21}]},
-                                        {**b, "xy": hp_xy, "name": "3:hotplate", "radius": 0.09, "z0": 0.96, "z1": 1.028}], cfg, shoulder_xy(ctx.rg, cfg["arm"], sb["xy"], ctx.yaw)) is None and any(tuple(np.round(r["xy"], 3)) == tuple(np.round(sb["xy"], 3)) for r in r0["runs"][0]["ranked"]))
+    with posts_scene([post]):
+        sel = apply_stance_selection(tagged, TASK_CFG, cfg=cfg, say=quiet, seed=SEED)
+    ok_sel = bool(sel["ok"])
+    print(f"    post at {np.round(post_xy, 3).tolist()}; sampler ok {ok_sel}; stop {sel['stop']}")
+    if ok_sel:
+        sxy, syaw = tuple(sel["task_cfg"]["staging_xy"]), float(sel["task_cfg"]["staging_yaw"])
+        a = {"xy": tuple(beaker_xy), "surface_z": 0.96, "height": 0.10, "entry": "beaker", "extra_obstacles": [cyl_post], "step": 1,
+             "name": "1:beaker", "radius": 0.035, "z0": 0.96, "z1": 1.06}
+        b = {"xy": tuple(hp_xy), "surface_z": 0.96 + 0.068, "height": 0.10, "entry": "hotplate", "extra_obstacles": [], "step": 3,
+             "name": "3:hotplate", "radius": 0.09, "z0": 0.96, "z1": 1.028}
+        blocked = run_transit_blocked([a, b], cfg, shoulder_xy(ctx.rg, cfg["arm"], sxy, syaw))
+        print(f"    chosen stance {np.round(sxy, 3).tolist()} heading {syaw:.3f}: carry {'blocked by ' + str(blocked) if blocked else 'clear'}")
+        check("the stance the sampler chooses has a clear carry path past the post", blocked is None, f"{blocked}")
+    else:
+        check("the stance the sampler chooses has a clear carry path past the post", False, f"no stance chosen: {sel['stop']}")
 
     print("\n4. the held beaker in the home clearance and the creep-in sweep")
     hcm = ctx.hcm

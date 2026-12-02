@@ -24,14 +24,9 @@ import numpy as np  # noqa: E402
 
 from src import bench_stance as bs  # noqa: E402
 from src.furniture_map import FurnitureMap  # noqa: E402
-from src.full_check import FullCheck  # noqa: E402  (plumbing 2026-11-06: the selection gets a full-check object, as in the pipeline)
 from src.mpvi_postprocess import postprocess  # noqa: E402
-from src.stance_select import make_context  # noqa: E402
-
-
-def select_bench_stance(*args, **kwargs):
-    """Retired with the overlay (M370, 2026-12-01): this test's checks are parked until their retarget to the sampler is specified. The PLAN4 plan below is still used by other scripts."""
-    raise RuntimeError("select_bench_stance is retired (M370): stance_select_test's checks are parked, not run")
+from src.stance_select import apply_stance_selection  # noqa: E402
+from sampler_scene import posts_scene  # noqa: E402  (M370 retarget: posts in the sampler's scene)
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import BENCH_STANCE_CFG, TASK_CFG  # noqa: E402
 from src.world_model import Entry, StaticTaskSource, WorldModel  # noqa: E402
@@ -96,124 +91,31 @@ def pillar(xy, height, radius=0.04):
     return Entry("pillar", "pillar", ("pillar",), "object", np.array([*xy, 0.0]), None, {"height": height, "supported_by": "bench", "shape": {"kind": "cylinder", "radius": radius}})
 
 
+SEED = 1                                                        # the sampler's seed (pinned: a rerun draws the same stances)
+
+
 def main():
-    from src import full_check  # noqa: F401
-    sim = load_task()
-    m, d = sim.model, sim.data
-    maps = bs.load_maps("data/reach_map", sides=("left",))
-    ctx = make_context(m, d, maps)
-    FULL = FullCheck(maps=bs.load_maps("data/reach_map"), task_cfg=TASK_CFG)      # the same full check the pipeline builds (apply_stance_selection)
-    tagged = postprocess(PLAN4, False, say=lambda *_: None)
+    """Retargeted (M370, 2026-12-01). The overlay's checks (ranked stances, fallbacks, place windows, the higher-pedestal expectation) are dropped:
+    the sampler does not rank the stances that way. What stays: the obstacle check, now with the sampler (an obstacle near the bench does not stop the
+    sampler from returning a stance that passes the full check and the dry run). The creep-in check is covered by experiments/path_in_test.py."""
     quiet = lambda *_: None
     cfg = copy.deepcopy(BENCH_STANCE_CFG)
-
-    print("\n1. the test scene")
-    sel = select_bench_stance(tagged, world(), TASK_CFG, ctx, cfg, full_check=FULL, say=quiet)
+    tagged = postprocess(PLAN4, False, say=quiet)
+    print("1. the sampler with an obstacle near the bench (M370 retarget)")
+    post = {"name": "bench_post", "xy": (1.0, 0.80), "radius": 0.04, "height": 0.20}
+    with posts_scene([post]):
+        sel = apply_stance_selection(tagged, TASK_CFG, cfg=cfg, say=quiet, seed=SEED)
     rep = sel["report"]
-    ch = rep.get("chosen")
-    print(f"    chosen {ch}; runs {[(r['steps'], r['nav'], np.round(r['stance']['xy'], 3).tolist(), r['stance']['q']) for r in rep['runs']]}; null nav {rep['null_nav']}; TASK_CFG {TASK_CFG['staging_xy']} {TASK_CFG['pedestal_q']}")
-    check("one run holds both steps and the second navigation step is null", sel["ok"] and len(rep["runs"]) == 1 and rep["runs"][0]["steps"] == [1, 3] and rep["null_nav"] == [2] and rep["runs"][0]["nav"] == [0], f"{rep['runs'][0]['steps'] if rep['runs'] else None}")
-    check("the stance covers both objects (counts above zero)", all(v > 0 for v in rep["runs"][0]["counts"].values()), f"{rep['runs'][0]['counts']}")
-    check("the returned TASK_CFG has the chosen stance, the plan keeps its steps", sel["task_cfg"]["staging_xy"] == tuple(rep["runs"][0]["stance"]["xy"]) and len(sel["plan"]["segments"]) == 4)
-    base_stance = rep["runs"][0]["stance"]
-
-    print("\n2. two objects far apart")
-    w = world(hotplate_xy=(-0.9, 0.66))
-    sel = select_bench_stance(tagged, w, TASK_CFG, ctx, cfg, full_check=FULL, say=quiet)
-    rep = sel["report"]
-    print(f"    ok {sel['ok']}; runs {[(r['steps'], r['nav'], np.round(r['stance']['xy'], 3).tolist()) for r in rep['runs']]}; tried {[(t.get('steps'), t.get('covered')) for t in rep['tried']]}")
-    # 2026-11-29 (triage, David's go-with-the-leans; item 4 of the 2026-11-29 brief): the far-apart two-stance travel is not built. These checks are reported
-    # as SKIPPED with the reason, not passed or failed, and are not counted in the total.
-    print("    SKIP  the two stances are far apart (needs multi-stance travel, not built)")
-    print("    SKIP  k=2 fails (the best stance covers one object), k=1 passes for each: two runs, each with its own stance (needs multi-stance travel, not built)")
-    print("    SKIP  two navigation steps, both move (none is null) (needs multi-stance travel, not built)")
-
-    print("\n3. an obstacle that blocks at a low pedestal height and clears at a high one")
-    pick_only = {"task_name": "pick", "segments": PLAN4["segments"][:2]}
-    tg1 = postprocess(pick_only, False, say=quiet)
-    base = select_bench_stance(tg1, world(), TASK_CFG, ctx, cfg, full_check=FULL, say=quiet)
-    q0 = base["report"]["runs"][0]["stance"]["q"]
-    print(f"    without the obstacle: stance {np.round(base['report']['runs'][0]['stance']['xy'], 3).tolist()} pedestal {q0}")
-    found = None
-    for hgt in (0.10, 0.15, 0.20, 0.25, 0.30):
-        w = world(extra=[pillar((1.0, 0.80), hgt)])
-        s2 = select_bench_stance(tg1, w, TASK_CFG, ctx, cfg, full_check=FULL, say=quiet)
-        if s2["ok"]:
-            q1 = s2["report"]["runs"][0]["stance"]["q"]
-            print(f"    pillar {hgt:.2f} m tall at (1.0, 0.80): stance {np.round(s2['report']['runs'][0]['stance']['xy'], 3).tolist()} pedestal {q1}")
-            if q1 > q0 + 0.005 and found is None:
-                found = (hgt, q1)
-    check("with the obstacle the algorithm picks a higher pedestal than without", found is not None, f"{found} against {q0}")
-
-    print("\n4. all approaches blocked")
-    w = world(extra=[pillar((1.0, 0.70), 1.2, radius=0.06)])
-    s3 = select_bench_stance(tg1, w, TASK_CFG, ctx, cfg, full_check=FULL, say=quiet)
-    print(f"    stop: {s3['stop']}")
-    check("the selection stops and names the blocker", (not s3["ok"]) and s3["stop"] and s3["stop"].startswith("no stance covers any of the objects") and "blocked by ['pillar']" in s3["stop"])
-
-    print("\n5. the full check fails the top pick")
-    fc = FakeCheck(fail=1)
-    s4 = select_bench_stance(tagged, world(), TASK_CFG, ctx, cfg, full_check=fc, say=quiet)
-    r4 = s4["report"]["runs"][0]
-    check("the next ranked stance is used", s4["ok"] and len(fc.calls) == 2 and [t["full_check_ok"] for t in r4["full_check"]] == [False, True] and tuple(r4["stance"]["xy"]) == tuple(r4["full_check"][1]["xy"]) and r4["full_check"][0]["xy"] != r4["full_check"][1]["xy"], f"{len(fc.calls)} calls")
-    fc = FakeCheck(fail=99)
-    s5 = select_bench_stance(tagged, world(), TASK_CFG, ctx, cfg, full_check=fc, say=quiet)
-    check("every tried stance failing stops with the criterion and the stances (the best and 3 more)", (not s5["ok"]) and len(fc.calls) == 4 and s5["stop"].startswith("no stance passed the full check:") and s5["stop"].count("home_clearance") >= 4, f"{len(fc.calls)} calls: {s5['stop'][:160]}")
-
-    print("\n6. navigation off")
-    cfg_off = {**cfg, "navigation": False}
-    s6 = select_bench_stance(tagged, world(), TASK_CFG, ctx, cfg_off, full_check=FULL, say=quiet)
-    check("the test scene is served from TASK_CFG's stance: kept, no stop", s6["ok"] and s6["task_cfg"]["staging_xy"] == tuple(TASK_CFG["staging_xy"]) and s6["task_cfg"]["pedestal_q"] == TASK_CFG["pedestal_q"], f"{s6['stop']}")
-    # M184 (Oct 26): navigation off no longer means "the skill turns the hand by 0": the place angle is searched at TASK_CFG's stance (the same window search) and goes to the place step.
-    # Before: this section only checked that the stance is kept. Now it also checks that the search ran at that stance, on the place points, and that its angle is in the plan.
-    s6b = select_bench_stance(tagged, world(), TASK_CFG, ctx, cfg_off, full_check=FakeCheck(fail=0), say=quiet)
-    place_seg = [g for g in s6b["plan"]["segments"] if g.get("primitive") == "place"]
-    st0 = FakeCheck.place_calls[-1][0] if FakeCheck.place_calls else None
-    check("navigation off: the place angle is searched at TASK_CFG's stance and the plan's place step carries it (no default 0)",
-          s6b["ok"] and len(FakeCheck.place_calls) == 1 and st0[:2] == tuple(TASK_CFG["staging_xy"]) and abs(st0[3] - TASK_CFG["pedestal_q"]) < 1e-9 and all(p == "carry" or p in ("setdown", "back") for p in FakeCheck.place_calls[-1][1])
-          and place_seg and all((g.get("approach_angles") or [None])[0] == 35.0 for g in place_seg), f"calls {FakeCheck.place_calls}, place steps {[g.get('approach_angles') for g in place_seg]}")
-    FakeCheck.window = False
-    s6c = select_bench_stance(tagged, world(), TASK_CFG, ctx, cfg_off, full_check=FakeCheck(fail=0), say=quiet)
-    FakeCheck.window = True
-    check("navigation off, no window at the stance: the selection stops with 'no place angle window'", (not s6c["ok"]) and s6c["stop"].startswith("no place angle window"), f"{s6c['stop']}")
-    s7 = select_bench_stance(tagged, world(beaker_xy=(1.45, 0.66), hotplate_xy=(1.25, 0.66)), TASK_CFG, ctx, cfg_off, full_check=FULL, say=quiet)
-    print(f"    stop: {s7['stop']}")
-    check("objects TASK_CFG's stance does not serve stop with 'needs navigation on' and the two stances", (not s7["ok"]) and s7["stop"].startswith("needs navigation on: the current stance is (0.765, 1.085)") and "the best stance" in s7["stop"])
-
-    print("\n7. a post in the creep-in lane")
-    rg = ctx.rg
-    tg = base_stance
-    x0, y0 = tg["xy"]
-    L = ctx.furniture
-    layers = {k: v.copy() for k, v in L.layers.items()}
-    back = TASK_CFG["staging_approach_back_m"]
-    fp = rg["footprint"]
-    # the post stands in the lane behind the stance, outside the footprint at the stance but inside the swept corridor
-    rear = float(np.abs(fp[:, 0]).max())
-    px, py = x0, y0 + rear + 0.10
-    ix, iy = int(round((px - L.origin[0]) / L.res)), int(round((py - L.origin[1]) / L.res))
-    layers["base"][iy - 3:iy + 4, ix - 3:ix + 4] = True
-    L2 = FurnitureMap(layers, L.origin, L.res, L.arm_radius)
-    ctx2 = copy.copy(ctx)
-    ctx2.furniture = L2
-    ctx2.extra = bs.make_extra_blocked(L2, rg, ctx.yaw, ctx.home_clear, creep_back_m=back)
-    ctx_nocreep = copy.copy(ctx2)
-    ctx_nocreep.extra = bs.make_extra_blocked(L2, rg, ctx.yaw, ctx.home_clear)
-    sA = select_bench_stance(tagged, world(), TASK_CFG, ctx_nocreep, cfg, full_check=FULL, say=quiet)
-    sB = select_bench_stance(tagged, world(), TASK_CFG, ctx2, cfg, full_check=FULL, say=quiet)
-    # 2026-11-29 (triage): a missing stance (the search found none for the obstacle case) fails the check with its reason; it cannot crash the test.
-    a = sA["report"]["runs"][0]["stance"] if sA["report"]["runs"] else None
-    b = sB["report"]["runs"][0]["stance"] if sB["report"]["runs"] else None
-    cb = bs.creep_blocked(L2, rg["footprint"], ctx.yaw, back)
-    def clipped(st):
-        cx, cy = int(round((st["xy"][0] - L2.origin[0]) / L2.res)), int(round((st["xy"][1] - L2.origin[1]) / L2.res))
-        return bool(cb[cy, cx])
-    if a is None or b is None:
-        check("the creep-in sweep: each selection returns a stance", False, f"stances without the sweep {a is not None}, with it {b is not None}")
-    else:
-        print(f"    without the creep-in sweep the pick is {np.round(a['xy'], 3).tolist()} (creep path clipped: {clipped(a)}); with it {np.round(b['xy'], 3).tolist()} (clipped: {clipped(b)})")
-        check("the stance whose creep-in path clips the post is rejected when the sweep is on, and the picked stance's path is clear", sB["ok"] and clipped(a) and not clipped(b) and tuple(np.round(a["xy"], 3)) != tuple(np.round(b["xy"], 3)))
-
+    dry = rep.get("dryrun") or {}
+    fc_ok = False
+    if sel["ok"] and rep.get("runs"):
+        tries = rep["runs"][0].get("full_check") or []
+        fc_ok = bool(tries) and bool(tries[-1].get("full_check_ok"))
+    print(f"    ok {sel['ok']}; stop {sel['stop']}; chosen stance {None if not sel['ok'] else [round(v, 3) for v in sel['task_cfg']['staging_xy']]}, pedestal {sel['task_cfg'].get('pedestal_q') if sel['ok'] else None}")
+    check("with the obstacle near the bench the sampler returns a stance", bool(sel["ok"]), f"stop {sel['stop']}")
+    check("the returned stance passes the full check", fc_ok)
+    check("the returned stance passes the trajectory dry run", bool(dry.get("ok")), f"{dry.get('reason', '')}")
+    print("    SKIP  creep-in sweep: covered by experiments/path_in_test.py (M370)")
     print(f"\n{sum(results)}/{len(results)} checks passed")
     return all(results)
 

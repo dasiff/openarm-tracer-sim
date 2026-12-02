@@ -15,7 +15,9 @@ Needs the model and EGL; no pipeline run.
    never more permissive than the arms'; along the creep-in path the beaker alone is checked.
 """
 
+import contextlib
 import copy
+import io
 import math
 import os
 import sys
@@ -32,10 +34,15 @@ import numpy as np  # noqa: E402
 from src import bench_stance as bs  # noqa: E402
 from src.mpvi_postprocess import postprocess  # noqa: E402
 from src.stance_select import apply_stance_selection, carry_blocked, carry_bottom_z, make_context, run_transit_blocked, shoulder_xy, slice_distance  # noqa: E402
-from sampler_scene import posts_scene  # noqa: E402  (M370 retarget: posts in the sampler's scene)
+import mujoco  # noqa: E402
+from sampler_scene import post_hook, posts_scene  # noqa: E402  (posts in the sampler's scene and in the episode's scene)
+from plans import PLAN4  # noqa: E402
+from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
+from src.episode_runner import run_episode  # noqa: E402
+from src.safety_filter.config import MARGINS  # noqa: E402
+from src.stance_select import StanceSelectionError  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import BEAKER_CFG, BENCH_STANCE_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, TASK_CFG  # noqa: E402
-from plans import PLAN4  # noqa: E402
 
 results = []
 SEED = 1                       # the sampler's seed for the retargeted check (pinned: a rerun draws the same stances)
@@ -101,29 +108,63 @@ def main():
     maps = bs.load_maps("data/reach_map", sides=("left",))
     ctx = make_context(m, d, maps)
 
-    print("\n2. the sampler's stance has a clear carry path past a post between the objects (M370 retarget; the overlay's ranked list is dropped)")
+    print("\n2. a full run with the post in the carry path (item 5 of the Dec 2 cleanup; M371): a behaviour check, not a choice check")
     beaker_xy, hp_xy = np.array(TASK_CFG["beaker_xy"], float), np.array(TASK_CFG["hotplate_xy"], float)
     mid = (beaker_xy + hp_xy) / 2
     perp = np.array([-(hp_xy - beaker_xy)[1], (hp_xy - beaker_xy)[0]]) / np.linalg.norm(hp_xy - beaker_xy)
     post_xy = mid + 0.06 * perp                                    # 6 cm off the straight carry line, inside the slice: on the carry path
     post = {"name": "carry_post", "xy": (float(post_xy[0]), float(post_xy[1])), "radius": 0.03, "height": 0.24}
-    cyl_post = {"name": "carry_post", "xy": post["xy"], "radius": 0.03, "z0": 0.96, "z1": 1.20}
-    tagged = postprocess(PLAN4, False, say=quiet)
-    with posts_scene([post]):
-        sel = apply_stance_selection(tagged, TASK_CFG, cfg=cfg, say=quiet, seed=SEED)
-    ok_sel = bool(sel["ok"])
-    print(f"    post at {np.round(post_xy, 3).tolist()}; sampler ok {ok_sel}; stop {sel['stop']}")
-    if ok_sel:
-        sxy, syaw = tuple(sel["task_cfg"]["staging_xy"]), float(sel["task_cfg"]["staging_yaw"])
-        a = {"xy": tuple(beaker_xy), "surface_z": 0.96, "height": 0.10, "entry": "beaker", "extra_obstacles": [cyl_post], "step": 1,
-             "name": "1:beaker", "radius": 0.035, "z0": 0.96, "z1": 1.06}
-        b = {"xy": tuple(hp_xy), "surface_z": 0.96 + 0.068, "height": 0.10, "entry": "hotplate", "extra_obstacles": [], "step": 3,
-             "name": "3:hotplate", "radius": 0.09, "z0": 0.96, "z1": 1.028}
-        blocked = run_transit_blocked([a, b], cfg, shoulder_xy(ctx.rg, cfg["arm"], sxy, syaw))
-        print(f"    chosen stance {np.round(sxy, 3).tolist()} heading {syaw:.3f}: carry {'blocked by ' + str(blocked) if blocked else 'clear'}")
-        check("the stance the sampler chooses has a clear carry path past the post", blocked is None, f"{blocked}")
-    else:
-        check("the stance the sampler chooses has a clear carry path past the post", False, f"no stance chosen: {sel['stop']}")
+    margin = float(MARGINS["arm_world_m"])                         # the safety filter's arm-vs-world margin (1 cm): the closest approach allowed
+    closest = {"d": float("inf"), "tick": None}
+    buf = io.StringIO()
+    outcome, stall_seen, recovery_seen, crashed, ep_summary = None, False, False, None, {}
+    watch = []
+    orig_step = mujoco.mj_step
+
+    def watched_step(mm, dd, *a, **k):
+        """Records the closest distance from the post to the watched geoms (the arm's parts and the beaker) on every physics step."""
+        out = orig_step(mm, dd, *a, **k)
+        if watch and post_g is not None:
+            for g in watch:
+                v = mujoco.mj_geomDistance(mm, dd, post_g, g, 0.2, None)
+                if v < closest["d"]:
+                    closest["d"], closest["tick"] = float(v), float(dd.time)
+        return out
+
+    try:
+        with posts_scene([post]):
+            sim_ep = load_task(cameras=True, extra_hooks=[post_hook([post])])      # the episode's own scene carries the post too
+            me, de = sim_ep.model, sim_ep.data
+            post_g = mujoco.mj_name2id(me, mujoco.mjtObj.mjOBJ_GEOM, "carry_post")
+            watch = [g for g in range(me.ngeom) if (mujoco.mj_id2name(me, mujoco.mjtObj.mjOBJ_BODY, int(me.geom_bodyid[g])) or "").startswith(("openarm_left_", "task_beaker"))
+                     and (me.geom_contype[g] or me.geom_conaffinity[g])]
+            task = make_pipeline_task(PLAN4, stance_seed=SEED, checker="oracle")
+            mujoco.mj_step = watched_step
+            try:
+                with contextlib.redirect_stdout(buf):
+                    ep = run_episode(task, me, de, out_dir=None, record_dir=None)
+                outcome = ep["outcome"]
+                state = task["pipeline"]["orchestrator"]["state"]
+                ep_summary = {"failure": state.get("failure"), "status": state.get("status")}
+            finally:
+                mujoco.mj_step = orig_step
+    except StanceSelectionError as e:
+        crashed = f"NO STANCE FOUND: {e}"
+    except Exception as e:                                          # a crash is a failure (reported below), never a pass
+        crashed = f"{type(e).__name__}: {str(e)[:200]}"
+    text = buf.getvalue()
+    stall_seen = "stall" in text.lower() or "stall" in str(ep_summary.get("failure") or "").lower()
+    recovery_seen = "recover" in text.lower()
+    print(text[-1500:])
+    labelled = outcome in {"SUCCESS", "POLICY_FAILED", "TIMEOUT", "STAGING_COMPLETE"} or (outcome is not None and outcome.isupper())
+    margin_ok = closest["d"] >= margin if closest["d"] != float("inf") else False
+    completes = outcome == "SUCCESS"
+    clean_stop = labelled and stall_seen and recovery_seen
+    ok = crashed is None and margin_ok and (completes or clean_stop)
+    detail = (f"outcome {outcome}; closest approach {1000 * closest['d']:.2f} mm (margin {1000 * margin:.0f} mm) at t {closest['tick']}; "
+              f"stall reported {stall_seen}; recovery attempted {recovery_seen}; failure {ep_summary.get('failure')}; crash {crashed}")
+    print("    " + detail)
+    check("the run with the post in the carry path either completes, or stops cleanly: arm and held beaker never closer than the margin, stall reported and recovery attempted, outcome labelled", ok, detail)
 
     print("\n4. the held beaker in the home clearance and the creep-in sweep")
     hcm = ctx.hcm

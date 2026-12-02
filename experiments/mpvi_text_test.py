@@ -33,6 +33,7 @@ from src.llm_gemini import GeminiCaller, LLMCacheMiss, LLMDailyQuota, LLMError, 
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.mpvi_planner import PlannerError, make_llm_planner  # noqa: E402
 from src.mpvi_postprocess import PostprocessError  # noqa: E402
+from src.stance_select import StanceSelectionError  # noqa: E402  (2026-12-02: a sampler that finds no stance is a named failure, not a crash)
 from src.replay import replay_run  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import LLM_CFG  # noqa: E402
@@ -146,6 +147,13 @@ def main(args):
         sim = load_task(cameras=True)
         task = make_pipeline_task(plan, stop_on_disagreement=not args.no_stop_on_disagreement,
                                   checker=args.checker, vlm_caller=caller, stance_seed=args.stance_seed)
+    except StanceSelectionError as e:
+        # 2026-12-02 (David, item 4): the sampler found no stance (its own stop reason follows the colon). Reported as a clear failure, not a crash.
+        print(f"\nSTOPPED before the episode: NO STANCE FOUND: {e}")
+        finish("stopped", f"NO STANCE FOUND: {e}")
+        check(f"NO STANCE FOUND: {scrub(str(e))[:300]}", False, "the sampler found no stance; the episode did not start")
+        report_refresh(caller, summary)
+        return
     except (LLMError, PlannerError, PostprocessError) as e:
         print(f"\nSTOPPED before the episode: {type(e).__name__}: {e}")
         finish("stopped", f"{type(e).__name__}: {e}")

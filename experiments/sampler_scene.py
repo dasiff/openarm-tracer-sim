@@ -19,16 +19,22 @@ from src.task_config import TASK_CFG
 BENCH_TOP_Z = 0.96      # m: the bench top height the tests use (as the old selection tests did)
 
 
-@contextlib.contextmanager
-def posts_scene(posts):
-    """posts: list of dicts {"name", "xy" (m), "radius" (m), "height" (m, above the bench top)}."""
-    orig = FC.load_task
-
+def post_hook(posts):
+    """A load_task hook (spec -> None) that adds the posts as static cylinders on the bench top (for an episode's own scene)."""
     def hook(spec):
         for p in posts:
             h, r = float(p["height"]), float(p["radius"])
             spec.worldbody.add_geom(name=p["name"], type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[r, h / 2, 0.0],
                                     pos=[float(p["xy"][0]), float(p["xy"][1]), BENCH_TOP_Z + h / 2], rgba=[0.7, 0.2, 0.2, 1.0], contype=1, conaffinity=1)
+    return hook
+
+
+@contextlib.contextmanager
+def posts_scene(posts):
+    """posts: list of dicts {"name", "xy" (m), "radius" (m), "height" (m, above the bench top)}."""
+    orig = FC.load_task
+
+    hook = post_hook(posts)
 
     def patched(cfg=TASK_CFG, **kw):
         kw["extra_hooks"] = list(kw.get("extra_hooks") or []) + [hook]

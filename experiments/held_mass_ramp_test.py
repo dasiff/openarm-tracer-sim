@@ -144,7 +144,7 @@ check("11b. end_load_change clears the flag", not hmr.is_load_changing(m5, "left
 
 # ---- 13, 18 and 19 (rewritten 2026-11-29, SF-140 open item (e); decision M346 as amended 2026-11-29): the freeze of the sag correction.
 # The cases drive the sag layer through its own interface (SagLayer.correct, observe, set_applied_offset, the open_hold flag) and the held-mass
-# ramp's public functions (set_target, start_rate, stop_rate, reset), once with the "measure" rule and once with "nudge". A freeze is checked by
+# ramp's public functions (set_target, reset), once with the "measure" rule and once with "nudge". A freeze is checked by
 # behaviour only: on every tick where a freeze rule is active (a held-mass ramp runs, or open_hold is set) the hand-space correction (layer.C) must
 # not change, and after the freeze ends it must change on every tick. No case reads source text.
 
@@ -156,24 +156,12 @@ FREEZE_REC = "/home/vboxuser/projects/openarm-tracer-sim/data/closed_loop/on_202
 NOM_DT = 1.0 / 150.0
 RESUME_TICKS = 30                                      # ticks after the last frozen tick on which the correction must change every tick
 ERR = np.array([0.002, -0.002, 0.002, 0.0, 0.0, 0.0, 0.0])   # rad: a constant, non-zero error (target minus measured joints)
-RATE = 0.5 / G                                         # kg/s: a lift-off rate ramp (0.5 N per s over g)
 fmodel, _fd0, _fr0 = build_model(load_recording(FREEZE_REC)["meta"])
 
 
 def ev_ramp_to(target):
     """A held-mass target ramp (the skills' and the weigh helper's ramp-in, and the place's ramp-out to 0)."""
     return lambda model, layer, t: hmr.set_target(model, "left", target, t, int(round(t / NOM_DT)))
-
-
-def ev_rate_on(model, layer, t):
-    """The weigh helper's lift-off rate ramp."""
-    hmr.start_rate(model, "left", RATE, t, int(round(t / NOM_DT)))
-
-
-def ev_cap_or_cancel(model, layer, t):
-    """The weigh helper's cap and cancel branches: stop the rate ramp, then ramp the held mass to zero (src/weigh_helper.py)."""
-    hmr.stop_rate(model, "left", t)
-    hmr.set_target(model, "left", 0.0, t, int(round(t / NOM_DT)))
 
 
 def ev_open_on(model, layer, t):
@@ -240,35 +228,13 @@ for rule in ("measure", "nudge"):
     rows = run_freeze(rule, [(1.0, ev_ramp_to(1.0)), (1.0 + DUR + 0.3, ev_ramp_to(0.0))], 1.0 + 2 * DUR + 0.8)
     freeze_checks("13b ramp-out to zero at place", rule, rows)
 
-# 14: the rate mode (M236)
-RATE = 0.5 / G                                       # kg/s for 0.5 N/s
-m7 = Model()
-hmr.reset(m7)
-with contextlib.redirect_stdout(quiet):
-    hmr.start_rate(m7, "left", RATE, 0.0, 200)
-ts = np.linspace(0.0, 2.0, 2001)
-ms = np.array([hmr.mass_at(m7, "left", float(t)) for t in ts])
-lin_err = float(np.abs(ms - RATE * ts).max())
-check("14a. the mass rises linearly at rate/g (0.5 N per s over g)", lin_err < 1e-12, f"max error {lin_err:.3e} kg")
-steps = float(np.abs(np.diff(ms)).max())
-check("14b. no steps: the largest change over one millisecond step is the rate times the step", steps <= RATE * (ts[1] - ts[0]) + 1e-12, f"{steps}")
-check("14c0. the rate ramp never finishes on its own", not hmr.finished(m7, "left", 100.0) and hmr.ramp_running(m7, "left", 100.0))
-hmr.stop_rate(m7, "left", 1.0)
-m_hold = hmr.mass_at(m7, "left", 1.0)
-check("14c. stop holds the value", abs(hmr.mass_at(m7, "left", 5.0) - m_hold) < 1e-12 and abs(m_hold - RATE * 1.0) < 1e-12)
-m_det = m_hold
-with contextlib.redirect_stdout(quiet):
-    hmr.set_target(m7, "left", 0.205, 1.0, 210)
-mid_est = min_jerk(0.5) * (0.205 - m_det) + m_det
-check("14d. the retarget to the estimate is minimum jerk from the held value over 1.0 s",
-      abs(hmr.mass_at(m7, "left", 1.5) - mid_est) < 1e-12 and abs(hmr.mass_at(m7, "left", 2.0) - 0.205) < 1e-12)
-
-# 18 (rewritten 2026-11-29): the weigh helper's cap (18a) and cancel (18b) ramps to zero, after a lift-off rate ramp, freeze the correction, both rules
+# 18 (rewritten 2026-12-02, item 2 of the Dec 2 cleanup: the rate mode is removed): a target ramp to zero (the cap and cancel of the old weighing, as
+# target ramps) interrupts a ramp to 1 kg, and the correction is frozen while it runs, both rules
 for rule in ("measure", "nudge"):
-    rows = run_freeze(rule, [(1.0, ev_ramp_to(1.0)), (1.0 + DUR + 0.3, ev_rate_on), (1.0 + DUR + 0.6, ev_cap_or_cancel)], 1.0 + 2 * DUR + 1.1)
-    freeze_checks("18a cap: rate ramp, then ramp to zero", rule, rows)
-    rows = run_freeze(rule, [(1.0, ev_ramp_to(1.0)), (1.0 + DUR + 0.3, ev_rate_on), (1.0 + DUR + 0.45, ev_cap_or_cancel)], 1.0 + 2 * DUR + 0.95)
-    freeze_checks("18b cancel: rate ramp, verdict off, ramp to zero", rule, rows)
+    rows = run_freeze(rule, [(1.0, ev_ramp_to(1.0)), (1.0 + DUR + 0.3, ev_ramp_to(0.0))], 1.0 + 2 * DUR + 0.8)
+    freeze_checks("18a interrupted ramp to 1 kg, then ramp to zero", rule, rows)
+    rows = run_freeze(rule, [(1.0, ev_ramp_to(1.0)), (1.0 + DUR + 0.45, ev_ramp_to(0.0))], 1.0 + 2 * DUR + 0.95)
+    freeze_checks("18b interrupted ramp to 1 kg, ramp to zero sooner", rule, rows)
 
 # 19 (rewritten 2026-11-29, replaces the source-text check): open_hold alone (no ramp running) freezes the correction, both rules
 for rule in ("measure", "nudge"):

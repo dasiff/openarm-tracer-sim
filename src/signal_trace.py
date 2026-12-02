@@ -60,8 +60,6 @@ def _held_mass(model, side, t):
     rec = hmr._record(model, side)
     if rec is None:
         return 0.0
-    if rec.get("rate") is not None:
-        return float(rec["start"] + rec["rate"] * (t - rec["t0"]))
     u = (t - rec["t0"]) / rec["dur"]
     return float(rec["start"] + (rec["target"] - rec["start"]) * min_jerk(u))
 

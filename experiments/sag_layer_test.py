@@ -113,20 +113,27 @@ def _moving(layers, data, k0, n, manip=False):
 
 
 def case_b(model, data):
-    """The estimate does not change while a held-mass ramp runs; it resumes after the ramp."""
+    """The estimate does not change while a held-mass target ramp runs (the normal ramp, M217); it resumes after the ramp ends (M226).
+    2026-12-02 (item 2 of the Dec 2 cleanup): this case used the rate mode, which is removed; it now uses the target ramp to 0.2 kg."""
     layer = SagLayer(model, data, "left", HOME)
     hmr.reset(model)
-    hmr.start_rate(model, "left", 0.05, 0.0, 0)
+    dur = float(PICK_PLACE_CFG["held_mass_ramp_s"])
+    hmr.set_target(model, "left", 0.2, 0.0, 0)                 # a target ramp from 0 to 0.2 kg over held_mass_ramp_s
     before = layer.est.copy()
-    t = 0.0
-    for k in range(60):
+    t, k = 0.0, 0
+    while t < 0.5 * dur:                                        # the first half of the ramp
         _cc(layer, sweep(k), data, t, NOMINAL)
         t += NOMINAL
+        k += 1
     frozen = np.array_equal(layer.est, before)
-    hmr.stop_rate(model, "left", t)
-    for k in range(60):
+    while t < dur + 0.1:                                        # the rest of the ramp, and a little after it has ended
         _cc(layer, sweep(k), data, t, NOMINAL)
         t += NOMINAL
+        k += 1
+    for _ in range(60):                                         # after the ramp the estimate updates again
+        _cc(layer, sweep(k), data, t, NOMINAL)
+        t += NOMINAL
+        k += 1
     resumed = not np.array_equal(layer.est, before)
     hmr.reset(model)
     ok = frozen and resumed

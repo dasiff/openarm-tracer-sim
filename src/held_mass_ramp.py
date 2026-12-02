@@ -1,18 +1,17 @@
 """The held-object mass ramp (decisions-log M217): the mass the gravity feedforward compensates, moved in and out smoothly.
 
-Skills only set a target (set_target) or start a rate ramp (start_rate). A target ramp moves the mass from its value when the ramp started to the target over
+Skills only set a target (set_target). A target ramp moves the mass from its value when the ramp started to the target over
 PICK_PLACE_CFG["held_mass_ramp_s"] seconds, along the minimum-jerk curve (src/rate_limit.min_jerk, the same helper as the move timing), advanced from simulation time
 (data.time). A new target while a ramp runs restarts from the current mass and ramps over the full duration; one line is printed (M219).
 
-A rate ramp (M236) raises the mass linearly at a set rate (kg/s) until stop_rate is called; the mass is only ever changed here.
+The mass is only ever changed here. (The rate mode that M236 added for the old lift-off weighing was removed on 2026-12-02, item 2 of the Dec 2 cleanup.)
 
 State: one flat dict per arm side, keyed by side (and by the model, as src/gravity_ff.py does), with no class:
     start   mass (kg) when this ramp began
-    target  mass (kg) the ramp goes to (a rate ramp: the mass at its start)
+    target  mass (kg) the ramp goes to
     t0      simulation time (s) when this ramp began
     dur     duration (s) of a target ramp
     now     mass (kg) at the last read (the recorder reads it)
-    rate    kg/s of a running rate ramp; None when no rate ramp runs
     changing  True while the held load is changing (the sag correction's freeze, decisions-log M226): set by a ramp to 0 from a held mass;
             cleared by end_load_change. The freeze check reads it once no ramp is running.
 """
@@ -50,11 +49,8 @@ def mass_at(model, side, t):
         return float(fed)
     if rec is None:
         return 0.0
-    if rec.get("rate") is not None:
-        m = rec["start"] + rec["rate"] * (t - rec["t0"])
-    else:
-        u = (t - rec["t0"]) / rec["dur"]
-        m = rec["start"] + (rec["target"] - rec["start"]) * min_jerk(u)
+    u = (t - rec["t0"]) / rec["dur"]
+    m = rec["start"] + (rec["target"] - rec["start"]) * min_jerk(u)
     rec["now"] = float(m)
     return float(m)
 
@@ -62,41 +58,19 @@ def mass_at(model, side, t):
 def finished(model, side, t):
     """True when the target ramp of one side has reached its target at simulation time t (or there is none, or it starts and ends at the same mass).
 
-    A rate ramp never finishes on its own: it runs until stop_rate.
     """
     rec = _record(model, side)
     if rec is None:
         return True
-    if rec.get("rate") is not None:
-        return False
     return t - rec["t0"] >= rec["dur"] or rec["start"] == rec["target"]
 
 
 def ramp_running(model, side, t):
-    """True while any ramp (a rate ramp or a target ramp) runs on one side at time t (s)."""
+    """True while a target ramp runs on one side at time t (s)."""
     rec = _record(model, side)
     if rec is None:
         return False
-    return rec.get("rate") is not None or not finished(model, side, t)
-
-
-def start_rate(model, side, rate_kg_s, t, tick):
-    """Starts a rate ramp on one side at simulation time t (s) on tick `tick`: the mass rises by rate_kg_s (kg/s) until stop_rate (M236)."""
-    rec = _record(model, side)
-    cur = mass_at(model, side, t)
-    changing = rec["changing"] if rec is not None else False
-    RAMP.setdefault(id(model), {})[side] = {"start": cur, "target": cur, "t0": float(t), "dur": float(PICK_PLACE_CFG["held_mass_ramp_s"]), "now": cur,
-                                             "rate": float(rate_kg_s), "changing": changing}
-    print(f"[held mass ramp] rate ramp started at tick {tick}: {rate_kg_s:.4f} kg/s from {cur:.3f} kg")
-
-
-def stop_rate(model, side, t):
-    """Stops the rate ramp of one side at time t (s): the mass holds at its value (M236). Does nothing when no rate ramp runs."""
-    rec = _record(model, side)
-    if rec is None or rec.get("rate") is None:
-        return
-    m = mass_at(model, side, t)
-    rec.update(start=m, target=m, t0=float(t), now=m, rate=None)
+    return not finished(model, side, t)
 
 
 def set_target(model, side, target_kg, t, tick, dur=None):
@@ -105,7 +79,7 @@ def set_target(model, side, target_kg, t, tick, dur=None):
     A target equal to the current one changes nothing. A new target while a ramp runs restarts it from the current mass, over the full duration, and prints one line (M219).
     """
     rec = _record(model, side)
-    if rec is not None and rec.get("rate") is None and target_kg == rec["target"]:
+    if rec is not None and target_kg == rec["target"]:
         return
     cur = mass_at(model, side, t)
     if rec is not None and not finished(model, side, t):
@@ -113,7 +87,7 @@ def set_target(model, side, target_kg, t, tick, dur=None):
               f"(restart from {cur:.3f} kg over {PICK_PLACE_CFG['held_mass_ramp_s']:g} s)")
     changing = (rec is not None and rec["changing"]) or (float(target_kg) == 0.0 and cur > 0.0)     # M226 c: a ramp out of a held mass starts the freeze
     RAMP.setdefault(id(model), {})[side] = {"start": cur, "target": float(target_kg), "t0": float(t), "dur": float(PICK_PLACE_CFG["held_mass_ramp_s"] if dur is None else dur), "now": cur,
-                                             "rate": None, "changing": changing}
+                                             "changing": changing}
 
 
 def is_load_changing(model, side, t):

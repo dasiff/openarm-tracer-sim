@@ -174,7 +174,7 @@ LOOP_CFG = {
                                    # only while teleop) and the source's request_teleop command switch between the modes
     "record_run": None,            # directory: record the run's physics inputs and verification hashes (src/run_record.py) [row M121 PENDING David: no decision recorded]
     "record_meta": None,           # dict stored in the recording's meta.json: {"model": recipe to rebuild the model, ...} [row M121 PENDING David: no decision recorded]
-    "safety_filter_mode": "off",   # "off" (default: no import, no call, nothing recorded), "shadow" (filter runs and is recorded, the robot gets the raw command) or "on" (the robot gets the filtered command); src/safety_filter_plugin.py [row SF-59]
+    "safety_filter_mode": "on",    # "on" (default since 2026-12-02, decision M379: the robot gets the filtered command), "off" (no import, no call, nothing recorded), "shadow" (filter runs and is recorded, the robot gets the raw command); src/safety_filter_plugin.py [rows SF-59, M379]
     "safety_filter_run_name": None,    # name of the plug-in's recording data/safety_filter/plugin_runs/<name>.npz (None: a time stamp) [row SF-63]
     "safety_filter_max_minutes": None, "safety_filter_max_ticks": None,   # clean stop after this much wall-clock time / this many filter calls (None: the SAFETY_FILTER_PLUGIN_CFG value) [row SF-64]
     "replay": None,                # src/replay.py: {"ctrl", "basevel", "on_start", "on_step", "on_tick_end"}: no sources, inputs from a recording [row M121 PENDING David: no decision recorded]

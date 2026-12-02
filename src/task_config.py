@@ -446,14 +446,15 @@ PICK_PLACE_CFG = {
     "min_move_s": 1.0,  # s: the shortest duration of a waypoint move [row M112 PENDING David: no decision recorded]
     "blend_radius_m": 0.020,               # m: within this distance of a move's waypoint (at the end of its time law) the next move starts at once, at the pad's current speed, instead of stopping; only between two moves of one skill (the last move before a gripper step keeps the strict stop). 0 turns it off (David 2026-10-29: "at 20 mm we can start blending into the next movement starting at current speed") [row M200]
     "stall_speed_m_s": 0.002, "stall_dwell_s": 0.3,  # m/s and s: the fingers count as stopped when slower than 0.002 m/s for 0.3 s; chosen so the gripper event fires once the grip has settled and the image is not taken mid-motion (row M020) [row M020]
-    "stop_tol_transit_m": 0.015,                     # PROPOSAL (M360, 2026-11-30): m, a transit move (lift, carry, over-hotplate, retract, home) that has stopped this close to its waypoint is accepted; decision for David
-    "stop_tol_pick_m": 0.005,                        # PROPOSAL (M360): m, the pick approach (OVER, DOWN, IN) stop tolerance; decision for David
-    "stop_dwell_s": 0.5,                             # PROPOSAL (M360): s, the hand must have stopped this long before a stop tolerance applies; decision for David
+    "stop_tol_transit_m": 0.015,                     # DECIDED (M360, David 2026-12-02): m, the open-air moves (transit: pick OVER, LIFT, BACK, HOME, UP; place OVER, BACK, HOME) that have stopped this close to their waypoint are accepted (src/move_rules.py)
+    "stop_tol_pick_m": 0.005,                        # DECIDED (M360, David 2026-12-02): m, the precise moves (pick DOWN, IN) that have stopped this close to their waypoint are accepted (src/move_rules.py)
+    "stop_dwell_s": 0.5,                             # DECIDED (M360, David 2026-12-02): s, the hand must have stopped this long before a stop tolerance applies
+    # (The blocked and landing cues below stay PROPOSAL (M360); David's 2026-12-02 decision covers the stop tolerances, the dwell, the stall time and the blend radius only.)
     "landing_block_speed_m_s": 0.002,                # PROPOSAL (M360): m/s, the blocked cue: the measured hand moves slower than this; decision for David
     "landing_block_gap_m": 0.003,                    # PROPOSAL (M360): m, the blocked cue: the measured hand is this far above the commanded hand; decision for David
     "landing_block_dwell_s": 0.2,                    # PROPOSAL (M360): s, the blocked cue holds this long; decision for David
-    "hand_stall_speed_m_s": 0.002,                   # PROPOSAL (M358): m/s, the hand moves slower than this; decision for David
-    "hand_stall_dwell_s": 2.0,                       # PROPOSAL (M358): s, both hold this long; decision for David
+    "hand_stall_speed_m_s": 0.002,                   # PROPOSAL (M358): m/s, the hand counts as stopped when it moves slower than this (the stop test, also used by the trial run); decision for David (not in the 2026-12-02 decision)
+    "hand_stall_dwell_s": 2.0,                       # DECIDED (M358 via M360, David 2026-12-02): s, a move that has been stopped this long outside its stop tolerance is a STALL (the recovery runs)
     "held_load_valid_window_s": 0.1,                 # s, M362 (revised 2026-12-01, David's request: smooth over 0.1 s): the window over which the joint speed and acceleration of the record flag held_load_valid are averaged (from the measured joint angles only). Unit s. Value from David's request.
     "held_load_valid_speed_rad_s": 0.25,             # DECIDED (M362, David, 2026-12-01): rad/s, the largest joint speed (0.1 s average) above which the held-load estimate is invalid for that arm. Chosen over 0.30 because wrongly trusting a fast move is worse than losing some of the slow place creep; unit rad/s.
     "held_load_valid_acc_rad_s2": 1.5,               # DECIDED (M362, David, 2026-12-01): rad/s^2, likewise for the largest joint acceleration (0.1 s average). Chosen over 2.0 for the same reason as the speed.

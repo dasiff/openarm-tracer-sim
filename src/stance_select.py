@@ -36,7 +36,7 @@ from pathlib import Path
 from src import bench_stance as bs
 from src.grounding import resolve
 from src.support import SupportError, band_points, check_band, stance_method, step_support, support_chain, top_of
-from src.task_config import BEAKER_CFG, BENCH_STANCE_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, TASK_CFG
+from src.task_config import BEAKER_CFG, BENCH_STANCE_CFG, FULLCHECK_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, TASK_CFG
 from src.arm_collision import bench_geoms
 from src.stance_passes import ArmPoses, classify, evaluate_cell
 from src.world_collision import bench_boxes, boxes_from_world
@@ -427,6 +427,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
     from src.nav_footprint import obstacles_from_model
     from src.usable_edges import attach, base_length, furniture_tops, usable_segments
     from src.stance_search_logging import StanceSearchLogger, dryrun_record, solve_record
+    seed_s = int(seed) if seed is not None else int(time.time_ns() % (2 ** 32))     # 2026-12-02 (item 1a): the run's sampler seed (the draw and the checks' seeds derive from it; recorded)
     yaw = float(task_cfg["staging_yaw"])
     fc = FullCheck(maps={**bs.load_maps(maps_dir)}, task_cfg=task_cfg, maps_dir=maps_dir)
     logger = StanceSearchLogger(run_dir=run_dir)
@@ -485,7 +486,9 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
             n = number_of[stance]
             logger.begin_check(n, "full_check", clocks())
             capture["stance"], capture["solves"] = tuple(stance), []
-            r = fc.check(stance, points_at_heading(pts, stance[2]))           # M300: the place's back-off point turns with the stance's heading (not the staging yaw)
+            from src.full_check import derived_check_seed
+            chk_seed = derived_check_seed(seed_s, n) if FULLCHECK_CFG["seed_from_sampler"] else None      # 2026-12-02 (item 1a): from the sampler's seed and the candidate's number
+            r = fc.check(stance, points_at_heading(pts, stance[2]), seed=chk_seed)           # M300: the place's back-off point turns with the stance's heading (not the staging yaw)
             results.append(r)
             logger.end_check(n, "full_check", r["ok"], r.get("reason", ""), clocks(), seed=r.get("seed"))
             logger.add_solutions(n, capture["solves"])
@@ -572,7 +575,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         if path_back is not None:                                             # M370: the path-in counts go into the record (the generator writes the record when it finishes; path_stats is updated in place)
             rec["path_in"] = path_stats
             rec["path_in_params"] = {"creep_back_m": float(path_back), "margin_m": cfg["path_in_margin_m"], "heading_err_deg": cfg["path_in_heading_err_deg"]}
-        gen = iter_verified_stances(objects, pieces, geom, cfg["arm"], cfg, check, verify, gate=gate, say=say, record_dir=record_dir, base_metric=base_metric, point_labels=labels, rec=rec, seed=seed)
+        gen = iter_verified_stances(objects, pieces, geom, cfg["arm"], cfg, check, verify, gate=gate, say=say, record_dir=record_dir, base_metric=base_metric, point_labels=labels, rec=rec, seed=seed_s)
         got = next(gen, None)                                 # M301, M302: the first candidate that passes the full check and the dry-run; None when none does
         if path_back is not None and got is None and path_stats["checked"] > 0 and path_stats["passed"] == 0:
             rec["stop"] = "no stance with a clear path in"                     # M370: no drawn candidate has a clear creep-in path

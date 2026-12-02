@@ -211,6 +211,9 @@ class StanceChecks:
         m, d = self.model, self.d
         x, y, yaw, q = stance
         d.qpos[:] = self.q_scene
+        d.qvel[:] = 0.0                       # 2026-12-02 (item 1b): the check starts from rest; velocities are not carried from an earlier check (M377)
+        d.qacc[:] = 0.0
+        d.qacc_warmstart[:] = 0.0
         d.qpos[0:7] = [x, y, self.base_z, *yaw_to_quat(yaw)]
         for jn in robot_specs.PEDESTAL_SPECS["joints"]:
             d.qpos[m.joint(jn).qposadr[0]] = q

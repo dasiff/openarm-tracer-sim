@@ -66,6 +66,12 @@ def add_object_slots(spec, n):
         spec.worldbody.add_geom(name=f"fc_slot_{i}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.01, 0.01, 0.01], pos=list(SLOT_PARK), rgba=[0.8, 0.3, 0.1, 0.0], contype=1, conaffinity=1)
 
 
+def derived_check_seed(sampler_seed, candidate_number):
+    """2026-12-02 (item 1a, David): the full check's random-start seed for one sampler candidate, derived from the run's sampler seed and the candidate's
+    number (FULLCHECK_CFG["seed_from_sampler"]). The same sampler seed and candidate number give the same seed, whatever ran before."""
+    return int(np.random.SeedSequence([int(sampler_seed), int(candidate_number)]).generate_state(1)[0])
+
+
 class PathClearance:
     """How close the left arm's links (the hand and fingers apart) come to the furniture and the objects, for joint vectors at a stance; and the whole robot against them.
 
@@ -109,6 +115,9 @@ class PathClearance:
         d.qpos[0:7] = [x, y, self.base_z, math.cos(th / 2), 0.0, 0.0, math.sin(th / 2)]
         for a in self.pedestal:
             d.qpos[a] = q
+        d.qvel[:] = 0.0                       # 2026-12-02 (item 1b): a check starts from rest; no motion carried from an earlier check
+        d.qacc[:] = 0.0
+        d.qacc_warmstart[:] = 0.0
 
     def _min(self, groups, others, with_pair=False):
         m, d = self.model, self.d

@@ -28,6 +28,12 @@ def _record(model, side):
     return RAMP.get(id(model), {}).get(side)
 
 
+def clear_records():
+    """2026-12-02 (Part 3, DECIDED): forgets every held-mass ramp record. The records are keyed by id(model), and an id can be reused by a later model
+    in the same process, so each episode clears them at its start (src/episode_runner.run_episode) and no episode reads a record from an earlier one."""
+    RAMP.clear()
+
+
 def set_replay_mass(model, side, mass_kg):
     """Replay only: the mass (kg) recorded for the tick being replayed, which mass_at returns for this side until it is set again (None removes it).
     The recorded value goes through the same read (mass_at) a live run uses, so the gravity term is the same in both."""

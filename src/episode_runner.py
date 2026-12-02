@@ -136,6 +136,8 @@ def run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hando
     Raises:
         ValueError: If `mode` is neither "auto" nor "teleop".
     """
+    from src import held_mass_ramp as _hmr      # 2026-12-02 (Part 3, DECIDED): no episode reads a held-mass record from an earlier one
+    _hmr.clear_records()
     wall0 = time.perf_counter()
     if mode not in ("auto", "teleop"):
         raise ValueError(f"mode must be 'auto' or 'teleop', not {mode!r}")

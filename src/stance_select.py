@@ -621,7 +621,6 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         return out
     finally:
         fc.__dict__.pop("_solve_stance", None)                # the check's own method again
-        from src.task_config import FULLCHECK_CFG
         logger.set_seeds((rec or {}).get("seed"), FULLCHECK_CFG["seed_pin"])      # M319: the seeds, so that the search can be reproduced
         logger.save()                                         # the three files, also when the search stops early or raises (M313)
         del fc

@@ -260,7 +260,7 @@ STANCE_CFG = {
 # The requirements on the robot at a stance with both arms at the home pose (David 2026-10-19: one set for the stance finder, the home pose search and home_pose_test).
 STANCE_REQUIREMENTS = {
     "home_min_clearance": None,         # m: every moving arm part stays this far from the bench, the hotplate and every other object. COMPUTED below from settings (M381, 2026-12-02): MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]. Was the fixed 0.040 m (M087)
-    "placed_beaker_min_clearance": 0.040,   # m: and from a beaker resting on the hotplate (the home pose must not touch the beaker once it has been set down; David 2026-10-19) [row M087]
+    "placed_beaker_min_clearance": None,    # m: and from a beaker resting on the hotplate (the home pose must not touch the beaker once it has been set down). COMPUTED below from the same settings as home_min_clearance (M387, David 2026-12-02); was 0.040 m (David 2026-10-19, M087)
     # Camera checks (fixed eagle camera, no neck: design plan 14.1, M153): every target must be INSIDE THE FIXED VIEW with this margin, and not hidden (occlusion below).
     "view_min_margin": 0.10,            # fraction of the image: the beaker's and hotplate's corners and both grippers (tool point, hand, finger tips) are at least this far from every image edge (src/eagle_view.py) [row M087, M153]
     # Occlusion by the pixel-area measure (src/stance_checks.OcclusionMeter): the share of the object's pixels in the eagle camera image that the robot hides.
@@ -700,6 +700,7 @@ BENCH_STANCE_CFG = {
     # and warns when the forearm is outside by more than this margin.
     "carry_slice_margin_m": 0.120,              # m [row M180: David 2026-10-25]
 }
+STANCE_REQUIREMENTS["placed_beaker_min_clearance"] = MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]   # M387 (2026-12-02): as the home clearance, no literal
 STANCE_REQUIREMENTS["home_min_clearance"] = MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]   # M381 (2026-12-02): the arms at home keep the safety filter's arm-vs-world margin (10 mm) plus the base's stopping error (the path-in check's 1 cm) = 20 mm today; no copy of either value
 STANCE_REQUIREMENTS["occlusion_max_hidden"] = {name: 1.0 - STANCE_REQUIREMENTS["occlusion_min_visible"] for name in ("beaker", "hotplate")}   # M382: the hidden share allowed = 1 - the visible share
 

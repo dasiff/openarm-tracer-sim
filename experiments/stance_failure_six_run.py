@@ -23,7 +23,7 @@ from src.mpvi_postprocess import postprocess  # noqa: E402
 from src.stance_select import _manip_steps, make_context, step_target  # noqa: E402
 from src.task_config import BENCH_STANCE_CFG, STANCE_LOG_CFG, TASK_CFG  # noqa: E402
 from src.world_model import StaticTaskSource, WorldModel  # noqa: E402
-from stance_select_test import PLAN4  # noqa: E402
+from plans import PLAN4  # noqa: E402
 
 OVERNIGHT = "data/logs/overnight_20261109/B_given_noreseed.jsonl"
 MAPS = "data/reach_map_before_bench"

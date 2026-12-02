@@ -30,7 +30,7 @@ from src.episode_runner import run_episode  # noqa: E402
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import BENCH_STANCE_CFG, TASK_CFG  # noqa: E402
-from stance_select_test import PLAN4  # noqa: E402
+from plans import PLAN4  # noqa: E402
 
 
 def descendants(model, root):

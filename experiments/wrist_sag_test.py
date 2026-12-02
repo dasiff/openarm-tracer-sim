@@ -23,7 +23,7 @@ from src.episode_runner import run_episode  # noqa: E402
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from stance_select_moved_test import MOVED  # noqa: E402
-from stance_select_test import PLAN4  # noqa: E402
+from plans import PLAN4  # noqa: E402
 
 
 def hook(modules, model, data):

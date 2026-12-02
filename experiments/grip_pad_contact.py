@@ -35,7 +35,7 @@ from src.gripper_geometry import _geom_vertices_world, gripper_frame  # noqa: E4
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import BEAKER_CFG, PICK_PLACE_CFG, TASK_CFG  # noqa: E402
-from stance_select_test import PLAN4  # noqa: E402
+from plans import PLAN4  # noqa: E402
 
 H = {"arm": None, "S": None}
 SIDE = TASK_CFG["arm"]

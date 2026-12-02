@@ -34,7 +34,7 @@ from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.replay import replay_run  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
-from stance_select_test import PLAN4  # noqa: E402
+from plans import PLAN4  # noqa: E402
 
 MOVED = {**TASK_CFG, "beaker_xy": (TASK_CFG["beaker_xy"][0] + TASK_CFG["moved_shift_x_m"], TASK_CFG["beaker_xy"][1]), "hotplate_xy": (TASK_CFG["hotplate_xy"][0] + TASK_CFG["moved_shift_x_m"], TASK_CFG["hotplate_xy"][1])}
 results = []

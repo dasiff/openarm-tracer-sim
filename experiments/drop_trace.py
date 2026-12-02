@@ -200,7 +200,7 @@ def main():
     from src.episode_runner import run_episode
     from src.mpvi_pipeline import make_pipeline_task
     from src.task_beaker_hotplate import load_task
-    from stance_select_test import PLAN4
+    from plans import PLAN4
 
     try:
         task = make_pipeline_task(PLAN4, task_cfg=cfg, stance_seed=a.sampler_seed)

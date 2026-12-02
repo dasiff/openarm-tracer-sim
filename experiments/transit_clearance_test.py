@@ -35,7 +35,7 @@ from src.stance_select import apply_stance_selection, carry_blocked, carry_botto
 from sampler_scene import posts_scene  # noqa: E402  (M370 retarget: posts in the sampler's scene)
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import BEAKER_CFG, BENCH_STANCE_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, TASK_CFG  # noqa: E402
-from stance_select_test import PLAN4, pillar, world  # noqa: E402
+from plans import PLAN4  # noqa: E402
 
 results = []
 SEED = 1                       # the sampler's seed for the retargeted check (pinned: a rerun draws the same stances)

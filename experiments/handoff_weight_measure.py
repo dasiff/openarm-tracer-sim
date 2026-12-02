@@ -38,7 +38,7 @@ from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import BEAKER_CFG, TASK_CFG  # noqa: E402
 from src.task_config import WEIGHT_READING_CFG  # noqa: E402
 from src.weight_estimate import hand_load, reading_status  # noqa: E402
-from stance_select_test import PLAN4  # noqa: E402
+from plans import PLAN4  # noqa: E402
 
 STILL_SPEED = 0.005          # rad/s: every joint of the arm slower than this (the module's own settled speed is 0.02)
 WINDOW_S = 0.30              # s: the mean is taken over this long a still window

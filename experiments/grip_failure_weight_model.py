@@ -44,7 +44,7 @@ from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import BEAKER_CFG, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, TASK_CFG  # noqa: E402
 from src.task_config import WEIGHT_READING_CFG  # noqa: E402
 from src.weight_estimate import hand_load_with_balance_point, reading_status  # noqa: E402
-from stance_select_test import PLAN4  # noqa: E402
+from plans import PLAN4  # noqa: E402
 import grip_pad_contact as gpc  # noqa: E402     # pad coordinates of the contacts (step 2 of Oct 26, twisting friction)
 
 HZ = 150

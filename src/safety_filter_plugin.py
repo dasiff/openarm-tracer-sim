@@ -66,7 +66,7 @@ class SafetyFilterPlugin:
         self.ctx = {"t": 0.0, "manip_started": False}   # read by the extra-objects test hook
 
     # ------------------------------------------------------------------
-    def process(self, arm_targets, holding, current_targets, t=0.0, manip=False, held_names=None):
+    def process(self, arm_targets, holding, current_targets, t=0.0, manip=False, held_names=None, target_objects=None):
         """One command. arm_targets: {side: 7 joint targets} (the raw command). holding: {side: bool}. current_targets:
         {side: 7 targets} the robot holds now (used only at the first call). t: sim time (s).
         Returns the arm targets to give the robot, same form as arm_targets ({side: list of 7}); in off mode the same object."""
@@ -74,6 +74,7 @@ class SafetyFilterPlugin:
             return arm_targets
         self.ctx["t"] = float(t)
         self.ctx["held_names"] = held_names or {}       # {side: object name}: what the policy command says each hand holds (Part 2)
+        self.ctx["target_objects"] = target_objects or {}   # task 4d5f item 1 (M384): {side: object name} the hand's target object while its skill has it (the hand is exempt from it)
         if manip:
             self.ctx["manip_started"] = True        # sticky: the manipulation source has commanded the arms (test hook: made-up objects can join the world then)
         if self.last_sent is None:
@@ -272,7 +273,13 @@ def make_sim_plugin(model, data, cfg, loop_handles):
                 he[i, 0], he[i, 1], he[i, 2, 0] = hp.centre - ax, hp.centre + ax, hp.r
         if plugin_ref:
             plugin_ref[0].ctx["held_ends"] = he
-        return state, view.objects(), tracker
+        import dataclasses
+        tg = plugin_ctx().get("target_objects") or {}
+        objs = []
+        for o in view.objects():                                # task 4d5f item 1 (M384): the arm whose target this object is is exempt from it (palm and fingers)
+            ex = frozenset(s_ for s_, n_ in tg.items() if n_ == o.id)
+            objs.append(dataclasses.replace(o, exempt_arms=ex) if ex != o.exempt_arms else o)
+        return state, objs, tracker
 
     policy = pcfg["hold_policy"]
     braking, feed = None, None

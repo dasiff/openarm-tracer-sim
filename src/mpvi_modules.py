@@ -320,6 +320,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         S["ctx"]["task_text"] = {"group_description": segment.get("group_description"), "group_completion_criteria": segment.get("group_completion_criteria")}
         ids = segment.get("grounded") or {}
         S["ctx"]["obj"] = ids.get("manipulated")
+        S["ctx"]["target"] = S["ctx"]["obj"] if prim in ("pick", "place") else None     # task 4d5f item 1 (M384): the hand's target object (the filter exempts the hand from it) until the release
         S["ctx"]["end_at_zombie"] = bool(segment.get("end_at_zombie"))
         S["ctx"]["approach_angles"] = None
         if prim in ("pick", "place"):                         # M279: the task's list from the stance check. Missing or empty: this step fails with its reason and does not run
@@ -466,6 +467,8 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         """The arms command: the joint command, and the gripper's (kept every tick: a plain travel would reset the force limit)."""
         g = S["grip"] if grip is None else grip
         cmd = {"mode": "arms", "arm_targets": {side: [float(v) for v in arm.q_cmd]}, "gripper": {side: g}}
+        if S["ctx"].get("target") is not None and S["started"] and S["error"] is None:      # task 4d5f item 1 (M384)
+            cmd["target_object"] = {side: str(S["ctx"]["target"])}
         if isinstance(g, dict) and S["ctx"].get("obj") is not None:      # Phase C step 7: a grasp names the object it grips (the filter's identity; the holding verdict is the grasp signal)
             cmd["held_object"] = {side: str(S["ctx"]["obj"])}
         return cmd
@@ -613,6 +616,8 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                      + (f" (not counting {S['paused']:.1f} s of pause)" if S["paused"] > 0 else ""))
                 return None
         if advance:
+            if st["kind"] == "open":                              # task 4d5f item 1 (M384): the release ends the target: the object is an ordinary obstacle again
+                S["ctx"]["target"] = None
             S["i"], S["t0"], S["still"] = S["i"] + 1, None, None
         return out
 

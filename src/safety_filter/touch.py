@@ -29,6 +29,7 @@ from src.safety_filter.object_detector import FingerState, make_object_detector,
 from src.safety_filter.world import WorldObject, catalog_object
 
 HAND_PARTS = ("palm", "finger", "held")
+TARGET_PARTS = ("palm", "finger")      # task 4d5f item 1 (M384): the parts of a hand that a target object exempts (the whole hand but the held object)
 SIDES = ("left", "right")
 
 
@@ -80,6 +81,9 @@ def _pair_rule(a: PlacedShape, b: PlacedShape):
             if robot.arm == "common":
                 return Exempt("robot body against the world is not in the touch rules")
             return _rule("arm-world", cfg.NEVER_TOUCH_MARGIN_M)
+        own = a if a.arm == "world" else b
+        if robot.part in TARGET_PARTS and robot.arm in own.exempt_arms:      # task 4d5f item 1 (M384): the hand's own target object: no margin, no push
+            return Exempt("the hand's own target object (task 4d5f item 1): no margin, no push")
         if robot.part == "finger":
             return Exempt("fingers are never checked against the world (M289)")
         world = a if a.arm == "world" else b
@@ -110,7 +114,7 @@ def _pair_rule(a: PlacedShape, b: PlacedShape):
     return _rule("robot-robot", cfg.MARGINS["robot_robot_m"])
 
 
-def shape_of(obj_id, shape, size, centre, rot, arm, part, body="world", never_touch=False, allowed_contact=False, work_surface=False, support=""):
+def shape_of(obj_id, shape, size, centre, rot, arm, part, body="world", never_touch=False, allowed_contact=False, work_surface=False, support="", exempt_arms=frozenset()):
     """A placed shape from a world-style description: a box (half sizes) or a capsule (radius, half length along
     the rotation's z column). Both keep their centre."""
     centre, rot = np.asarray(centre, float), np.asarray(rot, float)
@@ -118,21 +122,21 @@ def shape_of(obj_id, shape, size, centre, rot, arm, part, body="world", never_to
         r, hh = size
         return PlacedShape(id=obj_id, arm=arm, part=part, kind="cylinder", body=body, centre=centre, rot=rot, r=float(r),
                            half=np.array([float(r), float(r), float(hh)]), never_touch=never_touch, allowed_contact=allowed_contact,
-                           work_surface=work_surface, support=support)
+                           work_surface=work_surface, support=support, exempt_arms=exempt_arms)
     if shape == "capsule":
         r, h = size
         ax = rot[:, 2]
         return PlacedShape(id=obj_id, arm=arm, part=part, kind="capsule", body=body,
                            a=centre - h * ax, b=centre + h * ax, r=float(r), centre=centre, rot=rot, never_touch=never_touch,
-                           allowed_contact=allowed_contact, work_surface=work_surface, support=support)
+                           allowed_contact=allowed_contact, work_surface=work_surface, support=support, exempt_arms=exempt_arms)
     return PlacedShape(id=obj_id, arm=arm, part=part, kind="box", body=body, centre=centre, rot=rot,
-                       half=np.asarray(size, float), never_touch=never_touch, allowed_contact=allowed_contact, work_surface=work_surface, support=support)
+                       half=np.asarray(size, float), never_touch=never_touch, allowed_contact=allowed_contact, work_surface=work_surface, support=support, exempt_arms=exempt_arms)
 
 
 def as_placed(obj: WorldObject) -> PlacedShape:
     """A world object as a placed shape (capsule or box)."""
     return shape_of(obj.id, obj.shape, obj.size, obj.centre, obj.rot_matrix(), "world", "world", never_touch=obj.never_touch,
-                    allowed_contact=obj.allowed_contact, work_surface=obj.work_surface)
+                    allowed_contact=obj.allowed_contact, work_surface=obj.work_surface, exempt_arms=obj.exempt_arms)
 
 
 def _cylinder_gap(a: PlacedShape, b: PlacedShape):

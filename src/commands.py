@@ -162,4 +162,9 @@ def validate_command(cmd, limits=None):
         if not isinstance(ho, dict) or any(side not in SIDES or not isinstance(name, str) or not name for side, name in ho.items()):
             return None, [f"held_object must map arm sides to object names, got {ho!r}"]
         out["held_object"] = {side: str(name) for side, name in ho.items()}
+    to = cmd.get("target_object")                        # task 4d5f item 1 (M384): the hand's target object (the filter exempts that hand from it)
+    if to is not None:
+        if not isinstance(to, dict) or any(side not in SIDES or not isinstance(name, str) or not name for side, name in to.items()):
+            return None, [f"target_object must map arm sides to object names, got {to!r}"]
+        out["target_object"] = {side: str(name) for side, name in to.items()}
     return out, msgs

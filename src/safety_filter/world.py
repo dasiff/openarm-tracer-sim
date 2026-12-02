@@ -34,6 +34,7 @@ class WorldObject:
     allowed_contact: bool = False  # Part 2: an allowed-contact surface (OBJECT_CATALOG): a held object may touch it, at the approach ceiling
     work_surface: bool = False  # Phase D fix 1: a work surface (OBJECT_CATALOG "work_surface", the bench top): a hand's push-stop beyond its margin is PUSH_STOP_BEYOND_M_WORK
     never_touch: bool = False  # SF-65: a never-touch object (e.g. a pet): no exemptions for fingers or held objects, own margin config.NEVER_TOUCH_MARGIN_M
+    exempt_arms: frozenset = frozenset()  # task 4d5f item 1 (M384): the arms whose hand is exempt from this object (its target); set per tick by the plug-in
 
     def rot_matrix(self):
         return np.asarray(self.rot, dtype=float).reshape(3, 3)

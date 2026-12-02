@@ -80,6 +80,7 @@ class PlacedShape:
     work_surface: bool = False  # Phase D fix 1: set on a world shape made from a work surface (the bench top): its push-stop is PUSH_STOP_BEYOND_M_WORK
     support: str = ""  # S1 (SF-113): a held unidentified box: the id of the work surface it rests on, exempt from it
     segment: str = ""  # the resolver's segment (SF-20): upper_arm (links 1-3: contacts move the elbow only), forearm (links 4-6), hand (link 7, palm, fingers), shoulder, body
+    exempt_arms: frozenset = frozenset()  # task 4d5f item 1 (M384): the arms whose hand (palm, fingers) is exempt from this world object: the object is that hand's own target
 
     def aabb(self):
         """Axis-aligned box around the shape (lo, hi)."""

@@ -115,7 +115,7 @@ class WorldModelAdapter:
         for e in self.world_model.entries():           # objects, and the catalog's fixtures (the hotplate is a fixture entry of the world model)
             if e.kind not in ("object", "fixture"):
                 continue
-            fg = e.properties.get("filter_geometry")   # task 4d5f item 2 (M385): a scene object carries its own geometry (a test's post): no catalog entry needed
+            fg = (getattr(e, "properties", None) or {}).get("filter_geometry")   # task 4d5f item 2 (M385): a scene object carries its own geometry (a test's post): no catalog entry needed; entries without properties (test fakes) have none
             if fg is not None:
                 out.append(WorldObject(id=e.id, shape=fg["shape"], size=tuple(fg["size"]), centre=tuple(fg["centre"]), rot=tuple(fg["rot"]), fixture=e.kind == "fixture"))
                 continue

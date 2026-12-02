@@ -5,10 +5,13 @@ mirrors the skill's move sequence (src/mpvi_modules.py plan_pick and plan_place,
   - the start point and the settle test use the commanded pad (FK of q_cmd), not the measured pad;
   - before each tick the arm's joints are set to q_cmd (the "measured" state tracks the command) and the kinematics are updated (no mj_step);
   - CLOSE and OPEN take a fixed time with no physics (the gripper is not simulated); the held beaker keeps the offset the grasp gave the pad;
-  - the blend handover (blend_radius_m) is not mirrored: every move settles before the next one starts, which is the stricter test.
+  - the stop rules of the real run are mirrored (2026-12-02, task 4d5f item 3; src/move_rules.py, M360): blend, arrival, stop acceptance by class, stall.
+    The next move starts at rest at a blend (the real run carries the pad's speed through the handover): a reported simplification.
+  - the place's LIFT (after the release) and the Cartesian HOME move are not in the trial's sequence: not built (reported); the place's HOME is the joint move only.
 
-Pass: every subtask reaches its settle condition (within tol_m and tol_rad, settled) before its timeout. Fail: the first subtask that times out, or the IK solver
-diverges (a non-finite command, or no solution). There is no per-tick positional tolerance (changed 2026-11-10: the 30 mm reference check is removed).
+Pass: every subtask is accepted by the real run's rules (see _move): arrival within tol_m and tol_rad and settled, a blend, or a stop within its class's
+bound (stop_tol_transit_m, stop_tol_pick_m; place DOWN: the transit bound until the landing can be seen). Fail: the first subtask that times out, a STALL
+(stopped for hand_stall_dwell_s outside the bound), or the IK solver diverges (a non-finite command, or no solution). There is no per-tick positional tolerance (changed 2026-11-10: the 30 mm reference check is removed).
 
     res = dry_run_stance(chk, model, stance, beaker_xy, pick_k, place_theta_deg)
     res["ok"], res["failed"], res["reason"], res["subtasks"], res["seconds"]
@@ -23,6 +26,7 @@ from scipy.spatial.transform import Rotation, Slerp
 
 from src.approach_angle import place_approach_xy
 from src.mink_arm import MinkArm, pad_rotation
+from src.move_rules import arrival_bound, move_class
 from src.mpvi_modules import move_duration
 from src.rate_limit import min_jerk
 from src.task_beaker_hotplate import bench_top_z
@@ -71,8 +75,18 @@ def _hold(model, d, arm, name, seconds, trace=False):
     return {"name": name, "T_s": float(seconds), "ticks": n, "ok": True, "max_ref_mm": 0.0, "final_mm": 0.0, "tick_log": [], "trace": rows}, True, None
 
 
-def _move(model, d, arm, name, target, R, speed, cfg):
-    """One waypoint move as the skill runs it (min-jerk reference, one IK step per tick, the settle test), on the commanded pad.
+def _move(model, d, arm, name, target, R, speed, cfg, cls, next_is_move):
+    """One waypoint move, judged with the real run's rules (src/mpvi_modules.py, the move branch; the stop classes from src/move_rules.py, M360).
+
+    At each tick, in the real run's order: (1) blend: at the end of the time law, within blend_radius_m, and the next step is a move, the move is done
+    (the real run hands over at the pad's speed; the trial starts the next move at rest, a reported simplification); (2) arrival: at the end of the time law,
+    within tol_m and tol_rad and settled (joint speed below settle_speed_rad_s for settle_dwell_s); (3) timeout after timeout_factor * T + timeout_extra_s;
+    (4) stop acceptance: at the end of the time law the hand has been stopped (pad speed below hand_stall_speed_m_s) for stop_dwell_s, within the class's
+    bound (move_rules.arrival_bound) and tol_rad; (5) stall: stopped for hand_stall_dwell_s without (4) is a failure.
+
+    Args:
+        cls (str): The stop class (move_rules.move_class).
+        next_is_move (bool): The next step of the skill is a move (blend applies); False for a gripper step or the last step.
 
     Returns (record, ok, failure). The command is left at the end of the move (the arm is where the move ended).
     """
@@ -81,10 +95,17 @@ def _move(model, d, arm, name, target, R, speed, cfg):
     T, _ = move_duration(arm, d, p0, R0, target, R, speed, cfg, name)
     slerp = Slerp([0.0, 1.0], Rotation.from_matrix([R0, R]))
     timeout = cfg["timeout_factor"] * T + cfg["timeout_extra_s"]
-    settle_t, log, max_ref, ticks = None, [], 0.0, 0
+    bound = arrival_bound(cls, cfg)
+    settle_t, stopped_t, log, max_ref, ticks = None, None, [], 0.0, 0
     rows = [] if cfg.get("_record_trace") else None
     q_prev = arm.q_cmd.copy()
+    p_prev = p0.copy()
     t = 0.0
+
+    def done(how, err, ang):
+        return {"name": name, "T_s": T, "ticks": ticks, "ok": True, "class": cls, "accepted": how, "distance_mm": round(1000 * err, 3), "bound_mm": round(1000 * bound, 3),
+                "max_ref_mm": 1000 * max_ref, "final_mm": 1000 * err, "tick_log": log, "trace": rows}, True, None
+
     while True:
         t += TICK_S
         ticks += 1
@@ -97,7 +118,7 @@ def _move(model, d, arm, name, target, R, speed, cfg):
             arm.step(d, p_ref, R_ref)
         except Exception as e:                            # noqa: BLE001 - mink's NoSolutionFound and any solver failure end the subtask with its message
             why = f"{name}: no IK solution at {t:.2f} s ({type(e).__name__})"
-            return {"name": name, "T_s": T, "ticks": ticks, "ok": False, "fail": why, "max_ref_mm": 1000 * max_ref, "final_mm": None, "tick_log": log, "trace": rows}, False, why
+            return {"name": name, "T_s": T, "ticks": ticks, "ok": False, "class": cls, "fail": why, "max_ref_mm": 1000 * max_ref, "final_mm": None, "tick_log": log, "trace": rows}, False, why
         _track(model, d, arm)
         p, Rp = arm.pad_pose(d)
         ref_err = float(np.linalg.norm(p - p_ref))
@@ -106,23 +127,41 @@ def _move(model, d, arm, name, target, R, speed, cfg):
         ang = float(np.linalg.norm(Rotation.from_matrix(Rp.T @ R).as_rotvec()))
         speed_now = float(np.max(np.abs(arm.q_cmd - q_prev))) / TICK_S
         q_prev = arm.q_cmd.copy()
+        pad_speed = float(np.linalg.norm(p - p_prev)) / TICK_S          # the hand's speed (m/s), as the real run's v_pad
+        p_prev = p.copy()
         if cfg.get("_record_ticks"):
             log.append([round(t, 4), round(1000 * err, 2), round(1000 * ref_err, 2)])
         if not np.all(np.isfinite(arm.q_cmd)):
             why = f"{name}: the IK diverged at {t:.2f} s (a non-finite command)"
-            return {"name": name, "T_s": T, "ticks": ticks, "ok": False, "fail": why, "max_ref_mm": 1000 * max_ref, "final_mm": None, "tick_log": log, "trace": rows}, False, why
+            return {"name": name, "T_s": T, "ticks": ticks, "ok": False, "class": cls, "fail": why, "max_ref_mm": 1000 * max_ref, "final_mm": None, "tick_log": log, "trace": rows}, False, why
         if rows is not None:
             rows.append(_trace_row(t, arm, p))
-        if u >= 1.0 and err < cfg["tol_m"] and ang < cfg["tol_rad"] and speed_now < cfg["settle_speed_rad_s"]:
+        end = u >= 1.0
+        if end and cfg["blend_radius_m"] > 0 and err < cfg["blend_radius_m"] and next_is_move:
+            return done("blend", err, ang)
+        if end and err < cfg["tol_m"] and ang < cfg["tol_rad"] and speed_now < cfg["settle_speed_rad_s"]:
             if settle_t is None:
                 settle_t = t
             if t - settle_t >= cfg["settle_dwell_s"]:
-                return {"name": name, "T_s": T, "ticks": ticks, "ok": True, "max_ref_mm": 1000 * max_ref, "final_mm": 1000 * err, "tick_log": log, "trace": rows}, True, None
+                return done("arrival", err, ang)
         else:
             settle_t = None
         if t > timeout:
-            why = f"{name}: not reached after {t:.1f} s ({1000 * err:.1f} mm from the waypoint)"
-            return {"name": name, "T_s": T, "ticks": ticks, "ok": False, "fail": why, "max_ref_mm": 1000 * max_ref, "final_mm": 1000 * err, "tick_log": log, "trace": rows}, False, why
+            why = f"{name}: not reached after {t:.1f} s ({1000 * err:.1f} mm from the waypoint; {1000 * bound:.0f} mm stop bound)"
+            return {"name": name, "T_s": T, "ticks": ticks, "ok": False, "class": cls, "fail": why, "max_ref_mm": 1000 * max_ref, "final_mm": 1000 * err, "tick_log": log, "trace": rows}, False, why
+        if pad_speed < cfg["hand_stall_speed_m_s"]:
+            if stopped_t is None:
+                stopped_t = t
+        else:
+            stopped_t = None
+        if stopped_t is not None:
+            stopped_for = t - stopped_t
+            if stopped_for >= cfg["stop_dwell_s"] and end and err <= bound and ang < cfg["tol_rad"]:
+                return done("stop", err, ang)
+            if stopped_for >= cfg["hand_stall_dwell_s"]:
+                why = (f"{name} ({cls}): STALL, the hand has stopped for {stopped_for:.1f} s, {1000 * err:.1f} mm from its waypoint, "
+                       f"outside the {1000 * bound:.0f} mm stop bound")
+                return {"name": name, "T_s": T, "ticks": ticks, "ok": False, "class": cls, "fail": why, "max_ref_mm": 1000 * max_ref, "final_mm": 1000 * err, "tick_log": log, "trace": rows}, False, why
 
 
 def _home(model, d, arm, name, q_home, cfg):
@@ -193,14 +232,15 @@ def dry_run_stance(chk, model, stance, beaker_xy, pick_k, place_theta_deg, cfg=P
 
     p0, R0 = _commanded_pad(model, d, arm, arm.q_cmd)
     R = pad_rotation(np.array([W["approach"][0], W["approach"][1], 0.0]), R0[:, 0])
-    pick_seq = [("pick OVER", W["over"], cfg["speed_m_s"]), ("pick DOWN", W["standoff"], cfg["slow_speed_m_s"]), ("pick IN", (bx, by, hg), cfg["slow_speed_m_s"])]
-    for name, target, speed in pick_seq:
-        ok, why = record_and_check(_move(model, d, arm, name, target, R, speed, cfg))
+    # the skill's own order (src/mpvi_modules.py plan_pick): OVER, DOWN, IN, CLOSE, UP. The fourth field: the next step is a move (blend applies)
+    pick_seq = [("pick OVER", W["over"], cfg["speed_m_s"], True), ("pick DOWN", W["standoff"], cfg["slow_speed_m_s"], True), ("pick IN", (bx, by, hg), cfg["slow_speed_m_s"], False)]
+    for name, target, speed, nxt in pick_seq:
+        ok, why = record_and_check(_move(model, d, arm, name, target, R, speed, cfg, move_class(name.split()[1], "pick"), nxt))
         if not ok:
             return finish(False, name, why)
     pad_in, _ = _commanded_pad(model, d, arm, arm.q_cmd)             # the pad at the grasp (after the move in): the beaker's bottom centre is then at the bench top
     ok, why = record_and_check(_hold(model, d, arm, "pick CLOSE", cfg["close_min_s"], trace=trace))
-    ok, why = record_and_check(_move(model, d, arm, "pick UP", W["lift"], R, cfg["slow_speed_m_s"], cfg))
+    ok, why = record_and_check(_move(model, d, arm, "pick UP", W["lift"], R, cfg["slow_speed_m_s"], cfg, move_class("UP", "pick"), False))
     if not ok:
         return finish(False, "pick UP", why)
     # the held beaker keeps the grasp's offset: the pad relative to the beaker's bottom centre at the pick
@@ -218,13 +258,13 @@ def dry_run_stance(chk, model, stance, beaker_xy, pick_k, place_theta_deg, cfg=P
     down = np.array([hp[0] + off_p[0], hp[1] + off_p[1], hp[2] + off_p[2] + cfg["setdown_gap_m"]])
     back = down.copy()
     back[:2] -= ap[:2] * cfg["retreat_m"]
-    place_seq = [("place OVER", over, cfg["speed_m_s"]), ("place DOWN", down, cfg["slow_speed_m_s"])]
-    for name, target, speed in place_seq:
-        ok, why = record_and_check(_move(model, d, arm, name, target, R_pl, speed, cfg))
+    place_seq = [("place OVER", over, cfg["speed_m_s"], True), ("place DOWN", down, cfg["slow_speed_m_s"], False)]     # DOWN is followed by OPEN (a gripper step)
+    for name, target, speed, nxt in place_seq:
+        ok, why = record_and_check(_move(model, d, arm, name, target, R_pl, speed, cfg, move_class(name.split()[1], "place"), nxt))
         if not ok:
             return finish(False, name, why)
     ok, why = record_and_check(_hold(model, d, arm, "place OPEN", DRYRUN_CFG["open_s"], trace=trace))
-    ok, why = record_and_check(_move(model, d, arm, "place BACK", back, R_pl, cfg["slow_speed_m_s"], cfg))
+    ok, why = record_and_check(_move(model, d, arm, "place BACK", back, R_pl, cfg["slow_speed_m_s"], cfg, move_class("BACK", "place"), False))
     if not ok:
         return finish(False, "place BACK", why)
     ok, why = record_and_check(_home(model, d, arm, "place HOME", home, cfg))

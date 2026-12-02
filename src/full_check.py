@@ -36,6 +36,7 @@ from src import robot_specs
 from src.arm_collision import ArmCollisionChecker, bench_geoms
 from src.arm_kinematics import arm_chain, batch_fk, solve_ik
 from src.grasp_rules import bin_center, joint_bounds, make_constraint, make_pose_constraint
+from src.move_rules import arrival_bound, move_class            # the stop classes of the real run (M360), shared with the trial run
 from src.gripper_geometry import grasp_cfg
 from src.robot_helpers import arm_ids
 from src.stance_checks import StanceChecks
@@ -231,6 +232,16 @@ def _ordered_tasks(points):
             seen.append(t)
     return seen
 
+
+
+_PLACE_STEP = {"carry": "OVER", "setdown": "DOWN", "back": "BACK"}      # the place skill's stop paths (stance_select.py) and the step names of the real run
+
+
+def _stop_class(pt):
+    """The stop class (src/move_rules.move_class) of a skill point: the place's OVER, DOWN and BACK stops. Any other skill point is a transit stop."""
+    if pt.get("pose") == "place" and pt.get("path") in _PLACE_STEP:
+        return move_class(_PLACE_STEP[pt["path"]], "place")
+    return "transit"
 
 
 class FullCheck:
@@ -433,14 +444,14 @@ class FullCheck:
         self.pose_ik_log.append({"path": pt.get("path"), "phase": phase, "starts": int(len(iters)), "batch_max": int(np.max(iters)), "batch_at_limit": int(np.sum(iters >= self.cfg["pose_ik_iterations"])), "accepted": accepted})
 
     def _solve_pose_point(self, stance, pt, t, theta, prev, warm):
-        """The IK of one skill point at the skill's own pose (no turn or tilt allowance): reached within the episode's waypoint tolerance (PICK_PLACE_CFG tol_m, tol_rad) and admissible (no collision,
-        clear of the furniture and the objects, no elbow flip against `prev`). Returns (joint vector, None, source) or None."""
+        """The IK of one skill point at the skill's own pose (no turn or tilt allowance): reached within the stop bound of the point's move class (src/move_rules.arrival_bound, the
+        real run's stop tolerances, M360; PICK_PLACE_CFG tol_rad) and admissible (no collision, clear of the furniture and the objects, no elbow flip against `prev`). Returns (joint vector, None, source) or None."""
         C, cfg = self.C, self.cfg
         tp, R = self._pose_target(stance, pt, t, theta)
         # M187 (decided by David, Oct 26): as the robot's own solver, the first stop of each path starts from the zombie pose, later stops from the previous stop's answer, and no other start decides: a stop
         # that fails from there FAILS. Random restarts still run, but only as a logged diagnostic ("rescuable": failed, but another arm shape could reach it). `warm` (the nominal stance's answer) is not used.
         starts, labels = ([prev], ["previous point"]) if prev is not None else ([self.zombie_q], ["zombie pose"])
-        tol_m, tol_rad = PICK_PLACE_CFG["tol_m"], PICK_PLACE_CFG["tol_rad"]
+        tol_m, tol_rad = arrival_bound(_stop_class(pt), PICK_PLACE_CFG), PICK_PLACE_CFG["tol_rad"]
         for phase in ("warm", "random"):
             if phase == "warm":
                 if not starts:

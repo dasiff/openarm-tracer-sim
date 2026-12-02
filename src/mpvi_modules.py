@@ -48,6 +48,7 @@ from src.gravity_ff import ArmGravityFeedforward
 from src.task_points import approach_unit, pick_waypoints, plate_top_z
 from src.approach_angle import ApproachAngleError, choose_approach_angle, choose_place_angle, place_approach_xy, task_approach_angles
 from src.mink_arm import MinkArm, pad_rotation
+from src.move_rules import move_class                         # the stop class of a move (M360), shared with the trial run and the full check
 from src.rate_limit import min_jerk
 from src.sag_layer import PLAN_TRACE            # logging only: the step label and the planned pad pose of this tick (the sag layer's trace)
 from src.robot_helpers import arm_ids
@@ -347,15 +348,6 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         S["phase"] = S["steps"][0]["name"] if S["steps"] else "IDLE"
         print(f"[manipulation] {prim}: " + " -> ".join(s["name"] for s in S["steps"]))
 
-    def move_class(st, primitive):
-        """2026-11-30 (M360): the stop-tolerance class of a move. place DOWN: landing cues only (no distance rule). The pick's approach (OVER, DOWN, IN): 5 mm.
-        Every other move (the pick's OVER, UP, BACK, HOME; the place's OVER, LIFT, BACK, HOME; the recovery's BACK and HOME): a transit move, 15 mm."""
-        if primitive == "place" and st["name"] == "DOWN":
-            return "place_down"
-        if primitive == "pick" and st["name"] in ("DOWN", "IN"):          # 2026-11-30 (David): the pick's OVER is a transit move (15 mm)
-            return "pick"
-        return "transit"
-
     def landing_update(st, t, u, p_ref):
         """2026-11-30 (David, M357; second cue M360): the place's DOWN move ends when the beaker has LANDED (the surface carries its weight).
         Two cues, from signals a real arm has (joint angles and motor torques only; no simulation contact force):
@@ -568,7 +560,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                 fail(f"{st['name']}: not reached after {el:.1f} s: {1000 * err:.1f} mm and {math.degrees(ang):.1f} deg from the waypoint")
                 return None
             if not advance:                                            # 2026-11-30 (M358, replaced by M360): the hand (from the MEASURED joints) has stopped (speed below hand_stall_speed_m_s)
-                cls = move_class(st, S["ctx"].get("primitive"))       # 'place_down' | 'pick' | 'transit' (see move_class)
+                cls = move_class(st["name"], S["ctx"].get("primitive"))   # 'place_down' | 'pick' | 'transit' (src/move_rules.py, M360)
                 if float(np.linalg.norm(v_pad)) < cfg["hand_stall_speed_m_s"]:
                     if S.get("stopped") is None or S["stopped"][0] != S["i"]:
                         S["stopped"] = (S["i"], t)

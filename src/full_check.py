@@ -36,7 +36,7 @@ from src import robot_specs
 from src.arm_collision import ArmCollisionChecker, bench_geoms
 from src.arm_kinematics import arm_chain, batch_fk, solve_ik
 from src.grasp_rules import bin_center, joint_bounds, make_constraint, make_pose_constraint
-from src.move_rules import arrival_bound, move_class            # the stop classes of the real run (M360), shared with the trial run
+from src.move_rules import arrival_bound, move_class, stop_tolerance   # the stop classes of the real run (M360), shared with the trial run
 from src.gripper_geometry import grasp_cfg
 from src.robot_helpers import arm_ids
 from src.stance_checks import StanceChecks
@@ -502,6 +502,9 @@ class FullCheck:
         for i, pt in enumerate(points):
             prev = sol[i - 1] if i > 0 and points[i - 1].get("path") == pt.get("path") and not np.isnan(sol[i - 1]).any() else None
             found = None
+            # task 4d5f item 3 (M386): the grasp band's position tolerance is the precise-move class (stop_tol_pick_m, 5 mm; src/move_rules.py) instead of the
+            # 0.5 mm voxel tolerance (ik_pos_tol, which reach maps still use). The other pick path points keep ik_pos_tol (not decided; reported).
+            Cpt = {**C, "ik_pos_tol": stop_tolerance("pick", PICK_PLACE_CFG)} if pt.get("path") == "grasp" else C
             if pt.get("pose") in ("skill", "place"):
                 found = self._solve_pose_point(stance, pt, T[i], theta, prev, None if warm is None else warm[i])
                 if found is None:
@@ -525,7 +528,7 @@ class FullCheck:
                     else:
                         Q0 = self.rng.uniform(self.lo, self.hi, (cfg["ik_seeds"], 7))
                     t0 = time.perf_counter()
-                    Q, good, iters = solve_ik(self.chain, Q0, self.lo, self.hi, make_constraint(np.repeat(T[i][None, :], len(Q0), axis=0), k, C), self.pad,
+                    Q, good, iters = solve_ik(self.chain, Q0, self.lo, self.hi, make_constraint(np.repeat(T[i][None, :], len(Q0), axis=0), k, Cpt), self.pad,
                                               C["ik_max_iter"], C["ik_damping"], C["ik_max_step"])
                     self.stats["ik_batches"] = self.stats.get("ik_batches", 0) + 1
                     self.stats["ik_starts"] = self.stats.get("ik_starts", 0) + len(Q0)

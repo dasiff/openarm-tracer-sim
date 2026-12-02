@@ -629,6 +629,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         capped by the minimum-jerk envelope max_joint_speed * min_jerk(t / phase_start_ramp_s), t = time since the phase start at the end of this tick, so the commanded velocity and
         acceleration start from zero and the solver's first solution of a new phase cannot jump the command. Not applied mid-phase; a cap that does not bind changes nothing, so it is
         simply left on for the N ticks. N = ceil(phase_start_ramp_s / dt); 0 s turns the ramp off."""
+        dt = obs["timestep"] * obs["steps_per_frame"]                              # the control tick length (s)
         S["tick"] = obs["tick"]                                                     # the tick number, for the ramp's messages (M219)
         q_before = arm.q_cmd.copy()
         if S.get("q_prev") is not None:                            # first tick after arm.reset at a skill start: the ramp runs from the last command, so the snap to the measured joints is spread over the ramp

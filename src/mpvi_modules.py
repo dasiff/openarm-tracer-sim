@@ -36,7 +36,6 @@ failure ends the plan with the reason.
 """
 
 import math
-from collections import deque
 
 import mujoco
 import numpy as np
@@ -56,8 +55,8 @@ from src.staging_source import make_staging_source
 from src.task_beaker_hotplate import bench_top_z, check_success
 from src.open_catch import stall_done
 from src.task_config import SCRIPT_RELEASE_FEEDBACK_CFG                    # M365 (2026-12-01): the place's release feedback switch
-from src.task_config import BEAKER_CFG, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG, WEIGHT_READING_CFG
-from src.weight_estimate import hand_load, live_held_weight, reading_status
+from src.task_config import BEAKER_CFG, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
+from src.weight_estimate import live_held_weight
 from src.world_model import SimGroundTruthSource, WorldModel
 
 
@@ -222,8 +221,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
     fq, fv = int(model.jnt_qposadr[f1]), int(model.jnt_dofadr[f1])
     base = model.body("base_link").id
     home_q = np.asarray(home_q, float)
-    gff_arm = ArmGravityFeedforward.from_model(model, sides=(side,))    # the arm's own gravity torque, for the handoff weight reading (M196)
-    W = {"qd": None, "q": None, "tau": None}                 # the still-window buffers of the weight reading (M196)
+    gff_arm = ArmGravityFeedforward.from_model(model, sides=(side,))    # the arm's own gravity torque, for the landing cue's live load
 
     S = {"steps": [], "i": 0, "t0": None, "error": None, "events": [], "started": False, "phase": "IDLE", "still": None, "grip": open_g, "ctx": {}, "ramp_k": 10 ** 9, "v_last": np.zeros(7)}
 
@@ -622,24 +620,6 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                 fail(f"{st['name']}: the gripper did not stop within {el_active:.1f} s"
                      + (f" (not counting {S['paused']:.1f} s of pause)" if S["paused"] > 0 else ""))
                 return None
-        elif kind == "held":
-            rise = float(world.object_pose(S["ctx"]["obj"])["position"][2]) - S["ctx"]["z_rise_ref"]        # a LOGGED measurement of the lift (sim ground truth): it no longer decides, the drop monitor does
-            S["ctx"]["lift_rise_m"] = rise                                                                  # (src/mpvi_monitors.py, decisions-log M044)
-            out = command()
-            status = "no reading"
-            if cfg["held_gravity_comp"]:                                                                    # M196: the handoff weight reading; the step waits (up to max_wait_s) until the arm is still
-                dt_t = obs["timestep"] * obs["steps_per_frame"]
-                status = reading_status(list(W["qd"]), S["t0"], t, WEIGHT_READING_CFG["still_speed_rad_s"], WEIGHT_READING_CFG["window_s"], WEIGHT_READING_CFG["max_wait_s"], 1.0 / dt_t)
-            if status != "wait":
-                print(f"[manipulation] UP: the beaker rose {1000 * rise:.0f} mm [logged only]")
-                if status == "take":
-                    res = hand_load(model, np.mean(W["q"], axis=0), np.mean(W["tau"], axis=0), arm, gff_arm)
-                    S["ctx"]["held_mass_kg"] = res["mass_kg"]
-                    hmr.set_target(model, side, res["mass_kg"], t, obs["tick"])     # M220: the ramp in to the reading, from this tick on (M217)
-                    print(f"[manipulation] handoff weight reading: {1000 * res['mass_kg']:.0f} g (unexplained torque share {res['unexplained_down']:.2f}): the held-mass ramp starts from this tick")
-                elif cfg["held_gravity_comp"]:
-                    print("[manipulation] handoff weight reading: no reading (the arm was not still in time): no compensation")
-                advance = True
         if advance:
             S["i"], S["t0"], S["still"] = S["i"] + 1, None, None
         return out
@@ -649,13 +629,6 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         capped by the minimum-jerk envelope max_joint_speed * min_jerk(t / phase_start_ramp_s), t = time since the phase start at the end of this tick, so the commanded velocity and
         acceleration start from zero and the solver's first solution of a new phase cannot jump the command. Not applied mid-phase; a cap that does not bind changes nothing, so it is
         simply left on for the N ticks. N = ceil(phase_start_ramp_s / dt); 0 s turns the ramp off."""
-        dt = obs["timestep"] * obs["steps_per_frame"]
-        n_win = int(round(WEIGHT_READING_CFG["window_s"] / dt))
-        if W["qd"] is None or W["qd"].maxlen != n_win:
-            W["qd"], W["q"], W["tau"] = deque(maxlen=n_win), deque(maxlen=n_win), deque(maxlen=n_win)
-        W["qd"].append(float(np.max(np.abs(data.qvel[arm.vadr]))))                  # M196: this tick's measured joint speed, joints and applied torque, for the weight reading
-        W["q"].append(data.qpos.copy())
-        W["tau"].append(data.actuator_force[act_ids].copy())
         S["tick"] = obs["tick"]                                                     # the tick number, for the ramp's messages (M219)
         q_before = arm.q_cmd.copy()
         if S.get("q_prev") is not None:                            # first tick after arm.reset at a skill start: the ramp runs from the last command, so the snap to the measured joints is spread over the ramp

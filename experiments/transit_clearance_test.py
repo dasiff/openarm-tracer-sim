@@ -115,7 +115,7 @@ def main():
     post_xy = mid + 0.06 * perp                                    # 6 cm off the straight carry line, inside the slice: on the carry path
     post = {"name": "carry_post", "xy": (float(post_xy[0]), float(post_xy[1])), "radius": 0.03, "height": 0.24}
     margin = float(MARGINS["arm_world_m"])                         # the safety filter's arm-vs-world margin (1 cm): the closest approach allowed
-    closest = {"d": float("inf"), "tick": None}
+    closest = {"d": float("inf"), "tick": None, "geom": None, "body": None, "status": None}
     buf = io.StringIO()
     outcome, stall_seen, recovery_seen, crashed, ep_summary = None, False, False, None, {}
     watch = []
@@ -129,6 +129,12 @@ def main():
                 v = mujoco.mj_geomDistance(mm, dd, post_g, g, 0.2, None)
                 if v < closest["d"]:
                     closest["d"], closest["tick"] = float(v), float(dd.time)
+                    closest["geom"] = mujoco.mj_id2name(mm, mujoco.mjtObj.mjOBJ_GEOM, g)
+                    closest["body"] = mujoco.mj_id2name(mm, mujoco.mjtObj.mjOBJ_BODY, int(mm.geom_bodyid[g]))
+                    try:
+                        closest["status"] = list(task["pipeline"]["orchestrator"]["state"]["status"])
+                    except Exception:
+                        closest["status"] = None
         return out
 
     try:
@@ -153,6 +159,12 @@ def main():
     except Exception as e:                                          # a crash is a failure (reported below), never a pass
         crashed = f"{type(e).__name__}: {str(e)[:200]}"
     text = buf.getvalue()
+    # 2026-12-02 (logging only, for the post question): the whole episode's output goes to a file; the check does not read it
+    import time as _time
+    ep_log = Path(PROJECT_ROOT) / "data" / "logs" / f"transit_episode_{_time.strftime('%Y%m%d_%H%M%S')}.log"
+    ep_log.parent.mkdir(parents=True, exist_ok=True)
+    ep_log.write_text(text)
+    print(f"    episode output written to {ep_log}")
     stall_seen = "stall" in text.lower() or "stall" in str(ep_summary.get("failure") or "").lower()
     recovery_seen = "recover" in text.lower()
     print(text[-1500:])
@@ -161,7 +173,8 @@ def main():
     completes = outcome == "SUCCESS"
     clean_stop = labelled and stall_seen and recovery_seen
     ok = crashed is None and margin_ok and (completes or clean_stop)
-    detail = (f"outcome {outcome}; closest approach {1000 * closest['d']:.2f} mm (margin {1000 * margin:.0f} mm) at t {closest['tick']}; "
+    detail = (f"outcome {outcome}; closest approach {1000 * closest['d']:.2f} mm (margin {1000 * margin:.0f} mm) at t {closest['tick']} "
+              f"(geom {closest['geom']} of body {closest['body']}; orchestrator status {closest['status']}); "
               f"stall reported {stall_seen}; recovery attempted {recovery_seen}; failure {ep_summary.get('failure')}; crash {crashed}")
     print("    " + detail)
     check("the run with the post in the carry path either completes, or stops cleanly: arm and held beaker never closer than the margin, stall reported and recovery attempted, outcome labelled", ok, detail)

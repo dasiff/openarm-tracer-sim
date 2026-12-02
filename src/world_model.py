@@ -338,7 +338,8 @@ class SimGroundTruthSource:
         bottom = c - R[:, 2] * half_z
         top = c + R[:, 2] * half_z
         outline = np.array([[c[0] - half_xy, c[1] - half_xy], [c[0] + half_xy, c[1] - half_xy], [c[0] + half_xy, c[1] + half_xy], [c[0] - half_xy, c[1] + half_xy]])
-        props = {"height": 2.0 * half_z, "held_by": None, "shape": {"kind": shape},
+        sh = {"kind": shape, "radius": float(size[0]), "half_height": float(size[1])} if shape == "cylinder" else {"kind": shape, "half": tuple(float(v) for v in size)}   # the shape the footprint and the stance code read (src/stance_select._footprint)
+        props = {"height": 2.0 * half_z, "held_by": None, "shape": sh,
                  "filter_geometry": {"shape": shape, "size": geo_size, "centre": tuple(float(v) for v in c), "rot": tuple(float(v) for v in R.ravel())}}
         return Entry(oid, oid, (oid,), "object", bottom, R[:, 2].copy(), props, "sim_ground_truth", float(t), outline, (float(min(bottom[2], top[2])), float(max(bottom[2], top[2]))))
 

@@ -198,7 +198,9 @@ def main():
     ok_both = [q for i, q in enumerate(qs) if arms[i] and held_creep[i]]
     check("a pedestal height where the arms alone are clear but the held beaker is not is caught", bool(caught) and not any(held[qs.index(q)] for q in caught), f"heights {caught}")
     check("a pedestal height with clearance for the arms and the beaker passes, at the stance and along the creep-in path", bool(ok_both), f"heights {ok_both[:6]}")
-    check("the 40 mm threshold is the home clearance's", abs(hcm.min_clear - STANCE_REQUIREMENTS["home_min_clearance"]) < 1e-12 and abs(hcm.min_clear - 0.04) < 1e-12)
+    # 2026-12-02 (task 4d5f item 6): the threshold is computed (M381), so the expected value is computed from the same settings, not a literal
+    expect_home = MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]
+    check("the home clearance threshold is the computed one (arm-vs-world margin plus the path-in stopping error)", abs(hcm.min_clear - STANCE_REQUIREMENTS["home_min_clearance"]) < 1e-12 and abs(hcm.min_clear - expect_home) < 1e-12, f"{hcm.min_clear} vs {expect_home}")
     print(f"\n{sum(results)}/{len(results)} checks passed")
     return all(results)
 

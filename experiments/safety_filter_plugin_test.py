@@ -41,7 +41,7 @@ inputs = lambda holding: (None, [], None)  # noqa: E731
 cur = {"left": [0.0] * 7, "right": [0.0] * 7}
 cmd = lambda v: {"left": [v] * 7, "right": [v] * 7}  # noqa: E731
 
-check("default mode is off", tc.SAFETY_FILTER_PLUGIN_CFG["mode"] == "off")
+check("default mode is on (task 4d5f item 7: the one default, M379)", tc.SAFETY_FILTER_PLUGIN_CFG["mode"] == "on")
 st = Stub()
 p = SafetyFilterPlugin("off", st, inputs)
 c = cmd(0.5)

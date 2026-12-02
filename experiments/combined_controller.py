@@ -390,8 +390,8 @@ def main():
                         help="teleop: don't show the live camera window")
     parser.add_argument("--no-face", action="store_true",
                         help="leave the robot's head and face out of the model (visual only: the viewer shows it, the policy cameras never do)")
-    parser.add_argument("--safety-filter", choices=["off", "shadow", "on"], default="off",
-                        help="the safety filter plug-in (src/safety_filter_plugin.py): off (default, nothing changes), shadow (runs and records, the robot gets the raw command), on (the robot gets the filtered command)")
+    parser.add_argument("--safety-filter", choices=["off", "shadow", "on"], default="on",
+                        help="the safety filter plug-in (src/safety_filter_plugin.py): on (default, the robot gets the filtered command), shadow (runs and records, the robot gets the raw command), off (nothing changes)")
     parser.add_argument("--safety-filter-run-name", default=None, help="name of the plug-in recording in data/safety_filter/plugin_runs/")
     args = parser.parse_args()
     if args.no_face:

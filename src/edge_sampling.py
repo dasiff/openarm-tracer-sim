@@ -382,11 +382,19 @@ def _dist3(a, b):
     return float(math.sqrt(sum((float(a[j]) - float(b[j])) ** 2 for j in range(3))))
 
 
+def _record_file(rec, record_dir):
+    """2026-12-02 (David, item 7): one record file per run, named for the caller, the seed and a timestamp, so no run overwrites another.
+    rec["caller"] is the file that called apply_stance_selection (set there); the timestamp has microseconds."""
+    stamp = time.strftime("%Y%m%d_%H%M%S") + f"_{int(time.time() * 1e6) % 1000000:06d}"
+    caller = str(rec.get("caller") or "unknown")
+    return record_dir / f"sampler_{caller}_{int(rec['seed'])}_{stamp}.json"
+
+
 def _finish(rec, record_dir, t0):
     """Writes the record (when a folder is given) and returns it."""
     rec["seconds"] = time.perf_counter() - t0
     if record_dir is not None:
-        rec["record_path"] = write_record(rec, record_dir / f"sampler_{rec['seed']}.json")
+        rec["record_path"] = write_record(rec, _record_file(rec, record_dir))
     return rec
 
 
@@ -485,5 +493,5 @@ def _finish_gen(rec, record_dir, t0):
     """Writes the generator's record (atomically) when a folder is given, and returns it (an empty generator's end)."""
     rec["seconds"] = time.perf_counter() - t0
     if record_dir is not None:
-        rec["record_path"] = write_record(rec, record_dir / f"sampler_{rec['seed']}.json")
+        rec["record_path"] = write_record(rec, _record_file(rec, record_dir))
     return None

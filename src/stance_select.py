@@ -566,7 +566,8 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
             rep["notes"].append(out["stop"])
             rep["sampler"] = {"ok": False, "stop": out["stop"], "pieces": None}
             return out
-        rec = {"stance_search_dir": str(logger.folder)}
+        import sys as _sys
+        rec = {"stance_search_dir": str(logger.folder), "caller": Path(_sys._getframe(1).f_code.co_filename).stem}     # 2026-12-02 (item 7): who asked for this run (the record's file name)
         logger.start()
         if path_back is not None:                                             # M370: the path-in counts go into the record (the generator writes the record when it finishes; path_stats is updated in place)
             rec["path_in"] = path_stats

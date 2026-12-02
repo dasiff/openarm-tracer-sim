@@ -49,6 +49,6 @@ def arrival_bound(cls, cfg=PICK_PLACE_CFG):
     """The distance (m) that the trial run and the full check's IK judge a stop against.
 
     For the classes with a stop tolerance this is that tolerance. For place DOWN the real run has no distance rule (the landing decides, and the trial run has no
-    load to see a landing), so the transit tolerance is used as the bound until the landing can be evaluated in the trial (reported as a placeholder)."""
+    load to see a landing), so the transit tolerance is the bound (DECIDED, David 2026-12-02, M380: the trial run is a reach rehearsal and cannot sense a landing)."""
     tol = stop_tolerance(cls, cfg)
     return cfg["stop_tol_transit_m"] if tol is None else tol

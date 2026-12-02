@@ -259,12 +259,12 @@ STANCE_CFG = {
 
 # The requirements on the robot at a stance with both arms at the home pose (David 2026-10-19: one set for the stance finder, the home pose search and home_pose_test).
 STANCE_REQUIREMENTS = {
-    "home_min_clearance": None,         # m: every moving arm part stays this far from the bench, the hotplate and every other object. COMPUTED below from settings (M381, 2026-12-02): MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]. Was the fixed 0.040 m (M087)
+    "home_min_clearance": None,         # m: every moving arm part stays this far from the bench, the hotplate and every other object. COMPUTED below from settings; DECIDED 20 mm (M381, David 2026-12-02): MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]. Was the fixed 0.040 m (M087)
     "placed_beaker_min_clearance": None,    # m: and from a beaker resting on the hotplate (the home pose must not touch the beaker once it has been set down). COMPUTED below from the same settings as home_min_clearance (M387, David 2026-12-02); was 0.040 m (David 2026-10-19, M087)
     # Camera checks (fixed eagle camera, no neck: design plan 14.1, M153): every target must be INSIDE THE FIXED VIEW with this margin, and not hidden (occlusion below).
     "view_min_margin": 0.10,            # fraction of the image: the beaker's and hotplate's corners and both grippers (tool point, hand, finger tips) are at least this far from every image edge (src/eagle_view.py) [row M087, M153]
     # Occlusion by the pixel-area measure (src/stance_checks.OcclusionMeter): the share of the object's pixels in the eagle camera image that the robot hides.
-    # An object counts as visible when at least this share of it is visible in the eagle image (M382, David 2026-12-02, PROVISIONAL: David to revisit after the data). Was: the robot hides at most 0.05 of the beaker and 0.20 of the hotplate (M087; beaker relaxed from 0.0 for the analytic inverse test, 2026-11-08).
+    # An object counts as visible when at least this share of it is visible in the eagle image (M382, DECIDED by David 2026-12-02; he will revisit it after the data). Was: the robot hides at most 0.05 of the beaker and 0.20 of the hotplate (M087; beaker relaxed from 0.0 for the analytic inverse test, 2026-11-08).
     "occlusion_min_visible": 0.60,
     "occlusion_max_hidden": None,       # computed below: 1 - occlusion_min_visible for each object (M382)
 }
@@ -457,7 +457,7 @@ PICK_PLACE_CFG = {
     "landing_block_speed_m_s": 0.002,                # PROPOSAL (M360): m/s, the blocked cue: the measured hand moves slower than this; decision for David
     "landing_block_gap_m": 0.003,                    # PROPOSAL (M360): m, the blocked cue: the measured hand is this far above the commanded hand; decision for David
     "landing_block_dwell_s": 0.2,                    # PROPOSAL (M360): s, the blocked cue holds this long; decision for David
-    "hand_stall_speed_m_s": 0.002,                   # PROPOSAL (M358): m/s, the hand counts as stopped when it moves slower than this (the stop test, also used by the trial run); decision for David (not in the 2026-12-02 decision)
+    "hand_stall_speed_m_s": 0.002,                   # DECIDED (M358, David 2026-12-02): m/s, the hand counts as stopped when it moves slower than this (the stop test of the real run and the trial run)
     "hand_stall_dwell_s": 2.0,                       # DECIDED (M358 via M360, David 2026-12-02): s, a move that has been stopped this long outside its stop tolerance is a STALL (the recovery runs)
     "held_load_valid_window_s": 0.1,                 # s, M362 (revised 2026-12-01, David's request: smooth over 0.1 s): the window over which the joint speed and acceleration of the record flag held_load_valid are averaged (from the measured joint angles only). Unit s. Value from David's request.
     "held_load_valid_speed_rad_s": 0.25,             # DECIDED (M362, David, 2026-12-01): rad/s, the largest joint speed (0.1 s average) above which the held-load estimate is invalid for that arm. Chosen over 0.30 because wrongly trusting a fast move is worse than losing some of the slow place creep; unit rad/s.

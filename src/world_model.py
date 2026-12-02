@@ -255,6 +255,23 @@ class WorldModel:
         return stances[0]
 
 
+SCENE_BODY_PREFIX = "scene_"   # task 4d5f item 2 (M385): a body with this name prefix is an object a test (or a scene) added to the simulation; the ground-truth source writes it into the world model as an entry, like the beaker and the hotplate
+
+
+def scene_object_bodies(model):
+    """The bodies named SCENE_BODY_PREFIX + id, with the id and the body's first geom: [(id, body id, geom id)]. Read once, from the model."""
+    out = []
+    for b in range(model.nbody):
+        name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, b) or ""
+        if not name.startswith(SCENE_BODY_PREFIX):
+            continue
+        geoms = [g for g in range(model.ngeom) if model.geom_bodyid[g] == b]
+        if not geoms:
+            raise ValueError(f"scene object body {name!r} has no geom")
+        out.append((name[len(SCENE_BODY_PREFIX):], b, geoms[0]))
+    return out
+
+
 class SimGroundTruthSource:
     """The source that reads the task scene from the simulator: the beaker (object), the hotplate and the bench (fixtures).
 
@@ -274,6 +291,7 @@ class SimGroundTruthSource:
         self.beaker_body = model.body(beaker_cfg["body"]).id
         self.hotplate_body = model.body("task_hotplate").id
         self.beaker_geoms = {g for g in range(model.ngeom) if model.geom_bodyid[g] == self.beaker_body}
+        self.scene_objects = scene_object_bodies(model)              # task 4d5f item 2 (M385): the test-added objects (empty for the standard scene)
         self.fingers = {}
         for side in ("left", "right"):
             ids = []
@@ -302,6 +320,28 @@ class SimGroundTruthSource:
                 return side
         return None
 
+    def _scene_entry(self, oid, g, t):
+        """The entry of one scene object (a cylinder or a box geom): bottom centre, up axis, the geometry the filter needs (properties "filter_geometry"), and the footprint
+        and height range for navigation."""
+        m, d = self.model, self.data
+        typ = int(m.geom_type[g])
+        size = np.array(m.geom_size[g], float)
+        c, R = np.array(d.geom_xpos[g], float), np.array(d.geom_xmat[g], float).reshape(3, 3)
+        if typ == mujoco.mjtGeom.mjGEOM_CYLINDER:
+            shape, geo_size, half_z = "cylinder", (float(size[0]), float(size[1])), float(size[1])
+            half_xy = float(size[0])
+        elif typ == mujoco.mjtGeom.mjGEOM_BOX:
+            shape, geo_size, half_z = "box", tuple(float(v) for v in size), float(size[2])
+            half_xy = float(max(size[0], size[1]))
+        else:
+            raise ValueError(f"scene object {oid!r}: only cylinder and box geoms are supported (geom type {typ})")
+        bottom = c - R[:, 2] * half_z
+        top = c + R[:, 2] * half_z
+        outline = np.array([[c[0] - half_xy, c[1] - half_xy], [c[0] + half_xy, c[1] - half_xy], [c[0] + half_xy, c[1] + half_xy], [c[0] - half_xy, c[1] + half_xy]])
+        props = {"height": 2.0 * half_z, "held_by": None, "shape": {"kind": shape},
+                 "filter_geometry": {"shape": shape, "size": geo_size, "centre": tuple(float(v) for v in c), "rot": tuple(float(v) for v in R.ravel())}}
+        return Entry(oid, oid, (oid,), "object", bottom, R[:, 2].copy(), props, "sim_ground_truth", float(t), outline, (float(min(bottom[2], top[2])), float(max(bottom[2], top[2]))))
+
     def __call__(self, world, t):
         """Writes the beaker, the hotplate and the bench into the world model.
 
@@ -321,6 +361,8 @@ class SimGroundTruthSource:
                            {"contents": "liquid" if self.beaker_cfg["liquid_mass"] > 0 else "empty", "height": self.beaker_cfg["height"], "held_by": self.held_by(), "location": "bench",
                             "supported_by": "hotplate" if on_plate else "bench", "shape": BEAKER_SHAPE()},
                            "sim_ground_truth", t))
+        for oid, _b, g in self.scene_objects:                       # task 4d5f item 2 (M385): the scene's added objects, the same route as the beaker
+            world.upsert(self._scene_entry(oid, g, t))
         world.upsert(Entry("hotplate", "hotplate", HOTPLATE_PHRASES, "fixture", hp_top,
                            d.xmat[self.hotplate_body].reshape(3, 3)[:, 2].copy(), {"location": "bench", "supported_by": "bench", "height": float(hp_top[2] - top_z), "shape": HOTPLATE_SHAPE}, "map", t))
         xy = cfg["staging_xy"]

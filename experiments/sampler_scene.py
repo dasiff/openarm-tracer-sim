@@ -20,12 +20,16 @@ BENCH_TOP_Z = 0.96      # m: the bench top height the tests use (as the old sele
 
 
 def post_hook(posts):
-    """A load_task hook (spec -> None) that adds the posts as static cylinders on the bench top (for an episode's own scene)."""
+    """A load_task hook (spec -> None) that adds the posts as static cylinders on the bench top (for an episode's own scene).
+
+    2026-12-02 (task 4d5f item 2, M385): each post is a body named "scene_<name>" with its geom named <name>. The simulation's ground-truth source
+    (src/world_model.SimGroundTruthSource) writes every such body into the world model, the same route as the beaker and the hotplate, so the
+    safety filter and every other consumer of the world model see the post. The geom keeps its name (the transit test measures to it)."""
     def hook(spec):
         for p in posts:
             h, r = float(p["height"]), float(p["radius"])
-            spec.worldbody.add_geom(name=p["name"], type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[r, h / 2, 0.0],
-                                    pos=[float(p["xy"][0]), float(p["xy"][1]), BENCH_TOP_Z + h / 2], rgba=[0.7, 0.2, 0.2, 1.0], contype=1, conaffinity=1)
+            body = spec.worldbody.add_body(name=f"scene_{p['name']}", pos=[float(p["xy"][0]), float(p["xy"][1]), BENCH_TOP_Z + h / 2])
+            body.add_geom(name=p["name"], type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[r, h / 2, 0.0], rgba=[0.7, 0.2, 0.2, 1.0], contype=1, conaffinity=1)
     return hook
 
 

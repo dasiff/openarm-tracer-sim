@@ -38,6 +38,8 @@ World frame: the bench is centred on the origin (top z = 0.96, x +-2.2, y +-0.8)
 import os
 import math
 
+from src.safety_filter.config import MARGINS      # the safety filter's margins (1 cm arm vs world, M288); home_min_clearance is computed from them below (M381)
+
 # ----------------------------------------------------------------------------------------------------------
 # Scene, objects and poses
 # ----------------------------------------------------------------------------------------------------------
@@ -257,12 +259,14 @@ STANCE_CFG = {
 
 # The requirements on the robot at a stance with both arms at the home pose (David 2026-10-19: one set for the stance finder, the home pose search and home_pose_test).
 STANCE_REQUIREMENTS = {
-    "home_min_clearance": 0.040,        # m: every moving arm part stays this far from the bench, the hotplate and every other object (home_pose_test's bench / hotplate limit) [row M087]
+    "home_min_clearance": None,         # m: every moving arm part stays this far from the bench, the hotplate and every other object. COMPUTED below from settings (M381, 2026-12-02): MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]. Was the fixed 0.040 m (M087)
     "placed_beaker_min_clearance": 0.040,   # m: and from a beaker resting on the hotplate (the home pose must not touch the beaker once it has been set down; David 2026-10-19) [row M087]
     # Camera checks (fixed eagle camera, no neck: design plan 14.1, M153): every target must be INSIDE THE FIXED VIEW with this margin, and not hidden (occlusion below).
     "view_min_margin": 0.10,            # fraction of the image: the beaker's and hotplate's corners and both grippers (tool point, hand, finger tips) are at least this far from every image edge (src/eagle_view.py) [row M087, M153]
     # Occlusion by the pixel-area measure (src/stance_checks.OcclusionMeter): the share of the object's pixels in the eagle camera image that the robot hides.
-    "occlusion_max_hidden": {"beaker": 0.05, "hotplate": 0.20},  # [row M087; beaker relaxed from 0.0 to 0.05 for the analytic inverse test, David 2026-11-08]
+    # An object counts as visible when at least this share of it is visible in the eagle image (M382, David 2026-12-02, PROVISIONAL: David to revisit after the data). Was: the robot hides at most 0.05 of the beaker and 0.20 of the hotplate (M087; beaker relaxed from 0.0 for the analytic inverse test, 2026-11-08).
+    "occlusion_min_visible": 0.60,
+    "occlusion_max_hidden": None,       # computed below: 1 - occlusion_min_visible for each object (M382)
 }
 
 # ----------------------------------------------------------------------------------------------------------
@@ -466,7 +470,6 @@ PICK_PLACE_CFG = {
     "landing_dwell_s": 0.2,                          # PROPOSAL (M357): s, the drop must hold this long; decision for David
     "place_creep_m_s": 0.04,                         # PROPOSAL (M357): m/s, the descent speed below the target (the slow move speed); decision for David
     "recovery_contact_margin_m": 0.01,               # m: after a failed place DOWN, the beaker counts as resting on the hotplate when its bottom is within this of the plate's top face; then the gripper opens before the retract (2026-11-30, David approved the behaviour; this 10 mm margin is my proposal, not decided: M356)
-    "place_down_tol_m": 0.005,                       # m: the place DOWN move's settle distance (the real run, not the dry run). Was the shared tol_m (3 mm); a 3.6 mm miss failed seed 4273723047's place on 2026-11-10 [row M303, David's request]
     "tol_m": 0.003, "tol_rad": math.radians(2.0),    # a waypoint is reached within these (measured pad pose) and settled [row M112 PENDING David: no decision recorded]
     "settle_speed_rad_s": 0.02, "settle_dwell_s": 0.2,  # rad/s and s: a waypoint counts as settled when the arm's joints are slower than the speed for the dwell time [row M112 PENDING David: no decision recorded]
     "sag_gain_per_s": 3.0, "sag_max_m": 0.04, "sag_max_rad": 0.1,   # the simple sag correction: integral gain on the measured pad pose error (1/s; 3.0 is the original value of the existing sag on run, back on by row M225; it replaces M215's 0; 0 would be off) and its limits in m and rad (0.04 m, 0.1 rad) [row M112 PENDING David: no decision recorded for the limits]
@@ -697,6 +700,8 @@ BENCH_STANCE_CFG = {
     # and warns when the forearm is outside by more than this margin.
     "carry_slice_margin_m": 0.120,              # m [row M180: David 2026-10-25]
 }
+STANCE_REQUIREMENTS["home_min_clearance"] = MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]   # M381 (2026-12-02): the arms at home keep the safety filter's arm-vs-world margin (10 mm) plus the base's stopping error (the path-in check's 1 cm) = 20 mm today; no copy of either value
+STANCE_REQUIREMENTS["occlusion_max_hidden"] = {name: 1.0 - STANCE_REQUIREMENTS["occlusion_min_visible"] for name in ("beaker", "hotplate")}   # M382: the hidden share allowed = 1 - the visible share
 
 # Holding and stillness verdicts, LOG ONLY (stage 1b, decision M248). Nothing in the control code reads this dict; only the
 # signal trace (src/signal_trace.py, written when OPENARM_SIGNAL_TRACE=1) reads it. Every value below is PROVISIONAL and SIM-ONLY:

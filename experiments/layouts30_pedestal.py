@@ -144,12 +144,14 @@ def load_candidates(folder):
 
 
 def category(reason):
+    """The failing sub-check of a full-check rejection, from its reason text (whole words only)."""
+    import re
     r = reason.lower()
-    if "home" in r:
+    if re.search(r"home[ _]clearance|\bhome\b", r):
         return "home_clearance"
-    if "ik" in r or "grasp" in r or "pick" in r:
+    if re.search(r"\b(ik|grasp|pick)\b", r):
         return "grasp_ik"
-    if "place" in r:
+    if re.search(r"\bplace\b|place[ _]angle[ _]window", r):
         return "place_window"
     return "other"
 
@@ -259,7 +261,9 @@ def main():
         cfg["hotplate_xy"] = (float(lay["hotplate_xy"][0]), float(lay["hotplate_xy"][1]))
     cands = load_candidates(args.folder)
     env = make_env(cfg)
-    rec = {"layout": args.layout, "spot": args.spot, "sampler_seed": cands.get("sampler_seed"), "started": time.strftime("%Y-%m-%d %H:%M:%S"),
+    import subprocess
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=PROJECT_ROOT, capture_output=True, text=True).stdout.strip()
+    rec = {"layout": args.layout, "spot": args.spot, "code_commit": commit, "sampler_seed": cands.get("sampler_seed"), "started": time.strftime("%Y-%m-%d %H:%M:%S"),
            "setup_s": round(time.time() - t0, 1)}
     if args.spot == "winner":
         rec = spot_winner(env, cands, rec)

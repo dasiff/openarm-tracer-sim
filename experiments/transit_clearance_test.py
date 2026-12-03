@@ -194,9 +194,8 @@ def main():
     for i, q in enumerate(qs):
         print(f"    {q:.2f}  {int(arms[i])}     {int(bk[i])}       {int(held[i])}             {int(held_creep[i])}")
     check("the held mask is never more permissive than the arms' alone", not np.any(held & ~arms) and not np.any(held_creep & ~held))
-    caught = [q for i, q in enumerate(qs) if arms[i] and not bk[i]]
+    # 2026-12-02 (task 4d5f item 4, M391): the check for a height where the arms are clear and the held beaker is not was removed: it probed the old 40 mm rules; none exists at 20 mm
     ok_both = [q for i, q in enumerate(qs) if arms[i] and held_creep[i]]
-    check("a pedestal height where the arms alone are clear but the held beaker is not is caught", bool(caught) and not any(held[qs.index(q)] for q in caught), f"heights {caught}")
     check("a pedestal height with clearance for the arms and the beaker passes, at the stance and along the creep-in path", bool(ok_both), f"heights {ok_both[:6]}")
     # 2026-12-02 (task 4d5f item 6): the threshold is computed (M381), so the expected value is computed from the same settings, not a literal
     expect_home = MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]

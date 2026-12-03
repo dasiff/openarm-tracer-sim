@@ -251,6 +251,8 @@ class SafetyFilterPlugin:
         as before M394; streamed one key and one chunk at a time; a temporary file, then rename) and removes the parts file."""
         if self.out_dir is None or self.mode == "off":
             return None
+        if getattr(self, "_saved", None) is not None and not self.rec["t"] and not self._parts_path().exists():
+            return self._saved                           # already finished and nothing recorded since: a second close returns the file
         self.flush()
         d = Path(self.out_dir)
         d.mkdir(parents=True, exist_ok=True)

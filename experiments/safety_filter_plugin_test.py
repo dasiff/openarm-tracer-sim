@@ -90,8 +90,11 @@ with tempfile.TemporaryDirectory() as d:
     p = SafetyFilterPlugin("shadow", Stub(hold_at={2}), inputs, run_name="t", out_dir=d, flush_every=2)
     for k in range(3):
         p.process(cmd(0.1 * k), {}, cur, 0.01 * k)
-    check("recording flushed during the run (no temporary file left)", (Path(d) / "t.npz").exists() and not (Path(d) / "t.tmp.npz").exists())
+    # 2026-12-03 (M394): the rows reach the disk during the run as a parts file (the memory is cleared at each flush); the npz is written at close
+    check("recording flushed during the run to the parts file (no temporary file left)", (Path(d) / "t.parts").exists() and not (Path(d) / "t.tmp.npz").exists() and not (Path(d) / "t.npz").exists())
     p.close()
+    got = np.load(Path(d) / "t.npz")
+    check("recording written at close: 3 rows, parts file removed, no temporary file", got["t"].shape[0] == 3 and not (Path(d) / "t.parts").exists() and not (Path(d) / "t.tmp.npz").exists())
     z = np.load(Path(d) / "t.npz")
     need = {"t", "raw", "filtered", "sent", "status", "reason", "filter_time", "rounds", "worst_gap", "worst_shortfall", "fraction", "worst_pair", "methods", "meta"}
     check("recording fields exist", need <= set(z.files), str(need - set(z.files)))

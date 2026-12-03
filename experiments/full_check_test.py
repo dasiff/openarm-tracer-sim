@@ -107,7 +107,7 @@ def main():
         fc.failure_log_dir = log_dir
     solver_calls = sum(calls.values())
     check("a candidate that fails the cheap checks is rejected with the reason, and the expensive solver is never called for it",
-          not rB["ok"] and rB["failed"] == ["home_clearance"] and solver_calls == 0,
+          not rB["ok"] and rB["failed"] == ["placed_beaker"] and solver_calls == 0,   # 2026-12-02 (task 4d5f item 3, M390): the placed-beaker limit is 20 mm (M387); at this stance the arms are 14 mm from the beaker on the hotplate, so placed_beaker is the reason
           f"failed {rB['failed']}; solver calls {solver_calls}: {rB['reason'][:90]}")
 
     print("\n1. the scratch copy: a running simulation is not changed by a check")

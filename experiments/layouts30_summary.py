@@ -5,6 +5,8 @@ usage: python experiments/layouts30_summary.py [--runs <folder>] [--report <md p
 
 Outcome labels (brief section 4, exactly one per layout):
   no_stance_clear_path  the stance search stopped with "no stance with a clear path in"
+  no_stance_gate_cap    the stance search stopped at the sampler's body-check gate cap (500 tries)
+  no_stance_candidate_cap  the stance search stopped after 50 candidates reached the full check, none passed
   no_stance_other       any other stance-search stop; per-check counts are listed
   success_clean / success_near_miss   the episode succeeded; near miss when a recorded item below fired
   false_pass            the stance passed every check and the episode failed; step and cause listed
@@ -15,6 +17,7 @@ listed in the report as not recorded; only the recorded items count toward near_
 import argparse
 import csv
 import json
+import re
 import statistics
 import sys
 import time
@@ -30,8 +33,14 @@ CLEAR_PATH = "no stance with a clear path in"
 
 
 def jload(p):
+    # A missing file, or one still being written by a running layout, reads as None.
     p = Path(p)
-    return json.loads(p.read_text()) if p.exists() else None
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text())
+    except ValueError:
+        return None
 
 
 def fmt(v, nd=3):
@@ -48,19 +57,22 @@ def table(headers, rows):
     return "\n".join(out)
 
 
-def cause_of(outcome):
-    o = (outcome or "").upper()
-    if "TIMEOUT" in o:
+def cause_of(outcome, failure_text=""):
+    """The cause of a failed episode, from the outcome name and the failure text of the episode summary."""
+    t = f"{outcome or ''} {failure_text or ''}".lower()
+    if "timeout" in t or "time limit" in t:
         return "time limit"
-    if "GAVE" in o or "GIVE" in o:
+    if "lean" in t:
+        return "base lean limit with the arms out"
+    if "gave up" in t or "give up" in t or "gave_up" in t:
         return "gave up"
-    if "DROP" in o:
+    if "drop" in t:
         return "dropped"
-    if "KNOCK" in o:
+    if "knock" in t:
         return "knocked over"
-    if "SAFETY" in o:
+    if "safety" in t:
         return "safety filter stop"
-    if "STALL" in o:
+    if "stall" in t:
         return "stall not recovered"
     return f"other ({outcome})"
 
@@ -117,8 +129,13 @@ def main():
         if res.get("outcome") == "timeout" or runner_main.get("status") == "timeout":
             label = "timeout"
         elif outcome == "no_stance":
-            if res.get("stop") == CLEAR_PATH:
+            stop = res.get("stop") or ""
+            if stop == CLEAR_PATH:
                 label = "no_stance_clear_path"
+            elif "body-check gate failed" in stop:
+                label = "no_stance_gate_cap"      # the sampler's body-check gate hit its 500-try cap
+            elif "passed both the full check and the dry-run" in stop:
+                label = "no_stance_candidate_cap"  # 50 candidates reached the full check; none passed
             else:
                 label = "no_stance_other"
         elif ep:
@@ -130,12 +147,18 @@ def main():
                 label = "success_near_miss" if nm else "success_clean"
             else:
                 label = "false_pass"
-                fail = ep.get("failure") or {}
-                seg = fail.get("segment")
+                fail_text = ep.get("failure") or ""                       # the episode summary keeps the failure as text: "failure segment 1/3 (...): ..."
+                m = re.search(r"segment (\d+)/", fail_text)
+                seg = int(m.group(1)) - 1 if m else None                    # the text numbers the segments from 1
+                fail = {}
                 segs = ep.get("segments") or []
-                step = (segs[seg]["primitive"] if seg is not None and seg < len(segs) and segs[seg].get("primitive") else
-                        (fail.get("primitive") or "?"))
-                false_passes.append({"layout": i, "step": step, "cause": cause_of(eo), "episode_outcome": eo,
+                if seg is not None and seg < len(segs):
+                    sg = segs[seg]
+                    step = "drive (navigation)" if sg.get("type") == "navigation" else (sg.get("primitive") or sg.get("type") or "?")
+                else:
+                    step = "?"
+                step = step if step != "?" else fail_text[:60]
+                false_passes.append({"layout": i, "step": step, "cause": cause_of(eo, fail_text), "episode_outcome": eo,
                                      "replay": f"python experiments/replay_run.py {d / 'recording'}"})
         else:
             label = "unknown (no episode summary)"

@@ -125,7 +125,8 @@ def grasp():
         return stage_w["s"]
 
     out_w = Path(tempfile.mkdtemp(prefix="gripper_force_weld_"))
-    run_episode(make_w, sim_w.model, sim_w.data, episode_cfg={**EPISODE_CFG, "timeout_after_handoff": 25.0}, out_dir=out_w / "episode")
+    run_episode(make_w, sim_w.model, sim_w.data, episode_cfg={**EPISODE_CFG, "timeout_after_handoff": 25.0}, out_dir=out_w / "episode",
+                loop_cfg={"safety_filter_mode": "off"})   # component test; the filter is tested by its own tests and the full pipeline runs
     res_w = stage_w["s"]["state"]["results"]
     stage_w.clear()
     del sim_w
@@ -145,7 +146,8 @@ def grasp():
         return stage["s"]
 
     out = Path(tempfile.mkdtemp(prefix="gripper_force_"))
-    s = run_episode(make, sim.model, sim.data, episode_cfg={**EPISODE_CFG, "timeout_after_handoff": 25.0}, out_dir=out / "episode", record_dir=out / "recording")
+    s = run_episode(make, sim.model, sim.data, episode_cfg={**EPISODE_CFG, "timeout_after_handoff": 25.0}, out_dir=out / "episode", record_dir=out / "recording",
+                    loop_cfg={"safety_filter_mode": "off"})   # component test; the filter is tested by its own tests and the full pipeline runs
     res = stage["s"]["state"]["results"]
     check("three closings measured (free beaker)", len(res) == 3, f"{len(res)}")
     for r in res:

@@ -65,7 +65,8 @@ def run(script_sources, mode, frames, out, owners="script", sag=True):
     # 2026-11-29 (triage, David's decision): the command bridge is ON by default (M193, amended 2026-11-29). These ramp checks test the
     # interpolation of the ctrl itself, so the bridge is turned off here, explicitly, for this test only (through the config, not src/).
     cfg = {"spawn_pos": SPAWN, "cameras": False, "target_mode": mode, "routes": routes, "bench_frames": frames, "record_run": str(out),
-           "record_meta": {"model": {"kind": "scene", "scene": SCENE}}, "command_bridge": {"enabled": False}}
+           "record_meta": {"model": {"kind": "scene", "scene": SCENE}}, "command_bridge": {"enabled": False},
+           "safety_filter_mode": "off"}   # component test; the filter is tested by its own tests and the full pipeline runs
     from src.task_config import SAG_LAYER_CFG                     # 2026-11-30 (David): the ramp-shape checks run with the sag layer OFF (they test the interpolation alone); the rest keep its default
     was = SAG_LAYER_CFG["enabled"]
     SAG_LAYER_CFG["enabled"] = bool(sag)

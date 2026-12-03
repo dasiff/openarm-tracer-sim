@@ -57,7 +57,8 @@ def run(sim, force, end_s=1.5, record_dir=None):
         st["s"] = make_grasp_lift_stage(m, d, force, end_s=end_s)
         return st["s"]
 
-    s = run_beaker_episode(make, sim.model, sim.data, episode_cfg={**EPISODE_CFG, "timeout_after_handoff": 14.0 + end_s}, out_dir=out, record_dir=record_dir)
+    s = run_beaker_episode(make, sim.model, sim.data, episode_cfg={**EPISODE_CFG, "timeout_after_handoff": 14.0 + end_s}, out_dir=out, record_dir=record_dir,
+                           loop_cfg={"safety_filter_mode": "off"})   # component test; the filter is tested by its own tests and the full pipeline runs
     shutil.rmtree(out, ignore_errors=True)
     return s, st["s"]["state"]
 

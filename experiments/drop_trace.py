@@ -172,6 +172,7 @@ def main():
     ap.add_argument("--only-blocked-cue", action="store_true", help="TEST: the load cue is disabled, so the blocked cue alone can land the beaker")
     ap.add_argument("--only-load-cue", action="store_true", help="TEST: the blocked cue is disabled, so the load cue alone can land the beaker")
     ap.add_argument("--landing-ramp-out-s", type=float, default=None, help="TEST: the held-mass ramp-out that starts at landing (default: the config value)")
+    ap.add_argument("--safety-filter", choices=["off", "shadow", "on"], default="on", help="the loop's safety filter mode (default on, as the loop)")
     ap.add_argument("--keep-recording", action="store_true", help="copy the episode recording (its chunks, with the arm torques and the held-load flag) into OUT/recording")
     ap.add_argument("--force-stance", nargs=4, type=float, metavar=("X", "Y", "YAW", "PEDESTAL"), default=None,
                     help="one-case diagnosis: the stance is given, not drawn (its full check and dry run must pass)")
@@ -218,7 +219,8 @@ def main():
         trace_src["rows"] = rows
         return {"trace": src}
 
-    ep = run_episode(task, sim.model, sim.data, out_dir=scratch / "episode", record_dir=scratch / "recording", extra_sources=extra)
+    ep = run_episode(task, sim.model, sim.data, out_dir=scratch / "episode", record_dir=scratch / "recording", extra_sources=extra,
+                     loop_cfg={"safety_filter_mode": a.safety_filter})
     rows = trace_src["rows"]
     with open(out / "trace.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=OLD_COLUMNS + NEW_COLUMNS)

@@ -34,7 +34,8 @@ DEFAULT = ["--layout", "default", "--sampler-seed", "4071112586"]
 
 def run_case(name, args, cue_flag, expect):
     out = Path(tempfile.mkdtemp(prefix=f"landing_cue_{name}_"))
-    cmd = [sys.executable, str(PROJECT_ROOT / "experiments" / "drop_trace.py"), *args, "--fullcheck-seed", "1", cue_flag, "--out", str(out)]
+    cmd = [sys.executable, str(PROJECT_ROOT / "experiments" / "drop_trace.py"), *args, "--fullcheck-seed", "1", cue_flag, "--out", str(out),
+           "--safety-filter", "off"]   # component test; the filter is tested by its own tests and the full pipeline runs
     log = subprocess.run(cmd, capture_output=True, text=True, cwd=str(PROJECT_ROOT))
     text = log.stdout + log.stderr
     m = re.search(r"OUTCOME (\S+)", text)

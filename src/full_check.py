@@ -4,14 +4,16 @@
     pts = task_points(fc.model, fc.scene_data, task_cfg)                  # the 12 points of the skill paths of the current scene (or the points of the next step)
     r = fc.check((x, y, heading, q), pts, objects=[...], source_data=running_sim.data)      # r["ok"], r["failed"], r["reason"], r["seconds"], r["ik"], ...
 
-What it checks, cheapest first so that a stance fails early:
+What it checks, cheapest first so that a stance fails early (the order is GROUPS; decided 2026-12-03, row M398):
   1. the zombie pose clearance and the clearance to a beaker placed on the hotplate, at 3 pedestal heights (the middle, +2 cm, -2 cm: R2a), objects on the table included (R2i);
-  2. the IK path check: the 12 points at the nominal stance and at each error on its own (x +-1 cm, y +-1 cm, heading +-1 degree, pedestal +-2 cm: 9 stances, R2b); a point stops at its first
+  2. the whole robot clear of the bench and the objects at the nominal stance and at each error stance (the body check);
+  3. at each of the 3 heights: the targets inside the fixed eagle camera's view with the 10 % margin, then the pixel occlusion (anything that hides a target counts, R2i); the camera is fixed to the torso (M153), so it
+     is the pedestal height that moves the view, which is why the three heights are checked. Both use only the stance and the heights from item 1, never the IK's random starts;
+  4. the IK path check: the 12 points at the nominal stance and at each error on its own (x +-1 cm, y +-1 cm, heading +-1 degree, pedestal +-2 cm: 9 stances, R2b); a point stops at its first
      success (R2c); a point with a required approach direction uses that direction, a point without one tries the directions the reach maps say work there first; warm starts from the previous path
      point and from the nominal stance's solution, random starts only as the fallback (R2d); an elbow flip along a skill path is a failure; every solution must be collision-free against the robot
      itself and clear of the bench, the hotplate and every object, known or unknown (R2i); the whole robot must clear the bench and the objects at the stance;
-  3. at each of the 3 heights: the targets inside the fixed eagle camera's view with the 10 % margin and the pixel occlusion (anything that hides a target counts, R2i); the camera is fixed to the torso (M153), so it
-     is the pedestal height that moves the view, which is why the three heights are checked.
+  5. the place window: the hand turns at which every place stop is reached and collision-free (_place_window); it uses the random starts after the IK path check, so it stays after it.
 The check works on the check's OWN copy of the model and on scratch data: the running simulation is only read (its object poses are copied in), never changed (R2f). The answer of a check is
 remembered under a key made of everything it depends on (R2g).
 
@@ -51,8 +53,9 @@ from src.task_points import expand_pick_points
 SIDE = "left"
 SLOT_PARK = (0.0, 0.0, -5.0)
 HAND_BODIES = ("openarm_left_hand", "openarm_left_right_finger", "openarm_left_left_finger")
-# The check groups, in the order check() runs them, and the group that answers each failed-check name (M281: a failed check also gets every group run on its own)
-GROUPS = ("clearance", "body", "ik", "place", "view", "occlusion")
+# The check groups, in the order check() runs them, and the group that answers each failed-check name (M281: a failed check also gets every group run on its own).
+# Cheapest first (M398, 2026-12-03; measured per candidate in the 2026-12-03 runs: clearance 0.07 s, body 0.14 s, view 0.00 s, occlusion 0.6 s, IK 3.7 s, place window 26 s).
+GROUPS = ("clearance", "body", "view", "occlusion", "ik", "place")
 GROUP_OF = {"home_clearance": "clearance", "placed_beaker": "clearance", "body": "body", "ik": "ik", "place_angle_window": "place", "view": "view", "occlusion": "occlusion"}
 
 
@@ -765,7 +768,7 @@ class FullCheck:
             self._measure["clearance"] = meas
             if fails:
                 return finish(*fails[0])
-        # 2. the IK path check: the nominal stance and each error on its own
+        # 4. the IK path check: the nominal stance and each error on its own (after the view and occlusion, M398)
         stances = self._error_stances((x, y, th, q0))
         place_pts = [pt for pt in points if pt.get("pose") == "place"]
         points = [pt for pt in points if pt.get("pose") != "place"]      # the place points are tested over the hand turns below (P3 part 5, M183)
@@ -781,6 +784,40 @@ class FullCheck:
                         return finish(*f)
                     fails.append(f)
             self._measure["body"] = meas
+            if fails:
+                return finish(*fails[0])
+        # 3. the fixed view, then the occlusion, at each height (M398, 2026-12-03). Both use only the stance and the heights (no random draws, no IK), and the view is
+        #    the cheaper one (~0.00 s per candidate; occlusion ~0.6 s). They run before the IK path check and the place window, so a stance that fails here pays for neither.
+        rows = res["heights"] if only is None else [{"q": h} for h in heights]         # the rows the clearance above made (the view and occlusion numbers go into them)
+        if only in (None, "view"):
+            vmeas = []
+            for h, row in zip(heights, rows):
+                st = (x, y, th, h)
+                vm = timed("view", chk.view_margin, st)
+                row["view_margin"] = vm["margin"]
+                vmeas.append({"q": h, "margin": vm["margin"], "limit": STANCE_REQUIREMENTS["view_min_margin"], "limit_what": vm["limit"]})
+                if vm["margin"] < STANCE_REQUIREMENTS["view_min_margin"]:
+                    f = (["view"], f"at pedestal {h:.3f} {vm['limit']} is {100 * vm['margin']:.1f} % from the nearest edge of the eagle image (limit {100 * STANCE_REQUIREMENTS['view_min_margin']:.0f} %)")
+                    if early:
+                        return finish(*f)
+                    fails.append(f)
+            self._measure["view"] = vmeas
+            if fails:
+                return finish(*fails[0])
+        if only in (None, "occlusion"):
+            omeas = []
+            for h, row in zip(heights, rows):
+                st = (x, y, th, h)
+                oc = timed("occlusion", chk.occlusion, st)
+                row.update(beaker_hidden=oc["beaker_hidden_frac"], hotplate_hidden=oc["hotplate_hidden_frac"], arm_frac=oc["arm_frac"])
+                lim = STANCE_REQUIREMENTS["occlusion_max_hidden"]
+                omeas.append({"q": h, "beaker_hidden": oc["beaker_hidden_frac"], "limit_beaker": lim["beaker"], "hotplate_hidden": oc["hotplate_hidden_frac"], "limit_hotplate": lim["hotplate"]})
+                if oc["beaker_hidden_frac"] > lim["beaker"] or oc["hotplate_hidden_frac"] > lim["hotplate"]:
+                    f = (["occlusion"], f"at pedestal {h:.3f} something hides {100 * oc['beaker_hidden_frac']:.1f} % of the beaker and {100 * oc['hotplate_hidden_frac']:.1f} % of the hotplate in the eagle image")
+                    if early:
+                        return finish(*f)
+                    fails.append(f)
+            self._measure["occlusion"] = omeas
             if fails:
                 return finish(*fails[0])
         # M279 (David, 2026-11-08): each task is solved on its own. A pick task (one pick step) is tried along every approach angle (the bins, or the one given); its
@@ -832,7 +869,7 @@ class FullCheck:
             self._measure["ik"] = ik_meas
             if fails:
                 return finish(*fails[0])
-        # the place tasks: the hand turns (M183)
+        # 5. the place tasks: the hand turns (M183), after the IK path check: they share its random starts
         place_tasks = _ordered_tasks(place_pts)
         if only in (None, "place"):
             place_wins = {}
@@ -854,35 +891,6 @@ class FullCheck:
             res["task_angle_lists"] = task_lists
             if place_tasks:
                 res["place"] = place_wins[place_tasks[0]]
-            if fails:
-                return finish(*fails[0])
-        # 3. the fixed view and the occlusion at the heights (each height: view, then occlusion, as always)
-        if only in (None, "view", "occlusion"):
-            rows = res["heights"] if only is None else [{"q": h} for h in heights]
-            vmeas, omeas = [], []
-            for h, row in zip(heights, rows):
-                st = (x, y, th, h)
-                if only in (None, "view"):
-                    vm = timed("view", chk.view_margin, st)
-                    row["view_margin"] = vm["margin"]
-                    vmeas.append({"q": h, "margin": vm["margin"], "limit": STANCE_REQUIREMENTS["view_min_margin"], "limit_what": vm["limit"]})
-                    if vm["margin"] < STANCE_REQUIREMENTS["view_min_margin"]:
-                        f = (["view"], f"at pedestal {h:.3f} {vm['limit']} is {100 * vm['margin']:.1f} % from the nearest edge of the eagle image (limit {100 * STANCE_REQUIREMENTS['view_min_margin']:.0f} %)")
-                        if early:
-                            return finish(*f)
-                        fails.append(f)
-                if only in (None, "occlusion"):
-                    oc = timed("occlusion", chk.occlusion, st)
-                    row.update(beaker_hidden=oc["beaker_hidden_frac"], hotplate_hidden=oc["hotplate_hidden_frac"], arm_frac=oc["arm_frac"])
-                    lim = STANCE_REQUIREMENTS["occlusion_max_hidden"]
-                    omeas.append({"q": h, "beaker_hidden": oc["beaker_hidden_frac"], "limit_beaker": lim["beaker"], "hotplate_hidden": oc["hotplate_hidden_frac"], "limit_hotplate": lim["hotplate"]})
-                    if oc["beaker_hidden_frac"] > lim["beaker"] or oc["hotplate_hidden_frac"] > lim["hotplate"]:
-                        f = (["occlusion"], f"at pedestal {h:.3f} something hides {100 * oc['beaker_hidden_frac']:.1f} % of the beaker and {100 * oc['hotplate_hidden_frac']:.1f} % of the hotplate in the eagle image")
-                        if early:
-                            return finish(*f)
-                        fails.append(f)
-            self._measure["view"] = vmeas
-            self._measure["occlusion"] = omeas
             if fails:
                 return finish(*fails[0])
         return finish([], "")

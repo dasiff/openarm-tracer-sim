@@ -568,7 +568,7 @@ FULLCHECK_CFG = {
 STANCE_LOG_CFG = {
     "on": True,                             # on/off: write the logs below for every computed check (not cache hits). Off = no files written, no answer changes.
     "dir": "data/logs/stance_failures",     # folder: checks.jsonl (every computed check: its input, its generator state before it, its answer) and failures.jsonl (the failed ones, plus each check group run on its own)
-    "independent_checks": True,             # on/off: after a failed check, run each check group alone from the same start state (clearance, body, ik, place, view, occlusion); costs extra time on failures only
+    "independent_checks": False,            # on/off, ANALYSIS MODE (off in normal runs, decided 2026-12-03, row M397). Off: a failed check records its seed, stance, points and first failing group (checks.jsonl and failures.jsonl), and any failure can be replayed exactly with experiments/stance_failure_replay.py --analysis. On: after a failed check, also run each check group alone from the same start state (clearance, body, ik, place, view, occlusion) and save their answers; this is about half the search time in a 2026-12-03 run, so it is for analysis only
     "full_state": True,                     # on/off: save the whole simulation state in each record (MuJoCo's full-physics state: warm start, ctrl, act, time, mocap, plus the derived kinematics and mass matrix); about 2 to 3 KB more per record (M282)
 }
 

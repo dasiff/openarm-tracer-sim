@@ -3,7 +3,11 @@
 The record comes from data/logs/stance_failures/checks.jsonl (every computed check) or failures.jsonl (the failed ones, with each group run alone).
 Nothing is logged by the replay. Exit code 0 when every saved field matches.
 
-usage: python experiments/stance_failure_replay.py <checks.jsonl or failures.jsonl> <record id>
+usage: python experiments/stance_failure_replay.py <checks.jsonl or failures.jsonl> <record id> [--analysis]
+
+--analysis (decided 2026-12-03, row M397): the analysis mode. Every check group is run alone from the same start, whether or not the record has group answers
+(a normal run, with STANCE_LOG_CFG independent_checks off, has none). The first failing group (GROUP_OF of the record's first failed name) must give the
+whole check's failed names and reason when it is run alone. Use it to replay a failed candidate from a normal run exactly.
 """
 import json
 import sys
@@ -17,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src import bench_stance as bs
 from src import stance_failure_log as sfl
-from src.full_check import GROUPS, FullCheck
+from src.full_check import GROUP_OF, GROUPS, FullCheck
 from src.task_config import TASK_CFG
 
 
@@ -30,9 +34,11 @@ def load_record(path, rid):
 
 
 def main():
-    if len(sys.argv) != 3:
+    analysis = "--analysis" in sys.argv
+    args = [a for a in sys.argv[1:] if a != "--analysis"]
+    if len(args) != 2:
         raise SystemExit(__doc__.strip().splitlines()[-1])
-    path, rid = sys.argv[1], sys.argv[2]
+    path, rid = args
     t0 = time.time()
     rec = load_record(path, rid)
     stance = tuple(rec["stance_raw"])
@@ -72,17 +78,25 @@ def main():
     compare("failed", rec["result"]["failed"], r["failed"])
     compare("reason", rec["result"]["reason"], r["reason"])
     compare("config in force", rec["config"], sfl.jsonable(fc._config_in_force()))
-    if rec.get("independent"):
+    alone = {}
+    if rec.get("independent") or analysis:
         for g in GROUPS:
             fc._restore(start)
             t1 = time.time()
             rg = fc.check(stance, rec["points"], rec["objects"], approach_bin=rec["approach_bin"], all_angles=rec["all_angles"], only=g, seed=seed)
-            saved = rec["independent"][g]
-            print(f"group {g} replayed in {time.time() - t1:.1f} s", flush=True)
+            alone[g] = rg
+            print(f"group {g} alone in {time.time() - t1:.1f} s: ok {rg['ok']}, failed {rg['failed']}, reason: {rg['reason'][:150]}", flush=True)
+            saved = (rec.get("independent") or {}).get(g)
+            if saved is None:                                       # a normal-run record has no group answers: printed above, nothing to compare
+                continue
             compare(f"{g}: ok", saved["ok"], rg["ok"])
             compare(f"{g}: failed", saved["failed"], rg["failed"])
             compare(f"{g}: reason", saved["reason"], rg["reason"])
             compare(f"{g}: measured", saved["measured"], sfl.jsonable(fc._measure.get(g)))
+    if analysis and rec["result"]["failed"]:
+        first = GROUP_OF[rec["result"]["failed"][0]]
+        compare(f"first failing group {first} run alone gives the whole check's failed names and reason",
+                [rec["result"]["failed"], rec["result"]["reason"]], [alone[first]["failed"], alone[first]["reason"]])
     bad = [n for n, ok in checks if not ok]
     print(f"RESULT {rid}: {len(checks) - len(bad)} of {len(checks)} saved fields reproduced" + ("" if not bad else f"; DIFFERENT: {bad}"), flush=True)
     print(f"total {time.time() - t0:.1f} s", flush=True)

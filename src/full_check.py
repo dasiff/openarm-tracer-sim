@@ -234,6 +234,15 @@ def _ordered_tasks(points):
 
 
 
+_PICK_PATH_STEP = {"over": "OVER", "standoff": "DOWN", "grasp": "IN", "lift": "UP", "back": "BACK"}   # task 4d5f item 5 (M392): the pick path's points and the move each ends
+
+
+def _pick_point_bound(pt):
+    """The position bound (m) of a pick path point's IK: its move class bound (src/move_rules.arrival_bound), or None for a point without a pick path name."""
+    step = _PICK_PATH_STEP.get(pt.get("path"))
+    return None if step is None else arrival_bound(move_class(step, "pick"), PICK_PLACE_CFG)
+
+
 _PLACE_STEP = {"carry": "OVER", "setdown": "DOWN", "back": "BACK"}      # the place skill's stop paths (stance_select.py) and the step names of the real run
 
 
@@ -502,9 +511,11 @@ class FullCheck:
         for i, pt in enumerate(points):
             prev = sol[i - 1] if i > 0 and points[i - 1].get("path") == pt.get("path") and not np.isnan(sol[i - 1]).any() else None
             found = None
-            # task 4d5f item 3 (M386): the grasp band's position tolerance is the precise-move class (stop_tol_pick_m, 5 mm; src/move_rules.py) instead of the
-            # 0.5 mm voxel tolerance (ik_pos_tol, which reach maps still use). The other pick path points keep ik_pos_tol (not decided; reported).
-            Cpt = {**C, "ik_pos_tol": stop_tolerance("pick", PICK_PLACE_CFG)} if pt.get("path") == "grasp" else C
+            # task 4d5f item 3 (M386) and item 5 (M392): the pick path points' position tolerance is the move class bound of their step (src/move_rules.py):
+            # over, lift and back are open-air moves (15 mm), standoff (the DOWN move's end) and grasp (the IN move's end) are precise (5 mm). The
+            # global ik_pos_tol (0.5 mm, a voxel tolerance) stays for reach maps and for points without a pick path name.
+            bound = _pick_point_bound(pt)
+            Cpt = {**C, "ik_pos_tol": bound} if bound is not None else C
             if pt.get("pose") in ("skill", "place"):
                 found = self._solve_pose_point(stance, pt, T[i], theta, prev, None if warm is None else warm[i])
                 if found is None:

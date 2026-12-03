@@ -910,7 +910,7 @@ LAYOUT30_CFG = {
     "edge_margin_m": 0.03,               # m: rule a, the margin added to each object's radius or half-width at every bench edge [M401]
     "depth_step_m": 0.01,                # m: rule c, the depth steps from the bench's front edge (1 cm) [M401]
     "band_fraction": 0.5,                # share of the peak score: a depth is in the band when its best score is at least this share of the peak (rule c) [M401]
-    "band_region": "any_floor",          # the base spots of the depth band: "any_floor" = every floor spot around the object, under the bench included (the brief's reading); "front_strip" = only the floor strip in front of the edge (the sampler's usable-edge reading, src/usable_edges.py). Open question for David [M401]
+    "band_region": "usable_strip",       # the base spots of the depth band and of rule d: "usable_strip" = the floor spots the stance sampler draws from in front of each usable edge (src/edge_sampling._edge_test), depth measured from the nearest usable edge (David 2026-12-03, M401 revised); "any_floor" = every floor spot, under the bench included (sensitivity only: the band then covers the whole bench) [M401]
     "band_points": 4,                    # count: grasp-band heights used for the grasp points (45 to 60 % of the beaker height in 4 steps, as BEAKER_CFG grasp_band) [M401]
     "sampler_margin_m": BENCH_STANCE_CFG["sampler_margin_m"],   # m: the sampler's edge margin, used by the front_strip reading only (BENCH_STANCE_CFG) [M401]
     "base_grid_m": 0.03,                 # m: the grid of base spots for the score and the reach tests (3 cm) [M401: a computing choice, not a physical one]
@@ -924,4 +924,12 @@ LAYOUT30_CFG = {
     "distance_step_m": 0.02,             # m: the distances scanned for G_max [M401]
     "distance_max_m": 1.5,               # m: the largest beaker-to-hotplate centre distance scanned for G_max [M401]
     "max_tries_per_layout": 20000,       # count: the draws allowed for one layout before the generator stops with an error [M401]
+    # --- the background batch (task brief 2026-12-03, section 3; decisions-log M402) ---
+    "runs_dir": "~/runs/layouts30",      # the folder for the batch's result files, outside the repo (expanded from the home folder) [M402]
+    "mem_floor_gb": 5.5,                 # GB: free memory (MemAvailable) needed before a layout or a pedestal spot starts; below it the runner waits (David 2026-12-03) [M402]
+    "mem_check_s": 60,                   # s: how often the memory floor is checked while waiting (David 2026-12-03) [M402]
+    "pause_check_s": 30,                 # s: how often the PAUSE file is checked while waiting (brief section 3) [M402]
+    "layout_cap_gb": 5,                  # GB: memory cap of one layout's process (brief section 3: leaves room for other sessions) [M402]
+    "retry_cap_gb": 7.5,                 # GB: memory cap of the one retry of a layout killed for memory, at the end of the batch (brief section 3) [M402]
+    "layout_timeout_s": 1800,            # s: wall-clock limit for one layout's run, recorded as "timeout" (brief section 3) [M402]
 }

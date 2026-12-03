@@ -30,7 +30,10 @@ from src import bench_stance as bs  # noqa: E402
 from src.stance_finder import robot_geometry  # noqa: E402
 from src.stance_sampling import a8_scores  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
+from src.edge_sampling import _edge_test  # noqa: E402  (the sampler's own edge test)
+from src.nav_footprint import obstacles_from_model  # noqa: E402
 from src.task_config import BEAKER_CFG, LAYOUT30_CFG  # noqa: E402
+from src.usable_edges import base_length, furniture_tops, usable_segments  # noqa: E402
 
 ARM = "left"
 
@@ -54,6 +57,35 @@ class Geometry:
         self.hotplate_half = float(m.geom_size[m.geom("task_hotplate_base").id][0])
         self.beaker_radius = 0.5 * BEAKER_CFG["outer_diameter"]
         self.beaker_height = BEAKER_CFG["height"]
+        # the usable edges (src/usable_edges.py, as src/stance_select.py computes them): the floor strips the stance sampler draws base spots from
+        obstacles = obstacles_from_model(m, d)
+        self.usable = usable_segments(furniture_tops(obstacles), obstacles, base_length(m, d))
+        self.usable_bench = [s for s in self.usable if s["furniture"] == "bench"]
+        if not self.usable_bench:
+            raise RuntimeError("the bench has no usable edge")
+
+
+def allowed_base(geo, xs, ys):
+    """(N,) bool: the base spots the stance sampler draws from: the floor in front of a usable bench edge, at least the sampler's margin out from its line and within
+    the edge part (the sampler's own test, src/edge_sampling._edge_test). Under the brief's depth rule these are the only base spots."""
+    keep = np.zeros(len(xs), bool)
+    for seg in geo.usable_bench:
+        ok, _ = _edge_test(seg, xs, ys, LAYOUT30_CFG["sampler_margin_m"])
+        keep |= ok
+    return keep
+
+
+def depth_from_usable(geo, x, y):
+    """Distance from a point to the nearest usable bench edge (metres); the depth the band is measured with."""
+    best = np.inf
+    for seg in geo.usable_bench:
+        p0, p1 = np.asarray(seg["p0"], float), np.asarray(seg["p1"], float)
+        d = p1 - p0
+        L2 = float(d @ d)
+        tt = float(np.clip(((x - p0[0]) * d[0] + (y - p0[1]) * d[1]) / L2, 0.0, 1.0))
+        q = p0 + tt * d
+        best = min(best, math.hypot(x - q[0], y - q[1]))
+    return best
 
 
 def band_heights():
@@ -133,9 +165,9 @@ def mean_point(geo, kind, x, y):
 def depth_band(geo, kind, mode, quick=False):
     """Rule c: the best A8 score at each depth from the front edge (1 cm steps), the peak, and the band mask.
 
-    mode "any_floor": every base spot on the floor around the object, under the bench included (the brief's reading).
-    mode "front_strip": only the floor strip in front of the bench's front edge, at the sampler's margin (the usable-edge reading, src/usable_edges.py).
-    The object sits at the bench's centre line (x = bench centre): the depth band does not depend on x."""
+    mode "usable_strip" (David 2026-12-03, the default): the base spots the stance sampler draws from (allowed_base), depth measured from the nearest usable edge.
+    mode "any_floor" (sensitivity only): every floor spot around the object, under the bench included.
+    The object sits on the bench's centre line (x = bench centre): the depth band does not depend on x."""
     step_depth = LAYOUT30_CFG["depth_step_m"]
     depths = np.arange(0, geo.depth_m + 1e-9, step_depth)
     cfg = LAYOUT30_CFG
@@ -147,8 +179,8 @@ def depth_band(geo, kind, mode, quick=False):
     for k, dep in enumerate(depths):
         y_obj = geo.front_y - dep
         xs, ys = base_grid(x_obj, y_obj, half, base_step)
-        if mode == "front_strip":
-            keep = ys - geo.front_y >= LAYOUT30_CFG["sampler_margin_m"]
+        if mode == "usable_strip":
+            keep = allowed_base(geo, xs, ys)
             xs, ys = xs[keep], ys[keep]
         if len(xs) == 0:
             continue
@@ -161,11 +193,11 @@ def depth_band(geo, kind, mode, quick=False):
         best[k] = float(np.max(sc))
     peak = float(best.max())
     band = best >= LAYOUT30_CFG["band_fraction"] * peak
-    return {"depths_m": depths, "best": best, "peak": peak, "band": band}
+    return {"depths_m": depths, "best": best, "peak": peak, "band": band, "mode": mode}
 
 
-def in_band(band_info, y_obj, geo):
-    dep = geo.front_y - y_obj
+def in_band(band_info, x_obj, y_obj, geo):
+    dep = depth_from_usable(geo, x_obj, y_obj)
     k = int(round(dep / LAYOUT30_CFG["depth_step_m"]))
     return 0 <= k < len(band_info["band"]) and bool(band_info["band"][k])
 
@@ -190,6 +222,9 @@ def pair_reachable(geo, maps, bx, by, hx, hy, quick=False):
     cx, cy = 0.5 * (bx + hx), 0.5 * (by + hy)
     step = cfg["base_grid_m_quick"] if quick else cfg["base_grid_m"]
     xs, ys = base_grid(cx, cy, cfg["pair_window_m"], step)
+    if cfg["band_region"] == "usable_strip":
+        keep = allowed_base(geo, xs, ys)
+        xs, ys = xs[keep], ys[keep]
     qs_one = pedestals()
     X = np.repeat(xs, len(qs_one))
     Y = np.repeat(ys, len(qs_one))
@@ -266,7 +301,7 @@ def draw_layouts(geo, maps, bands, gmax, quick=False, log=print):
                 if g < floor - 1e-12:
                     rejected["b"] += 1
                     continue
-                if not (in_band(bands["beaker"], by, geo) and in_band(bands["hotplate"], hy, geo)):
+                if not (in_band(bands["beaker"], bx, by, geo) and in_band(bands["hotplate"], hx, hy, geo)):
                     rejected["c"] += 1
                     continue
                 ok, n_pass = pair_reachable(geo, maps, bx, by, hx, hy, quick)
@@ -320,7 +355,7 @@ def generate(quick=False, out=None, log=print):
     for kind in ("beaker", "hotplate"):
         bands[kind] = depth_band(geo, kind, LAYOUT30_CFG["band_region"], quick)
         log(f"{kind}: peak score {bands[kind]['peak']:.4f}; band cells {int(bands[kind]['band'].sum())} of {len(bands[kind]['band'])}")
-    strip = {kind: depth_band(geo, kind, "front_strip", quick) for kind in ("beaker",)}
+    sensitivity = depth_band(geo, "beaker", "any_floor", quick)           # not used by the layouts: the brief's first reading, for the report
     gm = g_max(geo, maps, quick)
     log(f"G_max {gm['G_max_m']:.3f} m at offset {gm['offset_m']} ({time.time() - t0:.0f} s)")
     layouts, rejected, draws = draw_layouts(geo, maps, bands, gm["G_max_m"], quick, log)
@@ -331,7 +366,9 @@ def generate(quick=False, out=None, log=print):
         "geometry": {"bench_top_z_m": geo.bench_top_z, "front_edge_y_m": geo.front_y, "bench_depth_m": geo.depth_m, "hotplate_half_m": geo.hotplate_half,
                      "hotplate_top_z_m": geo.hotplate_top_z, "beaker_radius_m": geo.beaker_radius, "beaker_height_m": geo.beaker_height},
         "depth_band": {kind: {"peak_score": bands[kind]["peak"], "band_cm": depth_band_cm(bands[kind], geo), "band_fraction": LAYOUT30_CFG["band_fraction"]} for kind in bands},
-        "depth_band_front_strip_beaker": {"peak_score": strip["beaker"]["peak"], "band_cm": depth_band_cm(strip["beaker"], geo)},
+        "depth_band_any_floor_sensitivity_beaker": {"peak_score": sensitivity["peak"], "band_cm": depth_band_cm(sensitivity, geo)},
+        "usable_edges_bench": [{"edge": s["edge"], "side": s["side"], "p0": [float(v) for v in s["p0"]], "p1": [float(v) for v in s["p1"]], "n": [float(v) for v in s["n"]],
+                                "length_m": float(s["length"])} for s in geo.usable_bench],
         "G_max": gm, "rejected_draws": rejected, "total_draws": draws, "layouts": layouts, "summary": summary_stats(layouts),
         "generated_seconds": round(time.time() - t0, 1),
     }
@@ -360,7 +397,7 @@ def check_layout(geo, maps, bands, lay):
         fails.append("a")
     if edge_gap(bx, by, hx, hy, geo) < LAYOUT30_CFG["gap_floor_m"] - 1e-12:
         fails.append("b")
-    if not (in_band(bands["beaker"], by, geo) and in_band(bands["hotplate"], hy, geo)):
+    if not (in_band(bands["beaker"], bx, by, geo) and in_band(bands["hotplate"], hx, hy, geo)):
         fails.append("c")
     if not pair_reachable(geo, maps, bx, by, hx, hy)[0]:
         fails.append("d")

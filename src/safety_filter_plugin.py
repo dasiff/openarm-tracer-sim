@@ -214,14 +214,15 @@ def make_sim_plugin(model, data, cfg, loop_handles):
     from src.safety_filter import config as sfcfg
     from src.safety_filter.arm_conversion import make_solver
     from src.safety_filter.resolver import Resolver
-    from src.safety_filter.robot_model import load_robot_only_model
+    from src.safety_filter.robot_model import shared_robot_only_model
     from src.safety_filter.shapes import RobotShapes, RobotState
     from src.safety_filter.touch import HeldTracker
     from src.safety_filter.world import LabMapSource, WorldModelAdapter, WorldView
 
     root = Path(__file__).resolve().parent.parent
     pcfg = {**tc.SAFETY_FILTER_PLUGIN_CFG, **{k: v for k, v in (cfg.get("safety_filter_cfg") or {}).items()}}
-    shapes = RobotShapes(load_robot_only_model(), root / sfcfg.SHAPES_FILE)
+    robot_model = shared_robot_only_model()                      # M393: one compiled model per process, shared with the braking feed's shapes below
+    shapes = RobotShapes(robot_model, root / sfcfg.SHAPES_FILE)
     bcfg = {**tc.COMMAND_BRIDGE_CFG, **(cfg.get("command_bridge") or {})}       # the loop's own merge (src/control_loop.py): the command bridge limit the arms obey
     speed = float(bcfg["max_joint_velocity_rad_s"]) if bcfg["enabled"] and cfg.get("replay") is None else None   # no bridge, no speed bound: the pair sleep stays off (SF-72)
     resolver = Resolver(shapes, 1.0 / float(cfg["source_hz"]), make_solver(), joint_speed_rad_s=speed)
@@ -286,7 +287,7 @@ def make_sim_plugin(model, data, cfg, loop_handles):
     if policy == "braking":                                         # Part 2: HOLD is a smooth stop (the braking S-curve), repeat_last_safe is not used
         from src.safety_filter.braking import BrakingLayer, make_tool_fn
         from src.safety_filter.braking import ObstacleFeed
-        feed_shapes = RobotShapes(load_robot_only_model(), root / sfcfg.SHAPES_FILE)   # its own kinematics, apart from the resolver's
+        feed_shapes = RobotShapes(robot_model, root / sfcfg.SHAPES_FILE)   # its own kinematics (its own MjData), the same read-only model
         braking = BrakingLayer(make_tool_fn(feed_shapes))
         feed = ObstacleFeed(feed_shapes)
         policy = repeat_last_safe                                   # only the constructor's default; the layer replaces it

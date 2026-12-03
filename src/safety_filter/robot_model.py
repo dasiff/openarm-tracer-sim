@@ -26,6 +26,22 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ROBOT_XML = PROJECT_ROOT / "models" / "robot" / "combined_robot.xml"
 
 
+_SHARED = {}   # task 4d5f round 4 (M393): the robot-only model compiled once per process, per path
+
+
+def shared_robot_only_model(path=ROBOT_XML):
+    """The robot-only model, compiled once per process and shared read-only by every filter build (M393, 2026-12-03).
+
+    The resolver's shapes and the braking feed's shapes use this one object: RobotShapes keeps the model and makes its own MjData from it, and nothing
+    in src/safety_filter writes to the model after it is compiled (checked by search, 2026-12-03). A caller that needs its own compiled model uses
+    load_robot_only_model().
+    """
+    key = str(Path(path).resolve())
+    if key not in _SHARED:
+        _SHARED[key] = load_robot_only_model(path)
+    return _SHARED[key]
+
+
 def load_robot_only_model(path=ROBOT_XML):
     """Compiles the robot description with the battery and the eagle camera's body.
 

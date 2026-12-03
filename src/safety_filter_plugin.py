@@ -17,7 +17,9 @@ for the other arm, and only the named arm goes back into the command.
 """
 
 import json
+import os
 import time
+import zipfile
 from collections import deque
 from pathlib import Path
 
@@ -64,6 +66,8 @@ class SafetyFilterPlugin:
                                     "brake_sgap", "held_name", "held_identity")}
         self.n_calls, self._t0 = 0, clock()
         self.ctx = {"t": 0.0, "manip_started": False}   # read by the extra-objects test hook
+        if self.out_dir is not None and self.mode != "off" and self._parts_path().exists():   # M394: a parts file left by an earlier run with this name is not part of this one
+            self._parts_path().unlink()
 
     # ------------------------------------------------------------------
     def process(self, arm_targets, holding, current_targets, t=0.0, manip=False, held_names=None, target_objects=None):
@@ -136,7 +140,7 @@ class SafetyFilterPlugin:
         self.last_sent = sent.copy()
         self.n_calls += 1
         if self.out_dir is not None and self.flush_every > 0 and self.n_calls % self.flush_every == 0:
-            self.save()
+            self.flush()                                  # M394: append the rows since the last flush to the run's parts file, then clear them from memory
         out = {s: [float(v) for v in sent[i]] for i, s in enumerate(SIDES) if s in arm_targets}
         return out
 
@@ -177,24 +181,103 @@ class SafetyFilterPlugin:
         r["pairs_skipped"].append(st.pairs_skipped); r["pairs_shortened"].append(st.pairs_shortened); r["solver_calls"].append(st.solver_calls)
 
     def arrays(self):
-        """The recording as arrays (raw, filtered, sent: [tick, arm, joint]; filter_time in s; text fields as strings)."""
+        """The whole recording as arrays (raw, filtered, sent: [tick, arm, joint]; filter_time in s; text fields as strings): the rows on disk in the
+        run's parts file (M394) followed by the rows still in memory. Reading it assembles every row in memory; the run itself never does."""
         out = {}
+        if getattr(self, "_saved", None) is not None and self._saved.exists():     # after save(): the finished file has the whole record
+            with np.load(self._saved) as z:
+                return {k: z[k] for k in z.files if k != "meta"}
+        entries = self._parts_index()
         for k, v in self.rec.items():
-            out[k] = np.array(v) if v else np.zeros((0, 2, 7) if k in ("raw", "filtered", "sent", "q_meas") else (0,))
+            chunks = [self._part_array(e) for e in entries if e[0] == k] + ([np.array(v)] if v else [])
+            if not chunks:
+                out[k] = np.zeros((0, 2, 7) if k in ("raw", "filtered", "sent", "q_meas") else (0,))
+            else:
+                dt = np.result_type(*[c.dtype for c in chunks])
+                out[k] = np.concatenate([c.astype(dt, copy=False) for c in chunks])
         return out
 
-    def save(self):
-        """Writes data/safety_filter/plugin_runs/<run name>.npz (temporary file, then rename: no half-written file)."""
+    # ------------------------------------------------------------------
+    # The recording on disk (M394, 2026-12-03): rows go to <run>.parts in chunks at each flush, and the memory is cleared after each chunk; save()
+    # writes <run>.npz with the same keys, dtypes and shapes as before, one key and one chunk at a time.
+    def _parts_path(self):
+        return Path(self.out_dir) / f"{self.run_name}.parts"
+
+    def flush(self):
+        """Appends the rows recorded since the last flush to the parts file, one record per key (a JSON header with the key, dtype and shape, then the raw
+        bytes), and clears those rows from memory. Does nothing without an out_dir (the rows then stay in memory, as before)."""
         if self.out_dir is None or self.mode == "off":
             return None
+        Path(self.out_dir).mkdir(parents=True, exist_ok=True)
+        with open(self._parts_path(), "ab") as f:
+            for k, v in self.rec.items():
+                if not v:
+                    continue
+                arr = np.array(v)
+                head = json.dumps({"key": k, "dtype": arr.dtype.str, "shape": list(arr.shape)}).encode()
+                f.write(len(head).to_bytes(8, "little"))
+                f.write(head)
+                f.write(arr.tobytes())
+                v.clear()
+        return None
+
+    def _parts_index(self):
+        """[(key, dtype, shape, byte offset of the data, byte count)] for every record in the parts file (empty if there is none)."""
+        path = self._parts_path() if self.out_dir is not None else None
+        if path is None or not path.exists():
+            return []
+        out = []
+        with open(path, "rb") as f:
+            while True:
+                hl = f.read(8)
+                if not hl:
+                    break
+                head = json.loads(f.read(int.from_bytes(hl, "little")).decode())
+                dt, shape = np.dtype(head["dtype"]), tuple(head["shape"])
+                nbytes = int(np.prod(shape)) * dt.itemsize
+                out.append((head["key"], dt, shape, f.tell(), nbytes))
+                f.seek(nbytes, 1)
+        return out
+
+    def _part_array(self, entry):
+        """One record of the parts file as an array."""
+        _, dt, shape, off, nbytes = entry
+        with open(self._parts_path(), "rb") as f:
+            f.seek(off)
+            return np.frombuffer(f.read(nbytes), dtype=dt).reshape(shape)
+
+    def save(self):
+        """Finishes the recording: flushes the rows still in memory, writes data/safety_filter/plugin_runs/<run name>.npz (same keys, dtypes and shapes
+        as before M394; streamed one key and one chunk at a time; a temporary file, then rename) and removes the parts file."""
+        if self.out_dir is None or self.mode == "off":
+            return None
+        self.flush()
         d = Path(self.out_dir)
         d.mkdir(parents=True, exist_ok=True)
         final, tmp = d / f"{self.run_name}.npz", d / f"{self.run_name}.tmp.npz"
         meta = json.dumps({"mode": self.mode, "run_name": self.run_name, "n_calls": self.n_calls,
                            "saved": time.strftime("%Y-%m-%d %H:%M:%S"), "joint_order": "[tick, arm (left, right), joint 1-7]",
                            "held_events": self.ctx.get("held_events", [])})
-        np.savez(tmp, meta=np.array(meta), **self.arrays())
+        entries = self._parts_index()
+        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as zf:
+            with zf.open("meta.npy", "w", force_zip64=True) as f:
+                np.lib.format.write_array(f, np.array(meta))
+            for k in self.rec:
+                mine = [e for e in entries if e[0] == k]
+                with zf.open(k + ".npy", "w", force_zip64=True) as f:
+                    if not mine:
+                        np.lib.format.write_array(f, np.zeros((0, 2, 7) if k in ("raw", "filtered", "sent", "q_meas") else (0,)))
+                        continue
+                    dt = np.result_type(*[e[1] for e in mine])
+                    trailing = mine[0][2][1:]
+                    total = sum(e[2][0] for e in mine)
+                    np.lib.format.write_array_header_1_0(f, {"descr": np.lib.format.dtype_to_descr(dt), "fortran_order": False, "shape": (total,) + trailing})
+                    for e in mine:
+                        f.write(self._part_array(e).astype(dt, copy=False).tobytes())
         tmp.replace(final)
+        self._saved = final
+        if self._parts_path().exists():
+            os.remove(self._parts_path())
         # Phase F diagnostics: per pair, the ticks in which the scheduler looked at it (awake and checked); written next to the recording
         sleep = getattr(getattr(getattr(self.filter_step, "__self__", None), "statics", None), "sleep", None)
         if sleep is not None and getattr(sleep, "looked_ticks", 0):

@@ -7,7 +7,9 @@ source .venv/bin/activate
 export MUJOCO_GL=egl
 LOG=$1; shift
 { echo "=== free -h before ($(date +%T))"; free -h; echo "=== command: $*"; } > "$LOG"
-systemd-run --user --scope -q -p MemoryMax=7.5G -p ManagedOOMPreference=omit /usr/bin/time -v "$@" >> "$LOG" 2>&1
+CAP_GB=${CAP_GB:-7.5}                      # 2026-12-03 (David): CAP_GB overrides the cap for one run (the layout batch sets MemAvailable minus 0.7 GB, at most 5 GB); default unchanged
+echo "=== memory cap ${CAP_GB} GB" >> "$LOG"
+systemd-run --user --scope -q -p MemoryMax=${CAP_GB}G -p ManagedOOMPreference=omit /usr/bin/time -v "$@" >> "$LOG" 2>&1
 echo "=== exit $? at $(date +%T)" >> "$LOG"
 echo "=== free -h after"  >> "$LOG"; free -h >> "$LOG"
 echo JOB_DONE >> "$LOG"

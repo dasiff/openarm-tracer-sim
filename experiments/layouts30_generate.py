@@ -60,9 +60,10 @@ class Geometry:
         # the usable edges (src/usable_edges.py, as src/stance_select.py computes them): the floor strips the stance sampler draws base spots from
         obstacles = obstacles_from_model(m, d)
         self.usable = usable_segments(furniture_tops(obstacles), obstacles, base_length(m, d))
-        self.usable_bench = [s for s in self.usable if s["furniture"] == "bench"]
+        # the furniture id is the geom name (src/nav_footprint.py); the bench's top geom is "bench_top" (as src/stance_select.py uses)
+        self.usable_bench = [s for s in self.usable if s["furniture"] == "bench_top"]
         if not self.usable_bench:
-            raise RuntimeError("the bench has no usable edge")
+            raise RuntimeError(f"the bench has no usable edge; furniture ids seen: {sorted({s['furniture'] for s in self.usable})}")
 
 
 def allowed_base(geo, xs, ys):
@@ -240,28 +241,40 @@ def pair_reachable(geo, maps, bx, by, hx, hy, quick=False):
     return bool(both.any()), int(both.sum())
 
 
-def g_max(geo, maps, quick=False):
-    """Rule e's limit: the largest edge-to-edge gap at which rule d passes for some placement on the bench. Translation invariant, so the beaker is put at the origin and the
-    hotplate is scanned in direction (LAYOUT30_CFG direction_step_deg) and distance (distance_step_m). A placement fits when both objects can be inside the rule-a limits."""
+def g_max(geo, maps, quick=False, log=print):
+    """Rule e's limit: the largest edge-to-edge gap at which rule d passes for some placement on the bench. The placement matters (the usable-strip base spots
+    are fixed by the bench), so the scan puts the beaker on a grid (LAYOUT30_CFG gmax_grid_m) inside its rule-a limits and tries every direction
+    (direction_step_deg) of the hotplate with distances (distance_step_m) from the largest down; a gap no larger than the best so far is not tested."""
     cfg = LAYOUT30_CFG
     ax, ay = rule_a_limits(geo, "beaker")
-    hx_lim, hy_lim = rule_a_limits(geo, "hotplate")
-    fit_x, fit_y = ax + hx_lim, ay + hy_lim
-    best = (-np.inf, None)
-    for phi in np.arange(0.0, 360.0, cfg["direction_step_deg"]):
-        u = (math.cos(math.radians(phi)), math.sin(math.radians(phi)))
-        dmax = cfg["distance_max_m"]
-        for D in np.arange(cfg["distance_step_m"], dmax + 1e-9, cfg["distance_step_m"]):
-            dx, dy = D * u[0], D * u[1]
-            if abs(dx) > fit_x or abs(dy) > fit_y:
+    hax, hay = rule_a_limits(geo, "hotplate")
+    step = cfg["gmax_grid_m_quick"] if quick else cfg["gmax_grid_m"]
+    grid_x = np.linspace(-ax, ax, int(round(2 * ax / step)) + 1)
+    grid_y = np.linspace(-ay, ay, int(round(2 * ay / step)) + 1)
+    dists = np.arange(cfg["distance_step_m"], cfg["distance_max_m"] + 1e-9, cfg["distance_step_m"])[::-1]
+    best = (-np.inf, None, None)
+    for bx in grid_x:
+        log(f"  G_max scan: beaker x {bx:+.2f} m, best so far {best[0]:.3f} m")
+        for by in grid_y:
+            if abs(bx) > ax or abs(by) > ay:
                 continue
-            gap = edge_gap(0.0, 0.0, dx, dy, geo)
-            if gap < cfg["gap_floor_m"]:
-                continue
-            ok, _ = pair_reachable(geo, maps, 0.0, 0.0, dx, dy, quick)
-            if ok and gap > best[0]:
-                best = (gap, (float(dx), float(dy)))
-    return {"G_max_m": float(best[0]), "offset_m": best[1], "direction_step_deg": cfg["direction_step_deg"], "distance_step_m": cfg["distance_step_m"]}
+            for phi in np.arange(0.0, 360.0, cfg["direction_step_deg"]):
+                u = (math.cos(math.radians(phi)), math.sin(math.radians(phi)))
+                for D in dists:
+                    hx, hy = bx + D * u[0], by + D * u[1]
+                    if abs(hx) > hax or abs(hy) > hay:
+                        continue
+                    gap = edge_gap(bx, by, hx, hy, geo)
+                    if gap <= best[0]:
+                        break                                              # the rest of this direction is smaller
+                    if gap < cfg["gap_floor_m"]:
+                        continue
+                    ok, _ = pair_reachable(geo, maps, bx, by, hx, hy, quick)
+                    if ok:
+                        best = (gap, (float(bx), float(by)), (float(hx), float(hy)))
+                        break
+    return {"G_max_m": float(best[0]), "beaker_xy_m": best[1], "hotplate_xy_m": best[2], "gmax_grid_m": step,
+            "direction_step_deg": cfg["direction_step_deg"], "distance_step_m": cfg["distance_step_m"]}
 
 
 def draw_layouts(geo, maps, bands, gmax, quick=False, log=print):
@@ -356,8 +369,8 @@ def generate(quick=False, out=None, log=print):
         bands[kind] = depth_band(geo, kind, LAYOUT30_CFG["band_region"], quick)
         log(f"{kind}: peak score {bands[kind]['peak']:.4f}; band cells {int(bands[kind]['band'].sum())} of {len(bands[kind]['band'])}")
     sensitivity = depth_band(geo, "beaker", "any_floor", quick)           # not used by the layouts: the brief's first reading, for the report
-    gm = g_max(geo, maps, quick)
-    log(f"G_max {gm['G_max_m']:.3f} m at offset {gm['offset_m']} ({time.time() - t0:.0f} s)")
+    gm = g_max(geo, maps, quick, log)
+    log(f"G_max {gm['G_max_m']:.3f} m, beaker {gm['beaker_xy_m']}, hotplate {gm['hotplate_xy_m']} ({time.time() - t0:.0f} s)")
     layouts, rejected, draws = draw_layouts(geo, maps, bands, gm["G_max_m"], quick, log)
     doc = {
         "seed": LAYOUT30_CFG["seed"], "quick": quick, "config": {k: (list(v) if isinstance(v, tuple) else v) for k, v in LAYOUT30_CFG.items()},

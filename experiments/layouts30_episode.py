@@ -66,16 +66,20 @@ def main():
 
     sim = load_task(cfg, cameras=True)
     t_load = time.perf_counter() - t_wall
+    cpu_load = time.process_time() - t_cpu
     try:
         task = make_pipeline_task(task_cfg=cfg, run_dir=out / "search")
     except StanceSelectionError as e:
-        rec.update(outcome="no_stance", stop=str(e), search_wall_s=round(time.perf_counter() - t_wall - t_load, 1))
+        rec.update(outcome="no_stance", stop=str(e), search_wall_s=round(time.perf_counter() - t_wall - t_load, 1),
+                   search_cpu_s=round(time.process_time() - t_cpu - cpu_load, 1), load_cpu_s=round(cpu_load, 1))
         rec.update(cpu_s=round(time.process_time() - t_cpu, 1), wall_s=round(time.perf_counter() - t_wall, 1))
         write_result(out, rec)
         print(f"NO STANCE: {e}", flush=True)
         return
     t_search = time.perf_counter() - t_wall - t_load
     rec["stance_search_wall_s"] = round(t_search, 1)
+    rec["search_cpu_s"] = round(time.process_time() - t_cpu - cpu_load, 1)     # CPU of the stance search alone (the load of the scene is not counted)
+    rec["load_cpu_s"] = round(cpu_load, 1)
     rec["stance_search_dir"] = task.get("stance_search_dir")
     print(f"stance found after {t_search:.0f} s; running the episode", flush=True)
     t_ep = time.perf_counter()

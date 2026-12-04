@@ -9,13 +9,13 @@ Two maps, two jobs (design plan 13.1):
   * This module's map is one slice at the lidar's scan plane height (LIDAR_SPECS and the model, as src/lidar.py). It holds only what
     the lidar can see. The bench is open underneath, so it appears as its legs only.
 
-Build: from the scene file, never from the running simulation. The loose furniture (the lab stool, the waste bin, the rolling cart, the fire
-extinguisher and the other free-jointed objects) starts at its scene-file pose; physics then settles it once onto the floor or the bench
-(settled_start_state, a copy of the model with the robot's collisions off, so the robot does not hit anything while the furniture comes to
-rest). The map stands for the one-time mapping drive, so it shows the furniture where it rests. The fixed scene's geoms are tested exactly at
+Build: from the scene file, never from the running simulation. The FIXED scene only: the loose furniture (the lab stool, the waste bin, the
+rolling cart, the fire extinguisher and the other free-jointed objects) is left out of the map [DECIDED 2026-12-02, David, reverses M349 of
+2026-11-26: loose furniture leaves every map and enters through the world model]. The fixed scene's geoms are tested exactly at
 the plane height, cell by cell: a cell is occupied when its centre lies inside a primitive geom (box, cylinder, capsule or sphere). The plane
 height comes from the model alone: the base's rest height (its lowest contact sphere, base_rest_height) plus the lidar's mount. The robot and the
-task objects (bodies named task_* and pour_ball_*) are left out. The same containment test is used by experiments/lidar_slice_picture.py.
+task objects (bodies named task_* and pour_ball_*) are left out, and so is every body with a free joint. The same containment test is used by
+experiments/lidar_slice_picture.py.
 
 Arrays (rows are y, columns are x; cell (iy, ix) has its centre at x0 + (ix + 0.5) * cell, y0 + (iy + 0.5) * cell):
   state     uint8: OUTSIDE (0) outside the room's interior and not occupied; FREE (1); OCCUPIED (2).
@@ -46,7 +46,7 @@ from src import robot_specs
 from src.lidar import robot_geom_mask
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "localization_map_v4"  # changing this string forces a rebuild of every cache
+VERSION = "localization_map_v5"  # changing this string forces a rebuild of every cache
 OUTSIDE, FREE, OCCUPIED = 0, 1, 2
 GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_CYLINDER, GEOM_BOX = 0, 2, 3, 5, 6
 TASK_BODY_PREFIXES = ("task_", "pour_ball_")  # bodies a task places or moves: the beakers, the hotplate, the pour balls (src/pour_scene.BALL_PREFIX)
@@ -90,9 +90,10 @@ def _is_task_body(model, body):
 def fixed_geoms(model):
     """The ids of the fixed scene's geoms the lidar can see: not the robot, not a plane, not a task object or an object slot.
 
-    The scene's furniture (the lab stool, the waste bin, the rolling cart, the fire extinguisher, the cabinet and its doors) is kept:
-    it has free or hinge joints in the model, but no task moves it, and the lidar sees it. Task objects are the bodies named in
-    TASK_BODY_PREFIXES (the beakers, the hotplate, the pour balls).
+    Loose furniture (a body with a free joint: the lab stool, the waste bin, the rolling cart, the fire extinguisher) is left out
+    [DECIDED 2026-12-02, David]: it enters the navigation and the stance code through the world model. The cabinet doors (hinge joints)
+    stay: they are part of the fixed storage cabinet. Task objects are the bodies named in TASK_BODY_PREFIXES (the beakers, the hotplate,
+    the pour balls).
 
     Args:
         model (mujoco.MjModel): The compiled model.
@@ -101,6 +102,7 @@ def fixed_geoms(model):
         list of int: The geom ids, in model order.
     """
     robot = robot_geom_mask(model)
+    loose = set(loose_furniture_bodies(model))
     out = []
     for g in range(model.ngeom):
         if robot[g] or int(model.geom_type[g]) == GEOM_PLANE:
@@ -108,7 +110,53 @@ def fixed_geoms(model):
         name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g) or ""
         if name.startswith(EXCLUDED_GEOM_PREFIXES) or _is_task_body(model, model.geom_bodyid[g]):
             continue
+        if _under_any(model, model.geom_bodyid[g], loose):
+            continue
         out.append(g)
+    return out
+
+
+def _under_any(model, body, bodies):
+    """True when the body, or a body above it, is one of the given body ids."""
+    b = int(body)
+    while b > 0:
+        if b in bodies:
+            return True
+        b = int(model.body_parentid[b])
+    return False
+
+
+def loose_furniture_bodies(model):
+    """The body ids of the loose furniture: bodies with a free joint that are not the robot and not a task object, in model order.
+
+    Args:
+        model (mujoco.MjModel): The compiled model.
+
+    Returns:
+        list of int: Body ids.
+    """
+    robot_bodies = set(robot_body_ids(model))
+    out = []
+    for b in range(1, model.nbody):
+        if b in robot_bodies or _is_task_body(model, b) or int(model.body_jntnum[b]) == 0:
+            continue
+        adr = int(model.body_jntadr[b])
+        if any(int(model.jnt_type[j]) == int(mujoco.mjtJoint.mjJNT_FREE) for j in range(adr, adr + int(model.body_jntnum[b]))):
+            out.append(b)
+    return out
+
+
+def robot_body_ids(model):
+    """The body ids of the robot: the base body and everything below it."""
+    base = model.body("base_link").id
+    out = []
+    for b in range(1, model.nbody):
+        x = b
+        while x > 0:
+            if x == base:
+                out.append(b)
+                break
+            x = int(model.body_parentid[x])
     return out
 
 
@@ -146,37 +194,6 @@ def start_state(model):
     return d
 
 
-def settled_start_state(model, seconds=1.0):
-    """The loose furniture at rest: the scene file's pose, then physics for `seconds` with the robot's collisions off, in a copy of the model.
-
-    The copy is made by saving the model to a temporary binary file and loading it back, so the model the simulation runs on is not changed.
-    Only the loose objects move in the copy (the robot is kept out of contact, and the fixed scene does not move). Deterministic for a given model.
-
-    Args:
-        model (mujoco.MjModel): The compiled model.
-        seconds (float): Physics time to let the loose objects come to rest, seconds. Defaults to 1.0 (the furniture is at rest after about 0.4 s).
-
-    Returns:
-        mujoco.MjData: Data of the copy, with the poses of every geom at rest.
-    """
-    tmp = ROOT / robot_specs.LOCALIZATION_MAP_SPECS["cache_dir"] / "_settle_copy.mjb"
-    tmp.parent.mkdir(parents=True, exist_ok=True)
-    mujoco.mj_saveModel(model, str(tmp), None)
-    try:
-        copy = mujoco.MjModel.from_binary_path(str(tmp))
-    finally:
-        tmp.unlink(missing_ok=True)
-    robot = robot_geom_mask(copy)
-    copy.geom_contype[robot] = 0
-    copy.geom_conaffinity[robot] = 0
-    d = mujoco.MjData(copy)
-    d.qpos[:] = copy.qpos0
-    mujoco.mj_forward(copy, d)
-    while d.time < seconds:
-        mujoco.mj_step(copy, d)
-    return d, copy
-
-
 def base_rest_height(model):
     """The height of the base origin above the floor when the robot stands on its wheels and casters, metres, from the model.
 
@@ -199,37 +216,6 @@ def base_rest_height(model):
     if lowest is None:
         raise ValueError("no contact_* sphere on the base: cannot read the rest height from the model")
     return -lowest
-
-
-def loose_furniture(model):
-    """The loose objects of the scene (free-jointed, not the robot, not a task object) and their starting positions in the scene file.
-
-    Args:
-        model (mujoco.MjModel): The compiled model.
-
-    Returns:
-        list of dict: {"body", "start_xyz_m", "start_quat_wxyz"} from model.qpos0, in model order.
-    """
-    robot_bodies = set()
-    base = model.body("base_link").id
-    for b in range(1, model.nbody):
-        x = b
-        while x > 0:
-            if x == base:
-                robot_bodies.add(b)
-                break
-            x = int(model.body_parentid[x])
-    out = []
-    for b in range(1, model.nbody):
-        if b in robot_bodies or _is_task_body(model, b) or int(model.body_jntnum[b]) == 0:
-            continue
-        for j in range(int(model.body_jntadr[b]), int(model.body_jntadr[b]) + int(model.body_jntnum[b])):
-            if int(model.jnt_type[j]) == int(mujoco.mjtJoint.mjJNT_FREE):
-                a = int(model.jnt_qposadr[j])
-                out.append({"body": mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, b),
-                            "start_xyz_m": [float(v) for v in model.qpos0[a:a + 3]],
-                            "start_quat_wxyz": [float(v) for v in model.qpos0[a + 3:a + 7]]})
-    return out
 
 
 def plane_height(model, specs=None):
@@ -298,7 +284,7 @@ def base_half_width(model):
 
 
 def _staleness_key(model, start, specs, geom_ids, z, inner, outer, half_width):
-    """The SHA-256 of everything the maps depend on, including the loose furniture's starting positions; a cache with another key is rebuilt.
+    """The SHA-256 of everything the maps depend on (the fixed geoms only, loose furniture excluded); a cache with another key is rebuilt.
 
     Args:
         model (mujoco.MjModel): The compiled model.
@@ -313,8 +299,7 @@ def _staleness_key(model, start, specs, geom_ids, z, inner, outer, half_width):
     h = hashlib.sha256()
     h.update(json.dumps({"version": VERSION, "model_sha256": model_hash(model), "cell_m": specs["cell_m"], "margin_m": specs["margin_m"],
                          "slice_z_m": round(z, 12), "room_inner": [round(v, 12) for v in inner],
-                         "walls_outer": [round(v, 12) for v in outer], "base_half_width_m": round(half_width, 12),
-                         "loose_furniture_start": loose_furniture(model)}, sort_keys=True).encode())
+                         "walls_outer": [round(v, 12) for v in outer], "base_half_width_m": round(half_width, 12)}, sort_keys=True).encode())
     for g in geom_ids:
         h.update((mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g) or "").encode())
         h.update(np.array([int(model.geom_type[g])], dtype=np.int64).tobytes())
@@ -344,7 +329,7 @@ def build_localization_map(model, specs=None):
 
     Returns:
         dict: "state", "distance", "start_mask" (the arrays), and "meta": version, x0, y0, cell_m, shape, slice_z_m, room_inner,
-        walls_outer, base_half_width_m, base_half_width_source, loose_furniture_start, fixed_geoms (count), key, build_s.
+        walls_outer, base_half_width_m, base_half_width_source, loose_furniture_excluded (names), fixed_geoms (count), key, build_s.
     """
     specs = dict(robot_specs.LOCALIZATION_MAP_SPECS if specs is None else specs)
     t0 = time.time()
@@ -356,8 +341,7 @@ def build_localization_map(model, specs=None):
     xs, ys, (x0, y0) = _grid_axes(outer, specs["margin_m"], cell)
     geoms = fixed_geoms(model)
     key = _staleness_key(model, start, specs, geoms, z, inner, outer, half_width)
-    rest, _copy = settled_start_state(model)  # the loose furniture at rest, for the grids
-    occupied = slice_occupancy(model, rest, geoms, z, xs, ys)
+    occupied = slice_occupancy(model, start, geoms, z, xs, ys)   # the fixed scene at its (only) pose; the loose furniture is not in the map
     X, Y = np.meshgrid(xs, ys)
     in_room = (X > inner[0]) & (X < inner[1]) & (Y > inner[2]) & (Y < inner[3])
     state = np.where(occupied, OCCUPIED, np.where(in_room, FREE, OUTSIDE)).astype(np.uint8)
@@ -367,7 +351,7 @@ def build_localization_map(model, specs=None):
             "meta": {"version": VERSION, "x0": float(x0), "y0": float(y0), "cell_m": cell, "shape": [int(s) for s in state.shape],
                      "slice_z_m": float(z), "room_inner": [float(v) for v in inner], "walls_outer": [float(v) for v in outer],
                      "base_half_width_m": half_width, "base_half_width_source": half_source,
-                     "loose_furniture_start": loose_furniture(model),
+                     "loose_furniture_excluded": [model.body(b).name for b in loose_furniture_bodies(model)],
                      "fixed_geoms": len(geoms), "key": key, "build_s": round(time.time() - t0, 3)}}
 
 

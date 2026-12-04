@@ -151,7 +151,7 @@ def _box(c, R, half):
 
 def robot_occluders(model, d):
     """The robot's collision shapes at the scratch state d (kinematics computed), as simple shapes: boxes and spheres; a capsule or a cylinder as
-    a chain of five spheres along its axis; a mesh as its bounding sphere (the shape of its box, conservative). Only the robot's own bodies (under base_link)."""
+    a chain of five spheres along its axis; a mesh as its own local bounding box. Only the robot's own bodies (under base_link)."""
     root = model.body("base_link").id
     out = []
     for g in range(model.ngeom):
@@ -179,9 +179,8 @@ def robot_occluders(model, d):
                 out.append(_sphere(c + f * s[1] * R[:, 2], s[0]))
         elif t == _BOX:
             out.append(_box(c, R, s[:3]))
-        else:                                                         # mesh: the bounding sphere of its box
-            ctr = c + R @ np.array(model.geom_aabb[g, :3], float)
-            out.append(_sphere(ctr, float(np.linalg.norm(model.geom_aabb[g, 3:]))))
+        else:                                                         # mesh: its box in the geom's own frame (the mesh's local bounding box, oriented by the geom)
+            out.append(_box(c + R @ np.array(model.geom_aabb[g, :3], float), R, np.array(model.geom_aabb[g, 3:], float)))
     return out
 
 

@@ -315,9 +315,9 @@ def make_sim_plugin(model, data, cfg, loop_handles):
     try:
         world_model = make_sim_world_model(model, data)             # the stand-in the pick and place uses (ground truth objects)
     except KeyError as e:                                           # a scene without the task beaker (e.g. the manual bench scene): no objects, said out loud
-        from src.world_model import WorldModel
+        from src.world_model import BaseTruthSource, WorldModel
         print(f"[safety filter] world model stand-in needs the task beaker, not in this scene ({str(e)[:60]}): the filter sees fixtures only")
-        world_model = WorldModel([])
+        world_model = WorldModel([BaseTruthSource(model, data)])     # the base pose the same way the full world gets it (every refresh; STAND-IN until the localizer)
     adapter = WorldModelAdapter(world_model)
     lab = LabMapSource(root / sfcfg.LAB_MAP_FILE)
 

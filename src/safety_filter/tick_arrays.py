@@ -39,7 +39,8 @@ Why the intervals are safe:
 import numpy as np
 
 from src.safety_filter import config as cfg
-from src.safety_filter.geometry import capsule_box, capsule_box_batch, capsule_capsule, capsule_capsule_batch, cylinder_box, cylinder_capsule
+from src.safety_filter.geometry import (FALLBACKS, capsule_box, capsule_box_batch, capsule_capsule, capsule_capsule_batch, cyl_signed_distance,
+                                             cylinder_box, cylinder_capsule, cylinder_cylinder)
 from src.safety_filter.batch_jit import capsule_box_gap_batch, capsule_capsule_gap_batch, pair_gap_at, pair_separation_kernel    # Phase K fix 2 (SF-97) and Phase L fix 2 (SF-100): compiled
 from src.safety_filter.touch import Exempt, pair_rule
 
@@ -122,8 +123,14 @@ def _box_separation_numpy(tab, P):
 
 
 def _cylinder_exact(tab, P, p):
-    """The gap of a cylinder pair at the pose (geometry.cylinder_capsule or cylinder_box, the same function the object form uses)."""
+    """The gap of a cylinder pair at the pose: a cylinder against a cylinder is geometry.cylinder_cylinder (the GJK; a fallback is logged), a
+    cylinder against a capsule or a box is geometry.cylinder_capsule or cylinder_box: the same functions the object form uses."""
     a, b = tab.ka[p], tab.kb[p]
+    if tab.kind_code[a] == KIND_CODE["cylinder"] and tab.kind_code[b] == KIND_CODE["cylinder"]:        # Part 1 (task aa62)
+        c = cylinder_cylinder(P.C[a], P.R[a], float(tab.radius[a]), float(tab.half[a][2]), P.C[b], P.R[b], float(tab.radius[b]), float(tab.half[b][2]))
+        if c.fell_back:
+            FALLBACKS.note("|".join(tab.keys[p]))
+        return float(c.gap)
     cyl, oth = (a, b) if tab.kind_code[a] == KIND_CODE["cylinder"] else (b, a)
     rc, hc = float(tab.radius[cyl]), float(tab.half[cyl][2])
     if tab.kind_code[oth] == KIND_CODE["capsule"]:
@@ -137,6 +144,8 @@ def _cylinder_upper(tab, P, p):
     a, b = tab.ka[p], tab.kb[p]
     cyl, oth = (a, b) if tab.kind_code[a] == KIND_CODE["cylinder"] else (b, a)
     c = P.C[cyl]
+    if tab.kind_code[oth] == KIND_CODE["cylinder"]:           # Part 1 (task aa62): the centre is inside the cylinder, so its distance to the other solid bounds the gap
+        return max(float(cyl_signed_distance(c, P.C[oth], P.R[oth], float(tab.radius[oth]), float(tab.half[oth][2]))), 0.0)
     if tab.kind_code[oth] == KIND_CODE["capsule"]:
         A, B = P.A[oth], P.B[oth]
         seg = B - A
@@ -157,7 +166,10 @@ def exact_gap(tab, P, p):
         a, b = tab.ka[p], tab.kb[p]
     else:
         a, b = tab.cb_cap[p], tab.cb_box[p]
-    return float(pair_gap_at(a, b, tab.kind_code, P.A, P.B, P.C, P.R, tab.radius, tab.half))
+    g, fell = pair_gap_at(a, b, tab.kind_code, P.A, P.B, P.C, P.R, tab.radius, tab.half)
+    if fell:                                                  # Part 1 (task aa62): a cylinder pair answered by the enclosing capsules (GJK did not converge)
+        FALLBACKS.note("|".join(tab.keys[p]))
+    return float(g)
 
 
 def _exact_gap_python(tab, P, p):

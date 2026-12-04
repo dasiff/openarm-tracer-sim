@@ -823,7 +823,7 @@ No handling of a late filter answer. The filter runs inside the control loop and
 
 - **Shape-recheck pause at the place's LIFT [DECIDED 2026-12-04, David; decision row M428, task aa62 Part 6].** One hold of about 10 ticks (about 67 ms) at the place's LIFT (the MPVI pipeline run of 2026-12-04 12:40: ticks 4145 to 4154, 67.647 to 67.707 s). The shape recheck's push does not converge within its 10 rounds, so the filter holds the arm: the fail-safe working as designed. Accepted. Revisit only if it grows or causes stalls.
 
-- **Cylinder pairs in the safety filter [DECIDED 2026-12-04, David; decision row M427, task aa62 Part 4].** The gap of two cylinders is the distance between their enclosing capsules (radius = the cylinder's radius, segment = its axis). It is never overestimated, but it is conservative by up to 2 r along the axis (a tighter bound is open: M427). Before this, such a pair raised an error and the filter held the arms.
+- **Cylinder pairs in the safety filter [DECIDED 2026-12-04, David; decision rows M430 (method) and M427 (fallback), task aa62 Part 1].** The gap of two solid cylinders is the GJK distance (the same method as cylinder against box), in the object, array and look-ahead forms. The enclosing-capsule rule (radius = the cylinder's radius, segment = its axis; never overestimates, conservative by up to 2 r along the axis) is used only when GJK does not converge, and each such pair is logged with its time. Before this, such a pair raised an error and the filter held the arms.
 
 ### Stage 4 design (decided; plug-in BUILT on branch safety-filter-plugin, smooth stop NOT built) [decision row SF-51]
 

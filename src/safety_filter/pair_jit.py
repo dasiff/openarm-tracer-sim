@@ -57,26 +57,31 @@ def aabb_all(kind, A, B, r, C, R, h):
 
 @njit(cache=True)
 def pair_geometry(ka, Aa, Ba, ra, Ca, Ra, ha, kb, Ab, Bb, rb, Cb, Rb, hb):
-    """(gap, point on a, point on b, push) of a pair, with the conventions of touch.gap_between and touch._cylinder_gap. A box against a
-    box is never a checked pair (the loop skips it)."""
+    """(gap, point on a, point on b, push, fell_back) of a pair, with the conventions of touch.gap_between and touch._cylinder_gap (push moves
+    the first shape away). A box against a box is never a checked pair (the loop skips it). fell_back: a cylinder pair whose GJK did not converge
+    (answered by the enclosing capsules; the caller logs it)."""
+    if ka == KIND_CYLINDER and kb == KIND_CYLINDER:          # Part 1 (task aa62): the same GJK as cylinder and box, both bodies cylinders
+        return _gj.cyl_cyl_contact(Ca, Ra, ra, ha[2], Cb, Rb, rb, hb[2], _DIRS, _LS)
     if ka == KIND_CYLINDER or kb == KIND_CYLINDER:
         if ka == KIND_CYLINDER:
             if kb == KIND_CAPSULE:
                 g, p1, p2, pu = _gj.cyl_cap_contact(Ca, Ra, ra, ha[2], Ab, Bb, rb)
             else:
                 g, p1, p2, pu = _gj.cyl_box_contact(Ca, Ra, ra, ha[2], Cb, Rb, hb, _DIRS, _LS)
-            return g, p1, p2, -pu
+            return g, p1, p2, -pu, False
         if ka == KIND_CAPSULE:
             g, p1, p2, pu = _gj.cyl_cap_contact(Cb, Rb, rb, hb[2], Aa, Ba, ra)
         else:
             g, p1, p2, pu = _gj.cyl_box_contact(Cb, Rb, rb, hb[2], Ca, Ra, ha, _DIRS, _LS)
-        return g, p2, p1, pu
+        return g, p2, p1, pu, False
     if ka == KIND_CAPSULE and kb == KIND_CAPSULE:
-        return _gj.cc_contact(Aa, Ba, ra, Ab, Bb, rb)
+        g, p1, p2, pu = _gj.cc_contact(Aa, Ba, ra, Ab, Bb, rb)
+        return g, p1, p2, pu, False
     if ka == KIND_CAPSULE and kb == KIND_BOX:
-        return _gj.cb_contact(Aa, Ba, ra, Cb, Rb, hb)
+        g, p1, p2, pu = _gj.cb_contact(Aa, Ba, ra, Cb, Rb, hb)
+        return g, p1, p2, pu, False
     g, p1, p2, pu = _gj.cb_contact(Ab, Bb, rb, Ca, Ra, ha)      # box a, capsule b
-    return g, p2, p1, -pu
+    return g, p2, p1, -pu, False
 
 
 @njit(cache=True)
@@ -86,7 +91,7 @@ def look_kernel(rows, rows_arm, kind, arm, A, B, r, C, R, h, lo, hi, excl, margi
     objects excluded per arm. margin_hn, act_hn, sg_hn, exempt_hn: (rows, n) rule values of each hand row against each shape (margin, static
     activation cutoff, stop gap, exempt). wake_on and wake (2,): the adaptive wake radius per arm (None when off). hold (2,): the HOLD flag
     per arm. t_static: the largest candidate threshold; t_push: the push start beyond the largest margin; t_margin: the largest stop gap.
-    Returns (count, hand row, other shape, arm, separation, gap, point on a, point on b, push, pairs whose gap was computed)."""
+    Returns (count, hand row, other shape, arm, separation, gap, point on a, point on b, push, pairs whose gap was computed, fell_back per candidate)."""
     n = kind.shape[0]
     H = rows.shape[0]
     thr = np.empty(2)
@@ -104,6 +109,7 @@ def look_kernel(rows, rows_arm, kind, arm, A, B, r, C, R, h, lo, hi, excl, margi
     pa_o = np.empty((cap, 3))
     pb_o = np.empty((cap, 3))
     push_o = np.empty((cap, 3))
+    fell_o = np.zeros(cap, np.bool_)
     cnt = 0
     considered = 0
     for ro in range(H):
@@ -133,8 +139,8 @@ def look_kernel(rows, rows_arm, kind, arm, A, B, r, C, R, h, lo, hi, excl, margi
             if sep > act:
                 continue
             considered += 1
-            g, pa, pb, pu = pair_geometry(kind[ia], A[ia], B[ia], r[ia], C[ia], R[ia], h[ia],
-                                          kind[ib], A[ib], B[ib], r[ib], C[ib], R[ib], h[ib])
+            g, pa, pb, pu, fl = pair_geometry(kind[ia], A[ia], B[ia], r[ia], C[ia], R[ia], h[ia],
+                                              kind[ib], A[ib], B[ib], r[ib], C[ib], R[ib], h[ib])
             ro_o[cnt] = ro
             ib_o[cnt] = ib
             arm_o[cnt] = i
@@ -143,5 +149,6 @@ def look_kernel(rows, rows_arm, kind, arm, A, B, r, C, R, h, lo, hi, excl, margi
             pa_o[cnt] = pa
             pb_o[cnt] = pb
             push_o[cnt] = pu
+            fell_o[cnt] = fl
             cnt += 1
-    return cnt, ro_o, ib_o, arm_o, sep_o, gap_o, pa_o, pb_o, push_o, considered
+    return cnt, ro_o, ib_o, arm_o, sep_o, gap_o, pa_o, pb_o, push_o, considered, fell_o

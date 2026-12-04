@@ -17,6 +17,7 @@ for the other arm, and only the named arm goes back into the command.
 """
 
 import json
+from src.safety_filter.geometry import FALLBACKS                  # Part 1 (task aa62)
 import os
 import time
 import zipfile
@@ -77,6 +78,7 @@ class SafetyFilterPlugin:
         if self.mode == "off":
             return arm_targets
         self.ctx["t"] = float(t)
+        FALLBACKS.now = float(t)                        # Part 1 (task aa62): the time stamped on any cylinder fallback logged in this call
         self.ctx["held_names"] = held_names or {}       # {side: object name}: what the policy command says each hand holds (Part 2)
         self.ctx["target_objects"] = target_objects or {}   # task 4d5f item 1 (M384): {side: object name} the hand's target object while its skill has it (the hand is exempt from it)
         if manip:

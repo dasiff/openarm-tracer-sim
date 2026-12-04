@@ -440,9 +440,17 @@ def _hull_point(P, idx, m, lam, v):
 
 
 @njit(cache=True)
-def _gjk_contact(c, R, rc, hc, cb, Rb, hb):
-    """GJK distance between the cylinder and the box (geometry._gjk_distance). Returns (True, distance, point on the cylinder, point on the
-    box), or (False, 0, zeros, zeros) when the origin lies in the difference (touching or overlapping)."""
+def _sup2(kind2, cb, Rb, hb, d):
+    """The point of the second body furthest along d: a box (kind2 0; half sizes hb) or a cylinder (kind2 1; radius hb[0], half height hb[2])."""
+    if kind2 == 0:
+        return _sup_box(cb, Rb, hb, d)
+    return _sup_cyl(cb, Rb, hb[0], hb[2], d)
+
+
+@njit(cache=True)
+def _gjk_contact(c, R, rc, hc, cb, Rb, hb, kind2):
+    """GJK distance between the cylinder and the second body (geometry._gjk_distance). Returns (status, distance, point on the cylinder, point on
+    the second body): status 0 separated; 1 touching or overlapping (the origin lies in the difference: distance 0, zero points); 2 not converged."""
     d0 = cb - c
     if _norm(d0) <= 1e-12:
         d0 = _X.copy()
@@ -450,7 +458,7 @@ def _gjk_contact(c, R, rc, hc, cb, Rb, hb):
     AA = np.zeros((6, 3))
     BB = np.zeros((6, 3))
     a0 = _sup_cyl(c, R, rc, hc, d0)
-    b0 = _sup_box(cb, Rb, hb, -d0)
+    b0 = _sup2(kind2, cb, Rb, hb, -d0)
     P[0] = a0 - b0
     AA[0] = a0
     BB[0] = b0
@@ -494,7 +502,7 @@ def _gjk_contact(c, R, rc, hc, cb, Rb, hb):
                 best_lam = lam
                 best_m = m
         if not best_found:
-            return False, 0.0, np.zeros(3), np.zeros(3)
+            return 1, 0.0, np.zeros(3), np.zeros(3)
         newP = np.zeros((6, 3))
         newA = np.zeros((6, 3))
         newB = np.zeros((6, 3))
@@ -508,45 +516,47 @@ def _gjk_contact(c, R, rc, hc, cb, Rb, hb):
         k = best_m
         nv = np.sqrt(best_n2)
         if nv < 1e-12:
-            return False, 0.0, np.zeros(3), np.zeros(3)
+            return 1, 0.0, np.zeros(3), np.zeros(3)
         pa = np.zeros(3)
         pb = np.zeros(3)
         for t in range(best_m):
             pa += best_lam[t] * AA[t]
             pb += best_lam[t] * BB[t]
         a = _sup_cyl(c, R, rc, hc, -best_v)
-        b = _sup_box(cb, Rb, hb, best_v)
+        b = _sup2(kind2, cb, Rb, hb, best_v)
         w = a - b
         if best_n2 - _dot(best_v, w) <= GJK_TOL_M * nv:
-            return True, nv, pa, pb
+            return 0, nv, pa, pb
         P[k] = w
         AA[k] = a
         BB[k] = b
         k += 1
         newest = k - 1
-    raise RuntimeError("GJK did not converge")
+    return 2, 0.0, np.zeros(3), np.zeros(3)
 
 
 @njit(cache=True)
-def _h_diff(c, R, rc, hc, cb, Rb, hb, u):
-    """The support of the difference along u: (sup_cylinder(u) - sup_box(-u)) . u (geometry.cylinder_box's h_diff)."""
-    return _dot(_sup_cyl(c, R, rc, hc, u) - _sup_box(cb, Rb, hb, -u), u)
+def _h_diff(c, R, rc, hc, cb, Rb, hb, kind2, u):
+    """The support of the difference along u: (sup_cylinder(u) - sup_second(-u)) . u (geometry.cylinder_box's h_diff)."""
+    return _dot(_sup_cyl(c, R, rc, hc, u) - _sup2(kind2, cb, Rb, hb, -u), u)
 
 
 @njit(cache=True)
-def cyl_box_contact(c, R, rc, hc, cb, Rb, hb, dirs, ls):
-    """(gap, point on the cylinder, point on the box, push) for a solid cylinder and a solid box (geometry.cylinder_box). Separated: the
-    GJK distance. Touching or overlapping: minus the least support of the difference over the box faces, the cylinder axis and the fixed
-    directions `dirs`, then a local search with the draws `ls` (approximate, as in geometry.py)."""
-    found, dist, pa, pb = _gjk_contact(c, R, rc, hc, cb, Rb, hb)
-    if found:
+def _cyl_contact(c, R, rc, hc, cb, Rb, hb, kind2, dirs, ls):
+    """(status, gap, point on the cylinder, point on the second body, push). Status 0: separated (the GJK distance). Status 1: touching or
+    overlapping: minus the least support of the difference over the second body's axes and sides, the cylinder axis and the fixed directions
+    `dirs`, then a local search with the draws `ls` (approximate, as in geometry.py). Status 2: the GJK did not converge (the caller decides)."""
+    status, dist, pa, pb = _gjk_contact(c, R, rc, hc, cb, Rb, hb, kind2)
+    if status == 0:
         v = pb - pa
         n = _norm(v)
         if n > 1e-15:
             push = v / n
         else:
             push = Rb[:, 2].copy()
-        return dist, pa, pb, push
+        return 0, dist, pa, pb, push
+    if status == 2:
+        return 2, 0.0, pa, pb, np.zeros(3)
     nd = dirs.shape[0]
     cands = np.empty((8 + nd, 3))
     for k in range(3):
@@ -556,18 +566,18 @@ def cyl_box_contact(c, R, rc, hc, cb, Rb, hb, dirs, ls):
     cands[7] = -R[:, 2]
     vals = np.empty(8 + nd)
     for i in range(8):
-        vals[i] = _h_diff(c, R, rc, hc, cb, Rb, hb, cands[i])
+        vals[i] = _h_diff(c, R, rc, hc, cb, Rb, hb, kind2, cands[i])
     j = 0
     for i in range(8):
         if vals[i] < vals[j]:
             j = i
     if vals[j] <= 1e-10:
         a = _sup_cyl(c, R, rc, hc, cands[j])
-        b = _sup_box(cb, Rb, hb, -cands[j])
-        return -max(vals[j], 0.0), a, b, cands[j].copy()
+        b = _sup2(kind2, cb, Rb, hb, -cands[j])
+        return 1, -max(vals[j], 0.0), a, b, cands[j].copy()
     for i in range(nd):
         cands[8 + i] = dirs[i]
-        vals[8 + i] = _h_diff(c, R, rc, hc, cb, Rb, hb, cands[8 + i])
+        vals[8 + i] = _h_diff(c, R, rc, hc, cb, Rb, hb, kind2, cands[8 + i])
     j = 0
     for i in range(8 + nd):
         if vals[i] < vals[j]:
@@ -580,7 +590,7 @@ def cyl_box_contact(c, R, rc, hc, cb, Rb, hb, dirs, ls):
         for inner in range(LS_INNER):
             tr = u + step * ls[outer * LS_INNER + inner]
             tr = tr / _norm(tr)
-            ht = _h_diff(c, R, rc, hc, cb, Rb, hb, tr)
+            ht = _h_diff(c, R, rc, hc, cb, Rb, hb, kind2, tr)
             if ht < best:
                 u = tr
                 best = ht
@@ -588,5 +598,34 @@ def cyl_box_contact(c, R, rc, hc, cb, Rb, hb, dirs, ls):
         if not improved:
             step *= 0.6
     a = _sup_cyl(c, R, rc, hc, u)
-    b = _sup_box(cb, Rb, hb, -u)
-    return -best, a, b, u
+    b = _sup2(kind2, cb, Rb, hb, -u)
+    return 1, -best, a, b, u
+
+
+@njit(cache=True)
+def cyl_box_contact(c, R, rc, hc, cb, Rb, hb, dirs, ls):
+    """(gap, point on the cylinder, point on the box, push) for a solid cylinder and a solid box (geometry.cylinder_box). Separated: the
+    GJK distance. Touching or overlapping: minus the least support of the difference over the box faces, the cylinder axis and the fixed
+    directions `dirs`, then a local search with the draws `ls` (approximate, as in geometry.py). A GJK that does not converge raises."""
+    status, gap, pa, pb, push = _cyl_contact(c, R, rc, hc, cb, Rb, hb, 0, dirs, ls)
+    if status == 2:
+        raise RuntimeError("GJK did not converge")
+    return gap, pa, pb, push
+
+
+@njit(cache=True)
+def cyl_cyl_contact(c1, R1, r1, h1, c2, R2, r2, h2, dirs, ls):
+    """(gap, point on the first cylinder, point on the second, push, fell_back) for two solid cylinders (geometry.cylinder_cylinder): the same GJK
+    as cyl_box_contact with a cylinder as the second body. When the GJK does not converge, the enclosing capsules answer (cc_contact) and
+    fell_back is True."""
+    hb = np.empty(3)
+    hb[0] = r2
+    hb[1] = r2
+    hb[2] = h2
+    status, gap, pa, pb, push = _cyl_contact(c1, R1, r1, h1, c2, R2, hb, 1, dirs, ls)
+    if status != 2:
+        return gap, pa, pb, -push, False          # _cyl_contact pushes the second body; this function pushes the first (capsule convention)
+    ax1 = R1[:, 2].copy()
+    ax2 = R2[:, 2].copy()
+    g, qa, qb, qpush = cc_contact(c1 - h1 * ax1, c1 + h1 * ax1, r1, c2 - h2 * ax2, c2 + h2 * ax2, r2)
+    return g, qa, qb, qpush, True

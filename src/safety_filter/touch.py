@@ -22,7 +22,8 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from src.safety_filter import config as cfg
-from src.safety_filter.geometry import (capsule_box, capsule_box_batch, capsule_capsule, capsule_capsule_batch, cylinder_box, cylinder_capsule)
+from src.safety_filter.geometry import (FALLBACKS, capsule_box, capsule_box_batch, capsule_capsule, capsule_capsule_batch, cylinder_box, cylinder_capsule,
+                                             cylinder_cylinder)
 from src.safety_filter.shapes import PlacedShape, never_close_pairs
 from src.safety_filter.config import OBJECT_CATALOG
 from src.safety_filter.object_detector import FingerState, make_object_detector, pad_space
@@ -140,19 +141,12 @@ def as_placed(obj: WorldObject) -> PlacedShape:
 
 
 def _cylinder_pair_gap(a: PlacedShape, b: PlacedShape):
-    """M427 (task aa62, Part 4, DECIDED): a cylinder against a cylinder, through each cylinder's enclosing capsule: the radius is the cylinder's, the
-    segment is its axis (from the centre minus to the centre plus the half height). The capsule holds the cylinder, so the distance between the two
-    capsules is never more than the distance between the cylinders: the gap is a safe (lower) bound. It is conservative by up to 2 r along the axis
-    (the capsule's round ends reach r past the flat ends). Returns (gap, point on a, point on b, push: moves a away from b)."""
-    def capsule_of(s: PlacedShape):
-        ax = np.asarray(s.rot, float)[:, 2]
-        h = float(s.half[2])
-        c = np.asarray(s.centre, float)
-        return c - h * ax, c + h * ax, float(s.r)
-
-    a0, a1, ra = capsule_of(a)
-    b0, b1, rb = capsule_of(b)
-    c = capsule_capsule(a0, a1, ra, b0, b1, rb)
+    """Part 1 (task aa62, DECIDED, the same method as cylinder and box): a cylinder against a cylinder is the GJK distance of the two solid
+    cylinders (geometry.cylinder_cylinder). A GJK that does not converge falls back to the enclosing capsules (M427), and the pair is logged
+    (geometry.FALLBACKS). Returns (gap, point on a, point on b, push: moves a away from b)."""
+    c = cylinder_cylinder(a.centre, a.rot, a.r, a.half[2], b.centre, b.rot, b.r, b.half[2])
+    if c.fell_back:
+        FALLBACKS.note("|".join(sorted((a.id, b.id))))
     return c.gap, c.point_a, c.point_b, c.push
 
 

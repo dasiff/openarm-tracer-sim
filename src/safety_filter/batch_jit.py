@@ -123,11 +123,11 @@ def capsule_box_gap_batch(A, B, r, c, R, h, grid=33, refine=14):
 
 @njit(cache=True)
 def pair_gap_at(a, b, kind, A, B, C, R, radius, half):
-    """Phase L fix 2 (SF-100): the exact gap of the pair of table items a and b at a pose (kind codes, capsule ends A and B, centres C,
+    """Phase L fix 2 (SF-100): (gap, fell_back) of the pair of table items a and b at a pose (kind codes, capsule ends A and B, centres C,
     rotations R, radii, half sizes: the tick's item arrays). The same contact functions as geometry.capsule_capsule, capsule_box,
     cylinder_capsule and cylinder_box (through pair_jit.pair_geometry), so the same numbers."""
-    g, p1, p2, pu = pair_geometry(kind[a], A[a], B[a], radius[a], C[a], R[a], half[a], kind[b], A[b], B[b], radius[b], C[b], R[b], half[b])
-    return g
+    g, p1, p2, pu, fl = pair_geometry(kind[a], A[a], B[a], radius[a], C[a], R[a], half[a], kind[b], A[b], B[b], radius[b], C[b], R[b], half[b])
+    return g, fl
 
 
 @njit(cache=True)

@@ -83,3 +83,28 @@ def clock(data):
 def commanded(data):
     """Reads back the commands the robot itself sent (its own targets, one per actuator). A copy. Not a sensor, but the robot knows its own commands."""
     return np.array(data.ctrl, dtype=float)
+
+
+def link_pose(data, body_id):
+    """Reads the pose of one of the robot's own links (forward kinematics of the encoders on hardware; the simulator's body frame here).
+
+    Args:
+        data (mujoco.MjData): The state the kinematics are current for.
+        body_id (int): The link's body id.
+
+    Returns:
+        tuple: (position (3,), rotation (3, 3)) of the link in the world. Copies.
+    """
+    b = int(body_id)
+    return np.array(data.xpos[b], dtype=float), np.array(data.xmat[b], dtype=float).reshape(3, 3)
+
+
+def geom_pose(data, geom_id):
+    """Reads the pose of one of the robot's own collision geoms (the same as link_pose, for a geom frame).
+
+    Returns:
+        tuple: (position (3,), rotation (3, 3)) of the geom in the world. Copies.
+    """
+    g = int(geom_id)
+    return np.array(data.geom_xpos[g], dtype=float), np.array(data.geom_xmat[g], dtype=float).reshape(3, 3)
+

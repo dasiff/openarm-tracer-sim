@@ -25,6 +25,7 @@ import mink
 import mujoco
 import numpy as np
 
+from src import robot_sensors as rs
 from src.gripper_geometry import gripper_frame
 from src.robot_helpers import arm_ids
 from src.task_config import MINK_CFG
@@ -160,7 +161,7 @@ class MinkArm:
 
     def reset(self, data):
         """Starts from the arm's measured joints: the command equals them."""
-        self.q_cmd = data.qpos[self.qadr].copy()
+        self.q_cmd = rs.joint_angles(data, self.qadr)
 
     def pad_pose(self, data):
         """Gives the pad centre's pose from the joint angles in `data` (its kinematics must be current).
@@ -171,8 +172,9 @@ class MinkArm:
         Returns:
             tuple: (position (3,), rotation (3, 3)) of the pad frame in the world.
         """
-        R = data.xmat[self.tcp].reshape(3, 3) @ self.R_pad_in_tcp
-        return data.xpos[self.tcp] + data.xmat[self.tcp].reshape(3, 3) @ self.pad_in_tcp, R
+        p_tcp, R_tcp = rs.link_pose(data, self.tcp)
+        R = R_tcp @ self.R_pad_in_tcp
+        return p_tcp + R_tcp @ self.pad_in_tcp, R
 
     def step(self, data, position, rotation):
         """Moves the command one tick toward a pad pose.

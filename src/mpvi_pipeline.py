@@ -86,6 +86,7 @@ def make_pipeline_task(plan=BEAKER_ON_HOTPLATE_PLAN, task_cfg=TASK_CFG, staging_
         grounder = make_grounder(world, search or make_search_stub(), op, arm)
         monitors = ([make_drop_monitor(model, oracle, arm)] if drop_monitor else []) + [make_carry_slice_monitor(model, data, manip, arm)]       # the carry slice monitor logs the carry of every episode (M180)
         modules = {"navigation": nav, "manipulation": manip, "checker": checker, "world": world, "grounder": grounder, "monitors": monitors, "operator": op}
+        checker_label = checker.get("label", "VLM completion checker (src/mpvi_vlm.py)") if isinstance(checker, dict) else "VLM completion checker (src/mpvi_vlm.py)"
         if manipulation == "mock":                          # M260: the mock stands where the openpi client will sit (a chunk source; the planner is the scripted module)
             mock = MockPolicy(model, data, arm, task_cfg[f"home_q_{arm}"], force=grip_force)
             modules["manipulation"] = make_mock_manipulation(manip, mock, world, data)
@@ -93,7 +94,7 @@ def make_pipeline_task(plan=BEAKER_ON_HOTPLATE_PLAN, task_cfg=TASK_CFG, staging_
         if module_hook is not None:
             modules = module_hook(modules, model, data)
         orch = make_orchestrator(tagged, modules, orch_cfg)
-        built.update(monitors=monitors, orchestrator=orch, navigation=nav, manipulation=manip, checker=checker, world=world, grounder=grounder)
+        built.update(monitors=monitors, orchestrator=orch, navigation=nav, manipulation=manip, checker=checker, world=world, grounder=grounder, checker_label=checker_label)   # ORACLE stands in for the VLM completion checker (M412): the label is kept with the pipeline
         return orch
 
     base_check = task["check_success"]

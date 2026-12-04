@@ -266,6 +266,7 @@ def spawn_and_settle(sim, cfg=TASK_CFG):
 # ----------------------------------------------------------------------------------------------------------
 # Success check
 # ----------------------------------------------------------------------------------------------------------
+# ORACLE: test harness ends the episode early on success; the robot decides nothing from it
 def check_success(model, data, cfg=SUCCESS_CFG):
     """Checks whether the beaker is standing on the hotplate top and at rest.
 

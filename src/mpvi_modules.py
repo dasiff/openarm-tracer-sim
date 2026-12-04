@@ -45,7 +45,10 @@ import mink
 
 from src import held_mass_ramp as hmr
 from src.gravity_ff import ArmGravityFeedforward
-from src.task_points import approach_unit, pick_waypoints, plate_top_z
+from src.task_points import approach_unit, pick_waypoints
+from src import robot_sensors as rs                              # the four-doors rule, door 1: the robot's own sensors
+from src.scratch_state import SensedKinematics                  # the routine's kinematics: sensed joints and the world model's base, in a scratch copy
+from src.oracle import make_oracle_checker                      # ORACLE: the completion checker (moved to src/oracle.py, DECIDED 2026-12-02); re-exported here
 from src.approach_angle import ApproachAngleError, choose_approach_angle, choose_place_angle, place_approach_xy, task_approach_angles
 from src.mink_arm import MinkArm, pad_rotation
 from src.move_rules import move_class                         # the stop class of a move (M360), shared with the trial run and the full check
@@ -53,10 +56,9 @@ from src.rate_limit import min_jerk
 from src.sag_layer import PLAN_TRACE            # logging only: the step label and the planned pad pose of this tick (the sag layer's trace)
 from src.robot_helpers import arm_ids
 from src.staging_source import make_staging_source
-from src.task_beaker_hotplate import bench_top_z, check_success
 from src.open_catch import stall_done
 from src.task_config import SCRIPT_RELEASE_FEEDBACK_CFG                    # M365 (2026-12-01): the place's release feedback switch
-from src.task_config import BEAKER_CFG, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
+from src.task_config import BEAKER_CFG, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, ROUTINE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
 from src.weight_estimate import live_held_weight
 from src.world_model import SimGroundTruthSource, WorldModel
 
@@ -68,20 +70,9 @@ TRACE = {}                                              # logging only (freeze e
 # World model
 # ----------------------------------------------------------------------------------------------------------
 def make_sim_world_model(model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
-    """Builds the world model (the knowledge base) filled from the simulator's true state.
-
-    Args:
-        model (mujoco.MjModel): The task model.
-        data (mujoco.MjData): The live simulation state (read at every refresh).
-        task_cfg (dict): TASK_CFG, for the staging stance.
-        beaker_cfg (dict): BEAKER_CFG, for the beaker's height and liquid.
-
-    Returns:
-        WorldModel: Refreshed once; every object_pose() call refreshes again.
-    """
-    world = WorldModel([SimGroundTruthSource(model, data, task_cfg, beaker_cfg)])
-    world.refresh(data.time)
-    return world
+    """The world model filled from the simulator (moved to src/world_model.make_sim_world_model; this name stays for the callers)."""
+    from src.world_model import make_sim_world_model as _make
+    return _make(model, data, task_cfg, beaker_cfg)
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -100,7 +91,7 @@ def make_scripted_navigation(model, data, world, task_cfg=TASK_CFG, staging_cfg=
     Returns:
         dict: The module (see the module docstring); "stage" is the staging stage itself.
     """
-    stage = make_staging_source(model, data, task_cfg, staging_cfg)
+    stage = make_staging_source(model, data, task_cfg, staging_cfg, world=world)   # clearances on a scratch state from the sensed joints and this world model
     S = {"error": None}
 
     def start(segment):
@@ -187,10 +178,11 @@ def settle_check(qvel_max, t, still, speed_limit, dwell):
     return False, None
 
 
-def release_feedback(arm, data):
+def release_feedback(arm, kd):
     """M365 (David, 2026-12-01): at the place's release, the routine's own arm command becomes the arm's MEASURED joint angles, so every later
-    command starts from the real arm position (not from a command the arm never reached). Returns the new command (7,), radians."""
-    arm.reset(data)
+    command starts from the real arm position (not from a command the arm never reached). Returns the new command (7,), radians.
+    kd is the routine's scratch state of the sensed joints (sense() in make_scripted_manipulation)."""
+    arm.reset(kd)
     return arm.q_cmd.copy()
 
 
@@ -215,21 +207,28 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
     """
     ids = arm_ids(model, side)
     act_ids = ids["act"]                                     # the arm's 7 position actuators (start() has its own local "ids")
-    arm = MinkArm(model, data, side, home_q, mink_cfg)
+    kin = SensedKinematics(model, world)                     # the routine's kinematics: sensed joints + the world model's base, in a scratch copy (never the live state)
+
+    def sense():
+        """The routine's scratch state now: this moment's sensed joints (src/robot_sensors) and the base from the world model; kinematics computed."""
+        kin.refresh({a: v for a, v in zip(kin.robot_qadr, rs.joint_angles(data, kin.robot_qadr))})
+        return kin.data
+
+    arm = MinkArm(model, sense(), side, home_q, mink_cfg)
     open_g = task_cfg.get("finger_open", 0.044)
     force = GRIP_FORCE_TABLE["glass_beaker"] if force is None else force
     f1 = ids["finger_jnt"][0]
     fq, fv = int(model.jnt_qposadr[f1]), int(model.jnt_dofadr[f1])
-    base = model.body("base_link").id
     home_q = np.asarray(home_q, float)
     gff_arm = ArmGravityFeedforward.from_model(model, sides=(side,))    # the arm's own gravity torque, for the landing cue's live load
 
-    S = {"steps": [], "i": 0, "t0": None, "error": None, "events": [], "started": False, "phase": "IDLE", "still": None, "grip": open_g, "ctx": {}, "ramp_k": 10 ** 9, "v_last": np.zeros(7)}
+    S = {"steps": [], "i": 0, "t0": None, "error": None, "events": [], "started": False, "phase": "IDLE", "still": None, "grip": open_g, "ctx": {}, "ramp_k": 10 ** 9, "v_last": np.zeros(7),
+         "reattempts_left": int(ROUTINE_CFG["reattempt_max"]), "reattempt_log": [], "seg": None, "resume_segment": None}
 
     def home_pad_pose():
         """The pad centre pose with the arm at its home joints (on a scratch copy of the state)."""
         d2 = mujoco.MjData(model)
-        d2.qpos[:] = data.qpos
+        d2.qpos[:] = sense().qpos
         d2.qpos[arm.qadr] = home_q
         mujoco.mj_kinematics(model, d2)
         return arm.pad_pose(d2)
@@ -237,16 +236,15 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
     def commanded_pad_pose():
         """The pad centre pose with the arm at its last commanded joints (arm.q_cmd), on a scratch copy of the state."""
         d2 = mujoco.MjData(model)
-        d2.qpos[:] = data.qpos
+        d2.qpos[:] = sense().qpos
         d2.qpos[arm.qadr] = arm.q_cmd
         mujoco.mj_kinematics(model, d2)
         return arm.pad_pose(d2)
 
     def forward():
-        """The robot's forward direction in the world (horizontal unit vector)."""
-        f = data.xmat[base].reshape(3, 3)[:, 0].copy()
-        f[2] = 0.0
-        return f / np.linalg.norm(f)
+        """The robot's forward direction in the world (horizontal unit vector), from the world model's base heading (STAND-IN: sim truth until the localizer exists)."""
+        yaw = world.base_pose().yaw
+        return np.array([math.cos(yaw), math.sin(yaw), 0.0])
 
     def pick_bin_index():
         """The approach angle index of the pick: the one choice from this task's list (approach_angle.choose_approach_angle, the first passing angle; M279).
@@ -260,9 +258,26 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         ux, uy = approach_unit(math.atan2(f[1], f[0]), pick_bin_index())       # the one definition (task_points.approach_unit)
         return np.array([ux, uy, 0.0])
 
-    def fail(msg):
-        S["error"] = msg
-        print(f"[manipulation] FAILED: {msg}")
+    def fail(msg, retry=True):
+        """A failure inside the routine. VLA-like (DECIDED 2026-12-02, design plan 8 D4 item 2 as amended): the routine re-attempts the same primitive itself while its
+        re-attempts last (ROUTINE_CFG reattempt_max): the failing arm goes back to its zombie pose (recover), then the primitive is planned again from the world as it is
+        now. When nothing is left to try, the routine gives up: S["error"] starts with "gave up" and the orchestrator marks the step failed and advances. A planning
+        failure (retry=False) gives up at once: no re-attempt would change it."""
+        prim = S["ctx"].get("primitive")
+        if retry and S["started"] and S["seg"] is not None and prim in ("pick", "place") and S["reattempts_left"] > 0:
+            S["reattempts_left"] -= 1
+            S["reattempt_log"].append({"primitive": prim, "reason": msg, "time": round(float(S["t0"] or 0.0), 3)})
+            print(f"[manipulation] {prim}: {msg}: the routine re-attempts it ({S['reattempts_left']} re-attempt(s) left)")
+            S["resume_segment"] = S["seg"]
+            S["error"] = None
+            recover()                                           # the failing arm back to its zombie pose; then step() plans the primitive again
+            return
+        S["error"] = f"gave up: {msg}"
+        print(f"[manipulation] FAILED, the routine gives up: {msg}")
+
+    def check_failed(reason):
+        """The orchestrator reports that the completion check failed at a gripper event of this routine: the routine re-attempts it (as fail) or gives up."""
+        fail(f"completion check failed: {reason}")
 
     def move(name, target, speed, R):
         return {"kind": "move", "name": name, "target": np.asarray(target, float), "speed": speed, "R": R}
@@ -271,13 +286,13 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         """The waypoints of a pick from the grounded object's pose now."""
         b = world.object_pose(obj)["position"]
         k = pick_bin_index()                                 # M275: the approach angle the full check passed for this stance
-        _, R0 = arm.pad_pose(data)
+        _, R0 = arm.pad_pose(sense())
         frac = cfg["grasp_height_frac"]
         height = world.object_height(obj)
         hg = b[2] + frac * height
         f = forward()
         # the one pick path (task_points.pick_waypoints, shared with the stance check): the robot's own heading and the approach angle k; the heights from the scene model
-        W = pick_waypoints(b[:2], hg, height, bench_top_z(model), plate_top_z(model, data), math.atan2(f[1], f[0]), k, cfg)
+        W = pick_waypoints(b[:2], hg, height, world.bench_top_z(), world.plate_top_z(), math.atan2(f[1], f[0]), k, cfg)
         a = np.array([W["approach"][0], W["approach"][1], 0.0])
         R = pad_rotation(a, R0[:, 0])
         S["ctx"]["z_rise_ref"] = float(b[2])
@@ -293,7 +308,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         """The waypoints of a place from where the arm and the held object are now."""
         b = world.object_pose(obj)["position"]
         hp = world.object_pose(dest)["position"]
-        p, R0 = arm.pad_pose(data)
+        p, R0 = arm.pad_pose(sense())
         a = forward()
         R = pad_rotation(a, R0[:, 0])
         off = p - b                                          # the pad centre relative to the beaker's bottom centre in the hand (measured now)
@@ -313,8 +328,15 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                 {"kind": "joints", "name": "HOME"}]
 
     def start(segment):
-        """Plans the segment's primitive from the world as it is now."""
+        """Plans the segment's primitive from the world as it is now: the step's own start (the orchestrator calls it once per step; the routine's re-attempts call _begin)."""
+        S["reattempts_left"] = int(ROUTINE_CFG["reattempt_max"])
+        S["reattempt_log"] = []
+        _begin(segment)
+
+    def _begin(segment):
+        """Plans the segment's primitive from the world as it is now (the start, and each re-attempt of the same step)."""
         prim = segment["primitive"]
+        S["seg"] = segment
         S.update(i=0, t0=None, error=None, events=[], started=True, still=None)
         S["ctx"]["primitive"] = prim
         S["ctx"]["task_text"] = {"group_description": segment.get("group_description"), "group_completion_criteria": segment.get("group_completion_criteria")}
@@ -327,25 +349,25 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             try:
                 S["ctx"]["approach_angles"] = task_approach_angles(segment)
             except ApproachAngleError as e:
-                fail(f"{prim}: approach angles {e.reason}: {e}")
+                fail(f"{prim}: approach angles {e.reason}: {e}", retry=False)
                 return
         if cfg["restart_from_commanded"]:                     # M195: the new skill continues from the ctrl that was applied on the previous tick, not from the measured joints (which lose the servo's holding offset under the beaker)
-            arm.q_cmd = np.asarray(data.ctrl[act_ids], float).copy()
+            arm.q_cmd = np.asarray(rs.commanded(data)[act_ids], float).copy()     # the robot's own last command
         else:
             S["q_prev"] = arm.q_cmd.copy() if cfg["skill_start_ramp"] else None      # M195: the command of the last tick, from which the ramp of the first tick of this skill starts
-            arm.reset(data)
+            arm.reset(sense())
         S["v_last"] = np.zeros(7)
         if prim == "pick":                                    # M222: a pick starts with nothing in the hand: the mass ramps to 0 through the ramp module, no abrupt clear
-            hmr.set_target(model, side, 0.0, data.time, S.get("tick", -1))
+            hmr.set_target(model, side, 0.0, rs.clock(data), S.get("tick", -1))
         try:
             if S["ctx"]["obj"] is None:
                 raise ValueError("the segment has no grounded object")
             S["steps"] = plan_pick(S["ctx"]["obj"]) if prim == "pick" else plan_place(S["ctx"]["obj"], ids["destination"]) if prim == "place" else None
         except Exception as e:                                # noqa: BLE001 - any planning failure ends the plan with its message
-            fail(f"{prim}: planning failed: {type(e).__name__}: {e}")
+            fail(f"{prim}: planning failed: {type(e).__name__}: {e}", retry=False)
             return
         if S["steps"] is None:
-            fail(f"unknown primitive {prim!r}")
+            fail(f"unknown primitive {prim!r}", retry=False)
         S["phase"] = S["steps"][0]["name"] if S["steps"] else "IDLE"
         print(f"[manipulation] {prim}: " + " -> ".join(s["name"] for s in S["steps"]))
 
@@ -367,7 +389,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         if no_weight and not L.get("noted"):
             L["noted"] = True
             print("[manipulation] place DOWN: no weight at the pick (M369): the load cue is off; the blocked cue judges the landing")
-        w = live_held_weight(model, data, gff_arm, side)
+        w = live_held_weight(model, sense(), gff_arm, side, rs.all_actuator_efforts(data))
         L["w"] = w
         win = [(tt, ww) for tt, ww in L.get("win", []) + [(t, w)] if t - tt <= cfg["landing_dwell_s"] + 0.02]   # the last landing_dwell_s of live loads (a window mean: the measured torque is noisy)
         L["win"] = win
@@ -376,7 +398,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         load_fire = (not no_weight) and cfg["landing_load_cue"] and full and mean_w <= (1.0 - cfg["landing_drop_frac"]) * L["w0"]
         if load_fire and L["t_load"] is None:
             L["t_load"] = t
-        pm = np.asarray(arm.pad_pose(data)[0], float)                  # the measured pad (the hand's position from the measured joints)
+        pm = np.asarray(arm.pad_pose(sense())[0], float)               # the measured pad (the hand's position from the measured joints)
         pz = float(pm[2])
         prev = L["prev"]
         vz = (pz - prev[1]) / (t - prev[0]) if prev is not None and t > prev[0] else 0.0
@@ -413,7 +435,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         if obj is None:
             return False
         bottom = float(world.object_pose(obj)["position"][2])                 # the beaker's body origin is its base
-        return bottom <= plate_top_z(model, data) + cfg["recovery_contact_margin_m"]
+        return bottom <= world.plate_top_z() + cfg["recovery_contact_margin_m"]
 
     def recover():
         """Begins the recovery of a failed step: the failing arm goes back to its zombie pose (the home pose), nothing else moves (the other arm is not commanded).
@@ -424,18 +446,18 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         failed_prim = S["ctx"].get("primitive")              # captured before this recovery overwrites the primitive (M279)
         S.update(i=0, t0=None, error=None, events=[], started=True, still=None)
         S["ctx"]["primitive"] = "recover"
-        arm.reset(data)
+        arm.reset(sense())
         S["v_last"] = np.zeros(7)
-        p, R0 = arm.pad_pose(data)
+        p, R0 = arm.pad_pose(sense())
         if failed_prim == "pick" and S["ctx"].get("obj") is not None and not S["ctx"].get("approach_angles"):
-            fail("recovery of the pick: approach angles missing or empty: the pick's list was not given (no forward fallback)")
+            fail("recovery of the pick: approach angles missing or empty: the pick's list was not given (no forward fallback)", retry=False)
             return
         if failed_prim == "pick" and S["ctx"].get("obj") is not None:
             # a failed pick backs out to the pick's own BACK point (task_points.pick_waypoints, the same point the check tests), along the pick's approach angle
             ob = world.object_pose(S["ctx"]["obj"])["position"]
             hg = ob[2] + cfg["grasp_height_frac"] * world.object_height(S["ctx"]["obj"])
             f = forward()
-            W = pick_waypoints(ob[:2], hg, world.object_height(S["ctx"]["obj"]), bench_top_z(model), plate_top_z(model, data), math.atan2(f[1], f[0]), pick_bin_index(), cfg)
+            W = pick_waypoints(ob[:2], hg, world.object_height(S["ctx"]["obj"]), world.bench_top_z(), world.plate_top_z(), math.atan2(f[1], f[0]), pick_bin_index(), cfg)
             a = np.array([W["approach"][0], W["approach"][1], 0.0])
             R = pad_rotation(a, R0[:, 0])
             back = np.array(W["back"], float)
@@ -444,7 +466,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                 try:
                     th = math.radians(float(choose_approach_angle(S["ctx"]["approach_angles"])))
                 except (ApproachAngleError, TypeError) as e:
-                    fail(f"recovery of the place: approach angles missing or empty: {e}")
+                    fail(f"recovery of the place: approach angles missing or empty: {e}", retry=False)
                     return
                 a = place_approach_xy(forward(), th)
             else:
@@ -475,7 +497,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
 
     def settled(t, dwell):
         """True once the arm's joints have been slower than the settle speed for `dwell` seconds (the shared test, M258)."""
-        done, S["still"] = settle_check(float(np.max(np.abs(data.qvel[arm.vadr]))), t, S["still"], cfg["settle_speed_rad_s"], dwell)
+        done, S["still"] = settle_check(float(np.max(np.abs(rs.joint_velocities(data, arm.vadr)))), t, S["still"], cfg["settle_speed_rad_s"], dwell)
         return done
 
     def step_inner(obs):
@@ -492,15 +514,15 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             S["t0"], S["still"] = t, None
             S["clock_last"], S["paused"] = t, 0.0          # 2026-12-01 (item 2): the step's own clock: time in which it is not stepped does not count against its deadlines
             if st["kind"] == "open" and st.get("reset_arm") and SCRIPT_RELEASE_FEEDBACK_CFG["enabled"]:      # M365 (amended 2026-12-01): the place's open and the recovery's open on a surface: the routine's command = the measured joints
-                q_new = release_feedback(arm, data)
+                q_new = release_feedback(arm, sense())
                 S["ramp_k"] = 10 ** 9          # no phase-start ramp for this snap: the next command is the measured joints exactly
                 print(f"[manipulation] release feedback (M365): the routine's command set to the measured joints at t={t:.2f} s ({len(q_new)} joints)")
             if st["kind"] == "move":
                 if cfg["restart_from_commanded"]:                   # M195: the reference starts where the command is (its pad pose), not at the measured pad pose
                     p0, R0 = commanded_pad_pose()
                 else:
-                    p0, R0 = arm.pad_pose(data)
-                T, dry = move_duration(arm, data, p0, R0, st["target"], st["R"], st["speed"], cfg, st["name"])
+                    p0, R0 = arm.pad_pose(sense())
+                T, dry = move_duration(arm, sense(), p0, R0, st["target"], st["R"], st["speed"], cfg, st["name"])
                 if dry is not None:
                     st["arc"], st["end"] = dry
                 st.update(p0=p0, slerp=Slerp([0.0, 1.0], Rotation.from_matrix([R0, st["R"]])), T=T)
@@ -531,16 +553,16 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             R_ref = st["slerp"](s).as_matrix()
             TRACE[side]["ref"] = p_ref.copy()
             PLAN_TRACE[side].update(p=p_ref.copy(), R=R_ref.copy())                             # logging only (M263)
-            p_now, R_now = arm.pad_pose(data)                          # the measured pad pose: what the arm really does under the beaker's weight
+            p_now, R_now = arm.pad_pose(sense())                       # the measured pad pose: what the arm really does under the beaker's weight
             dt = obs["timestep"] * obs["steps_per_frame"]
             TRACE[side]["meas"] = p_now.copy()
             TRACE[side]["rot_err_deg"] = float(np.degrees(np.linalg.norm(Rotation.from_matrix(R_ref @ R_now.T).as_rotvec())))
             try:
-                arm.step(data, p_ref, R_ref)                       # the sag correction is a layer in the control loop now (M262, src/sag_layer.py)
+                arm.step(sense(), p_ref, R_ref)                    # the sag correction is a layer in the control loop now (M262, src/sag_layer.py)
             except mink.NoSolutionFound:
                 fail(f"{st['name']}: mink found no solution (joint limits or collision avoidance leave no motion)")
                 return None
-            p, R = arm.pad_pose(data)
+            p, R = arm.pad_pose(sense())
             err = float(np.linalg.norm(p - st["target"]))
             TRACE[side]["err"] = err
             ang = float(np.linalg.norm(Rotation.from_matrix(R.T @ st["R"]).as_rotvec()))
@@ -584,7 +606,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         elif kind == "joints":
             u = min(el / st["T"], 1.0)
             arm.q_cmd = st["q0"] + (home_q - st["q0"]) * min_jerk(u)
-            err = float(np.max(np.abs(data.qpos[arm.qadr] - home_q)))
+            err = float(np.max(np.abs(sense().qpos[arm.qadr] - home_q)))
             if u >= 1.0 and err < 0.02 and settled(t, cfg["settle_dwell_s"]):
                 advance = True
             elif el > cfg["timeout_factor"] * st["T"] + cfg["timeout_extra_s"]:
@@ -597,7 +619,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             # (src/open_catch.py), which catches this open when the hand is holding. Nothing about the ramp is set here.
             S["grip"] = {"position": 0.0, "max_force": float(force)} if closing else open_g
             out = command()
-            travel, speed = float(data.qpos[fq]), abs(float(data.qvel[fv]))
+            travel, speed = rs.joint_angle(data, fq), abs(rs.joint_velocity(data, fv))     # sensed finger travel and speed
             done_stalled, S["still"] = stall_done(travel, speed, S["still"], t, closing, cfg, open_g)     # the open event needs the open position reached (design plan 8 D4), not only fingers at rest
             if el >= cfg["close_min_s"] and done_stalled:
                 if closing:
@@ -628,6 +650,10 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         simply left on for the N ticks. N = ceil(phase_start_ramp_s / dt); 0 s turns the ramp off."""
         dt = obs["timestep"] * obs["steps_per_frame"]                              # the control tick length (s)
         S["tick"] = obs["tick"]                                                     # the tick number, for the ramp's messages (M219)
+        # holding: the robot's own finger rule (obs["holding"], from src/holding.py through the control loop), never contacts: the world model's held_by follows it
+        world.set_held(side, S["ctx"].get("obj") if (obs.get("holding") or {}).get(side) else None)
+        if S.get("resume_segment") is not None and S["i"] >= len(S["steps"]) and S["error"] is None:
+            _begin(S.pop("resume_segment"))                        # the re-attempt: the same primitive, planned again from the world as it is now (fail() put the recovery in front)
         q_before = arm.q_cmd.copy()
         if S.get("q_prev") is not None:                            # first tick after arm.reset at a skill start: the ramp runs from the last command, so the snap to the measured joints is spread over the ramp
             q_before, S["q_prev"] = S["q_prev"], None
@@ -658,7 +684,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         """What the skill that just ended left behind, for the log (not part of any check): after a place the arm's return to home; nothing for a pick (it ends holding at the carry height)."""
         if S["ctx"].get("primitive") != "place":
             return None
-        err = float(np.max(np.abs(data.qpos[arm.qadr] - home_q)))
+        err = float(np.max(np.abs(sense().qpos[arm.qadr] - home_q)))
         return {"primitive": "place", "at_home": bool(err < 0.02), "max_joint_error_rad": err}
 
     def pop_events():
@@ -669,58 +695,12 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         """M369 (2026-12-01): the loop's weighing pause ends. The routine's own command becomes the arm's measured joints (the M365 mechanism, release_feedback), with no phase-start ramp, so the next command starts from the real arm."""
         if side_ != side:
             return
-        release_feedback(arm, data)
+        release_feedback(arm, sense())
         S["ramp_k"] = 10 ** 9
-        print(f"[manipulation] weighing pause ended (M369): the routine's command set to the measured joints at t={data.time:.2f} s")
+        print(f"[manipulation] weighing pause ended (M369): the routine's command set to the measured joints at t={rs.clock(data):.2f} s")
 
     return {"name": "scripted manipulation", "start": start, "step": step, "done": done, "plan": lambda: S["steps"], "error": lambda: S["error"], "phase": lambda: S["phase"], "events": pop_events,
-            "resume": lambda: None, "weigh_resume": weigh_resume, "report": lambda: {"steps_done": S["i"], "error": S["error"], "task_text": S["ctx"].get("task_text"), "lift_rise_m": S["ctx"].get("lift_rise_m")}, "end_report": end_report, "recover": recover, "side": side, "pad_pose": lambda: arm.pad_pose(data), "arm": arm, "state": S}
+            "check_failed": check_failed, "reattempts": lambda: list(S["reattempt_log"]),
+            "resume": lambda: None, "weigh_resume": weigh_resume, "report": lambda: {"steps_done": S["i"], "error": S["error"], "task_text": S["ctx"].get("task_text"), "lift_rise_m": S["ctx"].get("lift_rise_m")}, "end_report": end_report, "recover": recover, "side": side, "pad_pose": lambda: arm.pad_pose(sense()), "arm": arm, "state": S}
 
 
-# ----------------------------------------------------------------------------------------------------------
-# Completion checker: sim ground truth
-# ----------------------------------------------------------------------------------------------------------
-def make_oracle_checker(model, data, world, pad_pose, side="left", task_cfg=TASK_CFG, success_cfg=SUCCESS_CFG, cfg=PICK_PLACE_CFG):
-    """Builds the completion checker that reads the simulator's true state (the VLM checker replaces it; design plan 8 D4 item 1).
-
-    Args:
-        model (mujoco.MjModel): The task model.
-        data (mujoco.MjData): The live state.
-        world (WorldModel): The world model.
-        pad_pose (callable): () -> (position, rotation) of the gripper's pad centre.
-        side (str): The gripper's arm. Defaults to "left".
-        task_cfg (dict): TASK_CFG, for the open finger travel. Defaults to it.
-        success_cfg (dict): SUCCESS_CFG for the on-the-hotplate check. Defaults to it.
-        cfg (dict): PICK_PLACE_CFG. Defaults to it.
-
-    Returns:
-        dict: {"name": "sim oracle", "check": check(segment, event, obs) -> {"passed", "reason", "details"}}. A pick is checked as "the beaker is held": the fingers stalled
-        between the closed and the open travel and the beaker's middle within 2 cm of the pad centre; a place as "standing on the hotplate and the gripper open": the success
-        check's footprint, height and upright tests (not the at-rest one: the check runs at the moment of the release) and the fingers open.
-    """
-    f1 = arm_ids(model, side)["finger_jnt"][0]
-    fq = int(model.jnt_qposadr[f1])
-    open_g = task_cfg.get("finger_open", 0.044)
-
-    def check(segment, event, obs, decides=False):
-        travel = float(data.qpos[fq])
-        if segment["primitive"] == "pick":
-            obj = segment["grounded"]["manipulated"]
-            b = world.object_pose(obj)["position"].copy()
-            b[2] += 0.5 * world.object_height(obj)
-            p, _ = pad_pose()
-            d = float(np.linalg.norm(b - p))
-            lo, hi = cfg["held_travel_range_m"]
-            ok = lo <= travel <= hi and d < 0.02
-            return {"passed": bool(ok), "reason": "" if ok else f"the beaker is not held: finger travel {1000 * travel:.1f} mm, beaker {1000 * d:.0f} mm from the pad centre",
-                    "details": {"finger_travel_m": travel, "beaker_to_pad_m": d}}
-        ok_fp, diag = check_success(model, data, success_cfg)
-        on_plate = all(diag[k]["ok"] for k in ("a_xy_in_footprint", "b_height", "c_upright"))
-        opened = travel >= open_g - 0.003
-        ok = on_plate and opened
-        why = [] if on_plate else [f"the beaker is not standing on the hotplate ({ {k: v for k, v in diag.items() if not v['ok']} })"]
-        if not opened:
-            why.append(f"the gripper is not open (finger travel {1000 * travel:.1f} mm)")
-        return {"passed": bool(ok), "reason": "; ".join(why), "details": {"finger_travel_m": travel, "success_diag": diag}}
-
-    return {"name": "sim oracle", "check": check}

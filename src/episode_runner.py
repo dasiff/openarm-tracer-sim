@@ -231,6 +231,7 @@ def run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hando
             loop["stop"](R["outcome"].lower())
         elif R["handoff_time"] is not None:
             if R["success_time"] is None:
+                # ORACLE: test harness ends the episode early on success; the robot decides nothing from it
                 ok, diag = task["check_success"](model, data)
                 R["diag"] = diag
                 if ok:

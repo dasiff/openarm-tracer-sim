@@ -189,20 +189,12 @@ def make_grounder(world, search=None, operator=None, side="left"):
             resolved[role] = found[0]
             note("resolved", phrase=phrase, role=role, entry=found[0].id)
         man, dest = resolved.get("manipulated"), resolved.get("destination")
-        if prim == "pick":
-            if man is None:
-                return fail("the pick step names no object to pick up")
-            if man.properties.get("held_by") is not None:
-                return fail(f"{man.id} is already held by the {man.properties['held_by']} hand")
-            hand = world.held_by(side)
-            if hand:
-                return fail(f"the {side} hand is not empty: it holds {', '.join(e.id for e in hand)}")
-        elif prim == "place":
-            if man is None or dest is None:
-                return fail("the place step needs an object (manipulated) and a surface (destination)")
-            if man.properties.get("held_by") != side:
-                hand = world.held_by(side)
-                return fail(f"the object to place ({man.id}) is not the one in the {side} hand (the hand holds {', '.join(e.id for e in hand) if hand else 'nothing'})")
+        # No precondition checks on the hand (DECIDED 2026-12-02, Part 4: the paper's steps run as written): a pick runs even if the hand is full and a place runs even
+        # if the hand is empty; the routine attempts it, and the check decides. Only the names are checked here.
+        if prim == "pick" and man is None:
+            return fail("the pick step names no object to pick up")
+        if prim == "place" and (man is None or dest is None):
+            return fail("the place step needs an object (manipulated) and a surface (destination)")
         return {"state": "resolved", "resolved": resolved}
 
     def advance(value=None):

@@ -534,8 +534,15 @@ LLM_CFG = {
 # The orchestrator's failure handling (design plan 8 D4 item 2; docs/mpvi_decisions.md). A failed manipulation step is retried (the failing arm returns to its zombie pose, the world model is refreshed,
 # the objects are grounded again, the skill runs again), then the operator is asked, or in an unattended run the plan stops.
 ORCH_CFG = {
-    "retry_max": 1,                        # count: retries of a failed manipulation step before the operator is asked (or the plan stops); 1 because a second identical try rarely changes a failure the first one had, and each retry costs a full skill (row M026) [row M026]
-    "knocked_over_deg": 30.0,              # degrees: the manipulated object's up axis (world model) this far from vertical counts as knocked over and is not retried; between the success check's upright limit (15) and the angle at which the beaker tips (49.5), my choice (row M029) [row M029]
+    # The orchestrator never retries (DECIDED 2026-12-02, David, Part 4: VLA-like steps). A manipulation step is handed to the scripted routine, which works until the
+    # completion check says done or the step's time limit runs out. Nothing here retries.
+    "manip_time_limit_s": 48.0,            # seconds of sim time: the time limit of one manipulation step (its re-attempts included). PROVISIONAL (row M413): 3 x the longer of the measured pick (15.77 s) and place (11.56 s) of the run in data/logs/aa62 (2026-12-03 19:29, one sample), rounded up to a whole second. Re-measure when the routine changes. None = not set: the orchestrator refuses to run a manipulation step without it. Re-set from the pick/place durations of the 30-layout run (David, Dec 3: keep 48.0 s until then).
+    "operator_on_failure": False,          # True: a failed manipulation step asks the operator (skip or abort). False (default, DECIDED 2026-12-02): the failed step is marked failed with its reason and the plan goes on (row M414)
+    "knocked_over_deg": 30.0,              # degrees: the manipulated object's up axis (world model) this far from vertical is logged as "knocked over" in the failure log (a labelled stand-in: it blocks nothing). Between the success check's upright limit (15) and the angle at which the beaker tips (49.5), my choice (row M029, meaning changed by M414)
+}
+
+ROUTINE_CFG = {
+    "reattempt_max": 1,                    # count: re-attempts of a failed pick or place INSIDE the scripted routine (the VLA stand-in re-grasps on its own) before it gives up. 1 = the value the orchestrator's retry_max had (row M410)
 }
 
 # The full check (src/full_check.py): the slow checks on a stance candidate, sped up in the overnight queue of 2026-10-22 (decisions-log M130 to M140; navigation proposal 12.7).

@@ -139,10 +139,27 @@ def as_placed(obj: WorldObject) -> PlacedShape:
                     allowed_contact=obj.allowed_contact, work_surface=obj.work_surface, exempt_arms=obj.exempt_arms)
 
 
+def _cylinder_pair_gap(a: PlacedShape, b: PlacedShape):
+    """M427 (task aa62, Part 4, DECIDED): a cylinder against a cylinder, through each cylinder's enclosing capsule: the radius is the cylinder's, the
+    segment is its axis (from the centre minus to the centre plus the half height). The capsule holds the cylinder, so the distance between the two
+    capsules is never more than the distance between the cylinders: the gap is a safe (lower) bound. It is conservative by up to 2 r along the axis
+    (the capsule's round ends reach r past the flat ends). Returns (gap, point on a, point on b, push: moves a away from b)."""
+    def capsule_of(s: PlacedShape):
+        ax = np.asarray(s.rot, float)[:, 2]
+        h = float(s.half[2])
+        c = np.asarray(s.centre, float)
+        return c - h * ax, c + h * ax, float(s.r)
+
+    a0, a1, ra = capsule_of(a)
+    b0, b1, rb = capsule_of(b)
+    c = capsule_capsule(a0, a1, ra, b0, b1, rb)
+    return c.gap, c.point_a, c.point_b, c.push
+
+
 def _cylinder_gap(a: PlacedShape, b: PlacedShape):
     """Phase D fix 4: a flat-ended cylinder against a capsule or a box: (gap, point on a, point on b, push: moves a away from b)."""
     if a.kind == "cylinder" and b.kind == "cylinder":
-        raise ValueError("cylinder against cylinder is not a checked pair (one cylinder object in the world)")
+        return _cylinder_pair_gap(a, b)                        # M427 (Part 4): the enclosing capsules (was: "not a checked pair", an error that held the arm)
     cyl, oth = (a, b) if a.kind == "cylinder" else (b, a)
     if oth.kind == "capsule":
         c = cylinder_capsule(cyl.centre, cyl.rot, cyl.r, cyl.half[2], oth.a, oth.b, oth.r)     # push: moves the capsule away

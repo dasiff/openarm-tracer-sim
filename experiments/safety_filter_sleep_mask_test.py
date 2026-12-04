@@ -58,6 +58,7 @@ def main():
 
     T._Tick.__init__ = spy
     errors = []
+    steps = [0]                                       # steps that ran without an exception
     state = {"last": np.array(HOME, float)}
 
     def run(world, n, label):
@@ -71,6 +72,7 @@ def main():
                 errors.append(f"{label} tick {k}: {type(exc).__name__}: {exc}")
                 return
             state["last"] = np.asarray(filtered if filtered is not None else raw, float)
+            steps[0] += 1
 
     def table_len_after(world, n, label):
         before = len(seen)
@@ -87,12 +89,12 @@ def main():
 
     check("a the exemption changes the pair table (the scenario is the real one)", base is not None and changed is not None and base != changed,
           f"table {base} pairs without the exemption, {changed} with it")
-    check("b no exception in any tick (exemption on, then off)", not errors, "; ".join(errors[:2]) or "all 18 ticks")
+    check("b no exception in any step (exemption on, then off)", not errors, "; ".join(errors[:2]) or f"all {steps[0]} steps ran")
     bad = [(i, m, t) for i, (m, t) in enumerate(seen) if m is not None and m != t]
     check("c the sleep mask has the table's length on every tick", not bad,
           f"{len(bad)} tick(s) mismatched" + (f", first at tick {bad[0][0]}: mask {bad[0][1]} vs table {bad[0][2]}" if bad else ""))
     in_use = sum(1 for m, _ in seen if m is not None)
-    check("d the sleep mask was in use in some ticks", in_use > 0, f"{in_use} of {len(seen)} ticks with a mask")
+    check("d the sleep mask was in use in some ticks", in_use > 0, f"{in_use} of {len(seen)} filter-tick builds had a mask (of {steps[0]} steps)")
     check("e the table returns to its first length when the exemption is removed", back == base, f"{back} vs {base}")
 
 

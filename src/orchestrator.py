@@ -91,7 +91,7 @@ def make_orchestrator(plan, modules, cfg=None):
     if any(s["type"] == "manipulation" for s in steps) and "grounder" not in modules:
         raise ValueError("a plan with manipulation segments needs modules['grounder']")
     if any(s["type"] == "manipulation" for s in steps) and cfg.get("manip_time_limit_s") is None:
-        raise ValueError("ORCH_CFG manip_time_limit_s is not set: a manipulation step needs its time limit (set from the measured durations, row M413)")
+        raise ValueError("ORCH_CFG manip_time_limit_s is not set: a manipulation step needs its time limit (set from the measured durations, row M423)")
     n = len(steps)
     S = {"steps": steps, "status": ["pending"] * n, "index": 0, "finished": False, "failure": None, "log": [], "verdicts": [], "grounded": [], "instructions": [], "monitors": [], "skill_end": [], "tick_events": [], "attempt": [1] * len(steps), "attempts": [], "pipeline_problems": [], "last_check": None, "operator": [], "skipped": [], "asking": None, "cur": None, "started": False, "t": 0.0,
          "handoff": not any(s["type"] == "navigation" for s in steps), "failed_steps": [], "failure_log": [], "step_t0": 0.0}

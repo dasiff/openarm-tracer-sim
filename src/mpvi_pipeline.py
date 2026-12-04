@@ -94,7 +94,7 @@ def make_pipeline_task(plan=BEAKER_ON_HOTPLATE_PLAN, task_cfg=TASK_CFG, staging_
         if module_hook is not None:
             modules = module_hook(modules, model, data)
         orch = make_orchestrator(tagged, modules, orch_cfg)
-        built.update(monitors=monitors, orchestrator=orch, navigation=nav, manipulation=manip, checker=checker, world=world, grounder=grounder, checker_label=checker_label)   # ORACLE stands in for the VLM completion checker (M412): the label is kept with the pipeline
+        built.update(monitors=monitors, orchestrator=orch, navigation=nav, manipulation=manip, checker=checker, world=world, grounder=grounder, checker_label=checker_label)   # ORACLE stands in for the VLM completion checker (M422): the label is kept with the pipeline
         return orch
 
     base_check = task["check_success"]

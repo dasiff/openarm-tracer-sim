@@ -1107,3 +1107,6 @@ PLAN (commit per part): P1 render default on a scratch scene (M425) | P2 ray dia
 CURRENT: P1 (reading and editing src/stance_checks.py, src/full_check.py, src/task_config.py).
 RUNNING 13:43 tmux aa62t: transit_clearance_test with the furniture change (WIP commit), log data/logs/aa62/transit_p3_20261204_1343.log; pair counts data/logs/aa62/furniture_pairs_transit_p3.json. Baseline recording: data/safety_filter/plugin_runs/run_20261204_125322.npz (13:05, pre-change).
 DONE so far this task: P1 c9256ca (render default, verified 106 rows identical); P2 diagnosis data/logs/aa62/diag_ray.json (read-only, no commit).
+DONE 13:53 (task aa62 pm): P1 c9256ca (+1c239a3 guard); P2 read-only diag data/logs/aa62/diag_ray.json; P3 code 1a81ade, row e67d81b; P4 f3b8a3d (touch + test passes); P5 b74db7c; P6 5f01120.
+TRANSIT with P3 only (run_20261204_134644.npz vs baseline run_20261204_125322.npz): 0 of 4646 ticks differ; FILTER_ERROR 364 both (the cylinder pair, fixed in P4); furniture pairs in the first table 290 (max 300).
+RUNNING: tmux aa62q queue_final.sh (transit P3+P4, mpvi, forced, stance 811929025 + 3007079506), log data/logs/aa62/queue_final_*.txt.

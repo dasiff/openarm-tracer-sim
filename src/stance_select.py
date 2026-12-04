@@ -29,7 +29,6 @@ import copy
 import math
 import time
 
-import mujoco
 import numpy as np
 from pathlib import Path
 
@@ -89,11 +88,13 @@ class StanceContext:
         self.yaw = float(task_cfg["staging_yaw"])
         self.cams = bs.camera_poses(model, bs.pedestal_commands(cfg), chk=self.chk, ref_stance=(*task_cfg["staging_xy"], self.yaw), cache_dir=cfg["cache_dir"])
         self.maps = {k: v for k, v in maps.items() if k[0] == cfg["arm"]}
-        furn = FurnitureMap.from_model(model, mujoco.MjData(model), exclude_bodies=("task_beaker",))
-        self.furniture = furn
+        from src.scratch_state import scratch_state
         from src.world_model import SimGroundTruthSource, WorldModel
         self.world = WorldModel([SimGroundTruthSource(model, data, task_cfg)])      # the object positions of this scene, read from the simulator (M266)
         self.world.refresh(data.time)
+        # the loose furniture at the world model's poses (four-doors rule: a scratch state from the world model, not a blank MjData at the scene file's pose)
+        furn = FurnitureMap.from_model(model, scratch_state(model, self.world, {}), exclude_bodies=("task_beaker",))
+        self.furniture = furn
         hcm = HomeClearanceMap(model, data, self.chk, np.array(self.world.object_pose("beaker")["position"][:2], float), robot_geometry=self.rg, slack=0.0)
         self.home_clear = hcm.clear_mask
         self.hcm = hcm
@@ -445,6 +446,10 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
             return out
         world = WorldModel([SimGroundTruthSource(fc.model, fc.scene_data, task_cfg)])
         world.refresh(fc.scene_data.time)
+        from src.robot_sensors import joint_angles                                  # door 1: the robot's sensed joints
+        from src.scratch_state import robot_joint_addresses
+        _addr = list(robot_joint_addresses(fc.model).keys())
+        sensed_q = dict(zip(_addr, joint_angles(fc.scene_data, _addr)))             # the full check's scene starts from these joints and the world model (four-doors rule)
         obstacles = obstacles_from_model(fc.model, fc.scene_data)                      # the scene's static geoms (walls, furniture, legs)
         tops = furniture_tops(obstacles)                                              # M300: floor-standing rectangular tops
         usable = usable_segments(tops, obstacles, base_length(fc.model, fc.scene_data))   # the open parts of their edges (the strip out from each edge, as deep as the base is long)
@@ -491,7 +496,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
             capture["stance"], capture["solves"] = tuple(stance), []
             from src.full_check import derived_check_seed
             chk_seed = derived_check_seed(seed_s, n) if FULLCHECK_CFG["seed_from_sampler"] else None      # 2026-12-02 (item 1a): from the sampler's seed and the candidate's number
-            r = fc.check(stance, points_at_heading(pts, stance[2]), seed=chk_seed)           # M300: the place's back-off point turns with the stance's heading (not the staging yaw)
+            r = fc.check(stance, points_at_heading(pts, stance[2]), world=world, robot_q=sensed_q, seed=chk_seed)           # M300: the place's back-off point turns with the stance's heading (not the staging yaw)
             results.append(r)
             logger.end_check(n, "full_check", r["ok"], r.get("reason", ""), clocks(), seed=r.get("seed"))
             logger.add_solutions(n, capture["solves"])
@@ -524,7 +529,8 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         path_stats = {"checked": 0, "passed": 0}
         if path_back is not None:
             from src.furniture_map import FurnitureMap
-            furn_path = FurnitureMap.from_model(fc.model, mujoco.MjData(fc.model), exclude_bodies=("task_beaker",))
+            from src.scratch_state import scratch_state
+            furn_path = FurnitureMap.from_model(fc.model, scratch_state(fc.model, world, {}), exclude_bodies=("task_beaker",))   # the world model's poses (four-doors rule)
             rg_path = robot_geometry(fc.model)
 
             def path_in_clear(stance):

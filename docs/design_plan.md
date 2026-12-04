@@ -108,6 +108,8 @@ Built once per arm and approach direction, saved.
 
 Fast queries, no brute-force floor search.
 
+Status: a stance choice that uses an approximate world model is decided and not built; see section 17 (rows M403 to M414). The finder described here is what runs until then.
+
 - Inputs: task points (the sampled skill path points), each labeled left / right / either (either prefers both), optional required approach direction; furniture map in two layers (base height and arm height), built from the scene geometry; the room walls get collision in the scene (they have none now). [DECIDED 2026-10-16] The VLA chooses the hand itself (prompts do not name the arm), so a skill's points are normally labeled "either"; "left" or "right" only when the arm is fixed (Phase A is left only). The output includes each arm's reach score for each point at each stance, because the demo generator picks the arm from it (§5).
 - For each pedestal height and robot heading (every 5 deg): take each point's required map's horizontal cross-section at the point's height, flip it around the point, overlap all flipped outlines; subtract furniture enlarged by the robot footprint at that heading.
 - Heading robustness: intersect with the regions at neighboring headings (+/-1 deg).
@@ -873,3 +875,64 @@ Status: tool BUILT and run on branch safety-filter-speed, not pushed; the list i
 - **SF-79**: The lever-arm bound formula and the centre value; assumptions (hinges and slides, rigid shapes, joint values inside the limits).
 
 Torso-dependent extension [ABANDONED 2026-11-16, branch safety-filter-dnc]: the torso labels, the run-time torso guard and their self-check were removed; the 219 pairs are merged without any torso field (tools/build_never_close.py, never_close_pairs).
+
+## 17. Stance selection with an approximate world model [DECIDED 2026-12-03, NOT BUILT; all numbers PROVISIONAL]
+
+Status: decided as a design on 2026-12-03; nothing is built. Decision rows M403 to M414 are in [docs/mpvi_decisions.md](mpvi_decisions.md). The current stance finder (§3.4: reach maps, quick search, full check, trial run) stays exactly as it is until this is built. Every number here is provisional and is to be tuned after the first runs.
+
+### 17.1 Goal (M403)
+
+On the real robot the world model is approximate: "the beaker is here, give or take a few cm". The error is larger from afar and smaller up close. So the robot chooses a stance from afar, and keeps adjusting it as it approaches and the model sharpens. That needs a cheap stance score that can be re-run every time the world model updates.
+
+### 17.2 Design approach (M404)
+
+The score is built from geometry first, and every term has a physical reason. The 30-layout run data is used afterwards only to find holes in the geometry (17.8). It is not used to fit the score.
+
+### 17.3 Geometric score, per move and per candidate stance (M405 to M407)
+
+A stance is a base position, a heading and a pedestal height. Together they place each arm's shoulder. Each arm has its own reach shell. The right arm's shell is the mirror of the left's, and the fitted reach formula is a fitted version of that shell. Which arm does each move comes from the initial LLM planning call.
+
+- a. Reach (M405): the move's target (grasp, place or hold) sits in the comfortable middle of its arm's shell, away from the inner and outer limits.
+- b. Wrist consistency (M405): consecutive targets of the same arm sit at similar angles from its shoulder, so the arm does not reach one way and then another.
+- c. Approach corridor (M406): the line the hand comes in along, about one hand wide, is clear of other objects and the bench edge.
+- d. Load (M406): held weight times horizontal distance from the shoulder stays small. This guards against sag and low-pedestal stalls.
+- e. Base room (M406): the base outline is clear of bench legs, fixtures and furniture by the safety margin.
+- f. Camera (M406): the line from the torso camera to each target is clear and inside the field of view (ray occlusion method).
+- g. Two arms (M407): no crossing (the left arm's targets sit left of the right arm's, seen from the robot). Held objects count as part of the holding arm for the other arm's corridors and the camera lines. With both hands out, arm-to-arm distance stays above the arm-to-arm limit. Handover points lie inside both shells. The idle arm's parking spot is clear of the working arm's corridors.
+
+### 17.4 Per-move awkwardness (M408)
+
+Each move gets an awkwardness cost at a given stance. The reach term is 1/score minus 1, which is steep: 0.11 at a score of 0.9, 1.0 at 0.5, 1.86 at 0.35. The other terms in 17.3 add to the same per-move cost. A move scoring below 0.3 rules the stance out. A group's stance is the one with the lowest total awkwardness over its moves. It is not the stance whose weakest move is best.
+
+### 17.5 Uncertainty (M409)
+
+If an object's position is uncertain by sigma: the comfortable middle of the shell shrinks inward by sigma; corridors and lines of sight widen by sigma; objects grow by sigma. Far away and unsure, only stances with room to spare score well. Up close, tighter stances open up.
+
+### 17.6 Grouping moves into stances (M410)
+
+- Default: reposition for every atomic move. Consecutive moves that one stance can serve are merged, and the reposition between them becomes a null move.
+- The move order is fixed by the plan. In a lab the robot cannot reorder moves.
+- Groups are chosen by a dynamic-programming search over all ways to cut the ordered move list. Total cost = the sum of reposition costs at the cuts + comfort weight (2) times the total awkwardness of each group. A group no stance can serve costs infinity.
+- Reposition cost: empty hands 1; carrying 3 (later: per object, for example a full beaker of liquid costs more); plus a distance term (the distance between the two groups' best stances), higher when carrying. The per-metre value is NOT SET (M414).
+- Grouping and scoring are re-run as the world model sharpens on approach. Groups may split or merge.
+- Worked example: 1 left picks the beaker; 2 left places the beaker on the hotplate; 3 right picks the thermometer; 4 right puts the thermometer in the beaker. A greedy search cuts [1-3][4] and drives while carrying the thermometer (cost 3). The search cuts [1-2][3-4] and drives empty-handed, since after move 2 both hands are empty (cost 1).
+
+### 17.7 Driving in and the commit gate (M411, M412)
+
+- From afar, choose a stance. At each world-model update, re-score the current stance and its neighbourhood. Switch only if a new stance scores clearly better, about 10 percent (PROVISIONAL), so the goal does not jitter (M411).
+- At a commit point, run the exact full check and the trial run once on the chosen stance. If it fails, take the next-best nearby stance (M412).
+- When to commit (a fixed distance from the target, or world-model error below a set size) is OPEN (M414).
+
+### 17.8 Data check: finding holes (M413)
+
+- Score the stances recorded by the 30-layout run offline with the geometric score. Compare with their exact-check pass or fail and their rejection reasons.
+- A failure that is common among high-scoring stances points to a hole in the geometry. Add or fix a term only for those.
+- Failure kinds the score may miss; the commit gate must catch them: motion between points (stalls in between); the hand bumping nearby objects; loaded-arm sag; safety-filter interference; holes in the real reach map that the smooth formula hides; the drive in past the bench legs; the other arm.
+- This check depends on the stance search's rejection-record files. The write_record crash was fixed on main in c330531 (2026-12-03). Whether the 30-layout run recorded every candidate is being checked in [the 30-layout diagnosis](../reports/20261204_0410_layouts30_diagnosis.md).
+
+### 17.9 Open items (M414)
+
+1. Commit point (17.7).
+2. Per-metre distance cost in the reposition cost (17.6).
+3. Whether the world model gets a noise setting (true position plus random error, with its size reported), for testing this before perception exists.
+4. Per-object carrying cost (17.6).

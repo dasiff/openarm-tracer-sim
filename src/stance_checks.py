@@ -202,6 +202,7 @@ class StanceChecks:
         self.ft = np.zeros(6)
         self.meter = None
         self.ray_world = None                       # the world model over this check's scratch scene (the ray occlusion test; built on first use)
+        self.extra_boxes = []                       # the unknown objects of the table (boxes from their outlines; set by the full check's set_objects): occluders of the ray test
 
     def place(self, stance):
         """Puts the robot at a stance with both arms at home, the fingers open (kinematics only).
@@ -333,7 +334,7 @@ class StanceChecks:
         infl = OCCLUSION_RAY_CFG["inflate_mm"] / 1000.0
         out = {"arm_frac": None, "hand_frac": None}
         for name, shape in inp["targets"].items():
-            others = [o for k, o in inp["objects"].items() if k != name] + inp["robot"] + inp["fixtures"]
+            others = [o for k, o in inp["objects"].items() if k != name] + inp["robot"] + inp["fixtures"] + list(self.extra_boxes)
             r = ro.visible_fraction(shape, others, inp["camera"], OCCLUSION_RAY_CFG["points"], infl)
             out[f"{name}_visible_frac"] = r["fraction"]
             out[f"{name}_hidden_frac"] = 1.0 - r["fraction"]

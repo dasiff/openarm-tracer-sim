@@ -358,6 +358,13 @@ class FullCheck:
                 m.geom_pos[g], m.geom_size[g], m.geom_rgba[g, 3] = SLOT_PARK, [0.01, 0.01, 0.01], 0.0
             m.geom_rbound[g] = float(np.linalg.norm(m.geom_size[g]))
         self.objects = list(objects)
+        self.chk.extra_boxes = []                                   # the unknown objects as occluders of the ray test: a box from each outline and height range
+        for o in self.objects:
+            xy = np.asarray(o["outline"], float)
+            z0, z1 = o["height_range"]
+            lo, hi = xy.min(axis=0), xy.max(axis=0)
+            self.chk.extra_boxes.append({"kind": "box", "centre": np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (z0 + z1) / 2]),
+                                         "R": np.eye(3), "half": np.array([(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (z1 - z0) / 2])})
 
     def _key(self, stance, points, objects, approach_bin):
         h = hashlib.sha256()

@@ -60,6 +60,7 @@ def world_and_q(run):
     from src.robot_sensors import joint_angles
     from src.scratch_state import robot_joint_addresses
     from src.world_model import SimGroundTruthSource, WorldModel
+    mujoco.mj_forward(run.model, run.data)                  # the world model reads the sites: the kinematics must be current
     w = WorldModel([SimGroundTruthSource(run.model, run.data, TASK_CFG)])
     w.refresh(run.data.time)
     addr = list(robot_joint_addresses(run.model).keys())
@@ -144,7 +145,7 @@ def main():
     fc2_cfg = {**FULLCHECK_CFG, "ik_flip_rad": 0.9}
     old = fc.cfg
     fc.cfg = fc2_cfg
-    r4 = fc.check(A, pts, source_data=None)
+    r4 = fc.check(A, pts)
     fc.cfg = old
     check("a changed setting is rechecked", not r4["cached"] and r4["key"] != r2["key"])
     run.data.qpos[fc.model.joint("task_beaker_free").qposadr[0] + 1] -= 0.01
@@ -154,7 +155,7 @@ def main():
     del run
     gc.collect()
     near_arms = {"id": "u0", "outline": [[0.96, 0.78], [1.04, 0.78], [1.04, 0.86], [0.96, 0.86]], "height_range": (0.96, 1.10)}      # on the bench in front of the beaker, near the arms at home
-    ro = fc.check(A, pts, objects=[near_arms], source_data=None)
+    ro = fc.check(A, pts, objects=[near_arms])
     check("an object near the arms at home is not answered from the memory and fails the zombie pose clearance (R2i)", not ro["cached"] and ro["key"] != rA["key"] and not ro["ok"] and "home_clearance" in ro["failed"]
           and "fc_slot" in ro["reason"], ro["reason"][:150])
     blocker = {"id": "u1", "outline": [[0.97, 0.74], [1.03, 0.74], [1.03, 0.78], [0.97, 0.78]], "height_range": (0.96, 1.10)}      # in the hand's way to the beaker
@@ -203,7 +204,7 @@ def main():
     check("control: with the box's collision switched off the same points pass (the box is the cause)", all(r["ok"] for r in off.values()), f"{ {k: r['failed'] for k, r in off.items()} }")
     r_c = fc.check(A, pt(box_c), use_cache=False)
     check("a pad point exactly at the box's centre passes (the open fingers straddle the 25 mm box: no arm part is inside it)", r_c["ok"], f"{r_c['failed']}")
-    rr = fc.check(A, pts, objects=[], source_data=None)
+    rr = fc.check(A, pts, objects=[])
     check("with the objects removed again the answer is the first one (memory)", rr["cached"] and rr["ok"])
 
     print("\n5. the IK path check")

@@ -268,7 +268,10 @@ def spawn_and_settle(sim, cfg=TASK_CFG):
 # ----------------------------------------------------------------------------------------------------------
 # ORACLE: test harness ends the episode early on success; the robot decides nothing from it
 def check_success(model, data, cfg=SUCCESS_CFG):
-    """Checks whether the beaker is standing on the hotplate top and at rest.
+    """ORACLE: checks whether the beaker is standing on the hotplate top and at rest (the judge of the episode, and the place verdict of
+    the oracle door, which the orchestrator acts on: a robot decision input, left here; task aa62 Part 4).
+
+    Checks whether the beaker is standing on the hotplate top and at rest.
 
     All of: (a) beaker_base xy inside the hotplate top footprint minus a margin, (b) beaker_base z within
     height_tol of hotplate_top z, (c) the beaker's z axis within upright_max_deg of world z, (d) linear speed
@@ -422,9 +425,10 @@ def make_task(arm_stage=None, task_cfg=TASK_CFG, staging_cfg=STAGING_CFG, episod
         return make_task_policy(model, data, task_cfg, staging_cfg, arm_stage(model, data) if arm_stage else None)
 
     def log_extras(model):
-        """Gives the beaker's position as extra log columns."""
-        adr = int(model.joint("task_beaker_free").qposadr[0])
-        return ["beaker_x", "beaker_y", "beaker_z"], lambda data: [f"{data.qpos[adr + k]:.9f}" for k in range(3)]
+        """Gives the beaker's position as extra log columns (ORACLE, logs only: the reads are in src/oracle.py, imported here to avoid a cycle)."""
+        from src import oracle as oracle_door
+        adr = oracle_door.beaker_free_qadr(model)
+        return ["beaker_x", "beaker_y", "beaker_z"], lambda data: [f"{v:.9f}" for v in oracle_door.beaker_qpos(data, adr, 3)]
 
     return {"name": "beaker_hotplate", "reset": reset, "make_policy": make_policy,
             "check_success": lambda model, data: check_success(model, data, success_cfg),

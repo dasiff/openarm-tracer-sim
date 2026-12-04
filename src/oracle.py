@@ -11,6 +11,7 @@ Contents:
     make_oracle_checker: the completion checker: a pick is "held" (finger travel between the closed and the open limits and the beaker's
         middle near the pad centre); a place is "on the hotplate and the gripper open" (the success check's footprint, height and upright tests).
     ContactHeldOracle: the contact-based "held by which hand" (both finger geoms of one hand touch the beaker). Oracle and logs only.
+    beaker_free_qadr, beaker_qpos: the beaker's qpos, for the monitors and the episode log (task aa62 Part 4; ORACLE, logs only).
 """
 
 import mujoco
@@ -102,3 +103,29 @@ def make_oracle_checker(model, data, world, pad_pose, side="left", task_cfg=TASK
         return {"passed": bool(ok), "reason": "; ".join(why), "details": {"finger_travel_m": travel, "success_diag": diag}}
 
     return {"name": "sim oracle", "label": "ORACLE: stands in for the VLM completion checker", "check": check}
+
+
+def beaker_free_qadr(model):
+    """ORACLE (monitors and logs only): the start address in qpos of the beaker's free joint (the same number for every caller).
+
+    Args:
+        model (mujoco.MjModel): The task model.
+
+    Returns:
+        int: The index of the beaker's first qpos entry (x, y, z, then the quaternion).
+    """
+    return int(model.jnt_qposadr[model.joint("task_beaker_free").id])
+
+
+def beaker_qpos(data, adr, n):
+    """ORACLE (monitors and logs only): a copy of n entries of the live qpos from adr (the beaker's free joint, see beaker_free_qadr).
+
+    Args:
+        data (mujoco.MjData): The live state (read here, for the monitors and the episode log only).
+        adr (int): The first index.
+        n (int): How many entries.
+
+    Returns:
+        numpy.ndarray: The n entries, copied.
+    """
+    return data.qpos[adr:adr + n].copy()

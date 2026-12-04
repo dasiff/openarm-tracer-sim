@@ -429,7 +429,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
     from src.usable_edges import attach, base_length, furniture_tops, usable_segments
     from src.stance_search_logging import StanceSearchLogger, dryrun_record, solve_record
     from src.stance_sampling import write_record                     # 2026-12-03 (layout batch, layout 26): the clear-path stop below wrote the record with an unimported name (NameError)
-    seed_s = int(seed) if seed is not None else int(time.time_ns() % (2 ** 32))     # 2026-12-02 (item 1a): the run's sampler seed (the draw and the checks' seeds derive from it; recorded)
+    seed_s = int(seed) if seed is not None else int(cfg["run_seed"])     # 2026-12-02 (item 1a): the run's sampler seed (the draw and the checks' seeds derive from it; recorded). Part 2 (row M429): a fixed default, BENCH_STANCE_CFG run_seed, was the clock
     yaw = float(task_cfg["staging_yaw"])
     fc = FullCheck(maps={**bs.load_maps(maps_dir)}, task_cfg=task_cfg, maps_dir=maps_dir)
     logger = StanceSearchLogger(run_dir=run_dir)

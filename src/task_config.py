@@ -634,6 +634,7 @@ INSTRUCTION_CFG = {
 # Bench stance selection by an inverse-reach region (David 2026-10-23, step 3 part C; src/bench_stance.py; replaced the measured rectangle, which is on record in the design plan as not built)
 # ----------------------------------------------------------------------------------------------------------
 BENCH_STANCE_CFG = {
+    "run_seed": 20261204,               # the stance search's sampler seed when none is given (a whole number; the full checks' seeds derive from it). Was the clock (time.time_ns); fixed so that a run and its rerun draw the same stances (task aa62 Part 2, row M429, DECIDED by David, Dec 4). Pass a seed to apply_stance_selection to override.
     "path_in_margin_m": 0.01,           # m: the path-in check widens the base footprint by this stopping error along the creep-in path (as the old creep sweep did) [M370, DECIDED 2026-12-01]
     "path_in_heading_err_deg": 1.0,     # deg: the path-in check also sweeps the heading +- this much (the old creep sweep's value) [M370]
     # The stance selection (David 2026-10-23, C3, M175): the pipeline's one way to choose where to park. The planner's runs of consecutive steps on one bench surface are given a stance by the inverse-reach region

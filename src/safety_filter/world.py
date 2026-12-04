@@ -113,6 +113,15 @@ class WorldModelAdapter:
     def objects(self):
         out = []
         for e in self.world_model.entries():           # objects, and the catalog's fixtures (the hotplate is a fixture entry of the world model)
+            if e.kind == "furniture":                  # M426 (task aa62, Part 3): loose furniture is a world object too, with no exemption: a box from its outline (xy) and height range (z), the same shape rule as the ray test's loose furniture and the full check's unknown objects
+                if e.outline is None or e.height_range is None:
+                    continue
+                xy = np.asarray(e.outline, float)
+                z0, z1 = float(e.height_range[0]), float(e.height_range[1])
+                lo, hi = xy.min(axis=0), xy.max(axis=0)
+                out.append(WorldObject(id=e.id, shape="box", size=(float((hi[0] - lo[0]) / 2), float((hi[1] - lo[1]) / 2), float((z1 - z0) / 2)),
+                                       centre=(float((lo[0] + hi[0]) / 2), float((lo[1] + hi[1]) / 2), float((z0 + z1) / 2)), rot=(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)))
+                continue
             if e.kind not in ("object", "fixture"):
                 continue
             fg = (getattr(e, "properties", None) or {}).get("filter_geometry")   # task 4d5f item 2 (M385): a scene object carries its own geometry (a test's post): no catalog entry needed; entries without properties (test fakes) have none

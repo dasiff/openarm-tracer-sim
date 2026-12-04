@@ -906,3 +906,40 @@ BRIDGE_BUFFER_CFG = {
     "range_fraction": 0.05,
     "cap_deg": 10.0,
 }
+
+# The 30-layout measurement (task brief 2026-12-03; experiments/layouts30_generate.py; decisions-log M401). Fixed for every layout: the default bench, the left arm, the hotplate square
+# to the bench edge, beaker mass 0.200 kg, the robot start spot as in TASK_CFG, the default config, safety filter on. Only the beaker and hotplate positions vary.
+LAYOUT30_CFG = {
+    "seed": 20261203,                    # count: the seed of the layout draws; the same seed gives the same 30 layouts [M401]
+    "n_ranges": 6,                       # count: the gap range [floor, G_max] is split into this many equal ranges [M401]
+    "per_range": 5,                      # count: layouts drawn in each gap range (6 x 5 = 30) [M401]
+    "gap_floor_m": 0.05,                 # m: rule b, the least edge-to-edge gap between beaker and hotplate [M401]
+    "edge_margin_m": 0.03,               # m: rule a, the margin added to each object's radius or half-width at every bench edge [M401]
+    "depth_step_m": 0.01,                # m: rule c, the depth steps from the bench's front edge (1 cm) [M401]
+    "band_fraction": 0.5,                # share of the peak score: a depth is in the band when its best score is at least this share of the peak (rule c) [M401]
+    "band_region": "usable_strip",       # the base spots of the depth band and of rule d: "usable_strip" = the floor spots the stance sampler draws from in front of each usable edge (src/edge_sampling._edge_test), depth measured from the nearest usable edge (David 2026-12-03, M401 revised); "any_floor" = every floor spot, under the bench included (sensitivity only: the band then covers the whole bench) [M401]
+    "band_points": 4,                    # count: grasp-band heights used for the grasp points (45 to 60 % of the beaker height in 4 steps, as BEAKER_CFG grasp_band) [M401]
+    "sampler_margin_m": BENCH_STANCE_CFG["sampler_margin_m"],   # m: the sampler's edge margin, used by the front_strip reading only (BENCH_STANCE_CFG) [M401]
+    "base_grid_m": 0.03,                 # m: the grid of base spots for the score and the reach tests (3 cm) [M401: a computing choice, not a physical one]
+    "base_grid_m_quick": 0.06,           # m: the same for the quick test run only (never the layout file) [M401]
+    "depth_window_m": 1.0,               # m: base spots searched this far around the object for the depth band (the A8 reach is about 0.9 m) [M401]
+    "pair_window_m": 1.2,                # m: base spots searched this far around the pair's centre for the joint reach test (rule d) [M401]
+    "pedestal_range": (0.05, 0.25),      # m: the pedestal heights searched by rules c and d (the brief) [M401]
+    "pedestal_n": 9,                     # count: pedestal heights in that range [M401]
+    "maps_dir": "data/reach_map_before_bench",  # the reach maps for rule d (the folder the 4d5f runs used) [M401]
+    "direction_step_deg": 5.0,           # degrees: the directions scanned for G_max [M401]
+    "distance_step_m": 0.02,             # m: the distances scanned for G_max [M401]
+    "distance_max_m": 1.5,               # m: the largest beaker-to-hotplate centre distance scanned for G_max [M401]
+    "gmax_grid_m": 0.20,                 # m: the grid of beaker positions (inside rule a) for the G_max scan [M401 revised 2026-12-03: the usable-strip base spots depend on where the bench is]
+    "gmax_grid_m_quick": 0.80,           # m: the same for the quick test run only (never the layout file) [M401]
+    "max_tries_per_layout": 20000,       # count: the draws allowed for one layout before the generator stops with an error [M401]
+    # --- the background batch (task brief 2026-12-03, section 3; decisions-log M402) ---
+    "runs_dir": "~/runs/layouts30",      # the folder for the batch's result files, outside the repo (expanded from the home folder) [M402]
+    "cap_max_gb": 5.0,                   # GB: the most memory one layout's process (or pedestal spot's) may use (David 2026-12-03, replaces the 5.5 GB wait) [M402]
+    "cap_headroom_gb": 0.7,              # GB: the cap is MemAvailable minus this, so the other sessions keep some room (David 2026-12-03) [M402]
+    "cap_min_gb": 2.5,                   # GB: below a cap of this size the runner waits instead of starting (David 2026-12-03) [M402]
+    "retry_cap_max_gb": 7.5,             # GB: the largest cap of the one retry of an oom_deferred layout, at the end of the batch (David 2026-12-03) [M402]
+    "mem_check_s": 60,                   # s: how often MemAvailable is checked while the runner waits (David 2026-12-03) [M402]
+    "pause_check_s": 30,                 # s: how often the PAUSE file is checked while the runner waits (brief section 3) [M402]
+    "layout_timeout_s": 1800,            # s: wall-clock limit for one layout's run, recorded as "timeout" (brief section 3) [M402]
+}

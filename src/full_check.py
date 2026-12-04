@@ -643,7 +643,7 @@ class FullCheck:
         self.start_log[:] = snap["start_log"]
         self.pose_ik_log[:] = snap["pose_ik_log"]
 
-    def _log_computed(self, stance, points, objects, approach_bin, all_angles, key, res, start):
+    def _log_computed(self, stance, points, objects, approach_bin, all_angles, key, res, start, group_rng=None):
         """The log lines of one computed check (M281, STANCE_LOG_CFG). Every computed check gets a line in checks.jsonl: its input, the generator state before it, and its answer.
         A failed check also gets a line in failures.jsonl: every check group run on its own from the same start (`independent`), and the measured value against its limit.
         Only reads and writes files. The state is put back afterwards and the answer is already cached and returned, so nothing here changes a result."""
@@ -662,6 +662,11 @@ class FullCheck:
                "seconds": res.get("seconds"),
                "maps_dir": self.maps_dir, "cache_key": key[:12], "result": {"ok": res["ok"], "failed": res["failed"], "reason": res["reason"]},
                "approach_angles_passing": res.get("task_angle_lists", []), "config": self._config_in_force()}
+        # M400 (2026-12-03): the generator state at the start of each group the whole check reached, and what each reached group measured, so that a group replayed
+        # alone can start from the same generator state and be compared with the whole check's own answers (experiments/stance_failure_replay.py --analysis).
+        rec["group_generator_state_before"] = sfl.jsonable(group_rng or {})
+        rec["group_measured"] = {g: sfl.jsonable(self._measure[g]) for g in GROUPS if g in self._measure}
+        rec["place_window"] = sfl.jsonable(res.get("place"))
         if STANCE_LOG_CFG["full_state"]:                             # M282: the whole simulation state at the start (see stance_failure_log.save_sim_state)
             rec["scene_before"]["sim_state"] = sfl.save_sim_state(self.model, start["data"])
         sfl.append(self.checks_path, rec)
@@ -672,7 +677,8 @@ class FullCheck:
             saved_stats, saved_seconds = self.stats, self.seconds
             for g in GROUPS:
                 self._restore(start)
-                r = self.check(stance, points, objects, approach_bin=approach_bin, all_angles=all_angles, only=g, seed=res["seed"])
+                # a group the whole check did not reach has no saved generator state: it starts from the seed (as before M400)
+                r = self.check(stance, points, objects, approach_bin=approach_bin, all_angles=all_angles, only=g, seed=res["seed"], rng_state=(group_rng or {}).get(g))
                 groups[g] = {"ok": r["ok"], "failed": r["failed"], "reason": r["reason"], "measured": self._measure.get(g), "seconds": r.get("seconds")}
             self.stats, self.seconds = saved_stats, saved_seconds
             self._restore(end)
@@ -683,7 +689,7 @@ class FullCheck:
         sfl.append(self.failures_path, rec)
 
     # ------------------------------------------------------------------ the check
-    def check(self, stance, points, objects=(), source_data=None, approach_bin=None, use_cache=True, all_angles=False, only=None, seed=None):
+    def check(self, stance, points, objects=(), source_data=None, approach_bin=None, use_cache=True, all_angles=False, only=None, seed=None, rng_state=None):
         """The full check of a stance candidate.
 
         Args:
@@ -698,6 +704,8 @@ class FullCheck:
                 runs that one check alone: every item of the group is evaluated, with no cache and no log (the diagnostic that `_log_computed` runs after a failure, M281).
             seed (int or None): The seed of this check's random starts (M283). None: a computed check takes FULLCHECK_CFG seed_pin if set, else the clock (time.time_ns()).
                 A group run (only) must be given the seed of its check. A replay gives the saved seed.
+            rng_state (dict or None): M400. A generator state (bit_generator.state) to start from instead of the seed's start: a group run replayed from the state the whole
+                check had when that group began (the record's group_generator_state_before). None: the generator starts from the seed.
 
         Returns:
             dict: "ok", "failed" (names), "reason", "heights" (per height: the clearances, the view margin and the occlusion numbers), "ik" (per error stance: ok, the failed point, sources), "seconds"
@@ -717,6 +725,8 @@ class FullCheck:
         if seed is None:                                          # M283: a fresh seed for this computed check, from the clock (or the pin); its random starts use only this generator
             seed = cfg["seed_pin"] if cfg["seed_pin"] is not None else time.time_ns()
         self.rng = np.random.default_rng(seed)
+        if rng_state is not None:                                 # M400: a group run replayed from the state the whole check had at that group's start
+            self.rng.bit_generator.state = copy.deepcopy(rng_state)
         if only is None and self.failure_log_dir is not None:       # the seed is written before the check runs, so a crash still leaves it (the record id is the one _log_computed will write)
             sfl.append(self.checks_path, {"event": "check_start", "record_id": f"{self.run_id}-{self.check_n + 1}", "seed": seed, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
                                           "stance_raw": [float(v) for v in stance]})
@@ -727,6 +737,11 @@ class FullCheck:
         x, y, th, q0 = stance
         heights = [float(np.clip(q0 + off, 0.0, robot_specs.PEDESTAL_SPECS["range"][1])) for off in cfg["height_offsets"]]
         res = {"ok": False, "failed": [], "reason": "", "heights": [], "ik": [], "cached": False, "key": key[:12], "stance": [float(v) for v in stance], "seed": seed}
+        group_rng = {}                       # M400: the generator state at the start of each group of a whole check (logging only; a group run keeps it empty)
+
+        def mark(name):
+            if only is None:
+                group_rng[name] = copy.deepcopy(self.rng.bit_generator.state)
 
         def finish(failed, reason):
             res.update(ok=not failed, failed=failed, reason=reason, stats=dict(self.stats))
@@ -735,7 +750,7 @@ class FullCheck:
             if only is None:
                 self.cache[key] = res
                 if start is not None:
-                    self._log_computed(stance, points_all, objects, approach_bin, all_angles, key, res, start)
+                    self._log_computed(stance, points_all, objects, approach_bin, all_angles, key, res, start, group_rng)
             return res
 
         def timed(name, fn, *a, **k):
@@ -746,6 +761,7 @@ class FullCheck:
         fails = []                           # a single group: its failing items in order (the first one is its answer)
         # 1. clearances at the heights
         if only in (None, "clearance"):
+            mark("clearance")
             meas = []
             for h in heights:
                 st = (x, y, th, h)
@@ -773,6 +789,7 @@ class FullCheck:
         place_pts = [pt for pt in points if pt.get("pose") == "place"]
         points = [pt for pt in points if pt.get("pose") != "place"]      # the place points are tested over the hand turns below (P3 part 5, M183)
         if only in (None, "body"):
+            mark("body")
             meas = []
             for name, s in stances:
                 bd, pair = timed("body", self.clear.body_distance, s)
@@ -790,6 +807,7 @@ class FullCheck:
         #    the cheaper one (~0.00 s per candidate; occlusion ~0.6 s). They run before the IK path check and the place window, so a stance that fails here pays for neither.
         rows = res["heights"] if only is None else [{"q": h} for h in heights]         # the rows the clearance above made (the view and occlusion numbers go into them)
         if only in (None, "view"):
+            mark("view")
             vmeas = []
             for h, row in zip(heights, rows):
                 st = (x, y, th, h)
@@ -805,6 +823,7 @@ class FullCheck:
             if fails:
                 return finish(*fails[0])
         if only in (None, "occlusion"):
+            mark("occlusion")
             omeas = []
             for h, row in zip(heights, rows):
                 st = (x, y, th, h)
@@ -827,6 +846,7 @@ class FullCheck:
         task_lists = []
         pick_tasks = _ordered_tasks(points)
         if only in (None, "ik"):
+            mark("ik")
             ik_meas = {}
             for t in pick_tasks:
                 pts_t = [p for p in points if _task_of(p) == t]
@@ -872,6 +892,7 @@ class FullCheck:
         # 5. the place tasks: the hand turns (M183), after the IK path check: they share its random starts
         place_tasks = _ordered_tasks(place_pts)
         if only in (None, "place"):
+            mark("place")
             place_wins = {}
             meas = {}
             for t in place_tasks:

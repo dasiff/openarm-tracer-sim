@@ -79,15 +79,29 @@ def main():
     compare("reason", rec["result"]["reason"], r["reason"])
     compare("config in force", rec["config"], sfl.jsonable(fc._config_in_force()))
     alone = {}
+    group_state = rec.get("group_generator_state_before") or {}     # M400: the generator state the whole check had at each group's start
     if rec.get("independent") or analysis:
         for g in GROUPS:
+            gstate = group_state.get(g)
+            if gstate is None and analysis:                         # the whole check stopped before this group: no state was saved, so it is not run
+                print(f"group {g}: not reached in the recorded check (no saved generator state); not run", flush=True)
+                continue
             fc._restore(start)
             t1 = time.time()
-            rg = fc.check(stance, rec["points"], rec["objects"], approach_bin=rec["approach_bin"], all_angles=rec["all_angles"], only=g, seed=seed)
+            rg = fc.check(stance, rec["points"], rec["objects"], approach_bin=rec["approach_bin"], all_angles=rec["all_angles"], only=g, seed=seed, rng_state=gstate)
             alone[g] = rg
             print(f"group {g} alone in {time.time() - t1:.1f} s: ok {rg['ok']}, failed {rg['failed']}, reason: {rg['reason'][:150]}", flush=True)
             saved = (rec.get("independent") or {}).get(g)
-            if saved is None:                                       # a normal-run record has no group answers: printed above, nothing to compare
+            if saved is None:                                       # a normal-run record has no group answers: compared below with the whole check's own record (M400)
+                if analysis and g in (rec.get("group_measured") or {}):
+                    compare(f"{g}: measured (whole check)", rec["group_measured"][g], sfl.jsonable(fc._measure.get(g)))
+                if analysis and g == "place":
+                    saved_place = [t for t in rec.get("approach_angles_passing", []) if t.get("kind") == "place"]
+                    got_place = [t for t in rg.get("task_angle_lists", []) if t.get("kind") == "place"]
+                    compare("place: angle lists (whole check)", saved_place, sfl.jsonable(got_place))
+                    compare("place: window (whole check)", rec.get("place_window"), sfl.jsonable(rg.get("place")))
+                if analysis and g == "ik":
+                    compare("ik: passing bins and failures (whole check)", rec.get("group_measured", {}).get("ik"), sfl.jsonable(fc._measure.get("ik")))
                 continue
             compare(f"{g}: ok", saved["ok"], rg["ok"])
             compare(f"{g}: failed", saved["failed"], rg["failed"])

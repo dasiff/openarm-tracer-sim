@@ -171,7 +171,8 @@ class StanceChecks:
 
         Args:
             model (mujoco.MjModel): The compiled model of the scene with the robot.
-            data (mujoco.MjData): Its data with the objects in place (the beaker is a free body: its pose is in qpos).
+            data (mujoco.MjData or None): The state to start from (the beaker is a free body: its pose is in qpos), copied. None (M425, four-doors rule): start from the model's
+                own initial state; the full check sets its scene from the world model (FullCheck.sync) before every check, so it passes None and never copies its simulation.
             base_z (float): The base origin's resting height above the floor, metres.
             task_cfg (dict): The task configuration (the home pose and the points the camera must see come from it). Defaults to TASK_CFG.
             finger_open (float): The finger opening at home, metres. Defaults to STAGING_CFG["finger_open"].
@@ -182,9 +183,12 @@ class StanceChecks:
         self.model, self.base_z, self.finger_open, self.points_fn, self.task_cfg, self.occluders = model, float(base_z), finger_open, points_fn, task_cfg, occluders
         self.extra_geoms = tuple(extra_geoms)
         self.d = mujoco.MjData(model)
-        self.d.qpos[:] = data.qpos
+        if data is None:
+            self.d.qpos[:] = model.qpos0
+        else:
+            self.d.qpos[:] = data.qpos
         self.home = home_targets(model, task_cfg)
-        self.q_scene = data.qpos.copy()
+        self.q_scene = self.d.qpos.copy()
         root = model.body("base_link").id
 
         def under_root(b):

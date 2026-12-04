@@ -714,7 +714,7 @@ STANCE_REQUIREMENTS["occlusion_max_hidden"] = {name: 1.0 - STANCE_REQUIREMENTS["
 # The ray occlusion test (task aa62 follow-up Part 2, DECIDED 2026-12-02; row M419, PROVISIONAL). Straight rays from the eagle camera to points on the
 # target's camera-facing side replace the segmentation render (the render stays callable as the oracle comparison only).
 OCCLUSION_RAY_CFG = {
-    "method": "ray",       # "ray" (the stance checks use the ray test) or "render" (the old segmentation render, for the oracle comparison only). Unit: a name. Why: the ray test needs no render and no live state (four-doors rule). Row M419.
+    "method": "render",    # "render" (the stance checks use the segmentation render of the scratch scene) or "ray" (the ray test, selectable). Unit: a name. Why: DECIDED 2026-12-04 (David): render is the default until the ray test's pessimism and speed are understood (its numbers are provisional); both read the scratch state only (four-doors rule). Rows M419 and M425.
     "points": 50,          # points sampled over the camera-facing side of each target. Unit: count. Why 50: PROVISIONAL (David, Dec 2: a first trial value; to be checked against the data). Row M419.
     "inflate_mm": 0.0,     # how far every occluder shape is grown, in mm (0 = the true shapes). Why 0: the hook for position uncertainty later, not used yet. Row M419.
 }

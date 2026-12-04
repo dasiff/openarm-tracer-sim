@@ -289,7 +289,9 @@ class FullCheck:
         mujoco.mj_forward(m, self.scene_data)
         self.rg = robot_geometry(m)
         slots = [g for g in range(m.ngeom) if (m.geom(g).name or "").startswith("fc_slot")]
-        self.chk = StanceChecks(m, self.scene_data, self.rg["base_z"], occluders="all", extra_geoms=slots)
+        self.chk = StanceChecks(m, None, self.rg["base_z"], occluders="all", extra_geoms=slots)     # M425: the checks start from the world model, never from this copy's state
+        self._world_cache = None                                 # the world model over this check's own scene (built on first use by _scene_world)
+        self.task_cfg = task_cfg                                 # the scene's task configuration (the world model's source reads it)
         self.C = grasp_cfg(m, SIDE)
         self.chain = arm_chain(m, SIDE)
         self.pad = np.array(self.C["pad_center_in_tcp"])
@@ -329,6 +331,25 @@ class FullCheck:
         self._beaker_free = m.joint("task_beaker_free").qposadr[0]
 
     # ------------------------------------------------------------------ scene
+    def _scene_world(self):
+        """The world model of this check's own scene, for a check that is given no world (M425).
+
+        The world model's stand-in truth source (SimGroundTruthSource) reads this check's scene copy, which holds the scene file's object poses; the robot's
+        joints are read as the stand-in sensors would give them. The check then builds its scratch state from the world model like any other (sync), so the
+        render and the other checks never copy this copy's state.
+
+        Returns:
+            tuple: (WorldModel, {qpos address: joint angle}).
+        """
+        from src.world_model import SimGroundTruthSource, WorldModel
+        from src.scratch_state import robot_joint_addresses
+        mujoco.mj_forward(self.model, self.scene_data)
+        if self._world_cache is None:
+            self._world_cache = WorldModel([SimGroundTruthSource(self.model, self.scene_data, self.task_cfg)])
+        self._world_cache.refresh(self.scene_data.time)
+        q = {int(a): float(self.scene_data.qpos[int(a)]) for a in robot_joint_addresses(self.model)}
+        return self._world_cache, q
+
     def sync(self, world, robot_q):
         """Builds the check's scene from the robot's sensed joints and the world model (base pose, object poses; src/scratch_state.py, a door).
         The live simulation is never read or copied (four-doors rule, DECIDED 2026-12-02)."""
@@ -723,8 +744,9 @@ class FullCheck:
         """
         t_all = time.perf_counter()
         points_all = points                  # the caller's points, all of them (the place points are split off below; the log keeps the whole list)
-        if world is not None:
-            self.sync(world, robot_q or {})
+        if world is None:
+            world, robot_q = self._scene_world()          # M425: no world given: this check's own scene, through the world model (stand-in truth)
+        self.sync(world, robot_q or {})
         self.set_objects(list(objects))
         key = self._key(stance, points, objects, (approach_bin, all_angles))
         if only is None and use_cache and key in self.cache:

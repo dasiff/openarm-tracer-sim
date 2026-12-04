@@ -5,6 +5,8 @@ world model, the oracle or the map. A fast static test: no simulation, no MuJoCo
 
 Exit 0 when every check passes. What is scanned: every module of src/ (recursively), the scripted routine included. A module is one of:
   * a DOOR module (ALLOWED_DOORS below): its reads are the door itself and are not counted;
+  * an ALLOWED CATEGORY module (ALLOWED_CATEGORIES below: simulator tools, sensor simulators, allowed-to-cheat sources): its reads are allowed by
+    category, with the reason; they are counted and printed, not open;
   * any other module: every read of simulator state is a violation, listed by module and counted.
 What counts as a read of simulator state (AST, so comments and strings do not count):
   * an attribute of MjData-like names (data, d, d2, sc, scene_data, source_data, ...) named qpos, qvel, qacc, xpos, xmat, xquat, xipos, geom_xpos,
@@ -50,45 +52,52 @@ MODEL_NAMES = {"model", "m", "mm", "mdl", "model_"}
 LOOKUP_METHODS = {"body", "geom", "site", "joint", "actuator", "sensor", "camera", "light", "mesh", "tendon", "hfield"}
 LOOKUP_FUNCS = {"mj_name2id", "mj_id2name"}
 
+# Allowed categories (task aa62, Part 3; DECIDED by David, Dec 4): modules outside the doors whose reads of simulator state are allowed by
+# category, not listed as open. Each says why in one line. They are counted and printed, not checked for their count.
+ALLOWED_CATEGORIES = {
+    'src/episode_runner.py': ('SIMULATOR TOOLS', "the test harness's episode loop: it runs and records the episode, it is not a robot decision"),
+    'src/glfw_viewer.py': ('SIMULATOR TOOLS', 'the interactive viewer: draws the simulator state for people to watch'),
+    'src/viewer_composite.py': ('SIMULATOR TOOLS', "the viewer's composite picture: draws the simulator state for people to watch"),
+    'src/viewer_layout.py': ('SIMULATOR TOOLS', "the viewer's layout: draws the simulator state for people to watch"),
+    'src/run_record.py': ('SIMULATOR TOOLS', 'the run recorder: writes what happened for the logs, not a robot decision'),
+    'src/signal_trace.py': ('SIMULATOR TOOLS', "the signal trace: logs the simulator's signals for analysis, not a robot decision"),
+    'src/cameras.py': ('SENSOR SIMULATORS', 'the camera simulator: renders what the cameras see (the sensor stand-in)'),
+    'src/lidar.py': ('SENSOR SIMULATORS', 'the lidar simulator: produces the lidar returns (the sensor stand-in)'),
+    'src/cat_demo.py': ('ALLOWED TO CHEAT', 'the cat demo: a scripted scene that is allowed to read the simulator'),
+    'src/face.py': ('ALLOWED TO CHEAT', 'the face demo: a scripted scene that is allowed to read the simulator'),
+    'src/keyboard_source.py': ('ALLOWED TO CHEAT', 'the keyboard command source: a test input that is allowed to read the simulator'),
+    'src/mock_policy.py': ('ALLOWED TO CHEAT', 'the mock policy: a stand-in policy for tests that is allowed to read the simulator'),
+    'src/safety_filter/config.py': ('ALLOWED TO CHEAT', "the filter's config: its scene and geometry lookups are allowed (the config is not a runtime decision)"),
+}
+
 # KNOWN OPEN reads: module -> (count, reason). A module not listed must have zero reads. The count must match exactly.
 KNOWN_OPEN = {
     'src/arm_collision.py': (19, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/base_control.py': (5, 'reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/bench_stance.py': (9, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/cameras.py': (1, 'looks geoms or bodies up by name; not migrated yet (report section 1)'),
-    'src/cat_demo.py': (8, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/control_loop.py': (8, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/elbow_clearance_log.py': (9, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/elbow_guard.py': (4, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/episode_runner.py': (1, 'ORACLE: the per-tick success judge of the test harness (ends the episode early on success; the robot decides nothing from it); reads simulator state (MjData fields); not migrated yet'),
-    'src/face.py': (7, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/full_check.py': (37, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/furniture_map.py': (13, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/ghost_robot.py': (10, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/glfw_viewer.py': (5, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/gravity_ff.py': (12, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/gripper_geometry.py': (11, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/home_clearance_map.py': (16, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/keyboard_source.py': (1, 'looks geoms or bodies up by name; not migrated yet (report section 1)'),
-    'src/lidar.py': (8, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/mink_arm.py': (11, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/mock_policy.py': (3, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/mpvi_modules.py': (6, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/mpvi_monitors.py': (3, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/nav_footprint.py': (11, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
     'src/pedestal.py': (2, 'reads geometry from the model file; not migrated yet (report section 1)'),
     'src/pour_scene.py': (10, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/robot_helpers.py': (9, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/run_record.py': (2, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
     'src/safety_filter/arm_conversion.py': (5, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/safety_filter/arm_fk.py': (1, 'reads geometry from the model file; not migrated yet (report section 1)'),
-    'src/safety_filter/config.py': (5, 'copies the live state into a scratch; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/safety_filter/robot_model.py': (9, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
     'src/safety_filter/shapes.py': (14, 'copies the live state into a scratch; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/safety_filter/tick.py': (1, 'looks geoms or bodies up by name; not migrated yet (report section 1)'),
     'src/sag_layer.py': (7, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/sag_nudge.py': (1, 'reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/signal_trace.py': (15, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/staging_source.py': (19, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/stance_checks.py': (40, 'copies a state the caller gives (the full check gives none: M425); reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/stance_finder.py': (21, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
@@ -99,8 +108,6 @@ KNOWN_OPEN = {
     'src/teleop_source.py': (6, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/trajectory_dryrun.py': (5, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/usable_edges.py': (3, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
-    'src/viewer_composite.py': (4, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/viewer_layout.py': (1, 'reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/weight_estimate.py': (6, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/world_collision.py': (13, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
 }
@@ -164,7 +171,8 @@ def scan_all():
 
 def main(argv):
     found = scan_all()
-    open_reads = {rel: reads for rel, reads in found.items() if rel not in ALLOWED_DOORS}
+    open_reads = {rel: reads for rel, reads in found.items() if rel not in ALLOWED_DOORS and rel not in ALLOWED_CATEGORIES}
+    allowed_reads = {rel: reads for rel, reads in found.items() if rel in ALLOWED_CATEGORIES}
     if "--print-counts" in argv:
         for rel in sorted(open_reads):
             print(f"    {rel!r}: ({len(open_reads[rel])}, ''),   # {sorted({k for _, k, _ in open_reads[rel]})}")
@@ -184,9 +192,20 @@ def main(argv):
     for rel in sorted(ALLOWED_DOORS):
         if not (ROOT / rel).exists():
             stale.append(f"{rel}: door module listed but missing")
+    for rel in sorted(ALLOWED_CATEGORIES):
+        if not (ROOT / rel).exists():
+            stale.append(f"{rel}: allowed-category module listed but missing")
+        if rel in KNOWN_OPEN:
+            stale.append(f"{rel}: listed both as known open and as an allowed category")
+        if rel not in found:
+            stale.append(f"{rel}: allowed category listed but no reads found (remove the entry)")
     n_reads = sum(len(v) for v in open_reads.values())
     n_open = sum(v[0] for v in KNOWN_OPEN.values())
     print(f"  INFO  {len(open_reads)} module(s) outside the doors read simulator state: {n_reads} read(s), {n_open} listed as known open")
+    for cat in sorted({c for c, _ in ALLOWED_CATEGORIES.values()}):
+        mods = [rel for rel, (c, _) in ALLOWED_CATEGORIES.items() if c == cat]
+        n_cat = sum(len(allowed_reads.get(rel, [])) for rel in mods)
+        print(f"  INFO  allowed category {cat}: {len(mods)} module(s), {n_cat} read(s): {', '.join(rel[4:] for rel in sorted(mods))}")
     print(f"  INFO  door modules: {', '.join(sorted(ALLOWED_DOORS))}")
     ok = not fails and not stale
     print(f"  {'PASS' if not fails else 'FAIL'}  no unlisted read of simulator state outside the doors" + ("" if not fails else "; " + " | ".join(fails)))

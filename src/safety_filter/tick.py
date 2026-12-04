@@ -117,6 +117,11 @@ class Statics:
         return tab
 
 
+def world_object_key(o):
+    """The fields of a WorldObject (the world list) that decide the pair table: the same fields as the table's world signature (placed shapes, _Tick.st.world)."""
+    return (o.id, o.shape, bool(o.never_touch), bool(o.allowed_contact), bool(o.work_surface), tuple(sorted(o.exempt_arms)))
+
+
 class _Tick:
     """The state of one tick: poses (arrays), candidate pairs, gaps and closing flags, cached."""
 
@@ -135,6 +140,10 @@ class _Tick:
         P0 = self._place(np.asarray(last, float))             # the pose of the last command: fixes the held shapes, hence the pair table
         self._in = np.zeros(len(self.tab), dtype=bool)
         self._awake = self.awake0 = awake                      # None: every pair; else a bool mask over the table's pairs (sleep timers)
+        if self._awake is not None and len(self._awake) != len(self.tab):
+            # the sleep mask was built for another pair table (the table changed without a reset): look at every pair this tick (no decision
+            # changes: that is what a tick without sleep timers does); the sleep timers rebuild their state at the end of this tick
+            self._awake = self.awake0 = None
         self.woke_all = False
         self._lever = None
         self._P0 = P0
@@ -593,7 +602,7 @@ class SleepTimers:
         if not cfg.SLEEP["enabled"] or res.joint_speed_rad_s is None or self.tab is None or not gap_rule.bounds_valid(res.dt):
             return None
         objs = self.w_objs
-        same_ids = len(objs) == len(world) and all(a.id == b.id for a, b in zip(objs, world))
+        same_ids = len(objs) == len(world) and all(world_object_key(a) == world_object_key(b) for a, b in zip(objs, world))   # the pair table's own world key (exempt_arms included, fix of the 1022/1024 error)
         if (not same_ids or self._held_sig(held) != self.held_sig or self._settings != self._settings_now()
                 or not np.allclose(last, self.q_ref, rtol=0.0, atol=cfg.SLEEP['same_pose_atol_rad'])):
             self.reset()

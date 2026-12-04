@@ -26,6 +26,7 @@ run safety_filter_model_check python experiments/safety_filter_roundtrip.py --mo
 run safety_filter_distance_test python experiments/safety_filter_distance_test.py
 run safety_filter_shapes_test python experiments/safety_filter_shapes_test.py
 run safety_filter_plugin_test python experiments/safety_filter_plugin_test.py
+run safety_filter_sleep_mask_test python experiments/safety_filter_sleep_mask_test.py
 run safety_filter_braking_test python experiments/safety_filter_braking_test.py
 run safety_filter_braking_b_test python experiments/safety_filter_braking_b_test.py
 run safety_filter_braking_c_test python experiments/safety_filter_braking_c_test.py

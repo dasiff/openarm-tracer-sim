@@ -295,7 +295,8 @@ def make_sim_plugin(model, data, cfg, loop_handles):
     """Builds the plug-in for a simulator run (the loop calls this only when the mode is not off).
     loop_handles: {"fing_qadr": {side: qpos address of the finger joint}}. Reads from the simulator: joint state only."""
     from src import task_config as tc
-    from src.mpvi_modules import make_sim_world_model
+    from src.world_model import make_sim_world_model
+    from src import robot_sensors as rs                             # the four-doors rule, door 1: the sensed joints
     from src.safety_filter import config as sfcfg
     from src.safety_filter.arm_conversion import make_solver
     from src.safety_filter.resolver import Resolver
@@ -337,10 +338,11 @@ def make_sim_plugin(model, data, cfg, loop_handles):
     ped_q = loop_handles["ped_qadr"]
 
     def inputs_fn(holding):
-        world_model.refresh(data.time)
-        state = RobotState(base_xyz=tuple(data.qpos[0:3]), base_quat=tuple(data.qpos[3:7]), pedestal_m=float(data.qpos[ped_q]),
-                           q_left=tuple(data.qpos[arm_q["left"]]), q_right=tuple(data.qpos[arm_q["right"]]),
-                           finger_left=float(data.qpos[fq["left"]]), finger_right=float(data.qpos[fq["right"]]))
+        world_model.refresh(rs.clock(data))
+        bp = world_model.base_pose()                        # the base pose from the world model (STAND-IN: sim truth until the localizer exists)
+        state = RobotState(base_xyz=(bp.x, bp.y, bp.z), base_quat=tuple(bp.quat), pedestal_m=rs.joint_angle(data, ped_q),          # the sensed pedestal height
+                           q_left=tuple(rs.joint_angles(data, arm_q["left"])), q_right=tuple(rs.joint_angles(data, arm_q["right"])),   # sensed arm joints
+                           finger_left=rs.joint_angle(data, fq["left"]), finger_right=rs.joint_angle(data, fq["right"]))          # sensed finger travel
         source.state = state
         placed = shapes.place(state)
         for s in SIDES:

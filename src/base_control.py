@@ -34,17 +34,17 @@ def find_base_dof(model):
 def base_yaw(data):
     """Computes the heading of the base from the free joint's orientation quaternion.
 
+    For displays and logs only: the runtime gets the heading from the world model's base pose (src/world_model.robot_base_pose).
+    STAND-IN: exact sim truth until perception/localizer exists.
+
     Args:
-        data (mujoco.MjData): Simulation state. The quaternion is read from `data.qpos[3:7]` (order w, x, y, z), so the base free joint must
-            be the first joint of the model.
+        data (mujoco.MjData): Simulation state. The base free joint must be the first joint of the model.
 
     Returns:
         float: Yaw angle about the world z axis, in radians, in the range -pi to pi.
     """
-    qw, qx, qy, qz = data.qpos[3:7]
-    return math.atan2(
-        2.0 * (qw * qz + qx * qy),
-        1.0 - 2.0 * (qy * qy + qz * qz))
+    from src.world_model import robot_base_pose
+    return robot_base_pose(None, data).yaw
 
 
 def twist_to_world_velocity(yaw, lin_vel, ang_vel):

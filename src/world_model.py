@@ -16,15 +16,26 @@ object's height (object_height) through this class, never from the simulator dir
 Contents:
     Entry: one entry of the knowledge base.
     WorldModel: the knowledge base.
-    SimGroundTruthSource: the source that reads the beaker, the hotplate and the bench from the simulator.
+    BasePose, robot_base_pose: the robot base's pose (the base pose is held by the world model, DECIDED 2026-12-02: the control loop, the base
+        drive, staging, route following, the safety filter, the stance checks and the mock policy all get it here).
+    SimGroundTruthSource: the source that reads the beaker, the hotplate, the bench, the loose furniture and the base from the simulator.
     StaticTaskSource: the same entries from the task configuration and the scene's heights (no simulation step; dry runs and the trace tool, experiments/mpvi_trace.py).
+
+Loose furniture (every free-jointed body that is not the robot and not a task object: the lab stool, the waste bin, the rolling cart, the fire
+extinguisher and the lab equipment on the bench) is NOT in the lab map. It enters here as entries of kind "furniture", with an outline and a
+height range (the bounding box of its collidable geoms), found = "sim_ground_truth" (STAND-IN: exact sim truth until perception exists). Their
+phrases are empty, so the grounding never matches a plan's words to them.
+
+"STAND-IN: exact sim truth until perception/localizer exists" marks every method here that returns simulator truth.
 """
 
+from collections import namedtuple
 from dataclasses import dataclass, field
 
 import mujoco
 import numpy as np
 
+from src.localization_map import loose_furniture_bodies
 from src.task_beaker_hotplate import bench_top_z, task_heights
 from src.task_config import BEAKER_CFG, TASK_CFG
 
@@ -34,6 +45,27 @@ HOTPLATE_PHRASES = ("hotplate", "hot plate")
 HOTPLATE_SHAPE = {"kind": "box", "half": (0.09, 0.09)}          # m: the hotplate's footprint seen from above (models/objects/hotplate.xml: the base box), for the stance selection's obstacles and supports
 BEAKER_SHAPE = lambda: {"kind": "cylinder", "radius": BEAKER_CFG["outer_diameter"] / 2}   # the beaker's footprint
 BENCH_PHRASES = ("bench", "lab bench")
+_SIGNS = np.array([[a, b, c] for a in (-1.0, 1.0) for b in (-1.0, 1.0) for c in (-1.0, 1.0)])
+
+BasePose = namedtuple("BasePose", "x y z yaw quat vx vy wz")   # metres (the free joint's origin), radians (about the world z axis), unit quaternion (w, x, y, z), world velocities (m/s, rad/s)
+
+
+def robot_base_pose(model, data):
+    """The robot base's pose: position, heading and orientation of its free joint.
+
+    STAND-IN: exact sim truth until perception/localizer exists (the localizer and wheel odometry will fill the world model's base pose instead).
+
+    Args:
+        model (mujoco.MjModel): The task model (only used to check that the base is the first joint).
+        data (mujoco.MjData): The live state (read at the call).
+
+    Returns:
+        BasePose: x, y, z, yaw (radians), quat (w, x, y, z), vx, vy (world m/s), wz (rad/s).
+    """
+    qw, qx, qy, qz = (float(v) for v in data.qpos[3:7])          # STAND-IN: exact sim truth until perception/localizer exists
+    yaw = float(np.arctan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz)))
+    v = data.qvel[0:6]                                           # STAND-IN: the base's velocity (odometry on the robot): world x, y, z, then roll, pitch, yaw rates
+    return BasePose(float(data.qpos[0]), float(data.qpos[1]), float(data.qpos[2]), yaw, (qw, qx, qy, qz), float(v[0]), float(v[1]), float(v[5]))
 
 
 def _stance(task_cfg):
@@ -111,6 +143,7 @@ class WorldModel:
         self._entries = {}
         self._obstacle_sig = {}
         self.obstacle_version = 0
+        self._base = None
 
     def upsert(self, entry):
         """Adds an entry or replaces the one with the same id.
@@ -179,8 +212,46 @@ class WorldModel:
         """
         return [e for e in self._entries.values() if kind is None or e.kind == kind]
 
+    def set_base_pose(self, pose):
+        """Writes the robot base's pose (a source calls this: the simulator source with robot_base_pose; later the localizer).
+
+        Args:
+            pose (BasePose): The pose.
+        """
+        self._base = pose
+
+    def base_pose(self):
+        """Gives the robot base's pose as the latest source wrote it (STAND-IN: exact sim truth until the localizer exists).
+
+        Returns:
+            BasePose: x, y, z, yaw, quat.
+
+        Raises:
+            KeyError: If no source has written a base pose yet.
+        """
+        if self._base is None:
+            raise KeyError("the world model has no robot base pose yet (no source has written one)")
+        return self._base
+
+    def set_held(self, side, entry_id):
+        """Records what a hand holds, from the robot's own finger rule (src/holding.py via the control loop's obs["holding"]), not from contacts.
+
+        Args:
+            side (str): "left" or "right".
+            entry_id (str or None): The entry the hand holds now, None when it holds nothing. Any other entry held by that hand is cleared.
+        """
+        for e in self._entries.values():
+            if e.properties.get("held_by") == side and e.id != entry_id:
+                e.properties["held_by"] = None
+        if entry_id is not None and entry_id in self._entries:
+            self._entries[entry_id].properties["held_by"] = side
+
+    def plate_top_z(self):
+        """The hotplate's top surface height, metres (the hotplate entry's position: its top centre). STAND-IN: the hotplate's pose is sim truth until perception."""
+        return float(self.get("hotplate").position[2])
+
     def held_by(self, side):
-        """Lists what a hand holds.
+        """Lists what a hand holds, by the finger rule (set_held). The contact-based answer is the oracle's (src/oracle.ContactHeldOracle), for checks and logs only.
 
         Args:
             side (str): "left" or "right".
@@ -288,37 +359,32 @@ class SimGroundTruthSource:
             beaker_cfg (dict): BEAKER_CFG, for the beaker's height and liquid. Defaults to it.
         """
         self.model, self.data, self.task_cfg, self.beaker_cfg = model, data, task_cfg, beaker_cfg
+        self.beaker_name = beaker_cfg["body"]
         self.beaker_body = model.body(beaker_cfg["body"]).id
         self.hotplate_body = model.body("task_hotplate").id
         self.beaker_geoms = {g for g in range(model.ngeom) if model.geom_bodyid[g] == self.beaker_body}
         self.scene_objects = scene_object_bodies(model)              # task 4d5f item 2 (M385): the test-added objects (empty for the standard scene)
-        self.fingers = {}
-        for side in ("left", "right"):
-            ids = []
-            for name in ("left_finger_collision", "right_finger_collision"):
-                gid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, f"openarm_{side}_{name}")
-                ids.append(gid)
-            self.fingers[side] = {g for g in ids if g >= 0}
+        self.loose_bodies = loose_furniture_bodies(model)            # the loose furniture (free-jointed, not the robot, not a task object): entries of kind "furniture"
 
-    def held_by(self):
-        """Tells which hand holds the beaker: both finger geoms of that hand touch it.
-
-        Returns:
-            str or None: "left", "right" or None.
-        """
-        d = self.data
-        touching = {side: set() for side in self.fingers}
-        for i in range(d.ncon):
-            c = d.contact[i]
-            for g_f, g_b in ((c.geom1, c.geom2), (c.geom2, c.geom1)):
-                if g_b in self.beaker_geoms:
-                    for side, fingers in self.fingers.items():
-                        if g_f in fingers:
-                            touching[side].add(g_f)
-        for side, got in touching.items():
-            if self.fingers[side] and got == self.fingers[side]:
-                return side
-        return None
+    def _loose_entry(self, body, t):
+        """The entry of one loose furniture body: id = its body name, the bounding box of its collidable geoms as the outline (world xy) and the
+        height range (world z) the navigation and the stance code read. STAND-IN: exact sim truth until perception exists."""
+        m, d = self.model, self.data
+        lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
+        for g in range(m.ngeom):
+            if int(m.geom_bodyid[g]) != body or (m.geom_contype[g] == 0 and m.geom_conaffinity[g] == 0):
+                continue
+            centre = np.array(d.geom_xpos[g], float)
+            rot = np.array(d.geom_xmat[g], float).reshape(3, 3)
+            corners = centre + (m.geom_aabb[g, :3] + _SIGNS * m.geom_aabb[g, 3:]) @ rot.T
+            lo, hi = np.minimum(lo, corners.min(axis=0)), np.maximum(hi, corners.max(axis=0))
+        if not np.all(np.isfinite(lo)):
+            raise ValueError(f"loose furniture body {mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, body)!r} has no collidable geom")
+        name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, body)
+        outline = np.array([[lo[0], lo[1]], [hi[0], lo[1]], [hi[0], hi[1]], [lo[0], hi[1]]])
+        pos = np.array(d.xpos[body], float)
+        quat = np.array(d.xquat[body], float)
+        return Entry(name, name, (), "furniture", pos, None, {"loose": True, "height": float(hi[2] - lo[2]), "body": name, "quat": quat}, "sim_ground_truth", float(t), outline, (float(lo[2]), float(hi[2])))
 
     def _scene_entry(self, oid, g, t):
         """The entry of one scene object (a cylinder or a box geom): bottom centre, up axis, the geometry the filter needs (properties "filter_geometry"), and the footprint
@@ -353,14 +419,19 @@ class SimGroundTruthSource:
         m, d, cfg = self.model, self.data, self.task_cfg
         t = float(d.time)
         world.time = t
+        world.set_base_pose(robot_base_pose(m, d))                    # STAND-IN: exact sim truth until the localizer exists
+        for b in self.loose_bodies:                                   # the loose furniture: bounding boxes (STAND-IN: exact sim truth)
+            world.upsert(self._loose_entry(b, t))
         top_z = bench_top_z(m)
         hp_top = d.site("hotplate_top").xpos.copy()
         bpos = d.site("beaker_base").xpos.copy()
         on_plate = abs(bpos[2] - hp_top[2]) < 0.02 and abs(bpos[0] - hp_top[0]) < 0.075 and abs(bpos[1] - hp_top[1]) < 0.075      # the beaker's bottom is on the plate: supported by the hotplate
+        prev = world._entries.get("beaker")                          # held_by is the finger rule's answer (WorldModel.set_held), kept across refreshes; never contacts
+        held = prev.properties.get("held_by") if prev is not None else None
         world.upsert(Entry("beaker", "beaker", BEAKER_PHRASES, "object", bpos,
                            d.xmat[self.beaker_body].reshape(3, 3)[:, 2].copy(),
-                           {"contents": "liquid" if self.beaker_cfg["liquid_mass"] > 0 else "empty", "height": self.beaker_cfg["height"], "held_by": self.held_by(), "location": "bench",
-                            "supported_by": "hotplate" if on_plate else "bench", "shape": BEAKER_SHAPE()},
+                           {"contents": "liquid" if self.beaker_cfg["liquid_mass"] > 0 else "empty", "height": self.beaker_cfg["height"], "held_by": held, "location": "bench",
+                            "supported_by": "hotplate" if on_plate else "bench", "shape": BEAKER_SHAPE(), "body": self.beaker_name, "quat": np.array(d.xquat[self.beaker_body], float)},
                            "sim_ground_truth", t))
         for oid, _b, g in self.scene_objects:                       # task 4d5f item 2 (M385): the scene's added objects, the same route as the beaker
             world.upsert(self._scene_entry(oid, g, t))
@@ -371,6 +442,48 @@ class SimGroundTruthSource:
         c, hs = d.geom_xpos[g.id], m.geom_size[g.id]                  # the open bench blocks its whole outline from the floor up (an overhang: A* never drives under it)
         outline = np.array([[c[0] - hs[0], c[1] - hs[1]], [c[0] + hs[0], c[1] - hs[1]], [c[0] + hs[0], c[1] + hs[1]], [c[0] - hs[0], c[1] + hs[1]]])
         world.upsert(Entry("bench", "bench", BENCH_PHRASES, "fixture", np.array([xy[0], xy[1], top_z]), None, {"top_z": top_z, "top_z_known": True, "surface": True, "stance": _stance(cfg)}, "map", t, outline, (0.0, top_z)))
+
+
+class BaseTruthSource:
+    """The source that writes only the robot base pose into a world model (the control loop's base; the same route the full source uses).
+
+    STAND-IN: exact sim truth until the localizer exists (robot_base_pose reads the free joint).
+    """
+
+    def __init__(self, model, data):
+        """Keeps the model and the live state.
+
+        Args:
+            model (mujoco.MjModel): The compiled model.
+            data (mujoco.MjData): The live state, read at every call.
+        """
+        self.model, self.data = model, data
+
+    def __call__(self, world, t):
+        """Writes the base pose.
+
+        Args:
+            world (WorldModel): The knowledge base to write.
+            t (float): The time (unused; the pose is stamped with the simulator's clock).
+        """
+        world.set_base_pose(robot_base_pose(self.model, self.data))
+
+
+def make_sim_world_model(model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
+    """Builds the world model (the knowledge base) filled from the simulator's true state: STAND-IN until perception exists.
+
+    Args:
+        model (mujoco.MjModel): The task model.
+        data (mujoco.MjData): The live simulation state (read at every refresh).
+        task_cfg (dict): TASK_CFG, for the staging stance.
+        beaker_cfg (dict): BEAKER_CFG, for the beaker's height and liquid.
+
+    Returns:
+        WorldModel: Refreshed once; every object_pose() call refreshes again.
+    """
+    world = WorldModel([SimGroundTruthSource(model, data, task_cfg, beaker_cfg)])   # STAND-IN: exact sim truth until perception/localizer exists
+    world.refresh(float(data.time))
+    return world
 
 
 class StaticTaskSource:

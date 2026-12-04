@@ -432,6 +432,8 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
     fc = FullCheck(maps={**bs.load_maps(maps_dir)}, task_cfg=task_cfg, maps_dir=maps_dir)
     logger = StanceSearchLogger(run_dir=run_dir)
     rec = None                                                # the sampler's record (set below); the finally block reads its seed (M319)
+    from src.world_model import make_sim_world_model
+    dry_world = make_sim_world_model(fc.model, fc.scene_data, task_cfg)     # WORLD MODEL for the trial run: the beaker and the plate from the check's own scene (STAND-IN: sim truth until perception)
     try:
         segs = tagged["segments"]
         steps = _manip_steps(tagged)
@@ -509,7 +511,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
             except (KeyError, ApproachAngleError) as e:
                 logger.end_check(n, "dry_run", False, f"approach angles missing: {e}", clocks())
                 return {"ok": False, "failed": "angles", "reason": f"approach angles missing: {e}", "seconds": 0.0, "subtasks": []}
-            res = dry_run_stance(fc.chk, fc.model, stance, task_cfg["beaker_xy"], k, th, trace=True)
+            res = dry_run_stance(fc.chk, fc.model, stance, dry_world, k, th, trace=True)
             logger.end_check(n, "dry_run", res["ok"], res["reason"], clocks())
             logger.add_dryrun(n, dryrun_record(k, th, res))
             return {"ok": res["ok"], "failed": res["failed"], "reason": res["reason"], "seconds": res["seconds"], "subtasks": res["subtasks"], "pick_k": int(k), "place_theta_deg": th}

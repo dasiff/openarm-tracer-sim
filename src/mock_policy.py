@@ -40,6 +40,7 @@ from src.mink_arm import MinkArm
 from src.mpvi_modules import joints_duration, move_duration
 from src.rate_limit import min_jerk
 from src.robot_helpers import arm_ids
+from src import robot_sensors as rs                 # the four-doors rule, door 1: the sensed joints
 from src.task_config import CHUNK_CFG, GRIP_FORCE_TABLE, MINK_CFG, MOCK_POLICY_CFG, PICK_PLACE_CFG, TASK_CFG
 
 SIDES = ("left", "right")
@@ -49,14 +50,27 @@ OPEN_TRAVEL_M = TASK_CFG.get("finger_open", 0.044)   # the fully open finger tra
 
 def adapter_state(model, data, open_g):
     """The 16-value robot state, as the real adapter builds it from the controller's actuator lookup (arm_ids): per side, the 7 arm joints
-    (through their actuators), then the gripper as finger 1's travel over the open travel, clipped to 0..1."""
+    (through their actuators), then the gripper as finger 1's travel over the open travel, clipped to 0..1. Sensed (src/robot_sensors)."""
     out = []
     for s in SIDES:
         ids = arm_ids(model, s)
-        out += [float(data.qpos[q]) for q in ids["qadr"]]
-        travel = float(data.qpos[model.jnt_qposadr[ids["finger_jnt"][0]]])
+        out += [float(v) for v in rs.joint_angles(data, ids["qadr"])]
+        travel = rs.joint_angle(data, model.jnt_qposadr[ids["finger_jnt"][0]])
         out.append(min(max(travel / open_g, 0.0), 1.0))
     return np.array(out)
+
+
+def other_joints_state(model, data, world):
+    """The cheat "other_joint_qpos": the robot's non-arm joints (the pedestal, the fingers) as sensed, and the base pose from the world model (STAND-IN: sim truth
+    until the localizer exists), in the full position vector's layout. Object joints are not sensed and stay 0 (the cheat no longer carries the beaker's pose)."""
+    from src.scratch_state import robot_joint_addresses
+    out = np.zeros(model.nq)
+    radr = list(robot_joint_addresses(model).keys())
+    out[radr] = rs.joint_angles(data, radr)
+    bp = world.base_pose()
+    out[0:3] = (bp.x, bp.y, bp.z)
+    out[3:7] = bp.quat
+    return out
 
 
 def chunk_commands(actions, side, force, open_g):
@@ -81,8 +95,8 @@ class MockPolicy:
         self.open_g = OPEN_TRAVEL_M if open_g is None else open_g
         self.force = GRIP_FORCE_TABLE["glass_beaker"] if force is None else force
         self.home_q = np.asarray(home_q, float)
-        self.arm = MinkArm(model, data, side, self.home_q, mink_cfg, dt=1.0 / TICK_HZ)   # the arm solver (the scripted module's own class)
-        self.scratch = mujoco.MjData(model)
+        self.scratch = mujoco.MjData(model)                                       # the mock's own kinematic state (set from the sensed joints and the world model's base each query)
+        self.arm = MinkArm(model, self.scratch, side, self.home_q, mink_cfg, dt=1.0 / TICK_HZ)   # the arm solver (the scripted module's own class)
         self.ids = arm_ids(model, side)
         self.qadr = np.asarray(self.ids["qadr"])
         self.reset()
@@ -257,7 +271,7 @@ def make_mock_manipulation(scripted, mock, world, data):
         scripted["start"](segment)
         err = scripted["error"]()
         obj = (segment.get("grounded") or {}).get("manipulated")
-        mock.begin(scripted["plan"](), data.time, prompt=segment.get("description"), obj=obj, error=err, holding=bool(world.held_by(mock.side)))
+        mock.begin(scripted["plan"](), rs.clock(data), prompt=segment.get("description"), obj=obj, error=err, holding=bool(world.held_by(mock.side)))   # holding: the finger rule's answer (world model)
 
     def pop_events():
         ev, mock.events = mock.events, []
@@ -295,7 +309,7 @@ def make_mock_source(model, data, mock, world, open_g=None, stats_path=None):
             return None
         t = float(obs["time"])
         state = adapter_state(model, data, open_g)
-        other = data.qpos.copy()                            # cheat: the non-arm joints (the robot's frame), for the kinematics only
+        other = other_joints_state(model, data, world)      # cheat: the non-arm joints as sensed and the base from the world model (the robot's frame), for the kinematics only
         mock.advance(state, t, other)
         if not mock.active:
             return None

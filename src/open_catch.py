@@ -22,6 +22,7 @@ open_reached_margin_m; the open command threshold is OPEN_CATCH_CFG["open_comman
 from src import held_mass_ramp as hmr
 from src.chunk_player import ChunkPlayer, is_chunk
 from src.task_config import OPEN_CATCH_CFG, PICK_PLACE_CFG, TASK_CFG
+from src import robot_sensors as rs                       # door 1: the finger's encoders
 
 
 def stall_done(travel, speed, still, t, closing, cfg, open_g):
@@ -104,7 +105,7 @@ class OpenCatch:
                 self.log.append({"tick": tick, "kind": "released"})
                 return "release"
             return "hold"
-        travel, speed = float(data.qpos[self.fq]), abs(float(data.qvel[self.fv]))
+        travel, speed = rs.joint_angle(data, self.fq), abs(rs.joint_velocity(data, self.fv))      # the finger's own encoders (sensors door)
         done, self.still = stall_done(travel, speed, self.still, t, False, PICK_PLACE_CFG, self.open_g)
         if done:
             self.state = "pass"

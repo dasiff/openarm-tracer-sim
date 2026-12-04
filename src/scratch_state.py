@@ -12,10 +12,14 @@ The fixed scene (walls, bench, the hotplate's body) keeps the scene file's pose:
     d = scratch_state(model, world, robot_q)            # robot_q: {qpos address: sensed angle}
 """
 
+from pathlib import Path
+
 import mujoco
 import numpy as np
 
 from src.localization_map import robot_body_ids
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def robot_joint_addresses(model):
@@ -118,3 +122,110 @@ def scratch_state(model, world, robot_q, robot_dq=None):
         d.qpos[adr + 3:adr + 7] = np.asarray(e.properties["quat"], float)
     mujoco.mj_kinematics(model, d)
     return d
+
+
+# ---------------------------------------------------------------- ray occlusion inputs (door: reads the scratch state, never the live one)
+_SPHERE, _CAPSULE, _CYLINDER, _BOX, _PLANE, _HFIELD = (int(mujoco.mjtGeom.mjGEOM_SPHERE), int(mujoco.mjtGeom.mjGEOM_CAPSULE),
+                                                      int(mujoco.mjtGeom.mjGEOM_CYLINDER), int(mujoco.mjtGeom.mjGEOM_BOX),
+                                                      int(mujoco.mjtGeom.mjGEOM_PLANE), int(mujoco.mjtGeom.mjGEOM_HFIELD))
+_LAB_MAP = ROOT / "data" / "safety_filter" / "lab_map.json"            # the map's fixed fixtures (src/localization_map; the lab map file)
+
+
+def _frame_from_up(up):
+    """A rotation whose third column is the unit vector up (x and y chosen by Gram-Schmidt from world x)."""
+    z = np.asarray(up, float) / np.linalg.norm(up)
+    x = np.array([1.0, 0.0, 0.0]) - z * z[0]
+    if np.linalg.norm(x) < 1e-9:
+        x = np.array([0.0, 1.0, 0.0]) - z * z[1]
+    x /= np.linalg.norm(x)
+    return np.column_stack([x, np.cross(z, x), z])
+
+
+def _sphere(c, r):
+    return {"kind": "sphere", "centre": np.asarray(c, float), "r": float(r)}
+
+
+def _box(c, R, half):
+    return {"kind": "box", "centre": np.asarray(c, float), "R": np.asarray(R, float), "half": np.asarray(half, float)}
+
+
+def robot_occluders(model, d):
+    """The robot's collision shapes at the scratch state d (kinematics computed), as simple shapes: boxes and spheres; a capsule or a cylinder as
+    a chain of five spheres along its axis; a mesh as its bounding sphere (the shape of its box, conservative). Only the robot's own bodies (under base_link)."""
+    root = model.body("base_link").id
+    out = []
+    for g in range(model.ngeom):
+        if not (model.geom_contype[g] or model.geom_conaffinity[g]):
+            continue
+        t = int(model.geom_type[g])
+        if t in (_PLANE, _HFIELD):
+            continue
+        b = int(model.geom_bodyid[g])
+        under = False
+        while b > 0:
+            if b == root:
+                under = True
+                break
+            b = int(model.body_parentid[b])
+        if not under:
+            continue
+        c = np.array(d.geom_xpos[g], float)
+        R = np.array(d.geom_xmat[g], float).reshape(3, 3)
+        s = np.array(model.geom_size[g], float)
+        if t == _SPHERE:
+            out.append(_sphere(c, s[0]))
+        elif t in (_CAPSULE, _CYLINDER):
+            for f in np.linspace(-1.0, 1.0, 5):
+                out.append(_sphere(c + f * s[1] * R[:, 2], s[0]))
+        elif t == _BOX:
+            out.append(_box(c, R, s[:3]))
+        else:                                                         # mesh: the bounding sphere of its box
+            ctr = c + R @ np.array(model.geom_aabb[g, :3], float)
+            out.append(_sphere(ctr, float(np.linalg.norm(model.geom_aabb[g, 3:]))))
+    return out
+
+
+def occlusion_inputs(model, d, world, camera="eagle_cam"):
+    """The numpy inputs of the ray occlusion test at the scratch state d: the camera, the two targets' shapes and the occluders' shapes.
+
+    Targets and the other objects come from the world model (shapes and poses); the robot's shapes from d; the fixed fixtures from the lab map file.
+
+    Returns:
+        dict: {"camera": {pos, R, fovy_deg, width, height}, "targets": {name: shape}, "robot": [occluders], "objects": {entry id: occluder},
+               "fixtures": [occluders]}.
+    """
+    from src.robot_specs import CAMERA_SPECS
+    cid = model.camera(camera).id
+    spec = next(c for c in CAMERA_SPECS if c["name"] == camera)
+    width, height = spec["resolution"]
+    cam = {"pos": np.array(d.cam_xpos[cid], float), "R": np.array(d.cam_xmat[cid], float).reshape(3, 3),
+           "fovy_deg": float(model.cam_fovy[cid]), "width": int(width), "height": int(height)}
+    targets, objects = {}, {}
+    for e in world.entries():
+        p = e.properties
+        if e.id == "beaker":
+            up = np.asarray(e.axis, float)
+            targets["beaker"] = {"kind": "cylinder", "bottom": np.asarray(e.position, float), "up": up, "radius": float(p["shape"]["radius"]), "height": float(p["height"])}
+            R = _frame_from_up(up)
+            objects["beaker"] = _box(np.asarray(e.position, float) + up * p["height"] / 2, R, (p["shape"]["radius"], p["shape"]["radius"], p["height"] / 2))
+        elif e.id == "hotplate":
+            up = np.asarray(e.axis, float)
+            h = float(p["height"])
+            R = _frame_from_up(up)
+            centre = np.asarray(e.position, float) - up * h / 2
+            hx, hy = p["shape"]["half"]
+            targets["hotplate"] = {"kind": "box", "centre": centre, "R": R, "half": np.array([hx, hy, h / 2])}
+            objects["hotplate"] = _box(centre, R, (hx, hy, h / 2))
+        elif e.kind == "furniture" and e.outline is not None and e.height_range is not None:
+            xy = np.asarray(e.outline, float)
+            z0, z1 = e.height_range
+            lo, hi = xy.min(axis=0), xy.max(axis=0)
+            objects[e.id] = _box(((lo + hi) / 2).tolist() + [(z0 + z1) / 2], np.eye(3), ((hi - lo) / 2).tolist() + [(z1 - z0) / 2])
+    fixtures = []
+    if _LAB_MAP.exists():
+        import json
+        for f in json.loads(_LAB_MAP.read_text())["fixtures"]:
+            R = np.zeros(9)
+            mujoco.mju_quat2Mat(R, np.asarray(f["quat"], float))
+            fixtures.append(_box(f["center"], R.reshape(3, 3), f["half"]))
+    return {"camera": cam, "targets": targets, "robot": robot_occluders(model, d), "objects": objects, "fixtures": fixtures}

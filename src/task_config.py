@@ -711,6 +711,14 @@ STANCE_REQUIREMENTS["placed_beaker_min_clearance"] = MARGINS["arm_world_m"] + BE
 STANCE_REQUIREMENTS["home_min_clearance"] = MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]   # M381 (2026-12-02): the arms at home keep the safety filter's arm-vs-world margin (10 mm) plus the base's stopping error (the path-in check's 1 cm) = 20 mm today; no copy of either value
 STANCE_REQUIREMENTS["occlusion_max_hidden"] = {name: 1.0 - STANCE_REQUIREMENTS["occlusion_min_visible"] for name in ("beaker", "hotplate")}   # M382: the hidden share allowed = 1 - the visible share
 
+# The ray occlusion test (task aa62 follow-up Part 2, DECIDED 2026-12-02; row M419, PROVISIONAL). Straight rays from the eagle camera to points on the
+# target's camera-facing side replace the segmentation render (the render stays callable as the oracle comparison only).
+OCCLUSION_RAY_CFG = {
+    "method": "ray",       # "ray" (the stance checks use the ray test) or "render" (the old segmentation render, for the oracle comparison only). Unit: a name. Why: the ray test needs no render and no live state (four-doors rule). Row M419.
+    "points": 50,          # points sampled over the camera-facing side of each target. Unit: count. Why 50: PROVISIONAL (David, Dec 2: a first trial value; to be checked against the data). Row M419.
+    "inflate_mm": 0.0,     # how far every occluder shape is grown, in mm (0 = the true shapes). Why 0: the hook for position uncertainty later, not used yet. Row M419.
+}
+
 # Holding and stillness verdicts, LOG ONLY (stage 1b, decision M248). Nothing in the control code reads this dict; only the
 # signal trace (src/signal_trace.py, written when OPENARM_SIGNAL_TRACE=1) reads it. Every value below is PROVISIONAL and SIM-ONLY:
 # a placeholder, chosen arbitrarily on Nov 3, 2026, not from data (David). It depends on what a real gripper reports and must be

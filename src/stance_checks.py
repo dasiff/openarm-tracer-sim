@@ -33,7 +33,7 @@ from src import robot_specs
 from src.eagle_view import view_margins
 from src.robot_helpers import arm_ids
 from src.task_beaker_hotplate import view_points, home_targets, yaw_to_quat
-from src.task_config import STAGING_CFG, STANCE_REQUIREMENTS, TASK_CFG
+from src.task_config import OCCLUSION_RAY_CFG, STAGING_CFG, STANCE_REQUIREMENTS, TASK_CFG
 
 
 def contiguous_runs(ok):
@@ -201,6 +201,7 @@ class StanceChecks:
                             and not under_root(int(model.geom_bodyid[g]))]
         self.ft = np.zeros(6)
         self.meter = None
+        self.ray_world = None                       # the world model over this check's scratch scene (the ray occlusion test; built on first use)
 
     def place(self, stance):
         """Puts the robot at a stance with both arms at home, the fingers open (kinematics only).
@@ -308,9 +309,35 @@ class StanceChecks:
         """
         self.place(stance)
         mujoco.mj_forward(self.model, self.d)
+        if OCCLUSION_RAY_CFG["method"] == "render":
+            return self.occlusion_render()
+        return self.occlusion_ray()
+
+    def occlusion_render(self):
+        """The old segmentation render (OcclusionMeter), kept for the oracle comparison only (OCCLUSION_RAY_CFG method "render"): the hidden shares at the state placed by the last place()."""
         if self.meter is None:
             self.meter = OcclusionMeter(self.model, occluders=self.occluders, extra_geoms=self.extra_geoms)
         return self.meter.measure(self.d)
+
+    def occlusion_ray(self):
+        """The ray occlusion test (src/ray_occlusion.py, row M419) at the state placed by the last place(). The shapes come from the world model over this scratch
+        scene and the robot's own collision shapes; no render and no live state. Returns the same keys the requirements read ("<name>_hidden_frac"), plus
+        "<name>_visible_frac"; arm_frac and hand_frac are None (the render's image shares; the logs read them only from the render)."""
+        from src import ray_occlusion as ro
+        from src.scratch_state import occlusion_inputs
+        from src.world_model import SimGroundTruthSource, WorldModel
+        if self.ray_world is None:
+            self.ray_world = WorldModel([SimGroundTruthSource(self.model, self.d, self.task_cfg)])
+        self.ray_world.refresh(self.d.time)
+        inp = occlusion_inputs(self.model, self.d, self.ray_world)
+        infl = OCCLUSION_RAY_CFG["inflate_mm"] / 1000.0
+        out = {"arm_frac": None, "hand_frac": None}
+        for name, shape in inp["targets"].items():
+            others = [o for k, o in inp["objects"].items() if k != name] + inp["robot"] + inp["fixtures"]
+            r = ro.visible_fraction(shape, others, inp["camera"], OCCLUSION_RAY_CFG["points"], infl)
+            out[f"{name}_visible_frac"] = r["fraction"]
+            out[f"{name}_hidden_frac"] = 1.0 - r["fraction"]
+        return out
 
     def requirements(self, stance, req=STANCE_REQUIREMENTS):
         """All the requirements of the stance checks at a stance (not the reach tolerance, which comes from the finder), cheap ones first; later ones are skipped when an earlier one fails.

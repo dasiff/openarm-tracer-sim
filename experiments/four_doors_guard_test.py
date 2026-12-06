@@ -73,40 +73,73 @@ ALLOWED_CATEGORIES = {
 }
 
 # KNOWN OPEN reads: module -> (count, reason). A module not listed must have zero reads. The count must match exactly.
+# ROBOT MODEL (task aa62 Part 3, David's rule 2026-12-06): model geometry and name lookups that describe the robot's OWN parts (its base, arms, hands, fingers, pedestal,
+# battery, wheels and actuators), read per line with a one-line reason. Only the geometry and name-lookup reads on the listed line are exempt; a line that also reads the
+# bench, the hotplate, the beaker or any other fixture or object stays listed in KNOWN_OPEN. A listed line with no such read fails the test (stale).
+GEOMETRY_KINDS = {"model geometry", "name lookup"}
+ROBOT_MODEL = {
+    'src/bench_stance.py': {178: "base_link, the robot's root body", 188: "the geoms of the robot's own subtree (under base_link)"},
+    'src/control_loop.py': {448: "base_link, the robot's root body (base body id for the base velocity)"},
+    'src/elbow_clearance_log.py': {41: "the arm links' geoms (openarm_<side>_<link>), the robot's own parts"},
+    'src/full_check.py': {91: "base_link, the robot's root body", 105: "the geoms under base_link, the robot's own parts"},
+    'src/ghost_robot.py': {26: "base_link, the robot's root body (default root_name)", 58: "the bodies below base_link, the robot's own parts"},
+    'src/gravity_ff.py': {64: "the arm's own body names (openarm_<side>_<link>)", 67: "the mass of the robot's arm bodies (the gravity feedforward's own list)",
+                          68: "the mass of the robot's arm bodies (the gravity feedforward's own list)", 88: "the robot's arm actuators (<side>_joint<i>_ctrl)",
+                          89: "the robot's gripper actuator (<side>_gripper_ctrl)"},
+    'src/gripper_geometry.py': {73: "the collision geoms of the robot's finger body"},
+    'src/home_clearance_map.py': {256: "the robot's hand tool-centre body (openarm_left_hand_tcp)"},
+    'src/nav_footprint.py': {38: "base_link, the robot's root body", 71: "base_link, the robot's root body"},
+    'src/pedestal.py': {46: "the pedestal joint's body (the robot's pedestal)", 53: "the masses of the robot's pedestal and arm bodies (carried mass)"},
+    'src/robot_helpers.py': {84: "the robot's body membership (base_link subtree)", 86: "the finger body names (openarm fingers)"},
+    'src/safety_filter/arm_conversion.py': {56: "the robot's body ids (openarm_<side>_link7 and openarm_body_link0)"},
+    'src/safety_filter/shapes.py': {143: "the robot body frames from the robot specs", 147: "the robot body ends from the robot specs",
+                                    163: "the robot's joint by name (the filter's own joint table)", 219: "the robot body names of the capsule and box ends (robot specs)",
+                                    273: "openarm_<side>_link7, the robot's hand body"},
+    'src/safety_filter/tick.py': {61: "the robot's body by name (joints per arm, the filter's own count)"},
+    'src/stance_checks.py': {95: "base_link, the robot's root body", 106: "the geoms under base_link, the robot's own parts",
+                             192: "base_link, the robot's root body", 201: "the body names of the openarm_ geoms (the arm under test)",
+                             202: "the openarm_ geoms in group 3 (the arm under test)"},
+    'src/stance_finder.py': {70: "base_link, the robot's root body", 71: "the geom body names, to pick the robot's own parts",
+                             72: "the robot's collidable parts (openarm_body_link0 and openarm_ bodies)", 111: "base_link and openarm_body_link0 (the robot's root and torso)",
+                             123: "the battery pack (the robot's own body)"},
+    'src/teleop_source.py': {241: "the robot's arm actuators (<side>_joint<i>_ctrl)"},
+    'src/task_beaker_hotplate.py': {231: "the base wheel actuators (left_motor, right_motor)"},
+    'src/usable_edges.py': {44: "base_link, the robot's root body", 47: "the geom names, to pick the base's own geoms (base_link_geom and the base prefix)",
+                            50: "the base's own geoms (body is the robot's root)"},
+    'src/staging_source.py': {500: "base_link, the robot's root body", 521: "the robot base's bodies (base_names)",
+                              522: "the arm geoms (openarm_ bodies, group 3, both arms)"},
+}
+
 KNOWN_OPEN = {
     'src/arm_collision.py': (15, 'the stance check\'s arm filter (full_check.py:420). Its contact test moved behind the scratch door (scratch_state.scratch_collision_hit, task aa62 Part 5); the checker\'s own copy of the task model is built from the stance pose, not the live state. The 15 reads left: geometry and name lookups on that copy and its pose writes (qpos, geom_pos, contype, margin), not the live simulation'),
-    'src/bench_stance.py': (9, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/control_loop.py': (5, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/elbow_clearance_log.py': (7, 'the contacts are read through the oracle door (task aa62 Part 4); reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/bench_stance.py': (7, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/control_loop.py': (4, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/elbow_clearance_log.py': (4, 'the contacts are read through the oracle door (task aa62 Part 4); reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/elbow_guard.py': (4, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/full_check.py': (37, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/full_check.py': (35, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/furniture_map.py': (13, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/ghost_robot.py': (10, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/gravity_ff.py': (12, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/gripper_geometry.py': (9, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/home_clearance_map.py': (16, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/ghost_robot.py': (8, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/gravity_ff.py': (7, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/gripper_geometry.py': (6, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/home_clearance_map.py': (14, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/mink_arm.py': (7, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/mpvi_modules.py': (6, 'NOT ORACLE: copies the sensed state into a blank scratch for the home and commanded pad poses (robot motion decisions); reads simulator state (MjData fields) on the scratch; not migrated yet (report section 1)'),
-    'src/nav_footprint.py': (11, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
-    'src/pedestal.py': (2, 'reads geometry from the model file; not migrated yet (report section 1)'),
+    'src/nav_footprint.py': (9, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
     'src/pour_scene.py': (6, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/robot_helpers.py': (5, 'the contacts are read through the oracle door (task aa62 Part 4); reads geometry from the model file; not migrated yet (report section 1)'),
-    'src/safety_filter/arm_conversion.py': (5, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/robot_helpers.py': (3, 'the contacts are read through the oracle door (task aa62 Part 4); reads geometry from the model file; not migrated yet (report section 1)'),
+    'src/safety_filter/arm_conversion.py': (4, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/safety_filter/arm_fk.py': (1, 'reads geometry from the model file; not migrated yet (report section 1)'),
     'src/safety_filter/robot_model.py': (9, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
-    'src/safety_filter/shapes.py': (14, 'copies the live state into a scratch; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/safety_filter/tick.py': (1, 'looks geoms or bodies up by name; not migrated yet (report section 1)'),
+    'src/safety_filter/shapes.py': (9, 'copies the live state into a scratch; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/sag_layer.py': (1, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/staging_source.py': (19, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/stance_checks.py': (40, 'copies a state the caller gives (the full check gives none: M425); reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/stance_finder.py': (21, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/staging_source.py': (15, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/stance_checks.py': (35, 'copies a state the caller gives (the full check gives none: M425); reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/stance_finder.py': (14, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/stance_passes.py': (1, 'reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/stance_select.py': (9, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/task_beaker_hotplate.py': (24, 'ORACLE (check_success): the judge of the episode and the oracle door place verdict, which the orchestrator acts on (a robot decision input, kept here; report); looks geoms or bodies up by name; reads geometry from the model file (world heights); reads the live beaker and hotplate poses (world reads, for the world batch); view points for the stance camera check (a robot decision input); not migrated yet'),
+    'src/task_beaker_hotplate.py': (22, 'ORACLE (check_success): the judge of the episode and the oracle door place verdict, which the orchestrator acts on (a robot decision input, kept here; report); looks geoms or bodies up by name; reads geometry from the model file (world heights); reads the live beaker and hotplate poses (world reads, for the world batch); view points for the stance camera check (a robot decision input); not migrated yet'),
     'src/task_points.py': (4, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/teleop_source.py': (1, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/trajectory_dryrun.py': (5, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/usable_edges.py': (3, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
     'src/weight_estimate.py': (6, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/world_collision.py': (13, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
 }
@@ -170,7 +203,20 @@ def scan_all():
 
 def main(argv):
     found = scan_all()
-    open_reads = {rel: reads for rel, reads in found.items() if rel not in ALLOWED_DOORS and rel not in ALLOWED_CATEGORIES}
+    stale = []
+    robot_reads = {}
+    for rel, lines in ROBOT_MODEL.items():
+        if rel not in found:
+            stale.append(f"{rel}: ROBOT MODEL entry but no reads found (remove the entry)")
+            continue
+        for line in lines:
+            if not any(r[0] == line and r[1] in GEOMETRY_KINDS for r in found[rel]):
+                stale.append(f"{rel}:{line}: ROBOT MODEL line with no geometry or name read (remove the entry)")
+        kept = []
+        for r in found[rel]:
+            (robot_reads.setdefault(rel, []) if (r[1] in GEOMETRY_KINDS and r[0] in lines) else kept).append(r)
+        found[rel] = kept
+    open_reads = {rel: reads for rel, reads in found.items() if reads and rel not in ALLOWED_DOORS and rel not in ALLOWED_CATEGORIES}
     allowed_reads = {rel: reads for rel, reads in found.items() if rel in ALLOWED_CATEGORIES}
     if "--print-counts" in argv:
         for rel in sorted(open_reads):
@@ -178,7 +224,6 @@ def main(argv):
         print(f"files {len(open_reads)}, reads {sum(len(v) for v in open_reads.values())}; door modules with reads: {sorted(r for r in found if r in ALLOWED_DOORS)}")
         return True
     fails = []
-    stale = []
     for rel, reads in sorted(open_reads.items()):
         listed = KNOWN_OPEN.get(rel)
         if listed is None:
@@ -201,6 +246,8 @@ def main(argv):
     n_reads = sum(len(v) for v in open_reads.values())
     n_open = sum(v[0] for v in KNOWN_OPEN.values())
     print(f"  INFO  {len(open_reads)} module(s) outside the doors read simulator state: {n_reads} read(s), {n_open} listed as known open")
+    n_robot = sum(len(v) for v in robot_reads.values())
+    print(f"  INFO  ROBOT MODEL: {len(robot_reads)} module(s), {n_robot} read(s) labelled per line in ROBOT_MODEL (the robot's own parts)")
     for cat in sorted({c for c, _ in ALLOWED_CATEGORIES.values()}):
         mods = [rel for rel, (c, _) in ALLOWED_CATEGORIES.items() if c == cat]
         n_cat = sum(len(allowed_reads.get(rel, [])) for rel in mods)

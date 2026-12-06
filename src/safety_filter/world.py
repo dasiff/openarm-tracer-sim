@@ -80,15 +80,20 @@ class LabMapSource:
         return list(self._objects)
 
 
-def catalog_object(entry_id, position, axis=None):
-    """A world object for a catalog type at a bottom-centre position (the way the world model keeps entries)."""
+def catalog_object(entry_id, position, axis=None, quat=None):
+    """A world object for a catalog type at a bottom-centre position (the way the world model keeps entries).
+
+    quat (w, x, y, z), optional: the object's orientation from the world model. Given, the shape's centre is offset along the object's own axis
+    and the shape is rotated to match (task aa62 Part 1: the held beaker tilts in the hand, and an upright cylinder missed it by 6 to 8 mm).
+    Not given: upright, as before."""
     spec = OBJECT_CATALOG.get(entry_id)
     if spec is None:
         raise KeyError(f"no catalog entry for {entry_id!r}")
+    R = np.eye(3) if quat is None else _rot9(quat).reshape(3, 3)
     if spec.get("entry_at_top"):                      # the entry's position is the centre of the top face: the shape centre is one half height below it
-        centre = np.asarray(position, float) - np.array([0.0, 0.0, spec["half_m"][2]])
+        centre = np.asarray(position, float) - R @ np.array([0.0, 0.0, spec["half_m"][2]])
     else:
-        centre = np.asarray(position, float) + np.array([0.0, 0.0, spec["centre_above_bottom_m"]])
+        centre = np.asarray(position, float) + R @ np.array([0.0, 0.0, spec["centre_above_bottom_m"]])
     if spec["shape"] == "capsule":
         size = (spec["radius_m"], spec["half_height_m"] - spec["radius_m"])   # the segment half length: the cylinder's half height less the radius (see OBJECT_CATALOG)
     elif spec["shape"] == "cylinder":
@@ -96,7 +101,7 @@ def catalog_object(entry_id, position, axis=None):
     else:
         size = tuple(spec["half_m"])
     return WorldObject(id=entry_id, shape=spec["shape"], size=tuple(size), centre=tuple(centre),
-                       rot=tuple(np.eye(3).ravel()), graspable=spec["graspable"], round=spec["round"],
+                       rot=tuple(R.ravel()), graspable=spec["graspable"], round=spec["round"],
                        allowed_contact=bool(spec.get("allowed_contact", False)), work_surface=bool(spec.get("work_surface", False)))
 
 
@@ -132,7 +137,8 @@ class WorldModelAdapter:
                 if e.kind == "object":
                     self.skipped.append(e.id)
                 continue
-            out.append(catalog_object(e.id, e.position))
+            quat = (getattr(e, "properties", None) or {}).get("quat")      # task aa62 Part 1: the world model's orientation (w, x, y, z), when it holds one
+            out.append(catalog_object(e.id, e.position, quat=None if quat is None else tuple(quat)))
         return out
 
 

@@ -1138,3 +1138,5 @@ P3 DONE: f5a339b (src/command_channel.py COMMANDS; src/episode_start.py SIMULATO
 P4 DONE: 8788014 (contact reads behind the oracle door; open reads 361 -> 355; arm_collision contact read listed as a robot decision).
 P5, P6: NOT DONE in this task (see the report). Model-geometry and name-lookup reads outside the doors: 203 (listed by the guard scan); scratch-copy reads: as listed.
 CURRENT: check queue tmux aa62q2 (stance 811929025 and 3007079506, mpvi, forced, fast tests, transit at HEAD); log data/logs/aa62/part3_20261206/queue.out; control p0 in tmux aa62p0 after QUEUE_DONE.
+
+DECIDED 2026-12-06 (David): the transit baseline is the a829e54 recording run_20261206_154755 (29.34 mm, 4708 ticks), replacing the Dec 4 65353d6 recording (41.76 mm, run_20261204_204142). Row M431. The 41.76 mm and 'closest approach' notes above are the 65353d6 number.

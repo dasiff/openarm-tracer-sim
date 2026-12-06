@@ -129,3 +129,30 @@ def beaker_qpos(data, adr, n):
         numpy.ndarray: The n entries, copied.
     """
     return data.qpos[adr:adr + n].copy()
+
+
+def contact_count(data):
+    """ORACLE (logs only): how many contacts the live state has. Read here, for the logs (task aa62 Part 4)."""
+    return int(data.ncon)
+
+
+def contact_at(data, i):
+    """ORACLE (logs only): the i-th live contact (geom1, geom2, dist, frame, and the rest of the contact record). Read here, for the logs."""
+    return data.contact[i]
+
+
+def contact_geoms(data):
+    """ORACLE (logs only): the live contacts' two geom ids and penetration distances, as arrays of the current count (copies). Read here, for
+    the logs and the robot's contact log (task aa62 Part 4).
+
+    Returns:
+        tuple: (geom1 (n,), geom2 (n,), dist (n,)) as numpy arrays, n = the live contact count.
+    """
+    n = int(data.ncon)
+    return np.array(data.contact.geom1[:n]), np.array(data.contact.geom2[:n]), np.array(data.contact.dist[:n])
+
+
+def contact_force(model, data, i, out):
+    """ORACLE (logs only): the force and torque of the i-th live contact, written into `out` (6 numbers, contact frame). Returns `out`."""
+    mujoco.mj_contactForce(model, data, i, out)
+    return out

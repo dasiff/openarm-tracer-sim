@@ -45,6 +45,8 @@ def make_elbow_clearance_monitor(model, data, every=5):
     f6 = np.zeros(6)
     gap_fromto = np.zeros(6)
 
+    from src import oracle                     # the contact reads are the oracle door's (imported here: the door's module is not needed at import)
+
     def step(obs):
         t = float(obs["time"])
         state["n"] += 1
@@ -54,10 +56,10 @@ def make_elbow_clearance_monitor(model, data, every=5):
                 A["min_elbow_z_m"], A["t_min_elbow_s"] = z, t
             for name, gs in A["geoms"].items():
                 rec = A["parts"][name]
-                for i in range(data.ncon):
-                    c = data.contact[i]
+                for i in range(oracle.contact_count(data)):          # ORACLE (logs only): the contacts are read through the oracle door (task aa62 Part 4)
+                    c = oracle.contact_at(data, i)
                     if (c.geom1 in gs and c.geom2 in bench_set) or (c.geom2 in gs and c.geom1 in bench_set):
-                        mujoco.mj_contactForce(model, data, i, f6)
+                        oracle.contact_force(model, data, i, f6)
                         rec["touched"] = True
                         if abs(f6[0]) > rec["max_force_N"]:
                             rec["max_force_N"], rec["t_max_force_s"] = abs(float(f6[0])), t

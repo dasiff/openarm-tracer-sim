@@ -74,10 +74,10 @@ ALLOWED_CATEGORIES = {
 
 # KNOWN OPEN reads: module -> (count, reason). A module not listed must have zero reads. The count must match exactly.
 KNOWN_OPEN = {
-    'src/arm_collision.py': (19, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/arm_collision.py': (19, 'a contact read (mj_collision on a scratch, ROBOT DECISION: the stance check at full_check.py, listed not changed, task aa62 Part 4); copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/bench_stance.py': (9, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/control_loop.py': (5, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/elbow_clearance_log.py': (9, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/elbow_clearance_log.py': (7, 'the contacts are read through the oracle door (task aa62 Part 4); reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/elbow_guard.py': (4, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/full_check.py': (37, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/furniture_map.py': (13, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
@@ -90,7 +90,7 @@ KNOWN_OPEN = {
     'src/nav_footprint.py': (11, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
     'src/pedestal.py': (2, 'reads geometry from the model file; not migrated yet (report section 1)'),
     'src/pour_scene.py': (6, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/robot_helpers.py': (9, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/robot_helpers.py': (5, 'the contacts are read through the oracle door (task aa62 Part 4); reads geometry from the model file; not migrated yet (report section 1)'),
     'src/safety_filter/arm_conversion.py': (5, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/safety_filter/arm_fk.py': (1, 'reads geometry from the model file; not migrated yet (report section 1)'),
     'src/safety_filter/robot_model.py': (9, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),

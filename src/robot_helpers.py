@@ -94,12 +94,12 @@ def make_contact_monitor(model, robot_root="base_link", finger_marker="finger"):
         Returns:
             list[tuple[str, str]]: Name pairs of the counted contacts (empty when there are none).
         """
-        n = data.ncon
-        if n == 0:
+        from src import oracle                 # the contact reads are the oracle door's (ORACLE, logs only; imported here because oracle imports this module)
+        g1, g2, dist = oracle.contact_geoms(data)
+        if len(g1) == 0:
             return []
-        g1, g2 = data.contact.geom1[:n], data.contact.geom2[:n]
         mask = (in_robot[g1] != in_robot[g2]) & ~floor[g1] & ~floor[g2]
-        mask |= in_robot[g1] & in_robot[g2] & ~(is_finger[g1] & is_finger[g2]) & (data.contact.dist[:n] < 0)
+        mask |= in_robot[g1] & in_robot[g2] & ~(is_finger[g1] & is_finger[g2]) & (dist < 0)
         return [(model.geom(int(a)).name or model.body(int(model.geom_bodyid[a])).name,
                  model.geom(int(b)).name or model.body(int(model.geom_bodyid[b])).name) for a, b in zip(g1[mask], g2[mask])]
 

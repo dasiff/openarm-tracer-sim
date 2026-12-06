@@ -64,7 +64,8 @@ class SafetyFilterPlugin:
                                     "worst_shortfall", "fraction", "worst_pair", "methods", "pairs_pushed", "pairs_skipped",
                                     "pairs_shortened", "solver_calls", "q_meas", "base", "pedestal", "fingers", "held_ends",
                                     "brake_stop", "brake_limit", "brake_gap", "brake_room", "brake_sd", "brake_speed", "brake_pair", "brake_override",
-                                    "brake_sgap", "held_name", "held_identity")}
+                                    "brake_sgap", "held_name", "held_identity",
+                                    "checked_gap", "checked_pair", "branch_side", "branch_joint", "branch_jump")}     # Part 1 (task aa62 follow-up): recording only
         self.n_calls, self._t0 = 0, clock()
         self.ctx = {"t": 0.0, "manip_started": False}   # read by the extra-objects test hook
         if self.out_dir is not None and self.mode != "off" and self._parts_path().exists():   # M394: a parts file left by an earlier run with this name is not part of this one
@@ -179,6 +180,8 @@ class SafetyFilterPlugin:
         r["status"].append(st.status); r["reason"].append(st.hold_reason or ""); r["filter_time"].append(dt_filter); r["braking_time"].append(dt_braking)
         r["rounds"].append(st.rounds); r["worst_gap"].append(st.worst_gap); r["worst_shortfall"].append(st.worst_shortfall)
         r["fraction"].append(st.fraction); r["worst_pair"].append("|".join(st.worst_pair) if st.worst_pair else "")
+        r["checked_gap"].append(st.checked_gap); r["checked_pair"].append("|".join(st.checked_pair) if st.checked_pair else "")
+        r["branch_side"].append(st.branch_side); r["branch_joint"].append(st.branch_joint); r["branch_jump"].append(st.branch_jump)
         r["methods"].append(",".join(st.methods)); r["pairs_pushed"].append(st.pairs_pushed)
         r["pairs_skipped"].append(st.pairs_skipped); r["pairs_shortened"].append(st.pairs_shortened); r["solver_calls"].append(st.solver_calls)
 

@@ -17,10 +17,10 @@ Scope: calculation only. No physics, no episodes, no renders. The same grid, stu
 | Setting | Vertical field | Horizontal field | Image |
 |---|---|---|---|
 | 16:9, as now | 55.0 deg | 85.6 deg | 640x360 |
-| 4:3, same horizontal field | 69.2 deg | 85.6 deg | 640x480 (taller) |
-| 4:3, same vertical field | 55.0 deg | 69.2 deg | 640x480 (narrower) |
+| 4:3, same horizontal field | 69.5 deg | 85.6 deg | 640x480 (taller) |
+| 4:3, same vertical field | 55.0 deg | 69.5 deg | 640x480 (narrower) |
 
-Horizontal field for the 4:3 same-V case: 2 atan(tan(27.5 deg) x 4/3) = 69.2 deg. Vertical field for the 4:3 same-H case: 2 atan(tan(42.8 deg) x 3/4) = 69.2 deg. The focal length in pixels is 320 / tan(H/2) in both 4:3 settings, so the 4:3 same-H setting gives the same pixel width per stance as 16:9.
+Horizontal field for the 4:3 same-V case: 2 atan(tan(27.5 deg) x 4/3) = 69.5 deg. Vertical field for the 4:3 same-H case: 2 atan(tan(42.8 deg) x 3/4) = 69.5 deg. The focal length in pixels is 320 / tan(H/2) in both 4:3 settings, so the 4:3 same-H setting gives the same pixel width per stance as 16:9.
 
 ## Hardware tables (640x480, both sides combined)
 

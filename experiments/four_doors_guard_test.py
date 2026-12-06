@@ -41,7 +41,7 @@ ALLOWED_DOORS = {
 # Attribute names that are simulator state (MjData fields) when read from a data-like name.
 DATA_ATTRS = {
     "qpos", "qvel", "qacc", "qacc_warmstart", "xpos", "xmat", "xquat", "xipos", "ximat", "geom_xpos", "geom_xmat", "site_xpos", "site_xmat",
-    "contact", "ncon", "actuator_force", "actuator_length", "actuator_velocity", "sensordata", "cvel", "cacc", "subtree_com", "subtree_linvel",
+    "ctrl", "contact", "ncon", "actuator_force", "actuator_length", "actuator_velocity", "sensordata", "cvel", "cacc", "subtree_com", "subtree_linvel",
     "ctrl_unused_marker",
 }
 DATA_PREFIXES = ("efc_", "qfrc_")
@@ -67,15 +67,16 @@ ALLOWED_CATEGORIES = {
     'src/face.py': ('ALLOWED TO CHEAT', 'the face demo: a scripted scene that is allowed to read the simulator'),
     'src/keyboard_source.py': ('ALLOWED TO CHEAT', 'the keyboard command source: a test input that is allowed to read the simulator'),
     'src/mock_policy.py': ('ALLOWED TO CHEAT', 'the mock policy: a stand-in policy for tests that is allowed to read the simulator'),
+    'src/command_channel.py': ('COMMANDS', 'the one command channel: arm and gripper targets, the feedforward offset and the base velocity are written here only (task aa62 Part 3)'),
+    'src/episode_start.py': ('SIMULATOR TOOLS', "the episode start, spawn and scene setup: writes the simulator's initial state, not a robot decision (task aa62 Part 3)"),
     'src/safety_filter/config.py': ('ALLOWED TO CHEAT', "the filter's config: its scene and geometry lookups are allowed (the config is not a runtime decision)"),
 }
 
 # KNOWN OPEN reads: module -> (count, reason). A module not listed must have zero reads. The count must match exactly.
 KNOWN_OPEN = {
     'src/arm_collision.py': (19, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/base_control.py': (5, 'reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/bench_stance.py': (9, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/control_loop.py': (8, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/control_loop.py': (5, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/elbow_clearance_log.py': (9, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/elbow_guard.py': (4, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/full_check.py': (37, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
@@ -88,7 +89,7 @@ KNOWN_OPEN = {
     'src/mpvi_modules.py': (6, 'NOT ORACLE: copies the sensed state into a blank scratch for the home and commanded pad poses (robot motion decisions); reads simulator state (MjData fields) on the scratch; not migrated yet (report section 1)'),
     'src/nav_footprint.py': (11, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
     'src/pedestal.py': (2, 'reads geometry from the model file; not migrated yet (report section 1)'),
-    'src/pour_scene.py': (10, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/pour_scene.py': (6, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/robot_helpers.py': (9, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/safety_filter/arm_conversion.py': (5, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/safety_filter/arm_fk.py': (1, 'reads geometry from the model file; not migrated yet (report section 1)'),
@@ -101,7 +102,7 @@ KNOWN_OPEN = {
     'src/stance_finder.py': (21, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/stance_passes.py': (1, 'reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/stance_select.py': (9, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/task_beaker_hotplate.py': (32, 'ORACLE (check_success): the judge of the episode and the oracle door place verdict, which the orchestrator acts on (a robot decision input, kept here; report); looks geoms or bodies up by name; reads geometry from the model file (world heights); reads the live beaker and hotplate poses (world reads, for the world batch); view points for the stance camera check (a robot decision input); robot joint state read while spawning (robot batch); setup writes at reset; not migrated yet'),
+    'src/task_beaker_hotplate.py': (24, 'ORACLE (check_success): the judge of the episode and the oracle door place verdict, which the orchestrator acts on (a robot decision input, kept here; report); looks geoms or bodies up by name; reads geometry from the model file (world heights); reads the live beaker and hotplate poses (world reads, for the world batch); view points for the stance camera check (a robot decision input); not migrated yet'),
     'src/task_points.py': (4, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/teleop_source.py': (1, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/trajectory_dryrun.py': (5, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),

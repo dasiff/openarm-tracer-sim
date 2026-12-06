@@ -101,6 +101,8 @@ from src.bridge_override import force_to_target
 from src.bridge_clamp import buffer_limits, clamp_to_buffer      # SF-122 stage 1: the bridge's joint-buffer clamp
 from src.base_control import apply_base_velocity, find_base_dof, twist_to_world_velocity
 from src import robot_sensors as rs                              # the four-doors rule, door 1: the robot's own sensors (joints, efforts, clock)
+from src import command_channel                                  # the one command channel: targets and base velocity (task aa62 Part 3)
+from src import episode_start                                    # SIMULATOR TOOLS: the episode's spawn and rest writes (task aa62 Part 3)
 from src.world_model import BaseTruthSource, WorldModel          # door 2: the base pose comes from the world model (STAND-IN: sim truth until the localizer exists)
 from src.scratch_state import SensedKinematics, robot_joint_addresses   # the robot's kinematics from sensed joints and the world model's base (scratch copy)
 from src.cameras import CameraRig
@@ -429,7 +431,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         and the finger rule read those from the state they are handed (the scratch's ctrl and qvel would otherwise stay zero)."""
         base_world.refresh(rs.clock(data))
         kin.refresh({a: v for a, v in zip(kin.robot_qadr, rs.joint_angles(data, kin.robot_qadr))})
-        kin.data.ctrl[:] = rs.commanded(data)
+        command_channel.set_targets(kin.data, rs.commanded(data))     # the scratch copy of the commands (the channel writes it too)
         kin.data.qvel[kin_dadr] = rs.joint_velocities(data, kin_dadr)
         return kin.data
     clear_held_mass(model)                                                # M196: no held-object compensation left over from an earlier run
@@ -449,9 +451,9 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
 
     # --- Spawn and settle ---
     if cfg["spawn_pos"] is not None:
-        data.qpos[0:3] = cfg["spawn_pos"]
+        episode_start.set_qpos(data, slice(0, 3), cfg["spawn_pos"])                 # SIMULATOR TOOLS: the episode's start pose (task aa62 Part 3)
         if cfg["spawn_yaw"] is not None:
-            data.qpos[3:7] = [math.cos(cfg["spawn_yaw"] / 2), 0.0, 0.0, math.sin(cfg["spawn_yaw"] / 2)]
+            episode_start.set_qpos(data, slice(3, 7), [math.cos(cfg["spawn_yaw"] / 2), 0.0, 0.0, math.sin(cfg["spawn_yaw"] / 2)])
         mujoco.mj_forward(model, data)
 
     print("Settling physics ...")
@@ -463,8 +465,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     for i in range(warmup_steps):
         # Only apply hold targets for unclaimed position actuators; zero the rest
         for a in range(model.nu):
-            data.ctrl[a] = hold_qpos_targets[a] if (a in unclaimed_ids and is_pos[a]) else 0.0
-        gff.apply(data.ctrl, sense_kin())
+            command_channel.set_target(data, a, hold_qpos_targets[a] if (a in unclaimed_ids and is_pos[a]) else 0.0)
+        gff.apply(command_channel.live_targets(data), sense_kin())
         mujoco.mj_step(model, data)
     print(f"Settled at z={base_now().z:.4f}")
 
@@ -480,7 +482,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         if model.actuator_ctrllimited[a]:       # the settled angle can sit a hair outside a soft joint limit (e.g. -3e-5 rad on a joint whose limit is 0 at the lower real gains); a
             hold_qpos_targets[a] = np.clip(hold_qpos_targets[a], *model.actuator_ctrlrange[a])   # target outside the range would be clipped later and look like an unapplied command
         va = model.jnt_dofadr[model.actuator_trnid[a, 0]]
-        data.qvel[va] = 0.0  # kill any residual swing
+        episode_start.set_qvel(data, va, 0.0)  # kill any residual swing (SIMULATOR TOOLS: the rest setup)
     hold_qpos_targets[ped_aid] = robot_specs.PEDESTAL_SPECS["target_height"]
     mujoco.mj_forward(model, data)
 
@@ -488,8 +490,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     for i in range(resettle_steps):
         for a in unclaimed_ids:
             if is_pos[a]:
-                data.ctrl[a] = hold_qpos_targets[a]
-        gff.apply(data.ctrl, sense_kin())
+                command_channel.set_target(data, a, hold_qpos_targets[a])
+        gff.apply(command_channel.live_targets(data), sense_kin())
         mujoco.mj_step(model, data)
     print(f"Arms locked at resting pose, re-settled at z={base_now().z:.4f}")
 
@@ -1079,8 +1081,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         for s_ in sides:                             # David 2026-11-24, decision 3: the sag layer predicts with the offset the motors receive this tick
             sag[s_].set_applied_offset(ff_off[sag[s_].off:sag[s_].off + 7])
         for k in range(steps_per_frame):
-            data.ctrl[:] = ctrl_steps[k]
-            gff.apply_offsets(data.ctrl, ff_off)
+            command_channel.set_targets(data, ctrl_steps[k])
+            gff.apply_offsets(command_channel.live_targets(data), ff_off)
             if base_dof is not None:
                 apply_base_velocity(data, base_dof, vx, vy, wz)
             mujoco.mj_step(model, data)

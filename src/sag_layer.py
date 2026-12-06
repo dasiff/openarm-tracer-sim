@@ -148,7 +148,7 @@ class SagLayer:
 
     def _received(self, data):
         """The joint command the actuators received over the last interval: their control minus the gravity offset the loop applied (7)."""
-        return np.asarray(data.ctrl[self.acts], float) - self.applied_offset
+        return np.asarray(rs.commanded(data)[self.acts], float) - self.applied_offset     # the robot's own commands, read back through the sensors door
 
     def _pose(self, other_qpos, q):
         """Measurement helper (not used for control): the pad pose of joint targets q with the other joints of the robot state, on a scratch copy."""

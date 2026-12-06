@@ -18,7 +18,8 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from src import robot_specs
+from src import command_channel, episode_start, robot_specs
+from src import robot_sensors as rs
 from src.robot_helpers import arm_ids  # noqa: F401  (the experiments import it from here)
 from src.beaker import add_hollow_beaker
 from src.simulator import RobotSimulator
@@ -136,8 +137,9 @@ def apply_task_poses(model, data, cfg=TASK_CFG):
     hp = model.body("task_hotplate")
     model.body_pos[hp.id] = [cfg["hotplate_xy"][0], cfg["hotplate_xy"][1], top]
     jq = model.joint("task_beaker_free").qposadr[0]
-    data.qpos[jq:jq + 7] = [cfg["beaker_xy"][0], cfg["beaker_xy"][1], top + cfg["beaker_settle_clearance"], 1, 0, 0, 0]
-    data.qvel[model.joint("task_beaker_free").dofadr[0]:][:6] = 0.0
+    episode_start.set_qpos(data, slice(jq, jq + 7), [cfg["beaker_xy"][0], cfg["beaker_xy"][1], top + cfg["beaker_settle_clearance"], 1, 0, 0, 0])
+    beaker_dof = model.joint("task_beaker_free").dofadr[0]
+    episode_start.set_qvel(data, slice(beaker_dof, beaker_dof + 6), 0.0)           # SIMULATOR TOOLS: the beaker's start at rest (task aa62 Part 3)
     mujoco.mj_forward(model, data)
 
 
@@ -220,8 +222,8 @@ def spawn_and_settle(sim, cfg=TASK_CFG):
             "ff": the gravity feedforward (src/gravity_ff.for_tests): call ff.apply(data.ctrl, data) after writing `hold`, before each step (a no-op under the "physics" setting).
     """
     model, data = sim.model, sim.data
-    data.qpos[0:3] = [cfg["spawn_xy"][0], cfg["spawn_xy"][1], 0.22]
-    data.qpos[3:7] = yaw_to_quat(cfg["spawn_yaw"])
+    episode_start.set_qpos(data, slice(0, 3), [cfg["spawn_xy"][0], cfg["spawn_xy"][1], 0.22])     # SIMULATOR TOOLS: the robot's spawn pose (task aa62 Part 3)
+    episode_start.set_qpos(data, slice(3, 7), yaw_to_quat(cfg["spawn_yaw"]))
     mujoco.mj_forward(model, data)
 
     dof = int(model.jnt_dofadr[0])                   # the base's free joint (the first joint)
@@ -244,10 +246,9 @@ def spawn_and_settle(sim, cfg=TASK_CFG):
             seconds (float): Simulated time, in seconds; rounded to a whole number of steps at robot_specs.PHYSICS_HZ.
         """
         for _ in range(int(round(seconds * robot_specs.PHYSICS_HZ))):
-            data.ctrl[:] = hold
-            ff.apply(data.ctrl, data)
-            data.qvel[dof + 0:dof + 2] = 0.0              # base held still: xy, roll, pitch, yaw rate; z is left to
-            data.qvel[dof + 3:dof + 6] = 0.0              # physics so the robot settles onto its wheels
+            command_channel.set_targets(data, hold)
+            ff.apply(command_channel.live_targets(data), data)
+            command_channel.set_base_velocity(data, dof, 0.0, 0.0, 0.0)     # base held still: xy, roll, pitch, yaw rate; z is left to physics so the robot settles onto its wheels
             mujoco.mj_step(model, data)
 
     run(cfg["warmup_s"])
@@ -255,8 +256,8 @@ def spawn_and_settle(sim, cfg=TASK_CFG):
         if a == ped:
             continue
         j = int(model.actuator_trnid[a, 0])
-        hold[a] = data.qpos[model.jnt_qposadr[j]]
-        data.qvel[model.jnt_dofadr[j]] = 0.0
+        hold[a] = rs.joint_angle(data, model.jnt_qposadr[j])                  # the sensed joint (door 1)
+        episode_start.set_qvel(data, model.jnt_dofadr[j], 0.0)                 # SIMULATOR TOOLS: the rest setup
     mujoco.mj_forward(model, data)
     run(cfg["resettle_s"])
 

@@ -15,6 +15,8 @@ import math
 
 import mujoco
 
+from src import command_channel
+
 
 def find_base_dof(model):
     """Finds the first free joint of the model, which is the Tracer base.
@@ -79,9 +81,4 @@ def apply_base_velocity(data, base_dof, base_vx, base_vy, base_wz):
         base_vy (float): World-frame y velocity in metres per second.
         base_wz (float): Yaw rate about the world z axis in radians per second.
     """
-    data.qvel[base_dof + 0] = base_vx
-    data.qvel[base_dof + 1] = base_vy
-    # qvel[base_dof + 2] (Z) left to physics
-    data.qvel[base_dof + 3] = 0.0  # no roll
-    data.qvel[base_dof + 4] = 0.0  # no pitch
-    data.qvel[base_dof + 5] = base_wz
+    command_channel.set_base_velocity(data, base_dof, base_vx, base_vy, base_wz)     # the one command channel (task aa62 Part 3)

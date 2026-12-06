@@ -64,8 +64,8 @@ def bench_top_z(model):
     Returns:
         float: World z of the top face of the geom "bench_top", in metres (its centre height plus its half height).
     """
-    g = model.geom("bench_top")
-    return float(model.geom_pos[g.id][2] + model.geom_size[g.id][2])
+    from src.fixture_map import fixtures         # Part 2 (task aa62 follow-up): the bench top is a fixed fixture; read from the lab map (the model argument is kept for the callers)
+    return fixtures().top_z("bench_top")
 
 
 def plate_top_z(model, data):

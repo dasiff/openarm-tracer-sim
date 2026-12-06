@@ -40,6 +40,7 @@ from src.arm_collision import bench_geoms
 from src.stance_passes import ArmPoses, classify, evaluate_cell
 from src.world_collision import bench_boxes, boxes_from_world
 from src.task_beaker_hotplate import bench_top_z
+from src.fixture_map import fixtures                                  # Part 2 (task aa62 follow-up): the bench top is a fixed fixture, read from the lab map
 from src.task_points import CARRY_LIFT_M, plate_top_z
 from src.task_points import ABOVE_M
 
@@ -98,8 +99,7 @@ class StanceContext:
         hcm = HomeClearanceMap(model, data, self.chk, np.array(self.world.object_pose("beaker")["position"][:2], float), robot_geometry=self.rg, slack=0.0)
         self.home_clear = hcm.clear_mask
         self.hcm = hcm
-        g = model.geom("bench_top")
-        c, hs = data.geom_xpos[g.id], model.geom_size[g.id]
+        c, hs = fixtures().centre("bench_top"), fixtures().half("bench_top")     # Part 2: the bench top's centre and half sizes from the lab map (fixed fixture)
         n, _ = bs.bench_frame(self.yaw)
         corners = np.array([[c[0] + sx * hs[0], c[1] + sy * hs[1]] for sx in (-1, 1) for sy in (-1, 1)])
         self.near = float((corners @ n).min())
@@ -455,8 +455,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         usable = usable_segments(tops, obstacles, base_length(fc.model, fc.scene_data))   # the open parts of their edges (the strip out from each edge, as deep as the base is long)
         attach(world, tops, usable)                                                   # stored in the world model: the surface entry's properties["usable_edges"]
         rep["usable_edges"] = [{k: (list(v) if isinstance(v, (tuple, np.ndarray)) else v) for k, v in s_.items()} for s_ in usable]
-        g = fc.model.geom("bench_top")                       # the bench's near edge along the facing direction (as StanceContext computes it)
-        c, hs = fc.scene_data.geom_xpos[g.id], fc.model.geom_size[g.id]
+        c, hs = fixtures().centre("bench_top"), fixtures().half("bench_top")     # the bench's near edge along the facing direction (as StanceContext computes it); Part 2: from the lab map
         n_face, _ = bs.bench_frame(yaw)
         corners = np.array([[c[0] + sx * hs[0], c[1] + sy * hs[1]] for sx in (-1, 1) for sy in (-1, 1)])
         ctx = SimpleNamespace(model=fc.model, data=fc.scene_data, cfg=cfg, yaw=yaw, near=float((corners @ n_face).min()))
@@ -558,8 +557,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
             return passed, pair, bd
 
         record_dir = Path(__file__).resolve().parents[1] / "data" / "logs" / "sampler_records"       # logging only: the selection record is written here (M299, M300)
-        top = fc.model.geom("bench_top")                      # the bench top footprint: the base distance to its edge (negative: over it)
-        tc, th_ = fc.scene_data.geom_xpos[top.id], fc.model.geom_size[top.id]
+        tc, th_ = fixtures().centre("bench_top"), fixtures().half("bench_top")     # the bench top footprint: the base distance to its edge (negative: over it); Part 2: from the lab map
         def base_metric(x, y):
             dx, dy = abs(x - tc[0]) - th_[0], abs(y - tc[1]) - th_[1]
             outside = math.hypot(max(dx, 0.0), max(dy, 0.0))

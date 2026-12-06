@@ -32,6 +32,7 @@ from src.arm_kinematics import arm_chain, shoulder_origin
 from scipy.spatial import ConvexHull
 
 from src.furniture_map import footprint_polygon, geom_points_world
+from src.fixture_map import fixtures                                  # Part 2 (task aa62 follow-up): the bench top's slab is a fixed fixture's, read from the lab map
 from src.task_config import FURNITURE_CFG, STANCE_CFG
 
 
@@ -125,9 +126,9 @@ def robot_geometry(model):
     base_z = -min(v[2] for v in bc["points"].values()) + bc["radius"]
     column = None
     slab = FURNITURE_CFG.get("column_slab")
-    if slab is None and any(model.geom(g).name == "bench_top" for g in range(model.ngeom)):
-        g = model.geom("bench_top")
-        slab = (float(model.geom_pos[g.id][2] - model.geom_size[g.id][2]), float(model.geom_pos[g.id][2] + model.geom_size[g.id][2]))        # the bench top's underside and surface
+    if slab is None and fixtures().has("bench_top"):
+        fx = fixtures()
+        slab = (float(fx.centre("bench_top")[2] - fx.half("bench_top")[2]), fx.top_z("bench_top"))        # the bench top's underside and surface (Part 2: from the lab map)
     if slab is not None and FURNITURE_CFG.get("column_margin") is not None:
         column = column_polygon_fn(model, slab[0], slab[1], FURNITURE_CFG["column_margin"], float(base_z))
     return {"column": column, "column_slab": slab, "shoulder": {sd: shoulder_origin(arm_chain(model, sd)) for sd in ("left", "right")}, "torso_z0": z0, "lift_factor": (z1 - z0) / 0.1, "base_z": float(base_z),

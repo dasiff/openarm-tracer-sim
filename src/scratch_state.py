@@ -131,6 +131,31 @@ _SPHERE, _CAPSULE, _CYLINDER, _BOX, _PLANE, _HFIELD = (int(mujoco.mjtGeom.mjGEOM
 _LAB_MAP = ROOT / "data" / "safety_filter" / "lab_map.json"            # the map's fixed fixtures (src/localization_map; the lab map file)
 
 
+# ---------------------------------------------------------------- collision check on a scratch (door: reads the scratch copy, never the live one)
+def scratch_collision_hit(model, data, active, moving, margin):
+    """Runs the collision detection on a scratch state and tells whether a moving link touches an active geom closer than `margin`.
+
+    Used by src/arm_collision.py (the stance check's arm filter). The scratch is the checker's own copy of the model at the stance pose, not the live simulation (task aa62 Part 5).
+
+    Args:
+        model (mujoco.MjModel): The scratch model (only the geoms that can touch the arm are switched on).
+        data (mujoco.MjData): The scratch state, with kinematics computed.
+        active (numpy.ndarray): Bool per geom: the geom takes part in the check.
+        moving (numpy.ndarray): Bool per geom: the geom belongs to the arm under test (link1 to the hand and fingers).
+        margin (float): Contacts closer than this count, metres (negative is penetration).
+
+    Returns:
+        bool: True when a contact involves a moving geom and an active geom, at a distance under `margin`.
+    """
+    mujoco.mj_collision(model, data)
+    nc = data.ncon
+    if not nc:
+        return False
+    g1, g2 = data.contact.geom1[:nc], data.contact.geom2[:nc]
+    hit = active[g1] & active[g2] & (moving[g1] | moving[g2]) & (data.contact.dist[:nc] < margin)
+    return bool(hit.any())
+
+
 def _frame_from_up(up):
     """A rotation whose third column is the unit vector up (x and y chosen by Gram-Schmidt from world x)."""
     z = np.asarray(up, float) / np.linalg.norm(up)

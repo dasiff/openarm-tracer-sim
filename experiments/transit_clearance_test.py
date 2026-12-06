@@ -40,6 +40,7 @@ from plans import PLAN4  # noqa: E402
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.episode_runner import run_episode  # noqa: E402
 from src.safety_filter.config import MARGINS  # noqa: E402
+from src.safety_filter.geometry import cylinder_cylinder  # noqa: E402  (the exact cylinder gap, Part 1 of task aa62 pm2)
 from src.stance_select import StanceSelectionError  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import BEAKER_CFG, BENCH_STANCE_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, TASK_CFG  # noqa: E402
@@ -51,6 +52,18 @@ SEED = 1                       # the sampler's seed for the retargeted check (pi
 def check(name, ok, detail=""):
     results.append(bool(ok))
     print(f"  {'PASS' if ok else 'FAIL'}  {name}  {detail}", flush=True)
+
+
+def exact_cylinder_gap(mm, dd, g1, g2):
+    """The exact gap between two cylinder geoms at the live poses (cylinder_cylinder, the safety filter's method). None unless both are cylinders."""
+    if mm.geom_type[g1] != mujoco.mjtGeom.mjGEOM_CYLINDER or mm.geom_type[g2] != mujoco.mjtGeom.mjGEOM_CYLINDER:
+        return None
+
+    def pose(g):
+        return dd.geom_xpos[g].copy(), dd.geom_xmat[g].reshape(3, 3).copy(), float(mm.geom_size[g][0]), float(mm.geom_size[g][1])
+    c1, R1, r1, h1 = pose(g1)
+    c2, R2, r2, h2 = pose(g2)
+    return float(cylinder_cylinder(c1, R1, r1, h1, c2, R2, r2, h2).gap)
 
 
 def cyl(name, xy, r, z0=0.96, z1=1.2):
@@ -115,22 +128,31 @@ def main():
     post_xy = mid + 0.06 * perp                                    # 6 cm off the straight carry line, inside the slice: on the carry path
     post = {"name": "carry_post", "xy": (float(post_xy[0]), float(post_xy[1])), "radius": 0.03, "height": 0.24}
     margin = float(MARGINS["arm_world_m"])                         # the safety filter's arm-vs-world margin (1 cm): the closest approach allowed
-    closest = {"d": float("inf"), "tick": None, "geom": None, "body": None, "status": None}
+    # Two numbers, both labelled (task aa62 pm2 follow-up): "mujoco" is the minimum over every physics step of mj_geomDistance between the post and
+    # each watched geom (both arms' collision geoms and the beaker); "exact" is the minimum over the same steps of the exact cylinder gap
+    # (cylinder_cylinder, the safety filter's method) for the cylinder pairs only (the beaker's bottom disc). Box walls have no exact value here.
+    closest = {"d": float("inf"), "tick": None, "geom": None, "body": None, "status": None, "exact_at_closest": None}
+    exact = {"d": float("inf"), "tick": None, "geom": None, "body": None}
     buf = io.StringIO()
     outcome, stall_seen, recovery_seen, crashed, ep_summary = None, False, False, None, {}
     watch = []
     orig_step = mujoco.mj_step
 
     def watched_step(mm, dd, *a, **k):
-        """Records the closest distance from the post to the watched geoms (the arm's parts and the beaker) on every physics step."""
+        """Records the closest distance from the post to the watched geoms (both arms' collision geoms and the beaker) on every physics step."""
         out = orig_step(mm, dd, *a, **k)
         if watch and post_g is not None:
             for g in watch:
                 v = mujoco.mj_geomDistance(mm, dd, post_g, g, 0.2, None)
+                e = exact_cylinder_gap(mm, dd, post_g, g) if v < 0.05 else None      # exact only near the post (cylinder pairs)
+                if e is not None and e < exact["d"]:
+                    exact.update(d=e, tick=float(dd.time), geom=mujoco.mj_id2name(mm, mujoco.mjtObj.mjOBJ_GEOM, g),
+                                 body=mujoco.mj_id2name(mm, mujoco.mjtObj.mjOBJ_BODY, int(mm.geom_bodyid[g])))
                 if v < closest["d"]:
                     closest["d"], closest["tick"] = float(v), float(dd.time)
                     closest["geom"] = mujoco.mj_id2name(mm, mujoco.mjtObj.mjOBJ_GEOM, g)
                     closest["body"] = mujoco.mj_id2name(mm, mujoco.mjtObj.mjOBJ_BODY, int(mm.geom_bodyid[g]))
+                    closest["exact_at_closest"] = e
                     try:
                         closest["status"] = list(task["pipeline"]["orchestrator"]["state"]["status"])
                     except Exception:
@@ -142,7 +164,7 @@ def main():
             sim_ep = load_task(cameras=True, extra_hooks=[post_hook([post])])      # the episode's own scene carries the post too
             me, de = sim_ep.model, sim_ep.data
             post_g = mujoco.mj_name2id(me, mujoco.mjtObj.mjOBJ_GEOM, "carry_post")
-            watch = [g for g in range(me.ngeom) if (mujoco.mj_id2name(me, mujoco.mjtObj.mjOBJ_BODY, int(me.geom_bodyid[g])) or "").startswith(("openarm_left_", "task_beaker"))
+            watch = [g for g in range(me.ngeom) if (mujoco.mj_id2name(me, mujoco.mjtObj.mjOBJ_BODY, int(me.geom_bodyid[g])) or "").startswith(("openarm_left_", "openarm_right_", "task_beaker"))
                      and (me.geom_contype[g] or me.geom_conaffinity[g])]
             task = make_pipeline_task(PLAN4, stance_seed=SEED, checker="oracle")
             mujoco.mj_step = watched_step
@@ -169,12 +191,17 @@ def main():
     recovery_seen = "recover" in text.lower()
     print(text[-1500:])
     labelled = outcome in {"SUCCESS", "POLICY_FAILED", "TIMEOUT", "STAGING_COMPLETE"} or (outcome is not None and outcome.isupper())
-    margin_ok = closest["d"] >= margin if closest["d"] != float("inf") else False
+    worst = min(closest["d"], exact["d"])                          # the margin is checked against the smaller of the two labelled numbers
+    margin_ok = worst >= margin if worst != float("inf") else False
     completes = outcome == "SUCCESS"
     clean_stop = labelled and stall_seen and recovery_seen
     ok = crashed is None and margin_ok and (completes or clean_stop)
-    detail = (f"outcome {outcome}; closest approach {1000 * closest['d']:.2f} mm (margin {1000 * margin:.0f} mm) at t {closest['tick']} "
-              f"(geom {closest['geom']} of body {closest['body']}; orchestrator status {closest['status']}); "
+    def mm_or_na(x):
+        return "n/a (no cylinder pair)" if x is None or x == float("inf") else f"{1000 * x:.2f} mm"
+    detail = (f"outcome {outcome}; MuJoCo geom distance (mj_geomDistance, every physics step, both arms and the beaker) closest {mm_or_na(closest['d'])} "
+              f"at t {closest['tick']} (geom {closest['geom']} of body {closest['body']}; exact cylinder gap at that step {mm_or_na(closest['exact_at_closest'])}); "
+              f"exact cylinder gap (cylinder pairs only, the beaker's bottom disc) closest over the run {mm_or_na(exact['d'])} at t {exact['tick']} "
+              f"(geom {exact['geom']} of body {exact['body']}); margin {1000 * margin:.0f} mm; orchestrator status {closest['status']}; "
               f"stall reported {stall_seen}; recovery attempted {recovery_seen}; failure {ep_summary.get('failure')}; crash {crashed}")
     print("    " + detail)
     check("the run with the post in the carry path either completes, or stops cleanly: arm and held beaker never closer than the margin, stall reported and recovery attempted, outcome labelled", ok, detail)

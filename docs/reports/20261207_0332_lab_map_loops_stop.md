@@ -56,3 +56,10 @@ Unchanged since Part 2: 279 open reads in 30 modules (report 20261206_2305_filte
 ## Commits in this step
 
 None (no code changed). Report: this file.
+
+## Addendum (2026-12-07 04:25): world model step, identity result, stop
+
+- Decision M434 (unknown things as an enclosing box, known as exact primitives): implemented in commit e1ff3b3 for the loose furniture. The stored box is written explicitly (properties "geometry") and read by the filter; the numbers equal the old outline-derived box bit for bit (10 of 10 entries).
+- Identity runs after e1ff3b3 (data/logs/aa62/wm_20261207): stance 811929025 (43 of 54), stance 3007079506 (38 of 52): candidate lists unchanged. mpvi 14/14, forced 6/6, transit 15/15; recordings identical to the M433 baselines on all 37 common fields. No change, so no new baselines were taken.
+- Stopped early. Not done: the step 2 loop reroutes (home_clearance_map, furniture_map, nav_footprint, staging_source, elbow_clearance_log, including decision 5: elbow_clearance_log behind the oracle door, staging's clearance measure in a scratch practice copy from the map and the world model, sink hole metric behind the oracle door), and Parts 3, 4 and 5. None of these was blocked by a decision; they were not finished in this session.
+- Next: the full suite on this committed state (run_tests.sh through run_capped.sh), then the backup push.

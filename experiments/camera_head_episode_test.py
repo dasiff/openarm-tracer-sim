@@ -57,7 +57,7 @@ def make_head_monitor(model, data, every=EVERY):
     col = [g for g in range(model.ngeom) if model.geom_contype[g] or model.geom_conaffinity[g]]
     head_groups = {"bracket": [g for g in col if body(g) == "head_bracket"],
                    "head": [g for g in col if body(g) in ("head_pan", "head_tilt", rs.EAGLE_BODY_SPECS["name"])]}
-    moving = {sd: [g for g in col if body(g).startswith(f"openarm_{sd}_") and not body(g).endswith(("link0", "link1", "link2"))] for sd in ("left", "right")}
+    moving = {sd: [g for g in col if body(g).startswith(f"openarm_{sd}_")] for sd in ("left", "right")}
     torso, base = model.body("openarm_body_link0").id, model.body("base_link").id
     home = H.home_readings()
     state = {"n": 0, "ref": None, "wobble_mm": 0.0, "wobble_deg": 0.0, "readings_deg": [0.0, 0.0], "lean_deg": 0.0, "lean_drive_deg": 0.0,
@@ -120,7 +120,7 @@ def home_pose_clearance(model, data):
     out = {}
     ft = np.zeros(6)
     for side in ("left", "right"):
-        moving = [g for g in col if body(g).startswith(f"openarm_{side}_") and not body(g).endswith(("link0", "link1", "link2"))]
+        moving = [g for g in col if body(g).startswith(f"openarm_{side}_")]
         for name, targets in groups.items():
             best = (float("inf"), "", "")
             for a in moving:

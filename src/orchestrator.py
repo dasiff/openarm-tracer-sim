@@ -149,7 +149,7 @@ def make_orchestrator(plan, modules, cfg=None):
 
     def fail(reason, kind="module", oracle=None, code=None):
         """A step failed. A manipulation step is marked failed with its reason and the plan advances (VLA-like; no retry here). A navigation step, a grounding failure,
-        a missing primitive and a planning failure stop the plan. code: "gave up" (the routine), "time limit" (the orchestrator), or None (the stop reasons)."""
+        a missing primitive, a planning failure and a failed check of a manipulation step with no routine to take it (kind "no_routine", M435) stop the plan. code: "gave up" (the routine), "time limit" (the orchestrator), or None (the stop reasons)."""
         i = S["index"]
         seg = steps[i]
         entry = end_attempt(i, "failed", reason, oracle)
@@ -159,7 +159,7 @@ def make_orchestrator(plan, modules, cfg=None):
         line = f"step {i + 1}/{n} ({seg['description']}) failed ({kind}{'; ' + code if code else ''}): {reason}{entry['knocked_over'] or ''}"
         S["failure_log"].append(line)                         # every failed step, with its reason (task aa62, Part 4): state["failure_log"]
         say(line)
-        if seg["type"] == "manipulation" and kind not in ("grounding", "no_primitive"):
+        if seg["type"] == "manipulation" and kind not in ("grounding", "no_primitive", "no_routine"):
             if cfg.get("operator_on_failure") and modules.get("operator") is not None and modules["operator"].get("present"):
                 entry["decision"] = "operator (asked: skip or abort)"
                 op = modules["operator"]
@@ -332,12 +332,12 @@ def make_orchestrator(plan, modules, cfg=None):
                 if (v.get("details") or {}).get("pipeline_problem"):
                     pipeline_problem(i, v["details"]["pipeline_problem"])
                     return None
-                if seg["type"] == "manipulation":
+                if seg["type"] == "manipulation" and mod.get("check_failed") is not None:      # a routine that takes failed checks (the scripted one, M420) gets the decisive failure
                     mod["check_failed"](v["reason"])                 # VLA-like: the routine re-attempts it, or gives up (its error() then says so)
                     say(f"the routine takes the failed check: {'re-attempt' if mod['error']() is None else 'gave up'}")
                     S["status"][i] = "running"
                     continue
-                fail(f"completion check failed: {v['reason']}", "check")
+                fail(f"completion check failed: {v['reason']}", "no_routine" if seg["type"] == "manipulation" else "check")      # no routine takes it: the plan stops (M435)
                 return None
             if decides:
                 S["status"][i] = "running"

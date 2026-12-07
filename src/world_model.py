@@ -384,7 +384,12 @@ class SimGroundTruthSource:
         outline = np.array([[lo[0], lo[1]], [hi[0], lo[1]], [hi[0], hi[1]], [lo[0], hi[1]]])
         pos = np.array(d.xpos[body], float)
         quat = np.array(d.xquat[body], float)
-        return Entry(name, name, (), "furniture", pos, None, {"loose": True, "height": float(hi[2] - lo[2]), "body": name, "quat": quat}, "sim_ground_truth", float(t), outline, (float(lo[2]), float(hi[2])))
+        # Decision aa62 (David, Dec 6): an UNKNOWN thing (loose furniture, clutter) is stored as an enclosing box: the world-frame box of its collidable
+        # geoms, never smaller than the real geometry. The filter reads this box (src/safety_filter/world.py WorldModelAdapter); same arithmetic as before.
+        geometry = {"kind": "box", "centre": (float((lo[0] + hi[0]) / 2), float((lo[1] + hi[1]) / 2), float((lo[2] + hi[2]) / 2)),
+                    "rot": (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0),
+                    "half": (float((hi[0] - lo[0]) / 2), float((hi[1] - lo[1]) / 2), float((hi[2] - lo[2]) / 2))}
+        return Entry(name, name, (), "furniture", pos, None, {"loose": True, "height": float(hi[2] - lo[2]), "body": name, "quat": quat, "geometry": geometry}, "sim_ground_truth", float(t), outline, (float(lo[2]), float(hi[2])))
 
     def _scene_entry(self, oid, g, t):
         """The entry of one scene object (a cylinder or a box geom): bottom centre, up axis, the geometry the filter needs (properties "filter_geometry"), and the footprint

@@ -119,6 +119,10 @@ class WorldModelAdapter:
         out = []
         for e in self.world_model.entries():           # objects, and the catalog's fixtures (the hotplate is a fixture entry of the world model)
             if e.kind == "furniture":                  # M426 (task aa62, Part 3): loose furniture is a world object too, with no exemption: a box from its outline (xy) and height range (z), the same shape rule as the ray test's loose furniture and the full check's unknown objects
+                geo = (getattr(e, "properties", None) or {}).get("geometry")     # aa62 follow-up (decision of David, Dec 6): the world model stores the enclosing box; read it as is (the same numbers as the outline below)
+                if geo is not None:
+                    out.append(WorldObject(id=e.id, shape="box", size=tuple(geo["half"]), centre=tuple(geo["centre"]), rot=tuple(geo["rot"])))
+                    continue
                 if e.outline is None or e.height_range is None:
                     continue
                 xy = np.asarray(e.outline, float)

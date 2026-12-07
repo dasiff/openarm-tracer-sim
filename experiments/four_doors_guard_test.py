@@ -78,8 +78,8 @@ ALLOWED_CATEGORIES = {
 # bench, the hotplate, the beaker or any other fixture or object stays listed in KNOWN_OPEN. A listed line with no such read fails the test (stale).
 GEOMETRY_KINDS = {"model geometry", "name lookup"}
 ROBOT_MODEL = {
-    'src/bench_stance.py': {178: "base_link, the robot's root body", 188: "the geoms of the robot's own subtree (under base_link)"},
-    'src/control_loop.py': {448: "base_link, the robot's root body (base body id for the base velocity)"},
+    'src/bench_stance.py': {180: "base_link, the robot's root body", 190: "the geoms of the robot's own subtree (under base_link)"},
+    'src/control_loop.py': {452: "base_link, the robot's root body (base body id for the base velocity)"},
     'src/elbow_clearance_log.py': {41: "the arm links' geoms (openarm_<side>_<link>), the robot's own parts"},
     'src/full_check.py': {91: "base_link, the robot's root body", 105: "the geoms under base_link, the robot's own parts"},
     'src/ghost_robot.py': {26: "base_link, the robot's root body (default root_name)", 58: "the bodies below base_link, the robot's own parts"},
@@ -96,9 +96,9 @@ ROBOT_MODEL = {
                                     163: "the robot's joint by name (the filter's own joint table)", 219: "the robot body names of the capsule and box ends (robot specs)",
                                     273: "openarm_<side>_link7, the robot's hand body"},
     'src/safety_filter/tick.py': {61: "the robot's body by name (joints per arm, the filter's own count)"},
-    'src/stance_checks.py': {95: "base_link, the robot's root body", 106: "the geoms under base_link, the robot's own parts",
-                             192: "base_link, the robot's root body", 201: "the body names of the openarm_ geoms (the arm under test)",
-                             202: "the openarm_ geoms in group 3 (the arm under test)"},
+    'src/stance_checks.py': {96: "base_link, the robot's root body", 107: "the geoms under base_link, the robot's own parts",
+                             193: "base_link, the robot's root body", 202: "the body names of the openarm_ geoms (the arm under test)",
+                             203: "the openarm_ geoms in group 3 (the arm under test)"},
     'src/stance_finder.py': {71: "base_link, the robot's root body", 72: "the geom body names, to pick the robot's own parts",
                              73: "the robot's collidable parts (openarm_body_link0 and openarm_ bodies)", 112: "base_link and openarm_body_link0 (the robot's root and torso)",
                              124: "the battery pack (the robot's own body)"},

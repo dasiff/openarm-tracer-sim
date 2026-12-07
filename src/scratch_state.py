@@ -124,6 +124,45 @@ def scratch_state(model, world, robot_q, robot_dq=None):
     return d
 
 
+# ---------------------------------------------------------------- the torso camera's head (camera-head task; door: the head's readings and the scratch copy)
+_HEAD_SCRATCH = {}     # one reusable scratch MjData per compiled model (keyed by id); used at once, never kept
+
+
+def head_scratch(model, data, head_qadr, readings):
+    """A scratch copy of `data` with the head's two joints set to the readings, kinematics and camera poses computed (mj_kinematics, mj_camlight).
+
+    The rest of the copy keeps the state of `data` (base, pedestal, arms). The readings come from the head's encoders (src/head.py read_encoders,
+    which reads them through src/robot_sensors.py). The returned object is shared: use it at once and do not keep it.
+
+    Args:
+        model (mujoco.MjModel): The compiled model.
+        data (mujoco.MjData): The robot's state.
+        head_qadr (sequence of 2 int): The qpos addresses of the pan and tilt joints.
+        readings (array-like): (pan, tilt) in rad.
+
+    Returns:
+        mujoco.MjData: The scratch state.
+    """
+    key = id(model)
+    if key not in _HEAD_SCRATCH:
+        _HEAD_SCRATCH[key] = mujoco.MjData(model)
+    sc = _HEAD_SCRATCH[key]
+    sc.qpos[:] = data.qpos
+    sc.qvel[:] = 0.0
+    sc.qpos[int(head_qadr[0])] = float(readings[0])
+    sc.qpos[int(head_qadr[1])] = float(readings[1])
+    mujoco.mj_kinematics(model, sc)
+    mujoco.mj_camlight(model, sc)
+    return sc
+
+
+def head_camera_pose(model, data, head_qadr, readings, camera_name):
+    """The camera's position (world, m) and axes (3x3 copy) with the head at the readings, through the robot model (see head_scratch)."""
+    sc = head_scratch(model, data, head_qadr, readings)
+    c = model.camera(camera_name).id
+    return sc.cam_xpos[c].copy(), sc.cam_xmat[c].reshape(3, 3).copy()
+
+
 # ---------------------------------------------------------------- ray occlusion inputs (door: reads the scratch state, never the live one)
 _SPHERE, _CAPSULE, _CYLINDER, _BOX, _PLANE, _HFIELD = (int(mujoco.mjtGeom.mjGEOM_SPHERE), int(mujoco.mjtGeom.mjGEOM_CAPSULE),
                                                       int(mujoco.mjtGeom.mjGEOM_CYLINDER), int(mujoco.mjtGeom.mjGEOM_BOX),

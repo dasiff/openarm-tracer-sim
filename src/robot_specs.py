@@ -222,15 +222,20 @@ HEAD_CFG = {
         "tilt_servo": 0.12,            # kg: the tilt servo, in the tilt link
         "camera": 0.097,               # kg: the camera body (EAGLE_BODY_SPECS), in the tilt link
     },                                 # [row M442]
-    # The bracket's and the head's box geoms (half sizes in m, centres in the torso frame); PLACEHOLDER shapes, visible in the viewer, with collision.
+    # The bracket's and the head's box geoms (half sizes in m, centres in the torso frame for the bracket; in the pan link's frame for the pan parts
+    # and the tilt link's frame for the tilt parts, both at the pivot, at the working pose). PLACEHOLDER shapes, visible in the viewer, with collision.
+    # The bracket rises from the torso top (z 0.758 m) rearward, behind the shoulder mounts (30 mm clear of them: the plate's front edge is at x -0.14 m)
+    # and out of the camera's view cone (the cone reaches 77.5 deg below level at the working pose: nothing forward of about 0.22 x |height below the pivot|
+    # may be inside it); the upright carries the pan servo up to the pivot's height. (camera-head 2026-12-07, decision M450.) The pan servo hangs BELOW the pivot in the pan link (out of the camera's cone), the yoke carries the tilt axle on the
+    # -y side and the tilt servo sits BESIDE the camera on the +y side, in the tilt link, so nothing stands in front of the lens (M451).
     "bracket_boxes": (                 # (name, centre, half sizes, mass kg)
-        ("head_bracket_plate", (-0.05, 0.0, 0.768), (0.05, 0.035, 0.010), 0.15),     # the plate sits on the torso's top (z 0.758 m) at its rear half
-        ("head_bracket_upright", (-0.15, 0.0, 0.861), (0.015, 0.02, 0.083), 0.25),   # the upright carries the pan housing to the pivot
+        ("head_bracket_plate", (-0.19, 0.0, 0.768), (0.05, 0.02, 0.010), 0.15),      # the plate at the torso's top (z 0.758 m), from x -0.24 to -0.14 m: a standoff behind the torso's rear face (x -0.042 m); its front edge keeps out of the camera's view cone
+        ("head_bracket_upright", (-0.20, 0.0, 0.854), (0.015, 0.02, 0.076), 0.25),   # the upright, z 0.778 to 0.930 m: carries the pan servo's underside to the pivot's height
     ),
     "head_boxes": (                    # the pan link and the tilt link, in each link's frame; the boxes are placeholders
-        ("head_pan_servo", "pan", (0.0, 0.0, -0.03), (0.025, 0.02, 0.02), 0.12),
-        ("head_pan_yoke", "pan", (0.0, 0.052, 0.0), (0.02, 0.004, 0.03), 0.063),
-        ("head_tilt_servo", "tilt", (-0.047, 0.0, 0.0), (0.015, 0.02, 0.02), 0.12),
+        ("head_pan_servo", "pan", (-0.05, 0.0, -0.05), (0.025, 0.02, 0.02), 0.12),    # below the pivot and to the rear: its underside rests on the upright's top
+        ("head_pan_yoke", "pan", (0.0, -0.052, 0.0), (0.02, 0.004, 0.03), 0.063),     # the yoke on the -y side of the camera, carrying the tilt axle
+        ("head_tilt_servo", "tilt", (0.0, 0.067, 0.0), (0.015, 0.02, 0.02), 0.12),    # beside the camera on the +y side, on the tilt axis
     ),
 }
 

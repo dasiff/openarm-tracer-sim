@@ -6,7 +6,7 @@
     "eagle camera body (src/cameras.py)",
     "camera-head bracket and pan-tilt head (src/head.py, HEAD_CFG)"
   ],
-  "fingerprint": "6ced29e282bc04efefd419496808273ab9cc71aee87bf5a0dab535e70c3efb52",
+  "fingerprint": "a677ba2b2a8d171ced406eb88a4a43e74a22ff2a2742000f2dfad86d48f2d3cc",
   "build": {
     "tool": "tools/build_filter_shapes.py",
     "config": "src/safety_filter/config.py SHAPE_BUILD",
@@ -1425,7 +1425,7 @@
       "kind": "box",
       "frame": "head_bracket",
       "center_local": [
-        -0.05,
+        -0.19,
         0.0,
         0.768
       ],
@@ -1437,7 +1437,7 @@
       ],
       "half": [
         0.05,
-        0.035,
+        0.02,
         0.01
       ],
       "geoms": [
@@ -1453,9 +1453,9 @@
       "kind": "box",
       "frame": "head_bracket",
       "center_local": [
-        -0.15,
+        -0.2,
         0.0,
-        0.861
+        0.854
       ],
       "quat_local": [
         1.0,
@@ -1466,7 +1466,7 @@
       "half": [
         0.015,
         0.02,
-        0.083
+        0.076
       ],
       "geoms": [
         "head_bracket_upright"
@@ -1481,9 +1481,9 @@
       "kind": "box",
       "frame": "head_pan",
       "center_local": [
+        -0.05,
         0.0,
-        0.0,
-        -0.03
+        -0.05
       ],
       "quat_local": [
         1.0,
@@ -1510,7 +1510,7 @@
       "frame": "head_pan",
       "center_local": [
         0.0,
-        0.052,
+        -0.052,
         0.0
       ],
       "quat_local": [
@@ -1537,8 +1537,8 @@
       "kind": "box",
       "frame": "head_tilt",
       "center_local": [
-        -0.047,
         0.0,
+        0.067,
         0.0
       ],
       "quat_local": [
@@ -1561,7 +1561,7 @@
   ],
   "never_close": {
     "rule": "SF-23",
-    "fingerprint": "6ced29e282bc04efefd419496808273ab9cc71aee87bf5a0dab535e70c3efb52",
+    "fingerprint": "a677ba2b2a8d171ced406eb88a4a43e74a22ff2a2742000f2dfad86d48f2d3cc",
     "pairs": [
       {
         "a": "left_link1_1",
@@ -4669,12 +4669,12 @@
     ],
     "swept": 153,
     "not_swept": 512,
-    "note": "camera-head (2026-12-07, tilt-orientation fix): the committed pairs are kept and re-stamped to the new fingerprint; pairs with a head or camera-body shape are dropped (10). Decision for David: confirm this re-stamp."
+    "note": "camera-head (2026-12-07, bracket route and head layout M450-M451): committed pairs kept and re-stamped; pairs with a head or camera-body shape are dropped (0; approved by David 2026-12-07)."
   },
   "never_close_pairs": {
     "rule": "SF-23 (stage1, sweep) + SF-27 (stage2, divide and conquer); merge DNC-4",
-    "model_fingerprint": "6ced29e282bc04efefd419496808273ab9cc71aee87bf5a0dab535e70c3efb52",
-    "fingerprint": "c1b12d3c08a6cdf5fd663217afeadfd69738c94ee626f773f76336398619a556",
+    "model_fingerprint": "a677ba2b2a8d171ced406eb88a4a43e74a22ff2a2742000f2dfad86d48f2d3cc",
+    "fingerprint": "8c12ac1b67e812e1718c67142dd5a9ea7b30eaee992acb97754409e8d035cd04",
     "sources": {
       "stage1": {
         "file": "never_close_sweep.json",

@@ -33,7 +33,7 @@ import math
 import mujoco
 import numpy as np
 
-from src import robot_specs
+from src import robot_sensors, robot_specs, scratch_state
 
 PAN_JOINT, TILT_JOINT = "head_pan_joint", "head_tilt_joint"
 PAN_ACT, TILT_ACT = "head_pan_ctrl", "head_tilt_ctrl"
@@ -41,7 +41,6 @@ CAMERA = "eagle_cam"
 ENCODER_STEP = 2.0 * np.pi / robot_specs.HEAD_CFG["encoder_counts_per_turn"]    # rad per count (about 0.088 deg)
 _HOME = np.radians([robot_specs.HEAD_CFG["home_pan_deg"], robot_specs.HEAD_CFG["home_tilt_deg"]])   # working pose, rad (pan, tilt)
 _BOX = mujoco.mjtGeom.mjGEOM_BOX
-_SCRATCH = {}     # one scratch MjData per compiled model (keyed by id), for the kinematics from readings
 
 
 def add_head(spec, cfg=robot_specs.HEAD_CFG, body_specs=robot_specs.EAGLE_BODY_SPECS, camera_specs=robot_specs.CAMERA_SPECS):
@@ -147,19 +146,11 @@ def read_encoders(model, data, rng=None):
     Returns:
         numpy.ndarray: Shape (2,), (pan, tilt) in rad.
     """
-    ap, at = _qadr(model)
-    q = np.array([data.qpos[ap], data.qpos[at]], dtype=float)
+    q = robot_sensors.joint_angles(data, _qadr(model))              # the sensors door: the head's two encoders
     sd = np.radians(robot_specs.HEAD_CFG["encoder_noise_deg"])
     if sd > 0.0:
         q = q + (rng or np.random.default_rng()).normal(0.0, sd, 2)
     return np.round(q / ENCODER_STEP) * ENCODER_STEP
-
-
-def _scratch(model):
-    key = id(model)
-    if key not in _SCRATCH:
-        _SCRATCH[key] = mujoco.MjData(model)
-    return _SCRATCH[key]
 
 
 def posed_data(model, data, readings=None):
@@ -178,14 +169,7 @@ def posed_data(model, data, readings=None):
     """
     if readings is None:
         readings = read_encoders(model, data)
-    sc = _scratch(model)
-    sc.qpos[:] = data.qpos
-    sc.qvel[:] = 0.0
-    ap, at = _qadr(model)
-    sc.qpos[ap], sc.qpos[at] = float(readings[0]), float(readings[1])
-    mujoco.mj_kinematics(model, sc)
-    mujoco.mj_camlight(model, sc)                 # the camera poses (cam_xpos, cam_xmat) are set here
-    return sc
+    return scratch_state.head_scratch(model, data, _qadr(model), readings)      # the scratch door builds the copy
 
 
 def camera_state(model, data, readings=None):
@@ -201,9 +185,9 @@ def camera_state(model, data, readings=None):
     Returns:
         tuple: (pos (3,), R (3, 3)) copies.
     """
-    sc = posed_data(model, data, readings)
-    c = model.camera(CAMERA).id
-    return sc.cam_xpos[c].copy(), sc.cam_xmat[c].reshape(3, 3).copy()
+    if readings is None:
+        readings = read_encoders(model, data)
+    return scratch_state.head_camera_pose(model, data, _qadr(model), readings, CAMERA)
 
 
 class HeadController:

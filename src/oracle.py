@@ -156,3 +156,15 @@ def contact_force(model, data, i, out):
     """ORACLE (logs only): the force and torque of the i-th live contact, written into `out` (6 numbers, contact frame). Returns `out`."""
     mujoco.mj_contactForce(model, data, i, out)
     return out
+
+
+def joint_anchor(data, joint_id):
+    """ORACLE (logs only): the live position of a joint's anchor point (world, metres), a copy. Read here for the elbow clearance log (task aa62 harness leftovers, Part 3);
+    never a robot decision (the elbow guard reads the robot's own kinematics through its own door)."""
+    return np.array(data.xanchor[joint_id], float)
+
+
+def geom_gap(model, data, g, b, limit, buf):
+    """ORACLE (logs only): the distance between two live geoms (MuJoCo's geom distance, metres, negative when they penetrate), looked up to `limit` metres; `buf` receives the
+    closest points (6 numbers). Read here for the elbow clearance log (task aa62 harness leftovers, Part 3); never a robot decision."""
+    return mujoco.mj_geomDistance(model, data, g, b, limit, buf)

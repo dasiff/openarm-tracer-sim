@@ -80,7 +80,7 @@ GEOMETRY_KINDS = {"model geometry", "name lookup"}
 ROBOT_MODEL = {
     'src/bench_stance.py': {178: "base_link, the robot's root body", 188: "the geoms of the robot's own subtree (under base_link)"},
     'src/control_loop.py': {448: "base_link, the robot's root body (base body id for the base velocity)"},
-    'src/elbow_clearance_log.py': {41: "the arm links' geoms (openarm_<side>_<link>), the robot's own parts"},
+    'src/elbow_clearance_log.py': {40: "the arm links' geoms (openarm_<side>_<link>), the robot's own parts"},
     'src/full_check.py': {91: "base_link, the robot's root body", 105: "the geoms under base_link, the robot's own parts"},
     'src/ghost_robot.py': {26: "base_link, the robot's root body (default root_name)", 58: "the bodies below base_link, the robot's own parts"},
     'src/gravity_ff.py': {69: "the arm's own body names (openarm_<side>_<link>)", 72: "the mass of the robot's arm bodies (the gravity feedforward's own list)",
@@ -114,7 +114,7 @@ KNOWN_OPEN = {
     'src/arm_collision.py': (15, 'the stance check\'s arm filter (full_check.py:420). Its contact test moved behind the scratch door (scratch_state.scratch_collision_hit, task aa62 Part 5); the checker\'s own copy of the task model is built from the stance pose, not the live state. The 15 reads left: geometry and name lookups on that copy and its pose writes (qpos, geom_pos, contype, margin), not the live simulation'),
     'src/bench_stance.py': (7, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/control_loop.py': (4, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/elbow_clearance_log.py': (4, 'the contacts are read through the oracle door (task aa62 Part 4); reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/elbow_clearance_log.py': (4, 'the live heights, gaps and contacts are read through the oracle door (task aa62 Part 3 and 4, logs only); reads the bench geoms from the model file and looks the bench body up by name (furniture, not the robot); not migrated yet (report section 1)'),
     'src/elbow_guard.py': (4, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/full_check.py': (35, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/furniture_map.py': (13, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),

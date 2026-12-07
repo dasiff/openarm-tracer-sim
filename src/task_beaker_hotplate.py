@@ -24,6 +24,8 @@ from src.robot_helpers import arm_ids  # noqa: F401  (the experiments import it 
 from src.beaker import add_hollow_beaker
 from src.simulator import RobotSimulator
 from src.task_config import BEAKER_CFG, EPISODE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
+from src.episode_start import apply_task_poses, spawn_and_settle  # noqa: F401  (moved to src/episode_start.py, task aa62 harness leftovers, Part 5; callers import them from here)
+from src.oracle import check_success  # noqa: F401  (moved to src/oracle.py: the ORACLE door, task aa62 harness leftovers, Part 5; callers import it from here)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -120,29 +122,6 @@ def task_heights(task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
     return dict(_HEIGHTS[key])
 
 
-def apply_task_poses(model, data, cfg=TASK_CFG):
-    """Writes the object poses from the config into the model and data, without stepping.
-
-    The hotplate is a static body, so moving it is a body_pos edit of the model; the beaker is a free joint, so its
-    position and orientation go into qpos, with its velocity set to zero. Both rest on the bench top (see bench_top_z), the beaker
-    starting beaker_settle_clearance above it. The kinematics are updated with mj_forward.
-
-    Args:
-        model (mujoco.MjModel): The task model; its body_pos for "task_hotplate" is changed.
-        data (mujoco.MjData): Its data; the qpos and qvel of the joint "task_beaker_free" are changed.
-        cfg (dict): Task configuration with the keys "hotplate_xy" and "beaker_xy" (world x, y in metres) and
-            "beaker_settle_clearance" (metres). Defaults to task_config.TASK_CFG.
-    """
-    top = bench_top_z(model)
-    hp = model.body("task_hotplate")
-    model.body_pos[hp.id] = [cfg["hotplate_xy"][0], cfg["hotplate_xy"][1], top]
-    jq = model.joint("task_beaker_free").qposadr[0]
-    episode_start.set_qpos(data, slice(jq, jq + 7), [cfg["beaker_xy"][0], cfg["beaker_xy"][1], top + cfg["beaker_settle_clearance"], 1, 0, 0, 0])
-    beaker_dof = model.joint("task_beaker_free").dofadr[0]
-    episode_start.set_qvel(data, slice(beaker_dof, beaker_dof + 6), 0.0)           # SIMULATOR TOOLS: the beaker's start at rest (task aa62 Part 3)
-    mujoco.mj_forward(model, data)
-
-
 BENCH_RAIL_GEOMS = ("bench_frame_front", "bench_frame_back", "bench_frame_left", "bench_frame_right")
 
 
@@ -198,122 +177,10 @@ def load_task(cfg=TASK_CFG, cameras=True, beaker_cfg=BEAKER_CFG, pour=None, extr
     return sim
 
 
-def spawn_and_settle(sim, cfg=TASK_CFG):
-    """Places the robot at the spawn pose and brings it to rest like combined_controller.py does.
-
-    The base is dropped from a height of 0.22 m at cfg["spawn_xy"] with yaw cfg["spawn_yaw"]. It is then simulated for
-    cfg["warmup_s"] with all non-wheel actuators held at their start command (arms and fingers at zero, the pedestal at its default
-    command) and the base held still except for its height. Then the arm and finger joint angles
-    reached are captured as the resting pose and held for cfg["resettle_s"]. The data of `sim` is advanced.
-
-    Args:
-        sim (RobotSimulator): The simulator from load_task; its data is changed.
-        cfg (dict): Task configuration with the keys "spawn_xy" (world x, y in metres), "spawn_yaw" (radians), "warmup_s" and
-            "resettle_s" (seconds). Defaults to task_config.TASK_CFG.
-
-    Returns:
-        dict: With the keys
-            "hold" (numpy.ndarray): The full ctrl vector that holds the resting pose: the captured arm and finger joint angles,
-                the pedestal at its default command (robot_specs.PEDESTAL_SPECS["target_height"]);
-                the wheel motors stay at ctrl 0.
-            "ped" (int): Actuator id of the pedestal lift.
-            "wheels" (set of int): Actuator ids of the two wheel motors.
-            "base_dof" (int): Address in qvel of the base's free joint.
-            "ff": the gravity feedforward (src/gravity_ff.for_tests): call ff.apply(data.ctrl, data) after writing `hold`, before each step (a no-op under the "physics" setting).
-    """
-    model, data = sim.model, sim.data
-    episode_start.set_qpos(data, slice(0, 3), [cfg["spawn_xy"][0], cfg["spawn_xy"][1], 0.22])     # SIMULATOR TOOLS: the robot's spawn pose (task aa62 Part 3)
-    episode_start.set_qpos(data, slice(3, 7), yaw_to_quat(cfg["spawn_yaw"]))
-    mujoco.mj_forward(model, data)
-
-    dof = int(model.jnt_dofadr[0])                   # the base's free joint (the first joint)
-    ped = model.actuator(robot_specs.PEDESTAL_SPECS["actuator_name"]).id
-    wheels = {model.actuator("left_motor").id, model.actuator("right_motor").id}
-    unclaimed = [a for a in range(model.nu) if a not in wheels]
-    hold = np.zeros(model.nu)
-    hold[ped] = robot_specs.PEDESTAL_SPECS["target_height"]
-    from src.gravity_ff import for_tests
-    ff = for_tests(model)                            # M185: the arm's gravity feedforward under the "feedforward" setting (nothing under "physics"); callers that go on stepping with "hold" apply st["ff"] too
-
-    def run(seconds):
-        """Simulates `seconds` with ctrl set to `hold` and the base held still.
-
-        It reads `hold`, `dof`, `model` and `data` of the enclosing function and steps `data`: each physics step writes `hold`
-        into ctrl, sets the base's x and y velocity and its three angular velocities to zero (the height is left to physics so the
-        robot settles onto its wheels) and then steps.
-
-        Args:
-            seconds (float): Simulated time, in seconds; rounded to a whole number of steps at robot_specs.PHYSICS_HZ.
-        """
-        for _ in range(int(round(seconds * robot_specs.PHYSICS_HZ))):
-            command_channel.set_targets(data, hold)
-            ff.apply(command_channel.live_targets(data), data)
-            command_channel.set_base_velocity(data, dof, 0.0, 0.0, 0.0)     # base held still: xy, roll, pitch, yaw rate; z is left to physics so the robot settles onto its wheels
-            mujoco.mj_step(model, data)
-
-    run(cfg["warmup_s"])
-    for a in unclaimed:                     # capture the drooped pose; kill any residual swing
-        if a == ped:
-            continue
-        j = int(model.actuator_trnid[a, 0])
-        hold[a] = rs.joint_angle(data, model.jnt_qposadr[j])                  # the sensed joint (door 1)
-        episode_start.set_qvel(data, model.jnt_dofadr[j], 0.0)                 # SIMULATOR TOOLS: the rest setup
-    mujoco.mj_forward(model, data)
-    run(cfg["resettle_s"])
-
-    return {"hold": hold, "ped": ped, "wheels": wheels, "base_dof": dof, "ff": ff}
-
-
 # ----------------------------------------------------------------------------------------------------------
 # Success check
 # ----------------------------------------------------------------------------------------------------------
 # ORACLE: test harness ends the episode early on success; the robot decides nothing from it
-def check_success(model, data, cfg=SUCCESS_CFG):
-    """ORACLE: checks whether the beaker is standing on the hotplate top and at rest (the judge of the episode, and the place verdict of
-    the oracle door, which the orchestrator acts on: a robot decision input, left here; task aa62 Part 4).
-
-    Checks whether the beaker is standing on the hotplate top and at rest.
-
-    All of: (a) beaker_base xy inside the hotplate top footprint minus a margin, (b) beaker_base z within
-    height_tol of hotplate_top z, (c) the beaker's z axis within upright_max_deg of world z, (d) linear speed
-    below speed_max.
-
-    Args:
-        model (mujoco.MjModel): The task model.
-        data (mujoco.MjData): Its current data.
-        cfg (dict): Success configuration with the keys "beaker_site", "hotplate_site", "hotplate_plate_geom", "beaker_body",
-            "footprint_margin" (m), "height_tol" (m), "upright_max_deg" (degrees) and "speed_max" (m/s). Defaults to
-            task_config.SUCCESS_CFG.
-
-    Returns:
-        tuple: (success, diagnostics). success (bool) is True if all four conditions hold. diagnostics (dict) has one entry per
-        condition, each a dict with "ok" (bool) and the measured value with its limit:
-            "a_xy_in_footprint": "offset_xy_m" (beaker base x, y in the hotplate top frame, metres) and "allowed_half_extent_m"
-                (half extent of the top plate less the margin, metres).
-            "b_height": "dz_m" (beaker base height above the hotplate top, metres) and "tol_m".
-            "c_upright": "tilt_deg" (angle between the beaker's z axis and world z, degrees) and "max_deg".
-            "d_at_rest": "speed_m_s" (linear speed of the beaker's free joint, metres per second) and "max_m_s".
-    """
-    base = data.site(cfg["beaker_site"]).xpos
-    top = data.site(cfg["hotplate_site"])
-    top_pos, top_R = top.xpos, top.xmat.reshape(3, 3)
-    half = model.geom_size[model.geom(cfg["hotplate_plate_geom"]).id][:2] - cfg["footprint_margin"]
-    local = top_R.T @ (base - top_pos)                       # beaker_base in the hotplate top frame
-    dz = float(base[2] - top_pos[2])
-    body = model.body(cfg["beaker_body"])
-    z_axis = data.xmat[body.id].reshape(3, 3)[:, 2]
-    tilt = math.degrees(math.acos(float(np.clip(z_axis[2], -1.0, 1.0))))
-    speed = float(np.linalg.norm(data.qvel[model.joint("task_beaker_free").dofadr[0]:][:3]))
-    diag = {
-        "a_xy_in_footprint": {"ok": bool(np.all(np.abs(local[:2]) <= half)), "offset_xy_m": local[:2].round(4).tolist(),
-                              "allowed_half_extent_m": half.round(4).tolist()},
-        "b_height": {"ok": abs(dz) <= cfg["height_tol"], "dz_m": round(dz, 4), "tol_m": cfg["height_tol"]},
-        "c_upright": {"ok": tilt <= cfg["upright_max_deg"], "tilt_deg": round(tilt, 1), "max_deg": cfg["upright_max_deg"]},
-        "d_at_rest": {"ok": speed < cfg["speed_max"], "speed_m_s": round(speed, 4), "max_m_s": cfg["speed_max"]},
-    }
-    return all(v["ok"] for v in diag.values()), diag
-
-
 # ----------------------------------------------------------------------------------------------------------
 # What the fixed eagle camera must see
 # ----------------------------------------------------------------------------------------------------------

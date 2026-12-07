@@ -28,6 +28,8 @@ Functions in this module:
     HeadController
 """
 
+import math
+
 import mujoco
 import numpy as np
 
@@ -70,7 +72,11 @@ def add_head(spec, cfg=robot_specs.HEAD_CFG, body_specs=robot_specs.EAGLE_BODY_S
     pan = bracket.add_body(name="head_pan", pos=list(cfg["pivot_pos"]))
     pan.add_joint(name=PAN_JOINT, type=mujoco.mjtJoint.mjJNT_HINGE, axis=[0.0, 0.0, 1.0],
                   range=list(np.radians(cfg["pan_range_deg"])), limited=True, armature=0.0005)
-    tilt = pan.add_body(name="head_tilt", pos=[0.0, 0.0, 0.0])
+    # The tilt link's own orientation carries the working tilt: a rotation of the home tilt about +y (positive tilt points the camera down).
+    # The joint's reference (ref, below) is the same home angle, so at the working reading the link is at this orientation: the camera is
+    # 50 degrees below level. (Before 2026-12-07 the 50 degrees was only in ref, so at the working reading the camera was level: the bug.)
+    half = 0.5 * math.radians(cfg["home_tilt_deg"])
+    tilt = pan.add_body(name="head_tilt", pos=[0.0, 0.0, 0.0], quat=[math.cos(half), 0.0, math.sin(half), 0.0])
     tilt.add_joint(name=TILT_JOINT, type=mujoco.mjtJoint.mjJNT_HINGE, axis=[0.0, 1.0, 0.0],
                    range=list(np.radians(cfg["tilt_range_deg"])), limited=True, armature=0.0005)
     for name, link, centre, half, mass in cfg["head_boxes"]:

@@ -15,10 +15,14 @@ d. A commanded move respects the speed limit: the setpoint's peak speed is at mo
 e. Mass: the bracket and the head together weigh 0.80 kg (the camera included).
 f. The optical centre is on the pan and tilt axes: in the bracket's own frame (the torso link) the camera position does not change while the head
    pans and tilts (1 mm at most).
+g. The camera's axes (torso frame): at the working pose the forward direction is 50 deg below level and the forward and image-up directions match
+   the old fixed camera's (0.1 deg each); at pan 20 / tilt 40 the forward direction is where it should be (0.1 deg). (The tilt link carries the
+   working tilt in its orientation: 2026-12-07 fix; before it the camera was level at the working reading.)
 
 Exit code 0 if every check passes. Writes nothing under data/.
 """
 
+import math
 import sys
 from pathlib import Path
 
@@ -116,6 +120,42 @@ def main():
     spread = 1000.0 * float(np.max(np.linalg.norm(np.array(positions) - positions[0], axis=1)))
     print(f"   f. camera position in the bracket frame across the five settings: spread {spread:.4f} mm (the optical centre stays on the axes)")
     results.append(("f camera position fixed while panning and tilting (1 mm)", spread <= 1.0))
+
+    # g. the camera's axes in the torso frame (the absolute pitch: the bug of 2026-12-07 was a camera level at the working reading)
+    print("g. camera axes in the torso frame (forward = the optical axis, up = the image's up)")
+    sim3 = RobotSimulator(cameras=rs.CAMERA_SPECS, pedestal_lift=rs.PEDESTAL_SPECS, face=False, battery=True)
+    m3, d3 = sim3.model, sim3.data
+    torso = m3.body("openarm_body_link0").id
+    jp3, jt3, _, _ = H.head_ids(m3)
+
+    def axes_at(pan_deg, tilt_deg):
+        """The camera's forward and image-up directions in the torso frame at a pose (kinematics only)."""
+        d3.qpos[m3.jnt_qposadr[jp3]], d3.qpos[m3.jnt_qposadr[jt3]] = np.radians(pan_deg), np.radians(tilt_deg)
+        mujoco.mj_forward(m3, d3)
+        _, R = H.camera_state(m3, d3)
+        Rt = d3.xmat[torso].reshape(3, 3)
+        return Rt.T @ (-R[:, 2]), Rt.T @ R[:, 1]
+
+    def angle_deg(a, b):
+        return float(np.degrees(np.arccos(np.clip(np.dot(a, b) / np.linalg.norm(a) / np.linalg.norm(b), -1.0, 1.0))))
+
+    # The old fixed camera (EAGLE_MOUNT, pitch 50 deg below the horizontal, facing straight forward, no roll; M166; the committed model before 2026-12-07).
+    OLD_PITCH = math.radians(50.0)
+    old_fwd = np.array([math.cos(OLD_PITCH), 0.0, -math.sin(OLD_PITCH)])
+    old_up = np.array([math.sin(OLD_PITCH), 0.0, math.cos(OLD_PITCH)])
+    fwd_home, up_home = axes_at(0.0, 50.0)
+    elev = math.degrees(math.asin(max(-1.0, min(1.0, -fwd_home[2]))))
+    ang_fwd, ang_up = angle_deg(fwd_home, old_fwd), angle_deg(up_home, old_up)
+    print(f"   working pose (pan 0, tilt 50): forward elevation {elev:.3f} deg below level; forward vs the old camera {ang_fwd:.3f} deg; image-up vs the old camera {ang_up:.3f} deg")
+    results.append(("g1 working pose: camera 50 deg below level (0.1 deg)", abs(elev - 50.0) <= 0.1))
+    results.append(("g2 working pose: forward matches the old fixed camera (0.1 deg)", ang_fwd <= 0.1))
+    results.append(("g3 working pose: image-up matches the old fixed camera (0.1 deg)", ang_up <= 0.1))
+    fwd_p, _ = axes_at(20.0, 40.0)
+    want = np.array([math.cos(math.radians(40.0)) * math.cos(math.radians(20.0)), math.cos(math.radians(40.0)) * math.sin(math.radians(20.0)),
+                     -math.sin(math.radians(40.0))])     # pan turns the forward direction toward the left (+y, the pan axis is +z); tilt 40 deg down
+    ang_p = angle_deg(fwd_p, want)
+    print(f"   pan 20, tilt 40: forward {np.round(fwd_p, 4).tolist()}, expected {np.round(want, 4).tolist()}, off by {ang_p:.3f} deg")
+    results.append(("g4 pan 20 / tilt 40: forward where it should be (0.1 deg)", ang_p <= 0.1))
 
     # d. commanded move: setpoint peak and real joint peak
     print("d. commanded move and the speed limit")

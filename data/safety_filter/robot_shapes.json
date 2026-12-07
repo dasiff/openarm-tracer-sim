@@ -6,7 +6,7 @@
     "eagle camera body (src/cameras.py)",
     "camera-head bracket and pan-tilt head (src/head.py, HEAD_CFG)"
   ],
-  "fingerprint": "70863e32396f96a12539e9608c2f8647d4f38a220bf943e265ca72ccb2d10bfb",
+  "fingerprint": "6ced29e282bc04efefd419496808273ab9cc71aee87bf5a0dab535e70c3efb52",
   "build": {
     "tool": "tools/build_filter_shapes.py",
     "config": "src/safety_filter/config.py SHAPE_BUILD",
@@ -1561,7 +1561,7 @@
   ],
   "never_close": {
     "rule": "SF-23",
-    "fingerprint": "70863e32396f96a12539e9608c2f8647d4f38a220bf943e265ca72ccb2d10bfb",
+    "fingerprint": "6ced29e282bc04efefd419496808273ab9cc71aee87bf5a0dab535e70c3efb52",
     "pairs": [
       {
         "a": "left_link1_1",
@@ -2571,63 +2571,6 @@
         "min_gap_m": 0.06399972265075976,
         "min_pose": {
           "left_joint1": 1.396263
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "left_link1_1",
-        "b": "eagle_cam_body",
-        "variables": [
-          "left_joint1"
-        ],
-        "steps": {
-          "left_joint1": 0.5
-        },
-        "step_units": {
-          "left_joint1": "deg"
-        },
-        "bound_m": 0.0002611186070518141,
-        "min_gap_m": 0.15166182410847392,
-        "min_pose": {
-          "left_joint1": -2.5394545576630905
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "left_link1_2",
-        "b": "eagle_cam_body",
-        "variables": [
-          "left_joint1"
-        ],
-        "steps": {
-          "left_joint1": 0.5
-        },
-        "step_units": {
-          "left_joint1": "deg"
-        },
-        "bound_m": 0.0002611186070518141,
-        "min_gap_m": 0.15166182410847392,
-        "min_pose": {
-          "left_joint1": -2.5394545576630905
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "left_link1_3",
-        "b": "eagle_cam_body",
-        "variables": [
-          "left_joint1"
-        ],
-        "steps": {
-          "left_joint1": 0.5
-        },
-        "step_units": {
-          "left_joint1": "deg"
-        },
-        "bound_m": 0.0002611186070518141,
-        "min_gap_m": 0.15166182410847392,
-        "min_pose": {
-          "left_joint1": -2.5394545576630905
         },
         "margin_m": 0.03
       },
@@ -3068,29 +3011,6 @@
       },
       {
         "a": "left_link2",
-        "b": "eagle_cam_body",
-        "variables": [
-          "left_joint1",
-          "left_joint2"
-        ],
-        "steps": {
-          "left_joint1": 1.0,
-          "left_joint2": 1.0
-        },
-        "step_units": {
-          "left_joint1": "deg",
-          "left_joint2": "deg"
-        },
-        "bound_m": 0.0017308595464852552,
-        "min_gap_m": 0.13905548997257922,
-        "min_pose": {
-          "left_joint1": -3.490659,
-          "left_joint2": 0.1745326732
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "left_link2",
         "b": "battery",
         "variables": [
           "left_joint1",
@@ -3496,17 +3416,6 @@
       },
       {
         "a": "left_shoulder_mount",
-        "b": "eagle_cam_body",
-        "variables": [],
-        "steps": {},
-        "step_units": {},
-        "bound_m": 0.0,
-        "min_gap_m": 0.12707551874150888,
-        "min_pose": {},
-        "margin_m": 0.03
-      },
-      {
-        "a": "left_shoulder_mount",
         "b": "battery",
         "variables": [
           "pedestal"
@@ -4187,63 +4096,6 @@
         "min_gap_m": 0.06399972264834743,
         "min_pose": {
           "right_joint1": -1.396263
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "right_link1_1",
-        "b": "eagle_cam_body",
-        "variables": [
-          "right_joint1"
-        ],
-        "steps": {
-          "right_joint1": 0.5
-        },
-        "step_units": {
-          "right_joint1": "deg"
-        },
-        "bound_m": 0.0002611186070518141,
-        "min_gap_m": 0.15166182411121806,
-        "min_pose": {
-          "right_joint1": 2.539454463247213
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "right_link1_2",
-        "b": "eagle_cam_body",
-        "variables": [
-          "right_joint1"
-        ],
-        "steps": {
-          "right_joint1": 0.5
-        },
-        "step_units": {
-          "right_joint1": "deg"
-        },
-        "bound_m": 0.0002611186070518141,
-        "min_gap_m": 0.15166182411121806,
-        "min_pose": {
-          "right_joint1": 2.539454463247213
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "right_link1_3",
-        "b": "eagle_cam_body",
-        "variables": [
-          "right_joint1"
-        ],
-        "steps": {
-          "right_joint1": 0.5
-        },
-        "step_units": {
-          "right_joint1": "deg"
-        },
-        "bound_m": 0.0002611186070518141,
-        "min_gap_m": 0.15166182411121806,
-        "min_pose": {
-          "right_joint1": 2.539454463247213
         },
         "margin_m": 0.03
       },
@@ -4580,29 +4432,6 @@
       },
       {
         "a": "right_link2",
-        "b": "eagle_cam_body",
-        "variables": [
-          "right_joint1",
-          "right_joint2"
-        ],
-        "steps": {
-          "right_joint1": 1.0,
-          "right_joint2": 1.0
-        },
-        "step_units": {
-          "right_joint1": "deg",
-          "right_joint2": "deg"
-        },
-        "bound_m": 0.0017308595464852559,
-        "min_gap_m": 0.13905548997257905,
-        "min_pose": {
-          "right_joint1": 3.490659,
-          "right_joint2": -0.1745326732
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "right_link2",
         "b": "battery",
         "variables": [
           "pedestal",
@@ -4820,17 +4649,6 @@
       },
       {
         "a": "right_shoulder_mount",
-        "b": "eagle_cam_body",
-        "variables": [],
-        "steps": {},
-        "step_units": {},
-        "bound_m": 0.0,
-        "min_gap_m": 0.12707551874150888,
-        "min_pose": {},
-        "margin_m": 0.03
-      },
-      {
-        "a": "right_shoulder_mount",
         "b": "battery",
         "variables": [
           "pedestal"
@@ -4851,12 +4669,12 @@
     ],
     "swept": 153,
     "not_swept": 512,
-    "note": "camera-head (2026-12-07): the committed pairs are kept and re-stamped to the new fingerprint, because the arm and torso geoms they refer to are unchanged; the new head shapes are not in the list (they stay checked). Decision for David: confirm this re-stamp."
+    "note": "camera-head (2026-12-07, tilt-orientation fix): the committed pairs are kept and re-stamped to the new fingerprint; pairs with a head or camera-body shape are dropped (10). Decision for David: confirm this re-stamp."
   },
   "never_close_pairs": {
     "rule": "SF-23 (stage1, sweep) + SF-27 (stage2, divide and conquer); merge DNC-4",
-    "model_fingerprint": "70863e32396f96a12539e9608c2f8647d4f38a220bf943e265ca72ccb2d10bfb",
-    "fingerprint": "660e37b3ccd1def3a37d6cdf57d2d13e38ed08e1416ae5a05066d934741bb795",
+    "model_fingerprint": "6ced29e282bc04efefd419496808273ab9cc71aee87bf5a0dab535e70c3efb52",
+    "fingerprint": "c1b12d3c08a6cdf5fd663217afeadfd69738c94ee626f773f76336398619a556",
     "sources": {
       "stage1": {
         "file": "never_close_sweep.json",
@@ -5102,21 +4920,6 @@
       },
       {
         "a": "left_link1_1",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
         "b": "battery",
         "source": "stage1"
       },
@@ -5198,11 +5001,6 @@
       {
         "a": "left_link2",
         "b": "torso",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link2",
-        "b": "eagle_cam_body",
         "source": "stage1"
       },
       {
@@ -5302,11 +5100,6 @@
       },
       {
         "a": "left_shoulder_mount",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "left_shoulder_mount",
         "b": "battery",
         "source": "stage1"
       },
@@ -5462,21 +5255,6 @@
       },
       {
         "a": "right_link1_1",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "right_link1_2",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "right_link1_3",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "right_link1_1",
         "b": "battery",
         "source": "stage1"
       },
@@ -5538,11 +5316,6 @@
       {
         "a": "right_link2",
         "b": "torso",
-        "source": "stage1"
-      },
-      {
-        "a": "right_link2",
-        "b": "eagle_cam_body",
         "source": "stage1"
       },
       {
@@ -5598,11 +5371,6 @@
       {
         "a": "right_shoulder_mount",
         "b": "pedestal_top",
-        "source": "stage1"
-      },
-      {
-        "a": "right_shoulder_mount",
-        "b": "eagle_cam_body",
         "source": "stage1"
       },
       {
@@ -5778,11 +5546,6 @@
       {
         "a": "left_link3_2",
         "b": "pedestal_base",
-        "source": "stage2"
-      },
-      {
-        "a": "left_link3_2",
-        "b": "eagle_cam_body",
         "source": "stage2"
       },
       {

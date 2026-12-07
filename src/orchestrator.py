@@ -22,6 +22,8 @@ orchestrator NEVER retries. The routine works until the completion check says do
   * a failed check, or a failure inside the routine, is re-attempted BY THE ROUTINE (the failing arm to its zombie pose, then the primitive again from the world as it is now) while
     ROUTINE_CFG reattempt_max allows; when nothing is left to try the routine ends the step early with the reason "gave up" (its error());
   * when the step's time (ORCH_CFG manip_time_limit_s, sim seconds, the re-attempts included) runs out the orchestrator marks the step failed with the reason "time limit";
+  * a module WITHOUT check_failed (no routine to take a failed check; DECIDED M436, supersedes M435): a failed decisive check means "not done yet". The module is not told and keeps
+    running; the step ends at a later passing decisive check (the module's own done() does not end it while its last check failed), or at its time limit; a module error still fails it;
   * either way the step is marked failed, logged with its step number and reason, and the plan ADVANCES to the next segment (a place runs even when the hand is empty: no
     precondition checks). ORCH_CFG operator_on_failure (default False) asks the operator instead (skip or abort) when True.
 A navigation step, a grounding failure, a step with no primitive and a planning failure of a manipulation step stop the plan (as before). The contact-based and held-state checks
@@ -149,7 +151,7 @@ def make_orchestrator(plan, modules, cfg=None):
 
     def fail(reason, kind="module", oracle=None, code=None):
         """A step failed. A manipulation step is marked failed with its reason and the plan advances (VLA-like; no retry here). A navigation step, a grounding failure,
-        a missing primitive, a planning failure and a failed check of a manipulation step with no routine to take it (kind "no_routine", M435) stop the plan. code: "gave up" (the routine), "time limit" (the orchestrator), or None (the stop reasons)."""
+        a missing primitive and a planning failure stop the plan. code: "gave up" (the routine), "time limit" (the orchestrator), or None (the stop reasons)."""
         i = S["index"]
         seg = steps[i]
         entry = end_attempt(i, "failed", reason, oracle)
@@ -159,7 +161,7 @@ def make_orchestrator(plan, modules, cfg=None):
         line = f"step {i + 1}/{n} ({seg['description']}) failed ({kind}{'; ' + code if code else ''}): {reason}{entry['knocked_over'] or ''}"
         S["failure_log"].append(line)                         # every failed step, with its reason (task aa62, Part 4): state["failure_log"]
         say(line)
-        if seg["type"] == "manipulation" and kind not in ("grounding", "no_primitive", "no_routine"):
+        if seg["type"] == "manipulation" and kind not in ("grounding", "no_primitive"):
             if cfg.get("operator_on_failure") and modules.get("operator") is not None and modules["operator"].get("present"):
                 entry["decision"] = "operator (asked: skip or abort)"
                 op = modules["operator"]
@@ -315,6 +317,7 @@ def make_orchestrator(plan, modules, cfg=None):
         """Steps the running segment's module (the segment with its grounded ids in S["cur"]), handles its gripper events, errors and completion."""
         seg = S["cur"]
         cmds = mod["step"](obs)
+        late_pass = False                                        # a passing decisive check after a failed one (DECIDED, M436): the step ends
         for ev in mod["events"]():
             prim = seg.get("primitive")
             decides = seg["check"] and ev == CHECK_EVENT.get(prim)
@@ -337,9 +340,19 @@ def make_orchestrator(plan, modules, cfg=None):
                     say(f"the routine takes the failed check: {'re-attempt' if mod['error']() is None else 'gave up'}")
                     S["status"][i] = "running"
                     continue
-                fail(f"completion check failed: {v['reason']}", "no_routine" if seg["type"] == "manipulation" else "check")      # no routine takes it: the plan stops (M435)
+                if seg["type"] == "manipulation":
+                    # no routine to take it (DECIDED, M436, supersedes M435): "not done yet". The module keeps running and is not told; the step ends at a later passing check,
+                    # or at its time limit (run_segment marks it failed "time limit"); a module's own error still fails it.
+                    S["pending_check"] = i
+                    S["status"][i] = "running"
+                    say(f"completion check failed, no routine to take it: the step is not done yet; the module keeps running (time limit {cfg['manip_time_limit_s']:.1f} s)")
+                    continue
+                fail(f"completion check failed: {v['reason']}", "check")
                 return None
             if decides:
+                if S.get("pending_check") == i:
+                    S["pending_check"] = None
+                    late_pass = True
                 S["status"][i] = "running"
         if mod["error"]():
             err = mod["error"]()
@@ -348,7 +361,8 @@ def make_orchestrator(plan, modules, cfg=None):
             else:
                 fail(err, "module")
             return None
-        if mod["done"]():
+        pending = S.get("pending_check") == i
+        if (mod["done"]() and not pending) or late_pass:
             S["status"][i] = "done"
             end_attempt(i, "done", "")
             say(f"segment {i + 1}/{n} done")

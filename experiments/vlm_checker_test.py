@@ -11,7 +11,7 @@ Tests of the VLM completion checker (src/mpvi_vlm.py) and the image call of src/
    and NO fails whatever the oracle says; the oracle's verdict is logged beside it with agree or disagree and never changes the decision; a check that does not decide returns the oracle's verdict
    and never calls the VLM; an unreadable reply (not exactly one answer, or empty) is NOT COMPLETE with the reason "checker reply unreadable" and the raw reply; a failed call, a cache miss and a missing
    image are NOT COMPLETE with "checker call failed"; never YES. The image is rendered on demand on the tick of the call (obs["render"]) and the oracle is read in the same call (frozen tick).
-4. The orchestrator: the checker is called with the decides flag (the deciding step only), a VLM NO stops the plan with the reason and the verdict list carries both verdicts; a manipulation group
+4. The orchestrator: the checker is called with the decides flag (the deciding step only), a VLM NO on a module without a check_failed hook is "not done yet" (M436: the step keeps running, the module is not told) and the verdict list carries both verdicts; a manipulation group
    (pick then place) gets ONE VLM call, with the concatenated descriptions and the final segment's criterion (D6); a criterion with two conditions reaches the VLM whole.
 """
 
@@ -232,8 +232,9 @@ def main():
     check("the deciding check calls the VLM once and the oracle once; both verdicts are in the verdict list", orch["state"]["finished"] and len(c._client.calls) == 1 and len(v) == 1 and v[0]["decides"]
           and v[0]["details"]["vlm"]["verdict"] == "YES" and v[0]["details"]["oracle"]["passed"] and v[0]["details"]["agree"], f"{[(x['event'], x['decides']) for x in v]}")
     orch, c, orc = run_plan("NO, the task is not complete", oracle(True))
-    check("a VLM NO stops the plan with the reason, although the oracle says PASS; the disagreement is in the verdict list", orch["state"]["failure"] and "completion check failed: the VLM says NO" in orch["state"]["failure"]
-          and orch["state"]["verdicts"][0]["details"]["agree"] is False)
+    # UPDATED with M436 (task aa62 harness leftovers, Part 1): the fake module has no check_failed hook, so a VLM NO means "not done yet"; the step keeps running (no stop)
+    check("a VLM NO with no routine to take it: not done yet, no stop, the step keeps running; the disagreement is in the verdict list", orch["state"]["failure"] is None and not orch["state"]["finished"]
+          and orch["state"]["status"][0] == "running" and orch["state"]["verdicts"][0]["details"]["agree"] is False and "the VLM says NO" in orch["state"]["verdicts"][0]["reason"])
 
     # a monitor only logs: one that raises is logged and the plan still finishes
     boom = {"name": "boom", "tick": lambda o, ev, seg: (_ for _ in ()).throw(RuntimeError("monitor bug"))}
@@ -303,8 +304,9 @@ def main():
     check("the prompt has the concatenated descriptions of the group and the FINAL segment's criterion (not the pick's)", sent == expected and "The beaker is held" not in sent, sent[sent.find("Task:"):sent.find("Look at")][:200])
     check("a criterion with two conditions reaches the VLM whole (both the plate and the release are in the prompt)", "resting upright on top of the hotplate and the gripper is released" in sent)
     orch, c, plan = run_group(crit2, "NO, the task is not complete", oracle(True))
-    check("the VLM's NO on a two-condition criterion (only one holds) fails the step even when the oracle passes", orch["state"]["failure"] and "the VLM says NO" in orch["state"]["failure"]
-          and orch["state"]["verdicts"][-1]["details"]["agree"] is False)
+    # UPDATED with M436: the place's module has no check_failed hook, so the VLM's NO leaves the place not done yet (no failure, no stop)
+    check("the VLM's NO on a two-condition criterion (only one holds): the place is not done yet (keeps running), no failure, even though the oracle passes", orch["state"]["failure"] is None and orch["state"]["status"][1] == "running"
+          and orch["state"]["verdicts"][-1]["details"]["agree"] is False and "the VLM says NO" in orch["state"]["verdicts"][-1]["reason"])
 
 
     # A1 (M043): a daily-quota error stops the plan as a PIPELINE PROBLEM: no retry, not a step failure

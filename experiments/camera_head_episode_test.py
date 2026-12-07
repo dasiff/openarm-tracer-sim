@@ -147,7 +147,7 @@ def main():
     def with_monitor(model, data, sources, cfg, viewer=None, logger=None):
         mon = make_head_monitor(model, data)
         holder["mon"] = mon
-        return orig(model, data, list(sources) + [mon], cfg, viewer=viewer, logger=logger)
+        return orig(model, data, {**dict(sources), "camera_head_monitor": mon}, cfg, viewer=viewer, logger=logger)   # sources is a dict (name -> source)
 
     ER.run_loop = with_monitor
     import importlib.util

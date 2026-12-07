@@ -52,6 +52,14 @@ class FilterStatus:
     max_limit_overshoot_rad: float = 0.0   # largest joint-limit overshoot at any intermediate pose (rad; 0 if none); nothing is clipped
     max_joint_change_rad: float = 0.0      # largest joint change between two consecutive intermediate poses (rad)
     pair_log: list = field(default_factory=list)   # [(pair name, "pushed" | "skipped" | "shortened")] in processing order
+    # Part 1 (task aa62 follow-up): recording only, no decision reads these. checked_pair, checked_gap (m): the pair that needed action at the checked
+    # pose and its gap there (nan when the shape check did not run: a BRANCH_GUARD or NOT_FINITE hold). branch_side, branch_joint, branch_jump (rad):
+    # the side, joint and size of the largest joint change tested against BRANCH_GUARD_RAD (set on a BRANCH_GUARD hold only).
+    checked_pair: tuple = None
+    checked_gap: float = float("nan")
+    branch_side: str = ""
+    branch_joint: int = -1
+    branch_jump: float = float("nan")
 
 
 class _Hold(Exception):
@@ -159,13 +167,17 @@ class Resolver:
     # ---- checks ----
     def _checks(self, t, q, targets):
         """The four checks after any push, on the final joint angles. Returns the reason code of the first failure or ''."""
+        self._branch_info = None
         if not np.isfinite(q).all():
             return "NOT_FINITE"
         changed = [s for s in SIDES if not np.array_equal(q[_ARM_INDEX[s]], t.raw[_ARM_INDEX[s]])]
         joints = list(cfg.RESOLVER["branch_guard_joints"])
         for s in changed:                                                       # a. branch guard
             i = _ARM_INDEX[s]
-            if np.max(np.abs(q[i][joints] - t.last[i][joints])) > cfg.BRANCH_GUARD_RAD:
+            dq = np.abs(q[i][joints] - t.last[i][joints])
+            if np.max(dq) > cfg.BRANCH_GUARD_RAD:
+                k = int(np.argmax(dq))
+                self._branch_info = (s, int(joints[k]), float(dq[k]))           # Part 1 (recording only): which joint jumped, and by how much (rad)
                 return "BRANCH_GUARD"
         if t.worst_value_discover(q) >= cfg.RESOLVER["stop_m"]:               # b. shape re-check
             return "SHAPE_RECHECK"

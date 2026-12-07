@@ -38,7 +38,7 @@ recordings, baselines), `docs/reports/` (dated reports).
 - Always `source .venv/bin/activate` first (Python 3.12, MuJoCo 3.13.0; it sets the geo_kin license variable). Never copy the license into the repo.
 - Headless rendering: `MUJOCO_GL=egl`. For the viewer from Claude's shell: `DISPLAY=:0 XAUTHORITY=$(ls /run/user/1000/.mutter-Xwaylandauth.* | head -1)`. The VM has no GPU
   (8 GB RAM, 4 CPUs), so camera renders are slow and the viewer runs at about 0.9x real time.
-- **One MuJoCo process at a time**, never in parallel or in background subagents (parallel sims OOM-crashed the VM). Check `pgrep -af -i 'mujoco|python.*teleop'` first.
+- **Up to two MuJoCo processes at a time**, each within its memory cap (`run_capped.sh`) (David, Dec 4). Check `pgrep -af -i 'mujoco|python.*teleop'` first.
   Heavy jobs: `bash experiments/run_capped.sh <log> <command...>` (6 GB cap, peak RSS in the log).
 - Full test suite: `[SKIP="test_a ..."] bash experiments/run_tests.sh [TAG]` in a detached tmux session (about an hour); summary in `data/logs/suite_<TAG>_summary.txt`.
   A test passes if its exit code is 0. Add a new test to the list in that script.

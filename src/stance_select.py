@@ -29,7 +29,6 @@ import copy
 import math
 import time
 
-import mujoco
 import numpy as np
 from pathlib import Path
 
@@ -41,6 +40,7 @@ from src.arm_collision import bench_geoms
 from src.stance_passes import ArmPoses, classify, evaluate_cell
 from src.world_collision import bench_boxes, boxes_from_world
 from src.task_beaker_hotplate import bench_top_z
+from src.fixture_map import fixtures                                  # Part 2 (task aa62 follow-up): the bench top is a fixed fixture, read from the lab map
 from src.task_points import CARRY_LIFT_M, plate_top_z
 from src.task_points import ABOVE_M
 
@@ -89,16 +89,17 @@ class StanceContext:
         self.yaw = float(task_cfg["staging_yaw"])
         self.cams = bs.camera_poses(model, bs.pedestal_commands(cfg), chk=self.chk, ref_stance=(*task_cfg["staging_xy"], self.yaw), cache_dir=cfg["cache_dir"])
         self.maps = {k: v for k, v in maps.items() if k[0] == cfg["arm"]}
-        furn = FurnitureMap.from_model(model, mujoco.MjData(model), exclude_bodies=("task_beaker",))
-        self.furniture = furn
+        from src.scratch_state import scratch_state
         from src.world_model import SimGroundTruthSource, WorldModel
         self.world = WorldModel([SimGroundTruthSource(model, data, task_cfg)])      # the object positions of this scene, read from the simulator (M266)
         self.world.refresh(data.time)
+        # the loose furniture at the world model's poses (four-doors rule: a scratch state from the world model, not a blank MjData at the scene file's pose)
+        furn = FurnitureMap.from_model(model, scratch_state(model, self.world, {}), exclude_bodies=("task_beaker",))
+        self.furniture = furn
         hcm = HomeClearanceMap(model, data, self.chk, np.array(self.world.object_pose("beaker")["position"][:2], float), robot_geometry=self.rg, slack=0.0)
         self.home_clear = hcm.clear_mask
         self.hcm = hcm
-        g = model.geom("bench_top")
-        c, hs = data.geom_xpos[g.id], model.geom_size[g.id]
+        c, hs = fixtures().centre("bench_top"), fixtures().half("bench_top")     # Part 2: the bench top's centre and half sizes from the lab map (fixed fixture)
         n, _ = bs.bench_frame(self.yaw)
         corners = np.array([[c[0] + sx * hs[0], c[1] + sy * hs[1]] for sx in (-1, 1) for sy in (-1, 1)])
         self.near = float((corners @ n).min())
@@ -428,11 +429,13 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
     from src.usable_edges import attach, base_length, furniture_tops, usable_segments
     from src.stance_search_logging import StanceSearchLogger, dryrun_record, solve_record
     from src.stance_sampling import write_record                     # 2026-12-03 (layout batch, layout 26): the clear-path stop below wrote the record with an unimported name (NameError)
-    seed_s = int(seed) if seed is not None else int(time.time_ns() % (2 ** 32))     # 2026-12-02 (item 1a): the run's sampler seed (the draw and the checks' seeds derive from it; recorded)
+    seed_s = int(seed) if seed is not None else int(cfg["run_seed"])     # 2026-12-02 (item 1a): the run's sampler seed (the draw and the checks' seeds derive from it; recorded). Part 2 (row M429): a fixed default, BENCH_STANCE_CFG run_seed, was the clock
     yaw = float(task_cfg["staging_yaw"])
     fc = FullCheck(maps={**bs.load_maps(maps_dir)}, task_cfg=task_cfg, maps_dir=maps_dir)
     logger = StanceSearchLogger(run_dir=run_dir)
     rec = None                                                # the sampler's record (set below); the finally block reads its seed (M319)
+    from src.world_model import make_sim_world_model
+    dry_world = make_sim_world_model(fc.model, fc.scene_data, task_cfg)     # WORLD MODEL for the trial run: the beaker and the plate from the check's own scene (STAND-IN: sim truth until perception)
     try:
         segs = tagged["segments"]
         steps = _manip_steps(tagged)
@@ -443,13 +446,16 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
             return out
         world = WorldModel([SimGroundTruthSource(fc.model, fc.scene_data, task_cfg)])
         world.refresh(fc.scene_data.time)
+        from src.robot_sensors import joint_angles                                  # door 1: the robot's sensed joints
+        from src.scratch_state import robot_joint_addresses
+        _addr = list(robot_joint_addresses(fc.model).keys())
+        sensed_q = dict(zip(_addr, joint_angles(fc.scene_data, _addr)))             # the full check's scene starts from these joints and the world model (four-doors rule)
         obstacles = obstacles_from_model(fc.model, fc.scene_data)                      # the scene's static geoms (walls, furniture, legs)
         tops = furniture_tops(obstacles)                                              # M300: floor-standing rectangular tops
         usable = usable_segments(tops, obstacles, base_length(fc.model, fc.scene_data))   # the open parts of their edges (the strip out from each edge, as deep as the base is long)
         attach(world, tops, usable)                                                   # stored in the world model: the surface entry's properties["usable_edges"]
         rep["usable_edges"] = [{k: (list(v) if isinstance(v, (tuple, np.ndarray)) else v) for k, v in s_.items()} for s_ in usable]
-        g = fc.model.geom("bench_top")                       # the bench's near edge along the facing direction (as StanceContext computes it)
-        c, hs = fc.scene_data.geom_xpos[g.id], fc.model.geom_size[g.id]
+        c, hs = fixtures().centre("bench_top"), fixtures().half("bench_top")     # the bench's near edge along the facing direction (as StanceContext computes it); Part 2: from the lab map
         n_face, _ = bs.bench_frame(yaw)
         corners = np.array([[c[0] + sx * hs[0], c[1] + sy * hs[1]] for sx in (-1, 1) for sy in (-1, 1)])
         ctx = SimpleNamespace(model=fc.model, data=fc.scene_data, cfg=cfg, yaw=yaw, near=float((corners @ n_face).min()))
@@ -489,7 +495,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
             capture["stance"], capture["solves"] = tuple(stance), []
             from src.full_check import derived_check_seed
             chk_seed = derived_check_seed(seed_s, n) if FULLCHECK_CFG["seed_from_sampler"] else None      # 2026-12-02 (item 1a): from the sampler's seed and the candidate's number
-            r = fc.check(stance, points_at_heading(pts, stance[2]), seed=chk_seed)           # M300: the place's back-off point turns with the stance's heading (not the staging yaw)
+            r = fc.check(stance, points_at_heading(pts, stance[2]), world=world, robot_q=sensed_q, seed=chk_seed)           # M300: the place's back-off point turns with the stance's heading (not the staging yaw)
             results.append(r)
             logger.end_check(n, "full_check", r["ok"], r.get("reason", ""), clocks(), seed=r.get("seed"))
             logger.add_solutions(n, capture["solves"])
@@ -510,7 +516,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
             except (KeyError, ApproachAngleError) as e:
                 logger.end_check(n, "dry_run", False, f"approach angles missing: {e}", clocks())
                 return {"ok": False, "failed": "angles", "reason": f"approach angles missing: {e}", "seconds": 0.0, "subtasks": []}
-            res = dry_run_stance(fc.chk, fc.model, stance, task_cfg["beaker_xy"], k, th, trace=True)
+            res = dry_run_stance(fc.chk, fc.model, stance, dry_world, k, th, trace=True)
             logger.end_check(n, "dry_run", res["ok"], res["reason"], clocks())
             logger.add_dryrun(n, dryrun_record(k, th, res))
             return {"ok": res["ok"], "failed": res["failed"], "reason": res["reason"], "seconds": res["seconds"], "subtasks": res["subtasks"], "pick_k": int(k), "place_theta_deg": th}
@@ -522,7 +528,8 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         path_stats = {"checked": 0, "passed": 0}
         if path_back is not None:
             from src.furniture_map import FurnitureMap
-            furn_path = FurnitureMap.from_model(fc.model, mujoco.MjData(fc.model), exclude_bodies=("task_beaker",))
+            from src.scratch_state import scratch_state
+            furn_path = FurnitureMap.from_model(fc.model, scratch_state(fc.model, world, {}), exclude_bodies=("task_beaker",))   # the world model's poses (four-doors rule)
             rg_path = robot_geometry(fc.model)
 
             def path_in_clear(stance):
@@ -550,8 +557,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
             return passed, pair, bd
 
         record_dir = Path(__file__).resolve().parents[1] / "data" / "logs" / "sampler_records"       # logging only: the selection record is written here (M299, M300)
-        top = fc.model.geom("bench_top")                      # the bench top footprint: the base distance to its edge (negative: over it)
-        tc, th_ = fc.scene_data.geom_xpos[top.id], fc.model.geom_size[top.id]
+        tc, th_ = fixtures().centre("bench_top"), fixtures().half("bench_top")     # the bench top footprint: the base distance to its edge (negative: over it); Part 2: from the lab map
         def base_metric(x, y):
             dx, dy = abs(x - tc[0]) - th_[0], abs(y - tc[1]) - th_[1]
             outside = math.hypot(max(dx, 0.0), max(dy, 0.0))

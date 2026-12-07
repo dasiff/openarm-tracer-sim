@@ -21,6 +21,7 @@ import math
 import mujoco
 import numpy as np
 
+from src import episode_start                  # SIMULATOR TOOLS: the scene setup writes (task aa62 Part 3)
 from src.beaker import add_hollow_beaker, beaker_dims
 from src.task_config import BEAKER_CFG, POUR_CFG, TASK_CFG
 
@@ -132,15 +133,15 @@ def apply_pour_poses(model, data, pour_cfg=POUR_CFG, task_cfg=TASK_CFG, setup=No
     top = float(data.xpos[model.body("task_hotplate").id][2])             # the hotplate stands on the bench top
     z0 = top + task_cfg["beaker_settle_clearance"]
     j2 = model.joint(f"{pour_cfg['second_body']}_free")
-    data.qpos[j2.qposadr[0]:j2.qposadr[0] + 7] = [*pour_cfg["second_xy"], z0, 1, 0, 0, 0]
-    data.qvel[j2.dofadr[0]:j2.dofadr[0] + 6] = 0.0
+    episode_start.set_qpos(data, slice(j2.qposadr[0], j2.qposadr[0] + 7), [*pour_cfg["second_xy"], z0, 1, 0, 0, 0])     # SIMULATOR TOOLS: scene setup (task aa62 Part 3)
+    episode_start.set_qvel(data, slice(j2.dofadr[0], j2.dofadr[0] + 6), 0.0)
     xy = task_cfg["beaker_xy"] if setup["full"] == "first" else pour_cfg["second_xy"]
     n = sum(1 for b in range(model.nbody) if model.body(b).name.startswith(BALL_PREFIX))
     off = ball_offsets(n, pour_cfg, BEAKER_CFG_NO_LIQUID, pour_cfg["seed"])
     for i, o in enumerate(off):
         j = model.joint(f"{BALL_PREFIX}{i}_free")
-        data.qpos[j.qposadr[0]:j.qposadr[0] + 7] = [xy[0] + o[0], xy[1] + o[1], z0 + o[2], 1, 0, 0, 0]
-        data.qvel[j.dofadr[0]:j.dofadr[0] + 6] = 0.0
+        episode_start.set_qpos(data, slice(j.qposadr[0], j.qposadr[0] + 7), [xy[0] + o[0], xy[1] + o[1], z0 + o[2], 1, 0, 0, 0])
+        episode_start.set_qvel(data, slice(j.dofadr[0], j.dofadr[0] + 6), 0.0)
     mujoco.mj_forward(model, data)
 
 

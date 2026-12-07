@@ -105,7 +105,7 @@ def make_trace(m, d, task_holder):
         pose.update({"hand_tcp_x": round(float(hand[0]), 4), "hand_tcp_y": round(float(hand[1]), 4), "hand_tcp_z": round(float(hand[2]), 4),
                      "pedestal_m": round(float(d.qpos[ped_q]), 5)})
         # 2026-11-30 (logging): the live load the landing rule uses (joint torques and angles only) and the applied joint torques
-        pose["live_load_N"] = round(float(live_held_weight(m, d, gff_left, "left")), 3)
+        pose["live_load_N"] = round(float(live_held_weight(m, d, gff_left, "left", np.asarray(d.actuator_force, float))), 3)   # a logging script: reads the efforts itself
         # 2026-11-30 (item 4): the tracking error the controller has, commanded minus measured, after removing the feedforward offset (ctrl - q - tau_ff / kp)
         tau_ff = np.asarray(gff_left.torques(d), float)[:7]
         for i, (aid, qadr_) in enumerate(arm):

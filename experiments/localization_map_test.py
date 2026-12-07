@@ -34,7 +34,7 @@ import lidar_test as lt  # noqa: E402
 from src import robot_specs  # noqa: E402
 from src.lidar import Lidar, RANGE  # noqa: E402
 from src.localization_map import (FREE, OCCUPIED, cell_of, endpoint_distances, fixed_geoms,  # noqa: E402
-                                  load_or_build_localization_map, loose_furniture, predict_ranges, settled_start_state)
+                                  load_or_build_localization_map, loose_furniture_bodies, predict_ranges)
 from src.task_config import TASK_CFG  # noqa: E402
 
 RESULTS = []
@@ -139,20 +139,26 @@ def draw_random_poses(maps, count, seed):
 def endpoint_rows(maps, sim, poses, base_z, noise):
     """For each pose: the usable beams (RANGE state), the share whose endpoint reads within the tolerance, and the worst endpoint."""
     m, d = sim.model, sim.data
+    loose_set = set(loose_furniture_bodies(m))
+    loose_geoms = [g for g in range(m.ngeom) if int(m.geom_bodyid[g]) in loose_set]
     rows = []
     for label, x, y, yaw in poses:
         lt.place(sim, x, y, yaw, base_z, TASK_CFG["pedestal_q"])
         lidar = Lidar(m, seed=NOISE_SEED, noise=noise)
         scan = lidar.scan(d)
         dirs = np.stack([np.cos(scan.yaw + lidar.beam_angles), np.sin(scan.yaw + lidar.beam_angles)], axis=1)
-        usable = scan.states == RANGE
+        usable_all = scan.states == RANGE
+        # DECIDED 2026-12-02 (loose furniture is not in the map): a beam that hits loose furniture has its endpoint off the map by design. Those beams are
+        # counted apart (on_loose) and left out of the map check; the lidar still sees them.
+        on_loose = usable_all & np.isin(scan.hit_geom, sorted(loose_geoms))
+        usable = usable_all & ~on_loose
         measured = scan.ranges if noise else np.where(usable, scan.hit_dist, np.nan)
         values = endpoint_distances(maps, scan.origin[:2], dirs, measured)
         v = values[usable]
         n_usable = int(usable.sum())
         within = int(np.sum(v <= ENDPOINT_TOLERANCE_M + 1e-9))
         row = {"pose": label, "x": x, "y": y, "yaw_deg": math.degrees(yaw), "usable": n_usable, "within": within,
-               "share_pct": 100.0 * within / max(n_usable, 1)}
+               "share_pct": 100.0 * within / max(n_usable, 1), "on_loose": int(on_loose.sum())}
         if n_usable:
             usable_idx = np.flatnonzero(usable)
             k = int(usable_idx[int(np.argmax(v))])
@@ -184,8 +190,9 @@ def check_endpoints(maps, sim, poses, base_z, label_cell):
     bad = [r for r in rows if r["within"] != r["usable"]]
     total_u = sum(r["usable"] for r in rows)
     total_w = sum(r["within"] for r in rows)
+    total_loose = sum(r["on_loose"] for r in rows)
     worst = max((r for r in rows if r["usable"]), key=lambda r: r["worst_m"])
-    check(f"3 endpoint check ({label_cell} map): every usable beam's endpoint reads at most 0.02 m in the distance grid, at every pose",
+    check(f"3 endpoint check ({label_cell} map): every usable beam's endpoint reads at most 0.02 m in the distance grid, at every pose (beams that hit loose furniture are left out: {total_loose})",
           not bad,
           f"{total_w} of {total_u} usable endpoints within 0.02 m over {len(rows)} poses; poses failing: {len(bad)}; worst endpoint "
           f"{worst['worst_m']:.4f} m at {worst['pose']}, beam {worst['beam_deg']} deg, hit {worst['hit']}")
@@ -270,7 +277,7 @@ def main():
     moved_maps, source_moved, _ = load_or_build_localization_map(m, d, cache_dir=TEST_CACHE)
     unchanged = np.array_equal(moved_maps["state"], maps["state"]) and np.array_equal(moved_maps["start_mask"], maps["start_mask"]) \
         and np.array_equal(moved_maps["distance"], maps["distance"])
-    check("5 cache: moving a loose object in the running simulation does not change the loaded map",
+    check("5 cache: moving a loose object in the running simulation does not change the loaded map (loose furniture is not in the map)",
           source_moved == "cache" and unchanged and moved_m > 0.1,
           f"the lab stool moved {moved_m:.2f} m in the running simulation; source {source_moved}; map identical {unchanged}")
     # the cell size changes the key and rebuilds
@@ -278,7 +285,7 @@ def main():
     _, source3, build3 = load_or_build_localization_map(m, d, specs=changed, cache_dir=TEST_CACHE)
     check("5 cache: a changed cell size (test copy of the config) rebuilds the maps", source3 == "built",
           f"source {source3} with cell 0.03 m, built in {build3:.2f} s")
-    # a changed starting position of one loose object in a test copy of the scene rebuilds
+    # a changed starting position of one loose object in a test copy of the scene does NOT rebuild (loose furniture is not in the map, DECIDED 2026-12-02)
     default_again, _, _ = load_or_build_localization_map(m, d, cache_dir=TEST_CACHE)
     scene_text = (ROOT / "models" / "scenes" / "chemistry_lab_beaker_hotplate.xml").read_text()
     old_pos = '<body name="lab_stool" pos="0.0 1.6 0.25"'
@@ -290,19 +297,19 @@ def main():
         m2, d2 = sim2.model, sim2.data
         lt.place(sim2, TASK_CFG["staging_xy"][0], TASK_CFG["staging_xy"][1], -math.pi / 2, base_z, TASK_CFG["pedestal_q"])
         moved_start_maps, source_start, build_start = load_or_build_localization_map(m2, d2, cache_dir=TEST_CACHE)
-        key_changed = moved_start_maps["meta"]["key"] != default_again["meta"]["key"]
-        check("5 cache: changing one loose object's starting position in a test copy of the scene rebuilds the map",
-              source_start == "built" and key_changed,
-              f"lab stool start x 0.0 -> 0.9 m in a test copy; source {source_start} in {build_start:.2f} s; key changed {key_changed}")
+        # The key hashes the whole model (src/run_record.model_hash), so this copy's different start rebuilds the cache; what must not change is the MAP itself.
+        same_map = (np.array_equal(moved_start_maps["state"], default_again["state"]) and np.array_equal(moved_start_maps["start_mask"], default_again["start_mask"])
+                    and np.array_equal(moved_start_maps["distance"], default_again["distance"]))
+        check("5 cache: changing one loose object's starting position in a test copy of the scene does not change the map (loose furniture is not in the map)",
+              same_map,
+              f"lab stool start x 0.0 -> 0.9 m in a test copy; source {source_start} (the key covers the whole model, so a rebuild is expected); map identical {same_map}")
     finally:
         copy_path.unlink(missing_ok=True)
-    loose = [f"{o['body']} at ({o['start_xyz_m'][0]:.3f}, {o['start_xyz_m'][1]:.3f}, {o['start_xyz_m'][2]:.3f}) m"
-             for o in loose_furniture(m)]
-    print("loose furniture, starting positions in the scene file: " + "; ".join(loose), flush=True)
-    rest, _copy = settled_start_state(m)
-    at_rest = [f"{o['body']} at rest ({rest.xpos[m.body(o['body']).id][0]:.3f}, {rest.xpos[m.body(o['body']).id][1]:.3f}, "
-               f"{rest.xpos[m.body(o['body']).id][2]:.3f}) m" for o in loose_furniture(m)]
-    print("loose furniture, as used in the map (settled by physics from those poses): " + "; ".join(at_rest), flush=True)
+    excluded = [m.body(b).name for b in loose_furniture_bodies(m)]
+    print("loose furniture, excluded from the map (DECIDED 2026-12-02): " + ", ".join(excluded), flush=True)
+    check("6 loose furniture: the map's meta lists the loose bodies it leaves out and the lab stool is one of them",
+          "lab_stool" in meta["loose_furniture_excluded"] and len(excluded) > 0,
+          f"excluded {', '.join(excluded)}")
     failed = [r["check"] for r in RESULTS if not r["pass"]]
     print(f"{len(RESULTS) - len(failed)} of {len(RESULTS)} checks pass; {time.time() - t0:.1f} s", flush=True)
     if args.json:

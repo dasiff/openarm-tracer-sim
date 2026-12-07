@@ -19,7 +19,7 @@ The pose comes from `data.qpos` (the measured joints and the base's pose, so a t
 import mujoco
 import numpy as np
 
-from src import held_mass_ramp, robot_specs
+from src import command_channel, held_mass_ramp, robot_specs
 from src.task_config import BEAKER_GRAVITY_CFG
 from src.gripper_geometry import gripper_frame
 
@@ -138,7 +138,7 @@ class ArmGravityFeedforward:
         self.apply_offsets(ctrl, self.torques(data) / self.kp)
 
     def apply_offsets(self, ctrl, off):
-        ctrl[self.ids] = np.clip(ctrl[self.ids], self.lo, self.hi) + off
+        command_channel.offset_targets(ctrl, self.ids, self.lo, self.hi, off)      # the command channel (task aa62 Part 3)
 
 
 def for_tests(model):

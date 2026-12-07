@@ -88,11 +88,12 @@ class SignalTrace:
 
     def _pad_contacts(self, data):
         """SIM ONLY. Vertical contact force (N, up positive) on the beaker from each hand's finger bodies, and the count of beaker-bench contacts."""
+        from src import oracle                 # ORACLE (logs only): the contact reads go through the oracle door (task aa62 Part 4)
         z = {s: 0.0 for s in SIDES}
         bench = 0
         m = self.model
-        for i in range(data.ncon):
-            c = data.contact[i]
+        for i in range(oracle.contact_count(data)):
+            c = oracle.contact_at(data, i)
             b1, b2 = int(m.geom_bodyid[c.geom1]), int(m.geom_bodyid[c.geom2])
             if self.beaker not in (b1, b2):
                 continue
@@ -103,7 +104,7 @@ class SignalTrace:
             side = self.finger_side.get(other_body)
             if side is None:
                 continue
-            mujoco.mj_contactForce(m, data, i, self.f6)
+            oracle.contact_force(m, data, i, self.f6)
             f_world = c.frame.reshape(3, 3).T @ self.f6[:3]
             z[side] += (1.0 if b2 == self.beaker else -1.0) * float(f_world[2])
         return z, bench

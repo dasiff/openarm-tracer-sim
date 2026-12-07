@@ -151,11 +151,11 @@ def main():
 
     world = World()
     manip = DropManip(world)
-    orch, mon = drive([PICK], manip)
+    orch, mon = drive([PICK, PLACE], manip)
     st = orch["state"]
-    check("a drop during the pick fails the step (kind drop) and, the object being out of the hand and upright, it is retried: recover() once, attempt 2 done, the plan finishes",
-          st["finished"] and not st["failure"] and manip.recovers == 1 and [(a["attempt"], a["outcome"]) for a in st["attempts"]] == [(1, "failed"), (2, "done")] and "dropped" in st["attempts"][0]["reason"]
-          and st["attempts"][0]["decision"] == "retry" and st["attempts"][0]["oracle_passed"] is False, f"{[(a['attempt'], a['outcome'], a['reason'][:40]) for a in st['attempts']]}")
+    check("a drop during the pick fails the step with the drop's reason (not retried: recover() never called, one pick attempt), and the plan advances to the place, which finishes the plan",
+          st["finished"] and not st["failure"] and manip.recovers == 0 and [(a["segment"], a["outcome"]) for a in st["attempts"]] == [(0, "failed"), (1, "done")] and "dropped" in st["attempts"][0]["reason"]
+          and st["attempts"][0]["decision"] == "advance (the plan goes on)" and st["attempts"][0]["oracle_passed"] is False and st["status"] == ["failed", "done"], f"{[(a['attempt'], a['outcome'], a['reason'][:40]) for a in st['attempts']]}")
     check("the monitor entry says it decides and carries the oracle's held verdict of that tick (logged beside)", st["monitors"] and st["monitors"][0]["kind"] == "dropped" and st["monitors"][0]["decides"] is True
           and st["monitors"][0]["oracle_held"] is False, f"{st['monitors'][:1]}")
     world = World()
@@ -182,8 +182,8 @@ def main():
     op = make_scripted_operator([3])
     orch, mon = drive([NAV, PICK, NAV, PLACE], manip, nav=DropNav(), operator=op, ticks=600)
     a = [x for x in orch["state"]["attempts"] if x["outcome"] == "failed"]
-    check("a drop during the carry (a navigation step) fails that step: not retried, the operator is asked", len(a) == 1 and "navigation step is not retried" in a[0]["decision"] and "dropped" in a[0]["reason"] and len(op["asked"]) == 1
-          and manip.recovers == 0, f"{[(x['reason'][:30], x['decision'][:50]) for x in a]}")
+    check("a drop during the carry (a navigation step) stops the plan with the drop's reason: not retried, and the operator is not asked (the operator question is for manipulation steps only)", len(a) == 1 and a[0]["decision"] == "stop" and "dropped" in a[0]["reason"]
+          and len(op["asked"]) == 0 and manip.recovers == 0 and "dropped" in (orch["state"]["failure"] or ""), f"{[(x['reason'][:30], x['decision'][:50]) for x in a]} asked {len(op['asked'])}")
     print(f"\n{sum(results)}/{len(results)} checks passed")
     return all(results)
 

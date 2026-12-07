@@ -4,13 +4,13 @@ Tests of the orchestrator's failure handling and the group text (design plan 8 D
 
     python experiments/orchestrator_retry_test.py
 
-1. Retry then success: a failed manipulation step is retried once (the module's recover(), the world model refreshed, the objects grounded again, the skill started again), the check fires again,
-   the plan finishes; every attempt is in the log with its reason and the checker's and the oracle's verdicts.
-2. Retry exhausted, then the operator (a scripted one): retry again, skip, abort each once; the choice is logged; the question shows the step, the reason and the checker's image path; the viewer text
-   says so.
-3. Unattended (no operator present): the plan stops with the reason, after the retries.
-4. No retry, straight to the operator or the stop: a place whose object is not in the hand, a pick whose object is already in the hand, an object knocked over, a clearance abort, a contact abort, a
-   navigation failure, a grounding failure (and the recovery itself failing); none of them calls recover().
+1. No retry (M424, DECIDED 2026-12-02 and 2026-12-03): a failed manipulation step is never retried by the orchestrator. It is marked failed with its reason, the attempt is logged with the
+   decision "advance (the plan goes on)", and the plan goes on. recover() is never called.
+2. The plan advances past a failed step: a failed pick, then the place runs and its check decides. A routine that gave up ("gave up: <reason>") gives code "gave up"; a step that runs out of its
+   time limit (ORCH_CFG manip_time_limit_s) gives code "time limit". Both advance the plan.
+3. A failed completion check of a manipulation step: a routine with check_failed takes it (the routine re-attempts it, M420; the orchestrator does not); a module without one stops the plan
+   with "completion check failed: <reason>" (M435). Either way no orchestrator retry.
+4. The stops that remain: a navigation failure, and a failed check with no routine to take it.
 5. The final manipulation group of a plan (no navigation after it) is checked: the last segment carries the tag and its check decides (a pick and a place, and a lone place after a navigation).
 6. The group text (E4) reaches the manipulation module's start(): the concatenated descriptions of the group and the final segment's criterion, for every segment of the group.
 """
@@ -88,8 +88,10 @@ class Nav:
 class Manip:
     """A manipulation module: each attempt takes three steps and reports its gripper event on the first; attempts in `fail_on` fail on the second step with `msg`; recover() takes two steps."""
 
-    def __init__(self, world, fail_on=(), msg="the arm did not settle", error_kind=None, on_fail=None, recover_fails=False, with_recover=True):
+    def __init__(self, world, fail_on=(), msg="the arm did not settle", error_kind=None, on_fail=None, recover_fails=False, with_recover=True, with_check_failed=True):
         self.world, self.fail_on, self.msg, self.kind, self.on_fail, self.recover_fails = world, set(fail_on), msg, error_kind, on_fail, recover_fails
+        self.handed = []                                     # the failed completion checks the routine took (its check_failed hook, M420)
+        self.with_check_failed = with_check_failed
         self.attempt, self.n, self.err, self.recovering, self.rec_n, self.recovers, self.starts, self.side = 0, 0, None, False, 0, 0, [], "left"
         self.with_recover = with_recover
         self.prim = None
@@ -100,6 +102,8 @@ class Manip:
              "report": lambda: {}, "side": "left", "error_kind": lambda: self.kind if self.err else None}
         if self.with_recover:
             m["recover"] = self.recover
+        if self.with_check_failed:
+            m["check_failed"] = self.handed.append
         return m
 
     def start(self, seg):
@@ -137,6 +141,17 @@ class Manip:
         return self.err
 
 
+class Hang(Manip):
+    """A manipulation module whose attempts in hang_on never finish (only the orchestrator's time limit ends them)."""
+
+    def __init__(self, world, hang_on=(1,), **kw):
+        super().__init__(world, **kw)
+        self.hang_on = set(hang_on)
+
+    def done(self):
+        return False if self.attempt in self.hang_on else super().done()
+
+
 def checker(fail_checks=()):
     """A checker (the oracle's name, so the verdict is the oracle's too) that fails the deciding checks numbered in fail_checks (1, 2, ...)."""
     calls = []
@@ -171,105 +186,50 @@ def attempts(orch, i=None):
 
 
 def main():
-    print("1. retry then success")
+    print("1. no retry: a failed step is marked failed and the plan advances")
     orch, manip, world, ck, _ = run([PICK], {"fail_on": [1]})
     st = orch["state"]
-    check("a failed step is retried once: recover() called once, the skill started twice, the plan finishes", st["finished"] and not st["failure"] and manip.recovers == 1 and manip.attempt == 2, f"{attempts(orch)}")
-    check("the objects were grounded again and the world model refreshed for the retry", len(st["grounded"]) == 2 and world.refreshes >= 4, f"grounded {len(st['grounded'])}, refreshes {world.refreshes}")
-    check("every attempt is logged: attempt 1 failed with its reason, attempt 2 done; the decision of the first is 'retry'", attempts(orch) == [(0, 1, "failed"), (0, 2, "done")]
-          and st["attempts"][0]["reason"] == "the arm did not settle" and st["attempts"][0]["decision"] == "retry")
+    check("a failed pick is not retried: one attempt, no recover() call, the step is marked failed with the module's reason (its error is its give-up, so the code is 'gave up'), and the plan finishes", st["finished"] and not st["failure"] and manip.attempt == 1 and manip.recovers == 0
+          and attempts(orch) == [(0, 1, "failed")] and st["status"] == ["failed"] and st["failed_steps"] == [{"segment": 0, "reason_code": "gave up", "reason": "the arm did not settle"}], f"{attempts(orch)} {st['failed_steps']}")
+    check("the attempt's decision is 'advance (the plan goes on)' and its reason is the module's", st["attempts"][0]["decision"] == "advance (the plan goes on)" and st["attempts"][0]["reason"] == "the arm did not settle", st["attempts"][0]["decision"])
+    orch, manip, world, ck, _ = run([PICK, PLACE], {"fail_on": [1]})
+    st = orch["state"]
+    check("a failed pick: the place runs next, its check decides, and the plan finishes with no plan failure", st["finished"] and not st["failure"] and st["status"] == ["failed", "done"] and manip.attempt == 2 and manip.recovers == 0
+          and ck["calls"] == ["Place the beaker on the hotplate"], f"{st['status']} {ck['calls']}")
+
+    print("\n2. the time limit and 'gave up' end a step with their own code; the plan advances")
+    orch, manip, world, ck, _ = run([PICK, PLACE], {"fail_on": [1], "msg": "gave up: the arm did not settle after its re-attempt"})
+    st = orch["state"]
+    check("a routine that gave up: the step is marked failed with code 'gave up' and the routine's reason, and the plan advances to the place", st["finished"] and st["status"] == ["failed", "done"]
+          and st["failed_steps"][0] == {"segment": 0, "reason_code": "gave up", "reason": "the arm did not settle after its re-attempt"}, f"{st['failed_steps']}")
     world = World()
-    manip = Manip(world)
-    manip.miss_on = {1}
-    ck = checker([1])
-    orch = make_orchestrator(make_plan([PICK]), {"navigation": Nav().module(), "manipulation": manip.module(), "checker": ck, "world": world.w, "grounder": make_grounder(world.w)})
-    for k in range(200):
+    manip = Hang(world, hang_on=(1,))
+    orch = make_orchestrator(make_plan([PICK, PLACE]), {"navigation": Nav().module(), "manipulation": manip.module(), "checker": (ck3 := checker()), "world": world.w, "grounder": make_grounder(world.w)},
+                             {**ORCH_CFG, "manip_time_limit_s": 0.5})
+    for k in range(400):
         orch["step"]({"time": 0.01 * k})
         if orch["state"]["finished"] or orch["state"]["failure"]:
             break
     st = orch["state"]
-    check("a failed completion check (the grasp missed, the hand empty) is retried and the check fires again as usual (a second deciding check passes)", st["finished"] and len(ck["calls"]) == 2 and attempts(orch) == [(0, 1, "failed"), (0, 2, "done")]
-          and st["attempts"][0]["checker_passed"] is False and st["attempts"][0]["oracle_passed"] is False and st["attempts"][1]["checker_passed"] is True, f"{st['attempts']}")
-    # the viewer text during the retry
-    world = World()
-    manip = Manip(world, fail_on=[1])
-    orch = make_orchestrator(make_plan([PICK]), {"navigation": Nav().module(), "manipulation": manip.module(), "checker": checker(), "world": world.w, "grounder": make_grounder(world.w)})
-    texts = []
-    for k in range(60):
-        orch["step"]({"time": 0.01 * k})
-        texts.append(orch["status"]()["phase"])
-        if orch["state"]["finished"] or orch["state"]["failure"]:
-            break
-    check("the viewer's status text shows the retry and the zombie pose", any("RETRY 2" in t and "zombie pose" in t for t in texts), f"{[t for t in texts if 'RETRY' in t][:1]}")
+    check("a step that runs out of its time limit: marked failed with code 'time limit' and the orchestrator's reason; no retry (one start); the place runs and its check decides",
+          st["finished"] and not st["failure"] and st["failed_steps"] == [{"segment": 0, "reason_code": "time limit", "reason": "the step's time limit (0.5 s of sim time) ran out"}] and manip.attempt == 2
+          and ck3["calls"] == ["Place the beaker on the hotplate"] and manip.recovers == 0, f"{st['failed_steps']} starts {manip.attempt}")
 
-    print("\n2. retry exhausted, then the operator")
-    for answer, name in ((1, "retry"), (2, "skip"), (3, "abort")):
-        op = make_scripted_operator([answer])
-        fail_on = [1, 2] if answer == 1 else [1, 2, 3, 4]
-        orch, manip, world, ck, _ = run([PICK], {"fail_on": fail_on, "msg": "the arm did not settle"},
-                                        world_kw={"held_by": None}, operator=op, ticks=400)
-        st = orch["state"]
-        asked = op["asked"]
-        if answer == 1:
-            ok = st["finished"] and not st["failure"] and st["operator"][0]["choice"] == "retry" and manip.recovers == 2 and attempts(orch) == [(0, 1, "failed"), (0, 2, "failed"), (0, 3, "done")]
-        elif answer == 2:
-            ok = st["finished"] and st["skipped"] == [0] and st["status"][0] == "failed" and st["operator"][0]["choice"] == "skip"
-        else:
-            ok = bool(st["failure"]) and "aborted by the operator" in st["failure"] and st["operator"][0]["choice"] == "abort"
-        check(f"after the retries the operator is asked once; the answer {answer} ({name}) is carried out and logged", ok and len(asked) == 1, f"{st['operator']} failure={st['failure']} {attempts(orch)}")
-    op = make_scripted_operator([3])
-    orch, *_ = run([PICK], {"fail_on": [1, 2]}, operator=op, ticks=100)
-    q = op["asked"][0][0]
-    check("the question names the step and the reason, has the image path slot, offers retry, skip, abort; the viewer text says ASK OPERATOR", "Pick up the beaker" in q and "did not settle" in q and "checker image" in q
-          and op["asked"][0][1] == ["retry", "skip", "abort"], q[:160])
-    op = make_scripted_operator([3], polls=100)
-    world = World()
-    manip = Manip(world, fail_on=[1, 2])
-    orch = make_orchestrator(make_plan([PICK]), {"navigation": Nav().module(), "manipulation": manip.module(), "checker": checker(), "world": world.w, "grounder": make_grounder(world.w, operator=op),
-                                                  "operator": op})
-    for k in range(60):
-        orch["step"]({"time": 0.01 * k})
-    check("while nobody has answered the status text asks the operator and no commands are sent", orch["status"]()["phase"].startswith("1/1 PICK: ASK OPERATOR") and orch["step"]({"time": 1.0}) is None, orch["status"]()["phase"][:140])
-
-    print("\n3. unattended")
-    orch, manip, *_ = run([PICK], {"fail_on": [1, 2]}, operator=make_operator())
+    print("\n3. a failed completion check: a routine takes it, a module without one stops the plan; no orchestrator retry either way")
+    orch, manip, world, ck, _ = run([PICK, PLACE], {"fail_on": []}, fail_checks=[1])
     st = orch["state"]
-    check("with no operator present the plan stops with the reason after the retries", st["failure"] and "no operator present" in st["failure"] and "did not settle" in st["failure"] and manip.recovers == 1
-          and attempts(orch) == [(0, 1, "failed"), (0, 2, "failed")], f"{st['failure']}")
-    orch, manip, *_ = run([PICK], {"fail_on": [1]}, cfg={**ORCH_CFG, "retry_max": 0})
-    check("retry_max 0 stops at the first failure", orch["state"]["failure"] and manip.recovers == 0 and attempts(orch) == [(0, 1, "failed")])
+    check("a failed check of the final place (the only checked step of the group) is handed to the routine (its check_failed, M420) once; the orchestrator starts no second attempt; the step ends with the routine's own outcome", manip.handed == ["the beaker is not held"]
+          and manip.attempt == 2 and manip.recovers == 0 and attempts(orch) == [(0, 1, "done"), (1, 1, "done")] and st["finished"] and not st["failure"], f"{manip.handed} {attempts(orch)}")
+    orch, manip, world, ck, _ = run([PICK, PLACE], {"fail_on": [], "with_check_failed": False}, fail_checks=[1])
+    st = orch["state"]
+    check("a failed check of the final place with no routine to take it: the step fails with the check's reason (no retry) and the plan stops (M435); the pick, not checked, is done", attempts(orch) == [(0, 1, "done"), (1, 1, "failed")] and manip.attempt == 2 and manip.recovers == 0
+          and st["failure"] and "completion check failed: the beaker is not held" in st["failure"] and st["attempts"][1]["reason_code"] == "no_routine", f"{attempts(orch)} {st['failure']}")
 
-    print("\n4. no retry, straight to the operator or the stop")
-    cases = []
-    cases.append(("a place whose object is not in the hand", [PICK, PLACE], {"fail_on": [2], "on_fail": lambda: setattr(W[0], "held_by", None)}, {}, "not in the left hand"))
-    cases.append(("a pick whose object is already in the hand", [PICK], {"fail_on": [1], "on_fail": lambda: setattr(W[0], "held_by", "left")}, {}, "already in the left hand"))
-    cases.append(("an object knocked over", [PICK], {"fail_on": [1], "on_fail": lambda: setattr(W[0], "axis", np.array([1.0, 0.0, 0.2]))}, {}, "knocked over"))
-    cases.append(("a clearance abort", [PICK], {"fail_on": [1], "error_kind": "clearance"}, {}, "clearance abort"))
-    cases.append(("a contact abort", [PICK], {"fail_on": [1], "error_kind": "contact"}, {}, "contact abort"))
-    cases.append(("a module without a recovery", [PICK], {"fail_on": [1], "with_recover": False}, {}, "no recovery"))
-    for name, segs, mkw, wkw, want in cases:
-        W = [None]
-        world = World(**wkw)
-        W[0] = world
-        manip = Manip(world, **mkw)
-        op = make_scripted_operator([3])
-        modules = {"navigation": Nav().module(), "manipulation": manip.module(), "checker": checker(), "world": world.w, "grounder": make_grounder(world.w, operator=op), "operator": op}
-        orch = make_orchestrator(make_plan(segs), modules)
-        for k in range(300):
-            orch["step"]({"time": 0.01 * k})
-            if orch["state"]["finished"] or orch["state"]["failure"]:
-                break
-        a = [x for x in orch["state"]["attempts"] if x["outcome"] == "failed"][-1]
-        check(f"{name}: no retry, the operator is asked at once", manip.recovers == 0 and len(op["asked"]) == 1 and want in a["decision"] and bool(orch["state"]["failure"]), f"{a['decision']}")
-    orch, manip, *_ = run([NAV, PICK], nav_fail=True, operator=make_scripted_operator([3]))
-    check("a navigation failure: no retry, the operator is asked", manip.recovers == 0 and "navigation step is not retried" in orch["state"]["attempts"][0]["decision"], orch["state"]["attempts"][0]["decision"][:80])
-    op = make_scripted_operator([3])
-    orch, manip, *_ = run([PICK, PLACE], {"fail_on": []}, world_kw={"held_by": "right"}, operator=op)
-    check("a grounding failure (the pick's object is held by the other hand): no retry, the operator is asked", manip.recovers == 0 and len(op["asked"]) == 1 and "grounding failure" in orch["state"]["attempts"][0]["decision"],
-          orch["state"]["attempts"][0]["decision"][:80])
-    orch, manip, *_ = run([PICK], {"fail_on": [1], "recover_fails": True}, operator=make_scripted_operator([3]))
-    check("the recovery itself failing is not retried again: the operator is asked", manip.recovers == 1 and "recovery failure is not retried" in orch["state"]["attempts"][-1]["decision"], f"{[a['decision'][:50] for a in orch['state']['attempts']]}")
-
+    print("\n4. the stops that remain: a navigation failure, and nothing else")
+    orch, manip, *_ = run([NAV, PICK], nav_fail=True)
+    st = orch["state"]
+    check("a navigation failure stops the plan at once: no manipulation attempt, the reason is kept, no retry", st["failure"] and "navigation: blocked" in st["failure"] and manip.attempt == 0 and manip.recovers == 0
+          and st["attempts"][0]["decision"].startswith("stop"), f"{st['attempts'][0]['decision'][:80]}")
     print("\n5. the final manipulation group is checked")
     orch, manip, world, ck, _ = run([PICK, PLACE], {"fail_on": []}, world_kw={}, operator=None)
     plan = orch["state"]["steps"]

@@ -17,6 +17,7 @@ for the other arm, and only the named arm goes back into the command.
 """
 
 import json
+from src.safety_filter.geometry import FALLBACKS                  # Part 1 (task aa62)
 import os
 import time
 import zipfile
@@ -63,7 +64,8 @@ class SafetyFilterPlugin:
                                     "worst_shortfall", "fraction", "worst_pair", "methods", "pairs_pushed", "pairs_skipped",
                                     "pairs_shortened", "solver_calls", "q_meas", "base", "pedestal", "fingers", "held_ends",
                                     "brake_stop", "brake_limit", "brake_gap", "brake_room", "brake_sd", "brake_speed", "brake_pair", "brake_override",
-                                    "brake_sgap", "held_name", "held_identity")}
+                                    "brake_sgap", "held_name", "held_identity",
+                                    "checked_gap", "checked_pair", "branch_side", "branch_joint", "branch_jump")}     # Part 1 (task aa62 follow-up): recording only
         self.n_calls, self._t0 = 0, clock()
         self.ctx = {"t": 0.0, "manip_started": False}   # read by the extra-objects test hook
         if self.out_dir is not None and self.mode != "off" and self._parts_path().exists():   # M394: a parts file left by an earlier run with this name is not part of this one
@@ -77,6 +79,7 @@ class SafetyFilterPlugin:
         if self.mode == "off":
             return arm_targets
         self.ctx["t"] = float(t)
+        FALLBACKS.now = float(t)                        # Part 1 (task aa62): the time stamped on any cylinder fallback logged in this call
         self.ctx["held_names"] = held_names or {}       # {side: object name}: what the policy command says each hand holds (Part 2)
         self.ctx["target_objects"] = target_objects or {}   # task 4d5f item 1 (M384): {side: object name} the hand's target object while its skill has it (the hand is exempt from it)
         if manip:
@@ -177,6 +180,8 @@ class SafetyFilterPlugin:
         r["status"].append(st.status); r["reason"].append(st.hold_reason or ""); r["filter_time"].append(dt_filter); r["braking_time"].append(dt_braking)
         r["rounds"].append(st.rounds); r["worst_gap"].append(st.worst_gap); r["worst_shortfall"].append(st.worst_shortfall)
         r["fraction"].append(st.fraction); r["worst_pair"].append("|".join(st.worst_pair) if st.worst_pair else "")
+        r["checked_gap"].append(st.checked_gap); r["checked_pair"].append("|".join(st.checked_pair) if st.checked_pair else "")
+        r["branch_side"].append(st.branch_side); r["branch_joint"].append(st.branch_joint); r["branch_jump"].append(st.branch_jump)
         r["methods"].append(",".join(st.methods)); r["pairs_pushed"].append(st.pairs_pushed)
         r["pairs_skipped"].append(st.pairs_skipped); r["pairs_shortened"].append(st.pairs_shortened); r["solver_calls"].append(st.solver_calls)
 
@@ -295,7 +300,8 @@ def make_sim_plugin(model, data, cfg, loop_handles):
     """Builds the plug-in for a simulator run (the loop calls this only when the mode is not off).
     loop_handles: {"fing_qadr": {side: qpos address of the finger joint}}. Reads from the simulator: joint state only."""
     from src import task_config as tc
-    from src.mpvi_modules import make_sim_world_model
+    from src.world_model import make_sim_world_model
+    from src import robot_sensors as rs                             # the four-doors rule, door 1: the sensed joints
     from src.safety_filter import config as sfcfg
     from src.safety_filter.arm_conversion import make_solver
     from src.safety_filter.resolver import Resolver
@@ -314,9 +320,9 @@ def make_sim_plugin(model, data, cfg, loop_handles):
     try:
         world_model = make_sim_world_model(model, data)             # the stand-in the pick and place uses (ground truth objects)
     except KeyError as e:                                           # a scene without the task beaker (e.g. the manual bench scene): no objects, said out loud
-        from src.world_model import WorldModel
+        from src.world_model import BaseTruthSource, WorldModel
         print(f"[safety filter] world model stand-in needs the task beaker, not in this scene ({str(e)[:60]}): the filter sees fixtures only")
-        world_model = WorldModel([])
+        world_model = WorldModel([BaseTruthSource(model, data)])     # the base pose the same way the full world gets it (every refresh; STAND-IN until the localizer)
     adapter = WorldModelAdapter(world_model)
     lab = LabMapSource(root / sfcfg.LAB_MAP_FILE)
 
@@ -337,10 +343,11 @@ def make_sim_plugin(model, data, cfg, loop_handles):
     ped_q = loop_handles["ped_qadr"]
 
     def inputs_fn(holding):
-        world_model.refresh(data.time)
-        state = RobotState(base_xyz=tuple(data.qpos[0:3]), base_quat=tuple(data.qpos[3:7]), pedestal_m=float(data.qpos[ped_q]),
-                           q_left=tuple(data.qpos[arm_q["left"]]), q_right=tuple(data.qpos[arm_q["right"]]),
-                           finger_left=float(data.qpos[fq["left"]]), finger_right=float(data.qpos[fq["right"]]))
+        world_model.refresh(rs.clock(data))
+        bp = world_model.base_pose()                        # the base pose from the world model (STAND-IN: sim truth until the localizer exists)
+        state = RobotState(base_xyz=(bp.x, bp.y, bp.z), base_quat=tuple(bp.quat), pedestal_m=rs.joint_angle(data, ped_q),          # the sensed pedestal height
+                           q_left=tuple(rs.joint_angles(data, arm_q["left"])), q_right=tuple(rs.joint_angles(data, arm_q["right"])),   # sensed arm joints
+                           finger_left=rs.joint_angle(data, fq["left"]), finger_right=rs.joint_angle(data, fq["right"]))          # sensed finger travel
         source.state = state
         placed = shapes.place(state)
         for s in SIDES:

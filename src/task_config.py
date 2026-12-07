@@ -534,8 +534,15 @@ LLM_CFG = {
 # The orchestrator's failure handling (design plan 8 D4 item 2; docs/mpvi_decisions.md). A failed manipulation step is retried (the failing arm returns to its zombie pose, the world model is refreshed,
 # the objects are grounded again, the skill runs again), then the operator is asked, or in an unattended run the plan stops.
 ORCH_CFG = {
-    "retry_max": 1,                        # count: retries of a failed manipulation step before the operator is asked (or the plan stops); 1 because a second identical try rarely changes a failure the first one had, and each retry costs a full skill (row M026) [row M026]
-    "knocked_over_deg": 30.0,              # degrees: the manipulated object's up axis (world model) this far from vertical counts as knocked over and is not retried; between the success check's upright limit (15) and the angle at which the beaker tips (49.5), my choice (row M029) [row M029]
+    # The orchestrator never retries (DECIDED 2026-12-02, David, Part 4: VLA-like steps). A manipulation step is handed to the scripted routine, which works until the
+    # completion check says done or the step's time limit runs out. Nothing here retries.
+    "manip_time_limit_s": 48.0,            # seconds of sim time: the time limit of one manipulation step (its re-attempts included). PROVISIONAL (row M423): 3 x the longer of the measured pick (15.77 s) and place (11.56 s) of the run in data/logs/aa62 (2026-12-03 19:29, one sample), rounded up to a whole second. Re-measure when the routine changes. None = not set: the orchestrator refuses to run a manipulation step without it. Re-set from the pick/place durations of the 30-layout run (David, Dec 3: keep 48.0 s until then).
+    "operator_on_failure": False,          # True: a failed manipulation step asks the operator (skip or abort). False (default, DECIDED 2026-12-02): the failed step is marked failed with its reason and the plan goes on (row M424)
+    "knocked_over_deg": 30.0,              # degrees: the manipulated object's up axis (world model) this far from vertical is logged as "knocked over" in the failure log (a labelled stand-in: it blocks nothing). Between the success check's upright limit (15) and the angle at which the beaker tips (49.5), my choice (row M029, meaning changed by M424)
+}
+
+ROUTINE_CFG = {
+    "reattempt_max": 1,                    # count: re-attempts of a failed pick or place INSIDE the scripted routine (the VLA stand-in re-grasps on its own) before it gives up. 1 = the value the orchestrator's retry_max had (row M420)
 }
 
 # The full check (src/full_check.py): the slow checks on a stance candidate, sped up in the overnight queue of 2026-10-22 (decisions-log M130 to M140; navigation proposal 12.7).
@@ -627,6 +634,7 @@ INSTRUCTION_CFG = {
 # Bench stance selection by an inverse-reach region (David 2026-10-23, step 3 part C; src/bench_stance.py; replaced the measured rectangle, which is on record in the design plan as not built)
 # ----------------------------------------------------------------------------------------------------------
 BENCH_STANCE_CFG = {
+    "run_seed": 20261204,               # the stance search's sampler seed when none is given (a whole number; the full checks' seeds derive from it). Was the clock (time.time_ns); fixed so that a run and its rerun draw the same stances (task aa62 Part 2, row M429, DECIDED by David, Dec 4). Pass a seed to apply_stance_selection to override.
     "path_in_margin_m": 0.01,           # m: the path-in check widens the base footprint by this stopping error along the creep-in path (as the old creep sweep did) [M370, DECIDED 2026-12-01]
     "path_in_heading_err_deg": 1.0,     # deg: the path-in check also sweeps the heading +- this much (the old creep sweep's value) [M370]
     # The stance selection (David 2026-10-23, C3, M175): the pipeline's one way to choose where to park. The planner's runs of consecutive steps on one bench surface are given a stance by the inverse-reach region
@@ -703,6 +711,14 @@ BENCH_STANCE_CFG = {
 STANCE_REQUIREMENTS["placed_beaker_min_clearance"] = MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]   # M387 (2026-12-02): as the home clearance, no literal
 STANCE_REQUIREMENTS["home_min_clearance"] = MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]   # M381 (2026-12-02): the arms at home keep the safety filter's arm-vs-world margin (10 mm) plus the base's stopping error (the path-in check's 1 cm) = 20 mm today; no copy of either value
 STANCE_REQUIREMENTS["occlusion_max_hidden"] = {name: 1.0 - STANCE_REQUIREMENTS["occlusion_min_visible"] for name in ("beaker", "hotplate")}   # M382: the hidden share allowed = 1 - the visible share
+
+# The ray occlusion test (task aa62 follow-up Part 2, DECIDED 2026-12-02; row M419, PROVISIONAL). Straight rays from the eagle camera to points on the
+# target's camera-facing side replace the segmentation render (the render stays callable as the oracle comparison only).
+OCCLUSION_RAY_CFG = {
+    "method": "render",    # "render" (the stance checks use the segmentation render of the scratch scene) or "ray" (the ray test, selectable). Unit: a name. Why: DECIDED 2026-12-04 (David): render is the default until the ray test's pessimism and speed are understood (its numbers are provisional); both read the scratch state only (four-doors rule). Rows M419 and M425.
+    "points": 50,          # points sampled over the camera-facing side of each target. Unit: count. Why 50: PROVISIONAL (David, Dec 2: a first trial value; to be checked against the data). Row M419.
+    "inflate_mm": 0.0,     # how far every occluder shape is grown, in mm (0 = the true shapes). Why 0: the hook for position uncertainty later, not used yet. Row M419.
+}
 
 # Holding and stillness verdicts, LOG ONLY (stage 1b, decision M248). Nothing in the control code reads this dict; only the
 # signal trace (src/signal_trace.py, written when OPENARM_SIGNAL_TRACE=1) reads it. Every value below is PROVISIONAL and SIM-ONLY:

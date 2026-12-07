@@ -20,6 +20,8 @@ import time
 import mujoco
 import numpy as np
 
+from src import robot_sensors as rs
+
 # Cap on how fast the arm proportional-derivative (PD) position targets may
 # move toward the solver's goal, so the first engaged frame (drooped rest
 # pose -> tracked pose) ramps instead of snapping. step() applies it as
@@ -261,8 +263,8 @@ def make_teleop_source(model, data, camera=0, preview=True, fake=False, simclock
             # (checked in its signature). Passed explicitly, as Kong's demo
             # does, and deliberately not switchable: the safety filter stays on.
             session = make_session(collision_avoidance=True)
-            session.reset(data.qpos[arm_qadr["right"]].copy(),
-                          data.qpos[arm_qadr["left"]].copy())
+            session.reset(rs.joint_angles(data, arm_qadr["right"]),
+                          rs.joint_angles(data, arm_qadr["left"]))
             # display=True makes the library draw the pose overlay on the
             # camera feed; install_preview_capture hands that frame to the
             # viewer instead of opening a window.
@@ -291,8 +293,8 @@ def make_teleop_source(model, data, camera=0, preview=True, fake=False, simclock
         if on == ctl["on"]:
             return
         if on:
-            box["session"].reset(data.qpos[box["arm_qadr"]["right"]].copy(),
-                                 data.qpos[box["arm_qadr"]["left"]].copy())
+            box["session"].reset(rs.joint_angles(data, box["arm_qadr"]["right"]),
+                                 rs.joint_angles(data, box["arm_qadr"]["left"]))
             ctl["engaged"] = False
         ctl["on"] = on
         print("Arms: TELEOP (webcam operator; raise both arms to engage; "
@@ -328,7 +330,7 @@ def make_teleop_source(model, data, camera=0, preview=True, fake=False, simclock
         if not ctl["on"]:
             return []
         arm_ids, arm_qadr, arm_lo, arm_hi = box["arm_ids"], box["arm_qadr"], box["arm_lo"], box["arm_hi"]
-        q_cur = {sd: data.qpos[arm_qadr[sd]].copy() for sd in arm_ids}
+        q_cur = {sd: rs.joint_angles(data, arm_qadr[sd]) for sd in arm_ids}
         out = box["session"].solve(
             tframe if tframe is not None else box["RetargetFrame"](),
             engaged=tframe is not None,

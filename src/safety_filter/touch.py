@@ -22,7 +22,8 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from src.safety_filter import config as cfg
-from src.safety_filter.geometry import (capsule_box, capsule_box_batch, capsule_capsule, capsule_capsule_batch, cylinder_box, cylinder_capsule)
+from src.safety_filter.geometry import (FALLBACKS, capsule_box, capsule_box_batch, capsule_capsule, capsule_capsule_batch, cylinder_box, cylinder_capsule,
+                                             cylinder_cylinder)
 from src.safety_filter.shapes import PlacedShape, never_close_pairs
 from src.safety_filter.config import OBJECT_CATALOG
 from src.safety_filter.object_detector import FingerState, make_object_detector, pad_space
@@ -139,10 +140,20 @@ def as_placed(obj: WorldObject) -> PlacedShape:
                     allowed_contact=obj.allowed_contact, work_surface=obj.work_surface, exempt_arms=obj.exempt_arms)
 
 
+def _cylinder_pair_gap(a: PlacedShape, b: PlacedShape):
+    """Part 1 (task aa62, DECIDED, the same method as cylinder and box): a cylinder against a cylinder is the GJK distance of the two solid
+    cylinders (geometry.cylinder_cylinder). A GJK that does not converge falls back to the enclosing capsules (M427), and the pair is logged
+    (geometry.FALLBACKS). Returns (gap, point on a, point on b, push: moves a away from b)."""
+    c = cylinder_cylinder(a.centre, a.rot, a.r, a.half[2], b.centre, b.rot, b.r, b.half[2])
+    if c.fell_back:
+        FALLBACKS.note("|".join(sorted((a.id, b.id))))
+    return c.gap, c.point_a, c.point_b, c.push
+
+
 def _cylinder_gap(a: PlacedShape, b: PlacedShape):
     """Phase D fix 4: a flat-ended cylinder against a capsule or a box: (gap, point on a, point on b, push: moves a away from b)."""
     if a.kind == "cylinder" and b.kind == "cylinder":
-        raise ValueError("cylinder against cylinder is not a checked pair (one cylinder object in the world)")
+        return _cylinder_pair_gap(a, b)                        # M427 (Part 4): the enclosing capsules (was: "not a checked pair", an error that held the arm)
     cyl, oth = (a, b) if a.kind == "cylinder" else (b, a)
     if oth.kind == "capsule":
         c = cylinder_capsule(cyl.centre, cyl.rot, cyl.r, cyl.half[2], oth.a, oth.b, oth.r)     # push: moves the capsule away

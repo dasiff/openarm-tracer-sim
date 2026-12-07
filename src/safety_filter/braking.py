@@ -13,6 +13,7 @@ import numpy as np
 from src.safety_filter import config as cfg
 from src.safety_filter.braking_math import JerkRamp, slowing_distance, stopping_distance
 from src.safety_filter.touch import Exempt, as_placed, gap_between, pair_rule, wake_dist
+from src.safety_filter.geometry import FALLBACKS                                   # Part 1 (task aa62): the cylinder pairs answered by the enclosing capsules
 from src.safety_filter.pair_jit import KIND_BOX, KIND_CAPSULE, KIND_CYLINDER, aabb_all, look_kernel    # Phase J fix 2 (SF-93): the compiled candidate loop
 
 SIDES = ("left", "right")
@@ -256,7 +257,7 @@ class ObstacleFeed:
         wake = np.asarray(self.wake if wake_on else np.zeros(2), float)
         maxm = float(self._max_margin)
         t_static = max(maxm + cfg.PUSH_START_BEYOND_M, float(wake_dist()))
-        (cnt, ro_o, ib_o, arm_o, _sep, gap_o, pa_o, pb_o, push_o, considered) = look_kernel(
+        (cnt, ro_o, ib_o, arm_o, _sep, gap_o, pa_o, pb_o, push_o, considered, fell_o) = look_kernel(
             rows, rows_arm, kind, armc, A, B, r, C, R, h, lo, hi, excl, margin_hn, act_hn, sg_hn, exempt_hn,
             wake_on, wake, np.asarray(self.hold_arms, bool), float(t_static), maxm + float(cfg.PUSH_START_BEYOND_M),
             maxm + float(cfg.PUSH_STOP_BEYOND_M))
@@ -269,6 +270,8 @@ class ObstacleFeed:
             rule = rule_objs[ro][ib]
             gap = float(gap_o[k])
             pa, pb, push = pa_o[k], pb_o[k], push_o[k]
+            if fell_o[k]:                                              # Part 1 (task aa62): a cylinder pair answered by the enclosing capsules
+                FALLBACKS.note("|".join(sorted((a.id, b.id))))
             d_ = np.asarray(pb, float) - np.asarray(pa, float)               # Phase C step 6: the direction from the hand toward the obstacle
             if np.linalg.norm(d_) > 1e-9:
                 nrm = d_ / np.linalg.norm(d_)

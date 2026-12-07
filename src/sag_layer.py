@@ -35,6 +35,7 @@ on the wrist can sit at the band edge (+/-10 mrad) and does not carry the droop 
 import mujoco
 import numpy as np
 
+from src import robot_sensors as rs
 from src import held_mass_ramp as hmr
 from src import sag_nudge
 from src.gripper_geometry import gripper_frame
@@ -88,8 +89,9 @@ class _PadGeometry:
 
     def pad_pose(self, data):
         """(position (3,), rotation (3, 3)) of the pad frame in the world, from the kinematics in `data` (must be current)."""
-        R = data.xmat[self.tcp].reshape(3, 3) @ self.R_pad_in_tcp
-        return data.xpos[self.tcp] + data.xmat[self.tcp].reshape(3, 3) @ self.pad_in_tcp, R
+        p_tcp, R_tcp = rs.link_pose(data, self.tcp)
+        R = R_tcp @ self.R_pad_in_tcp
+        return p_tcp + R_tcp @ self.pad_in_tcp, R
 
 
 class SagLayer:
@@ -146,7 +148,7 @@ class SagLayer:
 
     def _received(self, data):
         """The joint command the actuators received over the last interval: their control minus the gravity offset the loop applied (7)."""
-        return np.asarray(data.ctrl[self.acts], float) - self.applied_offset
+        return np.asarray(rs.commanded(data)[self.acts], float) - self.applied_offset     # the robot's own commands, read back through the sensors door
 
     def _pose(self, other_qpos, q):
         """Measurement helper (not used for control): the pad pose of joint targets q with the other joints of the robot state, on a scratch copy."""
@@ -178,7 +180,7 @@ class SagLayer:
             self.guard_count += 1
             return q_src.copy() if self.last_cmd is None else self.last_cmd.copy()
         self.t_last = t
-        q_meas = np.asarray(data.qpos[self.arm.qadr], float)
+        q_meas = rs.joint_angles(data, self.arm.qadr)
         skip = None
         if self.applied_offset is None:
             skip = "no_offset"                            # the loop has not reported its offset yet (no tick has run)
@@ -267,7 +269,7 @@ class SagLayer:
         ids = arm_ids(self.model, self.side)                                                 # the finger joint of this side
         fq = int(self.model.jnt_qposadr[ids["finger_jnt"][0]])
         fv = int(self.model.jnt_dofadr[ids["finger_jnt"][0]])
-        travel, speed = float(data.qpos[fq]), abs(float(data.qvel[fv]))
+        travel, speed = rs.joint_angle(data, fq), abs(rs.joint_velocity(data, fv))
         done, self.still = stall_done(travel, speed, self.still, t, False, PICK_PLACE_CFG, TASK_OPEN)
         if done and t - self.open_t >= PICK_PLACE_CFG["close_min_s"]:
             hmr.end_load_change(self.model, self.side)

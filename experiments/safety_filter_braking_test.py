@@ -292,7 +292,8 @@ check("HOLD: the old behaviour (speed to 0 in one tick) would have broken the li
 
 def pstatus(s, reason=""):
     return SimpleNamespace(status=s, hold_reason=reason, rounds=0, worst_gap=float("nan"), worst_shortfall=0.0, fraction=float("nan"),
-                           worst_pair=None, methods=(), pairs_pushed=0, pairs_skipped=0, pairs_shortened=0, solver_calls=0)
+                           worst_pair=None, methods=(), pairs_pushed=0, pairs_skipped=0, pairs_shortened=0, solver_calls=0,
+                           checked_pair=None, checked_gap=float("nan"), branch_side="", branch_joint=-1, branch_jump=float("nan"))   # the recording-only fields (commit 6f2ae1e; test double updated as in 77ebb3e, task aa62 follow-up Part 2)
 
 
 class HoldAfter:

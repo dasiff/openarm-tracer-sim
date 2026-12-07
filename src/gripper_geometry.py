@@ -15,6 +15,7 @@ Contents:
 import mujoco
 import numpy as np
 
+from src import robot_sensors as rs
 from src.robot_helpers import arm_ids
 from src.task_config import GRASP_MAP_CFG
 
@@ -22,7 +23,7 @@ from src.task_config import GRASP_MAP_CFG
 def _geom_vertices_world(model, data, geom):
     """The vertices of a collision geom in the world (mesh vertices, or the 8 corners of a box)."""
     t = int(model.geom_type[geom])
-    R, p = data.geom_xmat[geom].reshape(3, 3), data.geom_xpos[geom]
+    p, R = rs.geom_pose(data, geom)
     if t == mujoco.mjtGeom.mjGEOM_MESH:
         mid = model.geom_dataid[geom]
         V = model.mesh_vert[model.mesh_vertadr[mid]:model.mesh_vertadr[mid] + model.mesh_vertnum[mid]].astype(float)

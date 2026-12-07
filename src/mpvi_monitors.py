@@ -22,6 +22,7 @@ import math
 
 import numpy as np
 
+from src.oracle import beaker_free_qadr, beaker_qpos    # ORACLE: the beaker's qpos for the log (task aa62 Part 4)
 from src.robot_helpers import arm_ids
 from src.task_config import BEAKER_CFG, BENCH_STANCE_CFG, PICK_PLACE_CFG
 
@@ -92,7 +93,7 @@ def make_carry_slice_monitor(model, data, manip, side="left", cfg=BENCH_STANCE_C
     from src.stance_select import slice_distance
     ids = arm_ids(model, side)
     jan = [ids["jnt"][i] for i in (0, 3, 5)]                                       # the shoulder (joint 1), elbow (joint 4) and wrist (joint 6) anchors
-    bj = int(model.jnt_qposadr[model.joint("task_beaker_free").id])
+    bj = beaker_free_qadr(model)                                                    # ORACLE (log only)
     rim = 0.5 * beaker_cfg["outer_diameter"]
     ring = np.array([[math.cos(a), math.sin(a)] for a in np.linspace(0.0, 2 * math.pi, 24, endpoint=False)]) * rim
     S = {"on": False, "rows": [], "p0": None, "apex": None, "off": None, "log": []}
@@ -129,13 +130,13 @@ def make_carry_slice_monitor(model, data, manip, side="left", cfg=BENCH_STANCE_C
             for ev, seg in events:
                 if ev == "gripper_closed":
                     pad, _ = manip["pad_pose"]()
-                    bxy = data.qpos[bj:bj + 2].copy()
+                    bxy = beaker_qpos(data, bj, 2)                                  # ORACLE (log only)
                     S.update(on=True, rows=[], p0=bxy, apex=data.xanchor[jan[0]][:2].copy(), off=pad[:2] - bxy)
                 elif ev == "gripper_opened" and S["on"]:
                     new += emit(obs)
             if S["on"]:
                 pad, _ = manip["pad_pose"]()
-                S["rows"].append((pad[:2].copy(), data.qpos[bj:bj + 2].copy(), data.xanchor[jan[1]][:2].copy(), data.xanchor[jan[2]][:2].copy()))
+                S["rows"].append((pad[:2].copy(), beaker_qpos(data, bj, 2), data.xanchor[jan[1]][:2].copy(), data.xanchor[jan[2]][:2].copy()))
                 cur = st["steps"][st["i"]]["name"] if st["i"] < len(st["steps"]) else None
                 over_seen = any(x["name"] == "OVER" for x in st["steps"]) and st["ctx"].get("primitive") == "place"
                 if over_seen and (cur != "OVER" or st["error"]):

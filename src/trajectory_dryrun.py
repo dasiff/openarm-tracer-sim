@@ -13,8 +13,11 @@ Pass: every subtask is accepted by the real run's rules (see _move): arrival wit
 bound (stop_tol_transit_m, stop_tol_pick_m; place DOWN: the transit bound until the landing can be seen). Fail: the first subtask that times out, a STALL
 (stopped for hand_stall_dwell_s outside the bound), or the IK solver diverges (a non-finite command, or no solution). There is no per-tick positional tolerance (changed 2026-11-10: the 30 mm reference check is removed).
 
-    res = dry_run_stance(chk, model, stance, beaker_xy, pick_k, place_theta_deg)
+    res = dry_run_stance(chk, model, stance, world, pick_k, place_theta_deg)
     res["ok"], res["failed"], res["reason"], res["subtasks"], res["seconds"]
+
+The beaker's xy, the plate's top and the bench top come from the world model (WORLD MODEL door; STAND-IN: sim truth until perception), not from
+the task configuration or the simulator's hotplate site.
 """
 
 import math
@@ -29,9 +32,8 @@ from src.mink_arm import MinkArm, pad_rotation
 from src.move_rules import arrival_bound, move_class
 from src.mpvi_modules import move_duration
 from src.rate_limit import min_jerk
-from src.task_beaker_hotplate import bench_top_z
 from src.task_config import BEAKER_CFG, DRYRUN_CFG, MINK_CFG, PICK_PLACE_CFG, STANCE_SEARCH_LOG_CFG, TASK_CFG
-from src.task_points import pick_waypoints, plate_top_z
+from src.task_points import pick_waypoints
 
 
 SIDE = "left"
@@ -181,14 +183,14 @@ def _home(model, d, arm, name, q_home, cfg):
     return {"name": name, "T_s": T, "ticks": ticks, "ok": ok, "max_ref_mm": 0.0, "final_mm": math.degrees(err), "tick_log": [], "trace": rows}, ok, why
 
 
-def dry_run_stance(chk, model, stance, beaker_xy, pick_k, place_theta_deg, cfg=PICK_PLACE_CFG, mink_cfg=MINK_CFG, home_q=None, record=False, trace=False):
+def dry_run_stance(chk, model, stance, world, pick_k, place_theta_deg, cfg=PICK_PLACE_CFG, mink_cfg=MINK_CFG, home_q=None, record=False, trace=False):
     """The dry run of one stance: pick (OVER, DOWN, IN, CLOSE, UP) then place (OVER, DOWN, OPEN, BACK, HOME), on the commanded pad.
 
     Args:
         chk (StanceChecks): The check's own state; place() sets its data to the stance (the arms at home).
         model (mujoco.MjModel): The task model.
         stance (tuple): (x, y, heading, pedestal command).
-        beaker_xy (sequence of float): The beaker's xy (its bottom centre sits on the bench top).
+        world (WorldModel): The world model: the beaker's pose ("beaker"), the hotplate's top ("hotplate") and the bench top ("bench").
         pick_k (int): The pick's approach bin (choose_approach_angle of the full check's list).
         place_theta_deg (float): The place's hand turn (choose_place_angle of the full check's list), degrees.
         cfg (dict): PICK_PLACE_CFG.
@@ -211,12 +213,14 @@ def dry_run_stance(chk, model, stance, beaker_xy, pick_k, place_theta_deg, cfg=P
     _track(model, d, arm)
     cfg = dict(cfg, _record_ticks=record, _record_trace=trace)
     traces = []
+    beaker_xy = world.object_pose("beaker")["position"]               # WORLD MODEL: the beaker's bottom centre (on the bench or the plate)
     bx, by = float(beaker_xy[0]), float(beaker_xy[1])
-    bench_top = float(bench_top_z(model))
+    bench_top = world.bench_top_z()
     height = float(BEAKER_CFG["height"])
     hg = bench_top + cfg["grasp_height_frac"] * height
     h = float(stance[2])
-    W = pick_waypoints((bx, by), hg, height, bench_top, float(plate_top_z(model, d)), h, pick_k, cfg)
+    hp_top = world.object_pose("hotplate")["position"]                # WORLD MODEL: the hotplate's top centre
+    W = pick_waypoints((bx, by), hg, height, bench_top, float(world.plate_top_z()), h, pick_k, cfg)
     subtasks = []
 
     def finish(ok, failed, reason):
@@ -246,7 +250,7 @@ def dry_run_stance(chk, model, stance, beaker_xy, pick_k, place_theta_deg, cfg=P
     # the held beaker keeps the grasp's offset: the pad relative to the beaker's bottom centre at the pick
     pad_now, R_now = _commanded_pad(model, d, arm, arm.q_cmd)
     off = pad_in - np.array([bx, by, bench_top])                        # the offset at the grasp, as the real place measures it (pad and held beaker together); not pad_now, the beaker rose with the hand
-    hp = np.array(d.site("hotplate_top").xpos, float)
+    hp = np.array(hp_top, float)
     th = math.radians(float(place_theta_deg))
     co, si = math.cos(th), math.sin(th)
     Rz = np.array([[co, -si, 0.0], [si, co, 0.0], [0.0, 0.0, 1.0]])

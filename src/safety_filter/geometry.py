@@ -27,6 +27,7 @@ class Contact:
     point_a: np.ndarray  # closest point on the first shape (world)
     point_b: np.ndarray  # closest point on the second shape (world)
     push: np.ndarray     # unit vector: push the first shape along it to separate the pair
+    fell_back: bool = False  # Part 1 (task aa62): a cylinder pair whose GJK did not converge, answered by the enclosing capsules (logged by the caller)
 
 
 def _unit(v, fallback):
@@ -402,7 +403,7 @@ def _gjk_distance(sup, start):
         AA.append(a)
         BB.append(b)
         newest = len(P) - 1
-    raise RuntimeError("GJK did not converge")
+    raise GjkNotConverged("GJK did not converge")
 
 
 def _py_cylinder_box(c, R, rc, hc, cb, Rb, hb):
@@ -500,3 +501,92 @@ def cylinder_box(c, R, rc, hc, cb, Rb, hb):
     g, pa, pb, push = j.cyl_box_contact(np.asarray(c, float), np.asarray(R, float), float(rc), float(hc), np.asarray(cb, float),
                                         np.asarray(Rb, float), np.asarray(hb, float), j.DIRS, j.LS_NORMALS)
     return Contact(gap=float(g), point_a=pa, point_b=pb, push=push)
+
+
+# ---------- cylinder against cylinder (task aa62 Part 1, DECIDED): the same GJK as cylinder and box, with a cylinder as the second body ----------
+
+class GjkNotConverged(RuntimeError):
+    """The GJK iteration did not reach its tolerance within GJK_MAX_IT steps. cylinder_cylinder then answers with the enclosing capsules."""
+
+
+def _capsule_rule(c1, R1, r1, h1, c2, R2, r2, h2):
+    """The enclosing-capsule rule (M427): each cylinder's capsule (radius = the cylinder's, segment = its axis). Its gap is never more than the true gap."""
+    c1, c2 = np.asarray(c1, float), np.asarray(c2, float)
+    ax1, ax2 = np.asarray(R1, float)[:, 2], np.asarray(R2, float)[:, 2]
+    return capsule_capsule(c1 - h1 * ax1, c1 + h1 * ax1, r1, c2 - h2 * ax2, c2 + h2 * ax2, r2)   # push: the first away (capsule convention)
+
+
+def _py_cylinder_cylinder(c1, R1, r1, h1, c2, R2, r2, h2):
+    """Python reference of cylinder_cylinder: the GJK distance on the Minkowski difference of the two solid cylinders (exact to GJK_TOL_M) when
+    they are apart. Touching or overlapping: minus the least support of the difference over the axes and the sides of the second cylinder, the
+    fixed directions and a local search (approximate, as cylinder_box). Convention as capsule_capsule: push moves the FIRST shape away from the
+    second. Raises GjkNotConverged."""
+    c1, R1, c2, R2 = (np.asarray(x, float) for x in (c1, R1, c2, R2))
+    sup = lambda d: (_sup_cyl(c1, R1, r1, h1, d), _sup_cyl(c2, R2, r2, h2, -d))
+    start = c2 - c1 if float(np.linalg.norm(c2 - c1)) > 1e-12 else np.array([1.0, 0.0, 0.0])
+    res = _gjk_distance(sup, start)
+    if res is not None:
+        dist, pa, pb = res
+        v = pb - pa
+        n = float(np.linalg.norm(v))
+        return Contact(gap=float(dist), point_a=pa, point_b=pb, push=-v / n if n > 1e-15 else R1[:, 2].copy())
+
+    def h_diff(u):
+        a, b = sup(u)
+        return float((a - b) @ u)
+
+    cands = [R2[:, k] * s for k in range(3) for s in (1.0, -1.0)] + [R1[:, 2], -R1[:, 2]]
+    vals = [h_diff(u) for u in cands]
+    j = int(np.argmin(vals))
+    if vals[j] <= 1e-10:
+        a, b = sup(cands[j])
+        return Contact(gap=-max(vals[j], 0.0), point_a=a, point_b=b, push=-cands[j])
+    g = np.random.default_rng(0).normal(size=(OVERLAP_DIRS, 3))
+    cands += list(g / np.linalg.norm(g, axis=1)[:, None])
+    vals = [h_diff(u) for u in cands]
+    j = int(np.argmin(vals))
+    u, best = cands[j], vals[j]
+    rng = np.random.default_rng(1)
+    step = 0.2
+    for _ in range(60):
+        improved = False
+        for _ in range(12):
+            t = u + step * rng.normal(size=3)
+            t = t / np.linalg.norm(t)
+            ht = h_diff(t)
+            if ht < best:
+                u, best, improved = t, ht, True
+        if not improved:
+            step *= 0.6
+    a, b = sup(u)
+    return Contact(gap=-float(best), point_a=a, point_b=b, push=-u)
+
+
+def cylinder_cylinder(c1, R1, r1, h1, c2, R2, r2, h2):
+    """Gap between two solid cylinders (first: centre c1, rotation R1, radius r1, half height h1; second: c2, R2, r2, h2), by the same GJK method as
+    cylinder_box, compiled when cfg.GEOMETRY["compiled"] (else the Python reference). When the GJK does not converge, the enclosing-capsule rule
+    answers and the Contact has fell_back True: the caller logs the pair and the time (FALLBACKS)."""
+    if not cfg.GEOMETRY["compiled"]:
+        try:
+            return _py_cylinder_cylinder(c1, R1, r1, h1, c2, R2, r2, h2)
+        except GjkNotConverged:
+            cap = _capsule_rule(c1, R1, r1, h1, c2, R2, r2, h2)
+            return Contact(gap=cap.gap, point_a=cap.point_a, point_b=cap.point_b, push=cap.push, fell_back=True)
+    g, pa, pb, push, fell = _jit().cyl_cyl_contact(np.asarray(c1, float), np.asarray(R1, float), float(r1), float(h1),
+                                                   np.asarray(c2, float), np.asarray(R2, float), float(r2), float(h2), _jit().DIRS, _jit().LS_NORMALS)
+    return Contact(gap=float(g), point_a=pa, point_b=pb, push=push, fell_back=bool(fell))
+
+
+class FallbackLog:
+    """The cylinder pairs answered by the enclosing capsules (GJK did not converge): one event each, with the pair and the filter's time of the
+    call. The plug-in sets `now` at each call; the tests read and clear `events`."""
+
+    def __init__(self):
+        self.events = []
+        self.now = None
+
+    def note(self, pair):
+        self.events.append({"pair": pair, "t": self.now})
+
+
+FALLBACKS = FallbackLog()

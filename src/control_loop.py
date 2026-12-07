@@ -99,7 +99,12 @@ from src import held_mass_ramp as hmr
 from src import robot_specs
 from src.bridge_override import force_to_target
 from src.bridge_clamp import buffer_limits, clamp_to_buffer      # SF-122 stage 1: the bridge's joint-buffer clamp
-from src.base_control import apply_base_velocity, base_yaw, find_base_dof, twist_to_world_velocity
+from src.base_control import apply_base_velocity, find_base_dof, twist_to_world_velocity
+from src import robot_sensors as rs                              # the four-doors rule, door 1: the robot's own sensors (joints, efforts, clock)
+from src import command_channel                                  # the one command channel: targets and base velocity (task aa62 Part 3)
+from src import episode_start                                    # SIMULATOR TOOLS: the episode's spawn and rest writes (task aa62 Part 3)
+from src.world_model import BaseTruthSource, WorldModel          # door 2: the base pose comes from the world model (STAND-IN: sim truth until the localizer exists)
+from src.scratch_state import SensedKinematics, robot_joint_addresses   # the robot's kinematics from sensed joints and the world model's base (scratch copy)
 from src.cameras import CameraRig
 from src.commands import validate_command
 from src.run_record import RunRecorder
@@ -196,21 +201,26 @@ def observation(model, data):
     Returns:
         dict: The observation, with the keys
             "time": simulation time in seconds.
-            "joint_angles": copy of `data.qpos`, joint positions (radians, or metres for slide joints; the free joint holds position and quaternion).
-            "joint_velocities": copy of `data.qvel`, joint velocities (radians or metres per second).
+            "joint_angles": the robot's joint positions (radians, or metres for slide joints) at their qpos addresses; the base and object entries are 0 (not sensed).
+            "joint_velocities": the robot's joint velocities (radians or metres per second) at their dof addresses; others 0.
             "joint_torques": copy of `data.actuator_force`, the force each actuator actually applied (newton metres for rotary joints, newtons
             for slides and the pedestal lift).
             "ctrl": copy of `data.ctrl`, what was commanded (target angles or heights for position actuators, wheel torque commands for the motors).
     """
+    radr = robot_joint_addresses(model)                  # the robot's own joints (arms, fingers, pedestal); the base and the objects are not sensed here
+    qadr, dadr = list(radr.keys()), list(radr.values())
+    q = np.zeros(model.nq)
+    qd = np.zeros(model.nv)
+    q[qadr] = rs.joint_angles(data, qadr)                # sensed: encoder positions (the base and object entries stay 0: not sensed; the base pose is in obs["base_pose"], from the world model)
+    qd[dadr] = rs.joint_velocities(data, dadr)           # sensed: velocities
     return {
-        "time": data.time,
-        "joint_angles": data.qpos.copy(),
-        "joint_velocities": data.qvel.copy(),
+        "time": rs.clock(data),
+        "joint_angles": q,
+        "joint_velocities": qd,
         # actual actuator force (N m for rotary joints, N for slides and the pedestal lift), as
-        # the servo applied it; "ctrl" is what was commanded (target angles/heights for position
-        # actuators, wheel torque commands for the motors)
-        "joint_torques": data.actuator_force.copy(),
-        "ctrl": data.ctrl.copy(),
+        # the servo applied it: a sensed effort; "ctrl" is what was commanded (own commands)
+        "joint_torques": rs.all_actuator_efforts(data),
+        "ctrl": rs.commanded(data),
     }
 
 
@@ -408,6 +418,22 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     fing_vadr = [vadr(a) for s in sides for a in fing_act[s]]
     from src.gravity_ff import ArmGravityFeedforward, clear_held_mass, held_mass
     gff = ArmGravityFeedforward(model, arm_act, fing_act, sides)          # M185: the arm's gravity torque as a feedforward on the targets
+    base_world = WorldModel([BaseTruthSource(model, data)])              # door 2: the base pose (STAND-IN: sim truth until the localizer exists)
+    kin = SensedKinematics(model, base_world)                            # the robot's kinematics: sensed joints + the world model's base, in a scratch copy (never the live state)
+    def base_now():
+        """The base pose now, from the world model (refreshed from the live state at the call)."""
+        base_world.refresh(rs.clock(data))
+        return base_world.base_pose()
+    kin_dadr = list(robot_joint_addresses(model).values())             # the robot's joints' dof addresses (sensed velocities)
+    def sense_kin():
+        """Refreshes the kinematic scratch from this moment's sensed joints and the world model's base; returns the scratch (kin.data).
+        The scratch also carries the robot's own commands (ctrl, read back by the robot) and its sensed joint velocities, because the sag layer
+        and the finger rule read those from the state they are handed (the scratch's ctrl and qvel would otherwise stay zero)."""
+        base_world.refresh(rs.clock(data))
+        kin.refresh({a: v for a, v in zip(kin.robot_qadr, rs.joint_angles(data, kin.robot_qadr))})
+        command_channel.set_targets(kin.data, rs.commanded(data))     # the scratch copy of the commands (the channel writes it too)
+        kin.data.qvel[kin_dadr] = rs.joint_velocities(data, kin_dadr)
+        return kin.data
     clear_held_mass(model)                                                # M196: no held-object compensation left over from an earlier run
     ped_aid = aid(robot_specs.PEDESTAL_SPECS["actuator_name"])
     ped_lo, ped_hi = model.actuator_ctrlrange[ped_aid]
@@ -425,9 +451,9 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
 
     # --- Spawn and settle ---
     if cfg["spawn_pos"] is not None:
-        data.qpos[0:3] = cfg["spawn_pos"]
+        episode_start.set_qpos(data, slice(0, 3), cfg["spawn_pos"])                 # SIMULATOR TOOLS: the episode's start pose (task aa62 Part 3)
         if cfg["spawn_yaw"] is not None:
-            data.qpos[3:7] = [math.cos(cfg["spawn_yaw"] / 2), 0.0, 0.0, math.sin(cfg["spawn_yaw"] / 2)]
+            episode_start.set_qpos(data, slice(3, 7), [math.cos(cfg["spawn_yaw"] / 2), 0.0, 0.0, math.sin(cfg["spawn_yaw"] / 2)])
         mujoco.mj_forward(model, data)
 
     print("Settling physics ...")
@@ -439,10 +465,10 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     for i in range(warmup_steps):
         # Only apply hold targets for unclaimed position actuators; zero the rest
         for a in range(model.nu):
-            data.ctrl[a] = hold_qpos_targets[a] if (a in unclaimed_ids and is_pos[a]) else 0.0
-        gff.apply(data.ctrl, data)
+            command_channel.set_target(data, a, hold_qpos_targets[a] if (a in unclaimed_ids and is_pos[a]) else 0.0)
+        gff.apply(command_channel.live_targets(data), sense_kin())
         mujoco.mj_step(model, data)
-    print(f"Settled at z={data.qpos[2]:.4f}")
+    print(f"Settled at z={base_now().z:.4f}")
 
     # Capture the natural resting pose after warmup — arms hanging down
     # under gravity.  Zero velocities so they're still, then re-settle
@@ -452,11 +478,11 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     hold_qpos_targets = np.zeros(model.nu)
     for a in unclaimed_ids:
         qadr = model.jnt_qposadr[model.actuator_trnid[a, 0]]
-        hold_qpos_targets[a] = data.qpos[qadr]  # actual drooped angle
+        hold_qpos_targets[a] = rs.joint_angle(data, qadr)  # actual drooped angle (a sensed encoder position)
         if model.actuator_ctrllimited[a]:       # the settled angle can sit a hair outside a soft joint limit (e.g. -3e-5 rad on a joint whose limit is 0 at the lower real gains); a
             hold_qpos_targets[a] = np.clip(hold_qpos_targets[a], *model.actuator_ctrlrange[a])   # target outside the range would be clipped later and look like an unapplied command
         va = model.jnt_dofadr[model.actuator_trnid[a, 0]]
-        data.qvel[va] = 0.0  # kill any residual swing
+        episode_start.set_qvel(data, va, 0.0)  # kill any residual swing (SIMULATOR TOOLS: the rest setup)
     hold_qpos_targets[ped_aid] = robot_specs.PEDESTAL_SPECS["target_height"]
     mujoco.mj_forward(model, data)
 
@@ -464,10 +490,10 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     for i in range(resettle_steps):
         for a in unclaimed_ids:
             if is_pos[a]:
-                data.ctrl[a] = hold_qpos_targets[a]
-        gff.apply(data.ctrl, data)
+                command_channel.set_target(data, a, hold_qpos_targets[a])
+        gff.apply(command_channel.live_targets(data), sense_kin())
         mujoco.mj_step(model, data)
-    print(f"Arms locked at resting pose, re-settled at z={data.qpos[2]:.4f}")
+    print(f"Arms locked at resting pose, re-settled at z={base_now().z:.4f}")
 
     # Arm and finger targets in "interpolate" mode: the ctrl of actuator a at physics step k of its ramp is ramp_from + (target - ramp_from) * k / ramp_len
     # (the target itself once k >= ramp_len). A command for the actuator starts a new ramp from the ctrl of the last physics step (`last_ctrl`).
@@ -489,7 +515,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         block = np.where(frac >= 1.0, hold_qpos_targets[None, :], ramp_from[None, :] + (hold_qpos_targets - ramp_from)[None, :] * frac)
         block = np.where(is_pos[None, :], block, 0.0)
         for k in range(block.shape[0]):                      # M269: the elbow guard clamps each physics step's arm targets (measured pose at the tick's start)
-            safe = elbow_guard.clamp(data.qpos, {s: block[k, arm_act[s]] for s in sides}, block[k, ped_aid])
+            safe = elbow_guard.clamp(sense_kin().qpos, {s: block[k, arm_act[s]] for s in sides}, block[k, ped_aid])
             for s in sides:
                 block[k, arm_act[s]] = safe[s]
         ramp_k[:] += steps_per_frame
@@ -668,12 +694,12 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     open_catch_log = []                                        # entries {"tick", "side", "kind", ...} (caught, repeat_ignored, released, failed_hold, opened, ...)
     # --- M262: the sag trim, one layer per arm (always on). Its posture target is cfg["sag_home_q"] (side -> 7 radians), else the joints at the start ---
     sag_home = cfg.get("sag_home_q") or {}
-    sag = {s: SagLayer(model, data, s, sag_home[s] if s in sag_home else data.qpos[arm_qadr[s]].copy()) for s in sides}   # stage 2: the measure rule (T = 2 s, SF-127) is the production layer
+    sag = {s: SagLayer(model, kin.data, s, sag_home[s] if s in sag_home else rs.joint_angles(data, arm_qadr[s])) for s in sides}   # stage 2: the measure rule (T = 2 s, SF-127) is the production layer
     elbow_guard = ElbowGuard(model, sides, arm_qadr, ped_qadr)     # M269: the elbow joint centre stays above ELBOW_GUARD_CFG["min_joint_z_m"]
     # --- M369 (2026-12-01): the weighing of each hand at the controller's own lift (one per hand, always on; src/lift_weigh.py). The pad centre is the robot's own kinematics (the same point as the script's pad) ---
     def pad_point(s):
         tcp, pad = gff.pads[s]
-        return lambda data: data.xpos[tcp] + data.xmat[tcp].reshape(3, 3) @ pad
+        return lambda _kd: kin.data.xpos[tcp] + kin.data.xmat[tcp].reshape(3, 3) @ pad
     lw = {s: LiftWeigh(s, LIFT_WEIGH_CFG) for s in sides}
     lift_grip_open = {s: catch[s].is_open(float(hold_qpos_targets[fing_act[s][0]])) for s in sides}    # the hand's gripper command was open (the close event is a change of this)
 
@@ -694,7 +720,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             last["count"] += 1
             last["last_tick"] = frame_
             return
-        rec_ = {"tick": frame_, "time": float(data.time), "status": status, "kind": kind, "side": side, "joint": joint, "value": float(value), "limit": float(limit), "count": 1, "last_tick": frame_}
+        rec_ = {"tick": frame_, "time": float(rs.clock(data)), "status": status, "kind": kind, "side": side, "joint": joint, "value": float(value), "limit": float(limit), "count": 1, "last_tick": frame_}
         bridge["log"].append(rec_)
         if bridge["printed"] < 20:
             bridge["printed"] += 1
@@ -706,7 +732,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         out, errors = force_to_target(bridge, bridge_step, bcfg["max_target_step_rad"])
         for line in errors:
             bridge_note(frame_, line.split(":")[0], 0, "ERROR override: braking exceeded the bridge limits", 1.0, 0.0)
-            print(f"[bridge] ERROR t={data.time:.2f} s: {line}")
+            print(f"[bridge] ERROR t={rs.clock(data):.2f} s: {line}")
         if out:
             apply_cmd({"mode": "arms", "arm_targets": out, "period_steps": steps_per_frame})
 
@@ -720,7 +746,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         nominal = cmd.get("period_steps", steps_per_frame) * model.opt.timestep
         for s_ in sides:                                   # M226 (David 2026-11-25): the release freeze follows the open-catch helper's own state (src/open_catch.py), not the ramp to zero
             sag[s_].open_hold = catch[s_].state in ("ramp", "opening")
-        return correct_command(sag, cmd, data, t, nominal)
+        return correct_command(sag, cmd, sense_kin(), t, nominal)
 
     MANIPULATION_SOURCES = ("vla",)   # the safety filter's manipulation flag (the cmd "manip" tag): the sources named here (M264). The sag trim no longer reads it (S5)
 
@@ -750,7 +776,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         if bridge["cmd"] is None:
             bridge["cmd"] = {s: hold_qpos_targets[arm_act[s]].copy() for s in sides}
         cmd_q = bridge["cmd"]
-        err = {s: cmd_q[s] - data.qpos[arm_qadr[s]] for s in sides}                      # the command's distance from the measured joint angles
+        err = {s: cmd_q[s] - rs.joint_angles(data, arm_qadr[s]) for s in sides}                      # the command's distance from the measured joint angles
         worst = max(((float(np.max(np.abs(err[s]))), s) for s in sides))
         if worst[0] > bcfg["max_tracking_error_rad"]:
             if not bridge["suspended"]:
@@ -758,7 +784,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
                 k = int(np.argmax(np.abs(err[worst[1]])))
                 bridge_note(frame_, worst[1], k + 1, "suspended: tracking error", err[worst[1]][k], bcfg["max_tracking_error_rad"])
             for s_ in sides:                                                                 # SF-122 stage 2: the sag layer learns the held output and that the arm is suspended
-                sag[s_].observe(cmd_q[s_], data.time, True)
+                sag[s_].observe(cmd_q[s_], rs.clock(data), True)
             return
         if bridge["suspended"]:
             bridge["suspended"] = False
@@ -772,7 +798,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             BRIDGE_SHRINK["min_factor"] = min(BRIDGE_SHRINK["min_factor"], f)
             BRIDGE_SHRINK["rule"][rule_] += 1
             BRIDGE_SHRINK["arm"][arm_] += 1
-            bridge["shrink_log"].append({"tick": frame_, "time": float(data.time), "factor": float(f), "rule": rule_, "arm": arm_, "joint": joint_,
+            bridge["shrink_log"].append({"tick": frame_, "time": float(rs.clock(data)), "factor": float(f), "rule": rule_, "arm": arm_, "joint": joint_,
                                          "peak_move_rad": float(peak_)})
         out = {}
         for s, tgt in bridge["target"].items():
@@ -780,7 +806,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             bridge["accepted"][s] = np.array(tgt, float).copy()
             out[s] = [float(v) for v in cmd_q[s]]
         for s_ in sides:                                                                     # SF-122 stage 2: the bridge's output of this update goes to the sag layer (REF = output - dq)
-            sag[s_].observe(cmd_q[s_], data.time, False)
+            sag[s_].observe(cmd_q[s_], rs.clock(data), False)
             BRIDGE_CLAMP["updates"][s_] += bridge["pending_clamp"][s_].astype(int)           # the joints whose target was clamped since the last update
             bridge["pending_clamp"][s_] = np.zeros(7, bool)
         acc = bridge["accepted"]
@@ -798,13 +824,13 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         below the thresholds too. For each of "base", "pedestal" and "arms" the matching entry of `ex["still"]` grows by one tick
         (`tick_dt` seconds) while the subsystem is below its thresholds and is reset to 0 otherwise.
         """
-        qv = data.qvel
-        base_ok = base_dof is None or (math.hypot(qv[base_dof], qv[base_dof + 1]) < cfg["settle_base_lin"]
-                                       and abs(qv[base_dof + 5]) < cfg["settle_base_ang"]
+        bp_ = base_now()                                   # the base's velocity: from the world model's base entry (STAND-IN: sim truth until the localizer exists)
+        base_ok = base_dof is None or (math.hypot(bp_.vx, bp_.vy) < cfg["settle_base_lin"]
+                                       and abs(bp_.wz) < cfg["settle_base_ang"]
                                        and abs(st["twist"][0]) < cfg["settle_base_lin"] and abs(st["twist"][1]) < cfg["settle_base_ang"])
-        ped_ok = abs(qv[ped_vadr]) < cfg["settle_ped_speed"]
-        arm_ok = max(abs(qv[v]) for s in sides for v in arm_vadr[s]) < cfg["settle_arm_speed"] \
-            and max(abs(qv[v]) for v in fing_vadr) < cfg["settle_finger_speed"]
+        ped_ok = abs(rs.joint_velocity(data, ped_vadr)) < cfg["settle_ped_speed"]
+        arm_ok = max(abs(float(v)) for s in sides for v in rs.joint_velocities(data, arm_vadr[s])) < cfg["settle_arm_speed"] \
+            and max(abs(float(v)) for v in rs.joint_velocities(data, fing_vadr)) < cfg["settle_finger_speed"]
         for name, ok in (("base", base_ok), ("pedestal", ped_ok), ("arms", arm_ok)):
             ex["still"][name] = ex["still"][name] + tick_dt if ok else 0.0
 
@@ -915,8 +941,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         stage = None
         if auto_src is not None and "status" in sources[auto_src]:
             stage = sources[auto_src]["status"]().get("stage")
-        ctl["log"].append({"tick": frame, "time": data.time, "from": old, "to": new, "cause": cause, "reason": reason, "stage": stage})
-        print(f"[mode] t={data.time:.2f} s (tick {frame}): {old.upper()} -> {new.upper()}  ({cause}{': ' + reason if reason else ''})"
+        ctl["log"].append({"tick": frame, "time": rs.clock(data), "from": old, "to": new, "cause": cause, "reason": reason, "stage": stage})
+        print(f"[mode] t={rs.clock(data):.2f} s (tick {frame}): {old.upper()} -> {new.upper()}  ({cause}{': ' + reason if reason else ''})"
               + (f"  [stage {stage}]" if stage else ""))
 
     def key_down(spec):
@@ -1049,22 +1075,23 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             ctrl_steps (numpy.ndarray): The ctrl vector of each physics step, shape (steps_per_frame, model.nu).
         """
         nonlocal step_count, cam_tick
-        ff_off = gff.torques(data) / gff.kp          # M185: one tau_ff / kp per tick from the measured pose (the real controller's gravity torque), held for the tick's steps
+        ff_off = gff.torques(sense_kin()) / gff.kp          # M185: one tau_ff / kp per tick from the measured pose (the real controller's gravity torque), held for the tick's steps
         # Log gravity feedforward offset for diagnostic extraction
         SERVO_LOG["tau_ff"] = ff_off.copy()
         for s_ in sides:                             # David 2026-11-24, decision 3: the sag layer predicts with the offset the motors receive this tick
             sag[s_].set_applied_offset(ff_off[sag[s_].off:sag[s_].off + 7])
         for k in range(steps_per_frame):
-            data.ctrl[:] = ctrl_steps[k]
-            gff.apply_offsets(data.ctrl, ff_off)
+            command_channel.set_targets(data, ctrl_steps[k])
+            gff.apply_offsets(command_channel.live_targets(data), ff_off)
             if base_dof is not None:
                 apply_base_velocity(data, base_dof, vx, vy, wz)
             mujoco.mj_step(model, data)
             step_count += 1
             if bench_log is not None and step_count % 75 == 0:
-                bench_csv.writerow([f"{data.time:.6f}", f"{data.qpos[0]:.9f}", f"{data.qpos[1]:.9f}",
-                                    f"{math.degrees(base_yaw(data)):.9f}",
-                                    f"{data.qpos[ped_qadr]:.9f}"] + [f"{data.qpos[a]:.9f}" for a in log_joints])
+                bp_ = base_now()
+                bench_csv.writerow([f"{rs.clock(data):.6f}", f"{bp_.x:.9f}", f"{bp_.y:.9f}",
+                                    f"{math.degrees(bp_.yaw):.9f}",
+                                    f"{rs.joint_angle(data, ped_qadr):.9f}"] + [f"{rs.joint_angle(data, a):.9f}" for a in log_joints])
             if replay is not None:
                 replay["on_step"](step_count, data)
             if rig is not None and step_count % cam_every == 0:
@@ -1109,10 +1136,12 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             continue
         t_f0 = pc()
         obs = observation(model, data)
-        t = data.time
+        t = rs.clock(data)
+        bp = base_now()
         obs.update(tick=frame, timestep=model.opt.timestep, steps_per_frame=steps_per_frame,
-                   base_pose=(float(data.qpos[0]), float(data.qpos[1]), base_yaw(data)),
-                   pedestal_height=float(data.qpos[ped_qadr]), applied=applied(),
+                   base_pose=(bp.x, bp.y, bp.yaw),                              # the world model's base pose (STAND-IN: sim truth until the localizer exists)
+                   pedestal_height=rs.joint_angle(data, ped_qadr), applied=applied(),
+                   holding={s_: bool(hold_det[s_].holding) for s_ in sides},      # the finger rule's verdict per hand (src/holding.py): the robot's own "am I holding it?"
                    cameras=rig.images if rig else None, render=render, mode=ctl["mode"],
                    operator={"requested": ctl["requested"], "responded": ctl["responded"]})
         if auto_src is not None and "status" in sources[auto_src]:
@@ -1150,22 +1179,22 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         if hk.get("abort") is not None:
             cur = key_down(hk["abort"])
             if cur and not prev_abort and ctl["mode"] == "teleop":
-                print(f"[mode] t={data.time:.2f} s (tick {frame}): the operator aborted the episode")
+                print(f"[mode] t={rs.clock(data):.2f} s (tick {frame}): the operator aborted the episode")
                 stop_req[0] = "aborted_by_operator"
                 break
             prev_abort = cur
 
         # --- Commands: every source steps; each keeps what the router gives it ---
         for s in sides:                                     # M253: the holding verdict of each hand, every tick, before the open check
-            hold_det[s].update(float(data.actuator_force[fing_act[s][0]]), float(data.qpos[fq_adr[s]]))
+            hold_det[s].update(rs.actuator_effort(data, fing_act[s][0]), rs.joint_angle(data, fq_adr[s]))
         for s in sides:                                     # M263: the sag reset after a caught open's release, watched every tick (the release arms it; see src/sag_layer.py)
             sag[s].track_open(data, t)
-        valid_by_side = held_validity.update(data.time, {s: np.asarray(data.qpos[arm_qadr[s]], float) for s in sides})   # M362 (2026-12-01): valid while the arm is nearly still (measured joints, 0.1 s smoothing); every tick, for the weighing and the record
+        valid_by_side = held_validity.update(rs.clock(data), {s: rs.joint_angles(data, arm_qadr[s]) for s in sides})   # M362 (2026-12-01): valid while the arm is nearly still (measured joints, 0.1 s smoothing); every tick, for the weighing and the record
         for s in sides:                                     # M369: the weighing of each hand at the controller's own lift: a grasp that holds, is lifted 2 cm and is not weighed pauses its source until it is read
             cur_open = catch[s].is_open(float(hold_qpos_targets[fing_act[s][0]]))
             ev = "close" if (lift_grip_open[s] and not cur_open) else ("open" if (cur_open and not lift_grip_open[s]) else None)
             lift_grip_open[s] = cur_open                    # the gripper command applied in the last tick (a close is seen one tick after it is applied)
-            act = lw[s].step(t, live_held_weight(model, data, gff, s), valid_by_side[s], float(pad_point(s)(data)[2]), hold_det[s].holding, ev)
+            act = lw[s].step(t, live_held_weight(model, kin.data, gff, s, rs.all_actuator_efforts(data)), valid_by_side[s], float(pad_point(s)(kin.data)[2]), hold_det[s].holding, ev)
             if act == "pause":
                 gate.hold_source(s, "weigh")                # no source has commanded this hand yet: nothing to pause (the reading still runs)
             elif act == "resume":
@@ -1215,7 +1244,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             sag[s_].release_open(t)
             apply_cmd({"mode": "arms", "gripper": {s_: v_}, "gripper_force": {s_: release_cap(f_)}})
             if RELEASE_RELAX_CFG["enabled"]:
-                relaxed = relax.trigger(s_, np.asarray(data.qpos[arm_qadr[s_]], float), sag[s_].dq, src_arm_targets.get(s_),
+                relaxed = relax.trigger(s_, rs.joint_angles(data, arm_qadr[s_]), sag[s_].dq, src_arm_targets.get(s_),
                                         hold_det[s_].holding, t)
                 if relaxed is not None:
                     sag_held[s_] = relaxed
@@ -1267,7 +1296,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             BRIDGE_TIME.append(time.perf_counter() - _tb)
             if cmd is not None and not bridge["on"] and cmd.get("mode") == "arms" and cmd.get("arm_targets"):
                 for s_, q_ in cmd["arm_targets"].items():                                  # SF-122 stage 2: bridge off, the command is the output (REF = source target)
-                    sag[s_].observe(np.array(q_, float), data.time, False)
+                    sag[s_].observe(np.array(q_, float), rs.clock(data), False)
             if cmd is not None:
                 apply_cmd(cmd)
         if not arms_now and sag_held:
@@ -1278,7 +1307,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             hcmd = bridge_take(hcmd)
             if hcmd is not None and not bridge["on"] and hcmd.get("mode") == "arms" and hcmd.get("arm_targets"):
                 for s_, q_ in hcmd["arm_targets"].items():
-                    sag[s_].observe(np.array(q_, float), data.time, False)
+                    sag[s_].observe(np.array(q_, float), rs.clock(data), False)
             if hcmd is not None:
                 hcmd["continue_ramp"] = True                  # 2026-11-30 (David): a ramp in progress continues (see apply_cmd)
                 apply_cmd(hcmd)
@@ -1289,7 +1318,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         BRIDGE_TIME.append(time.perf_counter() - _tb)
 
         # Project forward velocity into world frame using robot yaw
-        base_vx, base_vy, base_wz = twist_to_world_velocity(base_yaw(data), *st["twist"])
+        base_vx, base_vy, base_wz = twist_to_world_velocity(base_now().yaw, *st["twist"])
 
         # --- Step physics with velocity drive ---
         t_p0 = pc()
@@ -1302,8 +1331,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         set_grip_force([grip_force[s] for s in sides])
         if recorder is not None:
             # 2026-11-30 (logging for the VLA dataset, no effect on the control): the applied joint torques of both arms and the live hanging load per hand (the landing rule's estimate)
-            rec_torque = np.concatenate([np.asarray(data.actuator_force, float)[arm_act[s]] for s in sides]) if all(len(arm_act[s]) == 7 for s in sides) else None
-            rec_load = [live_held_weight(model, data, gff, s) for s in sides]
+            rec_torque = rs.actuator_efforts(data, [a for s in sides for a in arm_act[s]]) if all(len(arm_act[s]) == 7 for s in sides) else None
+            rec_load = [live_held_weight(model, kin.data, gff, s, rs.all_actuator_efforts(data)) for s in sides]
             rec_valid = [valid_by_side[s] for s in sides]
             RELAX_LOG["active"] = {s: relax.active(s) for s in sides}     # M364: the relax state of this tick (logging)
             recorder.tick(frame, block, (base_vx, base_vy, base_wz), [grip_force[s] for s in sides], arm_torque=rec_torque, held_load=rec_load, held_valid=rec_valid,
@@ -1349,7 +1378,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             quit_now = res["quit"]
             yaw_deg = res["yaw_deg"]
         else:
-            yaw_deg = math.degrees(base_yaw(data))
+            yaw_deg = math.degrees(base_now().yaw)
 
         frame += 1
         if tick_ref is not None:
@@ -1376,7 +1405,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
                   f"R1={hold_qpos_targets[jog_ids['R1']]:+.2f} "
                   f"Lg={hold_qpos_targets[jog_ids['Lg']]:.3f} "
                   f"Rg={hold_qpos_targets[jog_ids['Rg']]:.3f}]  "
-                  f"pos={data.qpos[0:3].round(3)}")
+                  f"pos={np.round([base_now().x, base_now().y, base_now().z], 3)}")
 
         if hk.get("quit") is not None and held(hk["quit"]):
             print("ESC pressed")

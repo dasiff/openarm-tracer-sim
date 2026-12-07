@@ -55,9 +55,13 @@ import mujoco
 import numpy as np
 
 from src import robot_specs
+from src import robot_sensors as rs                                  # door 1: the robot's own joints (sensors)
+from src.localization_map import loose_furniture_bodies
 from src.rate_limit import min_jerk, rate_limit
+from src.scratch_state import robot_joint_addresses, scratch_state
 from src.task_beaker_hotplate import arm_ids, home_targets, wrap
 from src.task_config import NAV_CFG, STAGING_CFG, TASK_CFG
+from src.world_model import make_sim_world_model
 
 
 def _slew(cur, target, up, down, dt):
@@ -383,7 +387,7 @@ def staging_approach_xy(task_cfg=TASK_CFG):
     return (gx - back * math.cos(task_cfg["staging_yaw"]), gy - back * math.sin(task_cfg["staging_yaw"]))
 
 
-def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg=NAV_CFG):
+def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg=NAV_CFG, world=None):
     """Makes the staging source: it drives the robot from the spawn state to the HANDOFF state, phase by phase.
 
     The phases are ARMS, PEDESTAL, DRIVE, (CREEP_IN,) and DONE (see the module docstring). The source keeps
@@ -395,7 +399,10 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
 
     Args:
         model (mujoco.MjModel): The compiled model.
-        data (mujoco.MjData): The simulation data; read for clearances.
+        data (mujoco.MjData): The live simulation data. Read only for the robot's own joints (src/robot_sensors); every distance and lean is
+            measured on a scratch state built from those joints and the world model (never on data itself).
+        world (WorldModel or None): The world model, kept refreshed by its owner (it gives the base pose and the loose furniture). None builds
+            the simulator-fed world model (STAND-IN, src/world_model.make_sim_world_model) and refreshes it before each measurement.
         task_cfg (dict): The task configuration (src/task_config.py); uses "staging_xy" and "staging_yaw" (the goal base pose,
             metres and radians), "spawn_xy" (metres), "pedestal_q" (metres), "home_q_left" and "home_q_right" (joint angles in radians) and the
             optional "home_variation_rad" and "home_variation_seed" (see home_targets()).
@@ -464,8 +471,9 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         from src.nav_grid import NavGrid
         from src.nav_smooth import FineRaster, plan_route
         t0 = time.time()
-        fp = robot_footprint(model, data, task_cfg["pedestal_q"])
-        obstacles = obstacles_from_model(model, data)
+        sn = scene_now()
+        fp = robot_footprint(model, sn, task_cfg["pedestal_q"])
+        obstacles = obstacles_from_model(model, sn)
         xs = np.concatenate([np.asarray(o["outline"])[:, 0] for o in obstacles])
         ys = np.concatenate([np.asarray(o["outline"])[:, 1] for o in obstacles])
         bounds = (math.floor(xs.min()) - 0.5, math.ceil(xs.max()) + 0.5, math.floor(ys.min()) - 0.5, math.ceil(ys.max()) + 0.5)
@@ -481,8 +489,14 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         nav["build_s"] = time.time() - t0
         nav["footprint"] = {"r_in": fp["r_in"], "r_out": fp["r_out"], "h_top": fp["h_top"]}
 
-    # Clearances to everything in the scene (the walls, the bench, the furniture, the hotplate: every collidable geom that is neither part of the robot nor an object with a free
-    # joint, the floor plane excluded), watched while the arms move and while the robot drives. Pairs farther apart than the look-up distance are skipped by their bounding spheres.
+    # Clearances to everything in the scene: the fixed scene (the walls, the bench, the hotplate; MAP fixtures, the scene file's poses) and the loose furniture (WORLD
+    # MODEL entries, placed from the world model); the robot's own geoms, and the objects (the beaker) that are not loose furniture, are left out as before. Measured on a
+    # scratch state (scene_now), watched while the arms move and while the robot drives. Pairs farther apart than the look-up distance are skipped by their bounding spheres.
+    own_world = world is None
+    if own_world:
+        world = make_sim_world_model(model, data, task_cfg)          # STAND-IN: exact sim truth until perception / the localizer exists
+    robot_qadr = list(robot_joint_addresses(model).keys())
+    loose_bodies = set(loose_furniture_bodies(model))
     root_id = model.body("base_link").id
     base_names = ["base_link", "right_link", "left_Link", "right_front_link", "right_rear_link", "left_front_link", "left_rear_link"]
 
@@ -497,29 +511,35 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         r = int(model.body_rootid[b])
         return r > 0 and model.body_jntnum[r] > 0 and int(model.jnt_type[model.body_jntadr[r]]) == int(mujoco.mjtJoint.mjJNT_FREE)
 
+    def scene_now():
+        """The scratch state now: the robot's own joints as the sensors read them (src/robot_sensors), the base pose and the loose furniture from the world
+        model, the fixed scene at the model's poses (MAP). Kinematics computed. The live state is never measured. Rebuilt on each call."""
+        world.refresh(float(rs.clock(data)))                        # the loose furniture settles after the world model was built: its entries are read again here (STAND-IN sources)
+        q = dict(zip(robot_qadr, rs.joint_angles(data, robot_qadr)))
+        return scratch_state(model, world, q)
+
     base_geoms = [g for g in range(model.ngeom) if model.body(int(model.geom_bodyid[g])).name in base_names]
     arm_geoms = [g for g in range(model.ngeom) if model.geom_group[g] == 3 and model.body(int(model.geom_bodyid[g])).name.startswith("openarm_")
                  and not model.body(int(model.geom_bodyid[g])).name.endswith("link0")]            # both arms
     world_geoms = [g for g in range(model.ngeom) if (model.geom_contype[g] or model.geom_conaffinity[g]) and int(model.geom_type[g]) != int(mujoco.mjtGeom.mjGEOM_PLANE)
-                   and not _under_root(int(model.geom_bodyid[g])) and not _free_body(int(model.geom_bodyid[g]))]
+                   and not _under_root(int(model.geom_bodyid[g])) and (not _free_body(int(model.geom_bodyid[g])) or int(model.geom_bodyid[g]) in loose_bodies)]
     bench_geoms = [g for g in range(model.ngeom) if int(model.geom_bodyid[g]) == model.body("bench").id]
     ft = np.zeros(6)
     look = 1.0
     W = {"base": None, "arm": None, "tick": 0, "min_base": {}, "min_arm": {}}
     lean_max = {}
-    base_body = model.body("base_link").id
 
     def clearances(d_=None):
         """Measures how close the base and the arms are to anything in the scene.
 
         Args:
-            d_ (mujoco.MjData or None): The data to measure in (forward kinematics done). Defaults to None, the live data.
+            d_ (mujoco.MjData or None): The data to measure in (forward kinematics done). Defaults to None: the scratch state of scene_now().
 
         Returns:
             tuple: (base, arm) smallest distances in metres between the base geoms and the world geoms, and between the arms' geoms (both arms, collision group 3, without link0, so
             the forearms and hands are included) and the world geoms. A negative value means penetration; distances are looked up to 1.0 m (so 1.0 means nothing within 1 m).
         """
-        d_ = data if d_ is None else d_
+        d_ = scene_now() if d_ is None else d_
 
         def nearest(A):
             best = look
@@ -548,8 +568,10 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         return W["base"], W["arm"]
 
     def lean_deg():
-        """The tilt of base_link from the vertical, in degrees (from the live data)."""
-        return math.degrees(math.acos(max(-1.0, min(1.0, float(data.xmat[base_body][8])))))
+        """The tilt of base_link from the vertical, in degrees: the world model's base quaternion (STAND-IN: sim truth until the localizer exists)."""
+        R = np.zeros(9)
+        mujoco.mju_quat2Mat(R, np.asarray(world.base_pose().quat, float))
+        return math.degrees(math.acos(max(-1.0, min(1.0, float(R[8])))))
 
     def close_phase(t):
         """Ends the current phase's record: stores its end time and the operator time inside it.
@@ -758,7 +780,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
 
     # ------------------------------------------------------------------ ARMS
     def path_clearance(path):
-        """Gives the smallest clearance of the arms (and the base) to anything in the scene along the straight ARMS move, computed on a scratch copy of the state.
+        """Gives the smallest clearance of the arms (and the base) to anything in the scene along the straight ARMS move, computed on a scratch state (sensed joints, world model base and loose furniture; scene_now).
 
         Args:
             path (dict): {side: (start joints, home joints)}.
@@ -767,8 +789,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             float: The smallest arm-to-obstacle distance in metres over 21 samples of the minimum-jerk move (the fingers opening on the way); the base is checked once at its pose
             and its clearance enters the minimum too.
         """
-        sc = mujoco.MjData(model)
-        sc.qpos[:] = data.qpos
+        sc = scene_now()
         worst = 9.0
         for u in np.linspace(0.0, 1.0, 21):
             sm = float(min_jerk(u))
@@ -921,7 +942,8 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             d["max_yaw"] = max(d["max_yaw"], abs(wrap(yaw - yaw0)))
             d["net_pos"], d["net_yaw"] = math.hypot(x - x0, y - y0), wrap(yaw - yaw0)
         elif phase == "DRIVE":
-            c = min(mujoco.mj_geomDistance(model, data, a, b, 2.0, ft) for a in base_geoms for b in bench_geoms)
+            sn = scene_now()
+            c = min(mujoco.mj_geomDistance(model, sn, a, b, 2.0, ft) for a in base_geoms for b in bench_geoms)
             M["min_clearance"] = c if M["min_clearance"] is None else min(M["min_clearance"], c)
 
     def report():

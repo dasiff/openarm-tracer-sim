@@ -2,7 +2,7 @@
 
     fc = FullCheck(maps=maps)                                   # once per run: loads its own copy of the simulation and the renderers
     pts = task_points(fc.model, fc.scene_data, task_cfg)                  # the 12 points of the skill paths of the current scene (or the points of the next step)
-    r = fc.check((x, y, heading, q), pts, objects=[...], source_data=running_sim.data)      # r["ok"], r["failed"], r["reason"], r["seconds"], r["ik"], ...
+    r = fc.check((x, y, heading, q), pts, objects=[...], world=world, robot_q=sensed_q)      # r["ok"], r["failed"], r["reason"], r["seconds"], r["ik"], ...
 
 What it checks, cheapest first so that a stance fails early (the order is GROUPS; decided 2026-12-03, row M398):
   1. the zombie pose clearance and the clearance to a beaker placed on the hotplate, at 3 pedestal heights (the middle, +2 cm, -2 cm: R2a), objects on the table included (R2i);
@@ -41,6 +41,7 @@ from src.grasp_rules import bin_center, joint_bounds, make_constraint, make_pose
 from src.move_rules import arrival_bound, move_class, stop_tolerance   # the stop classes of the real run (M360), shared with the trial run
 from src.gripper_geometry import grasp_cfg
 from src.robot_helpers import arm_ids
+from src.scratch_state import scratch_state
 from src.stance_checks import StanceChecks
 from src.stance_finder import robot_geometry
 from src.task_beaker_hotplate import bench_top_z, load_task
@@ -288,7 +289,9 @@ class FullCheck:
         mujoco.mj_forward(m, self.scene_data)
         self.rg = robot_geometry(m)
         slots = [g for g in range(m.ngeom) if (m.geom(g).name or "").startswith("fc_slot")]
-        self.chk = StanceChecks(m, self.scene_data, self.rg["base_z"], occluders="all", extra_geoms=slots)
+        self.chk = StanceChecks(m, None, self.rg["base_z"], occluders="all", extra_geoms=slots)     # M425: the checks start from the world model, never from this copy's state
+        self._world_cache = None                                 # the world model over this check's own scene (built on first use by _scene_world)
+        self.task_cfg = task_cfg                                 # the scene's task configuration (the world model's source reads it)
         self.C = grasp_cfg(m, SIDE)
         self.chain = arm_chain(m, SIDE)
         self.pad = np.array(self.C["pad_center_in_tcp"])
@@ -328,11 +331,33 @@ class FullCheck:
         self._beaker_free = m.joint("task_beaker_free").qposadr[0]
 
     # ------------------------------------------------------------------ scene
-    def sync(self, source_data):
-        """Copies the object poses of a running simulation's data into the check's scene (read only on the source)."""
-        q = np.asarray(source_data.qpos, float)
+    def _scene_world(self):
+        """The world model of this check's own scene, for a check that is given no world (M425).
+
+        The world model's stand-in truth source (SimGroundTruthSource) reads this check's scene copy, which holds the scene file's object poses; the robot's
+        joints are read as the stand-in sensors would give them. The check then builds its scratch state from the world model like any other (sync), so the
+        render and the other checks never copy this copy's state.
+
+        Returns:
+            tuple: (WorldModel, {qpos address: joint angle}).
+        """
+        from src.world_model import SimGroundTruthSource, WorldModel
+        from src.scratch_state import robot_joint_addresses
+        from src.robot_sensors import joint_angles
+        mujoco.mj_forward(self.model, self.scene_data)
+        if self._world_cache is None:
+            self._world_cache = WorldModel([SimGroundTruthSource(self.model, self.scene_data, self.task_cfg)])
+        self._world_cache.refresh(self.scene_data.time)
+        addrs = [int(a) for a in robot_joint_addresses(self.model)]
+        q = dict(zip(addrs, (float(v) for v in joint_angles(self.scene_data, addrs))))      # through the sensors door (robot_sensors)
+        return self._world_cache, q
+
+    def sync(self, world, robot_q):
+        """Builds the check's scene from the robot's sensed joints and the world model (base pose, object poses; src/scratch_state.py, a door).
+        The live simulation is never read or copied (four-doors rule, DECIDED 2026-12-02)."""
+        q = np.asarray(scratch_state(self.model, world, robot_q).qpos, float)
         if q.shape != self.chk.q_scene.shape:
-            raise ValueError("the running simulation's state has another size than the check's model")
+            raise ValueError("the scratch state has another size than the check's model")
         self.chk.q_scene = q.copy()
 
     def set_objects(self, objects):
@@ -356,6 +381,13 @@ class FullCheck:
                 m.geom_pos[g], m.geom_size[g], m.geom_rgba[g, 3] = SLOT_PARK, [0.01, 0.01, 0.01], 0.0
             m.geom_rbound[g] = float(np.linalg.norm(m.geom_size[g]))
         self.objects = list(objects)
+        self.chk.extra_boxes = []                                   # the unknown objects as occluders of the ray test: a box from each outline and height range
+        for o in self.objects:
+            xy = np.asarray(o["outline"], float)
+            z0, z1 = o["height_range"]
+            lo, hi = xy.min(axis=0), xy.max(axis=0)
+            self.chk.extra_boxes.append({"kind": "box", "centre": np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (z0 + z1) / 2]),
+                                         "R": np.eye(3), "half": np.array([(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (z1 - z0) / 2])})
 
     def _key(self, stance, points, objects, approach_bin):
         h = hashlib.sha256()
@@ -689,14 +721,15 @@ class FullCheck:
         sfl.append(self.failures_path, rec)
 
     # ------------------------------------------------------------------ the check
-    def check(self, stance, points, objects=(), source_data=None, approach_bin=None, use_cache=True, all_angles=False, only=None, seed=None, rng_state=None):
+    def check(self, stance, points, objects=(), world=None, robot_q=None, approach_bin=None, use_cache=True, all_angles=False, only=None, seed=None, rng_state=None):
         """The full check of a stance candidate.
 
         Args:
             stance (tuple): (x, y, heading, pedestal command): the middle pedestal height of the candidate.
             points (list of dict): The task points (task_points()).
             objects (list of dict): The unknown objects on the table (see the module docstring). Defaults to none.
-            source_data (mujoco.MjData or None): A running simulation's data, read for the object poses (never changed). Defaults to None: the check's own scene.
+            world (WorldModel or None): The world model: the base pose and the object poses of the scene to check (the scene is built from it with robot_q, see sync). Defaults to None: the check's own scene.
+            robot_q (dict or None): {qpos address: sensed angle} of the robot's own joints (src/robot_sensors.joint_angles). Used only with world. Defaults to None (the home joints of the scene file).
             approach_bin (int or None): A required approach direction for every point that has none of its own. Defaults to None.
             use_cache (bool): Reuse the answer if nothing it depends on has changed. Defaults to True.
             all_angles (bool): Part of the cache key (the caller's choice of the angles). Defaults to False.
@@ -713,8 +746,9 @@ class FullCheck:
         """
         t_all = time.perf_counter()
         points_all = points                  # the caller's points, all of them (the place points are split off below; the log keeps the whole list)
-        if source_data is not None:
-            self.sync(source_data)
+        if world is None:
+            world, robot_q = self._scene_world()          # M425: no world given: this check's own scene, through the world model (stand-in truth)
+        self.sync(world, robot_q or {})
         self.set_objects(list(objects))
         key = self._key(stance, points, objects, (approach_bin, all_angles))
         if only is None and use_cache and key in self.cache:

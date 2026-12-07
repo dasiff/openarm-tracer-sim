@@ -54,6 +54,19 @@ def full_state(model, data):
     return s.tobytes()
 
 
+def world_and_q(run):
+    """The world model (base pose, objects, loose furniture: the ground-truth source) and the sensed robot joints of a running simulation.
+    The full check is given these, never the running simulation itself (four-doors rule)."""
+    from src.robot_sensors import joint_angles
+    from src.scratch_state import robot_joint_addresses
+    from src.world_model import SimGroundTruthSource, WorldModel
+    mujoco.mj_forward(run.model, run.data)                  # the world model reads the sites: the kinematics must be current
+    w = WorldModel([SimGroundTruthSource(run.model, run.data, TASK_CFG)])
+    w.refresh(run.data.time)
+    addr = list(robot_joint_addresses(run.model).keys())
+    return w, dict(zip(addr, joint_angles(run.data, addr)))
+
+
 def main():
     A = (TASK_CFG["staging_xy"][0], TASK_CFG["staging_xy"][1], math.radians(-90.0), TASK_CFG["pedestal_q"])
     maps = SFM.load_maps(str(PROJECT_ROOT / "data" / "reach_map"))
@@ -115,22 +128,24 @@ def main():
     for _ in range(150):
         mujoco.mj_step(run.model, run.data)
     before = full_state(run.model, run.data)
-    r1 = fc.check(A, pts, source_data=run.data, use_cache=False)
+    w1, q1 = world_and_q(run)
+    r1 = fc.check(A, pts, world=w1, robot_q=q1, use_cache=False)
     after = full_state(run.model, run.data)
     check("the running simulation's state is bit-identical before and after a check that read it", before == after and r1["ok"], f"{len(before)} bytes; check ok {r1['ok']}")
     check("memory use reported", True, f"peak resident set of this process {rss():.0f} MB (the check's simulation with its renderers and arm collision checkers, a second running simulation, the reach maps)")
 
     print("\n2. the remembered answer")
     t0 = time.perf_counter()
-    r2 = fc.check(A, pts, source_data=run.data)
+    r2 = fc.check(A, pts, world=w1, robot_q=q1)
     check("the same check again (the running simulation's objects unchanged) is answered from the memory", r2["cached"] and r2["ok"] == r1["ok"] and time.perf_counter() - t0 < 0.5, f"{time.perf_counter() - t0:.3f} s")
     run.data.qpos[fc.model.joint("task_beaker_free").qposadr[0] + 1] += 0.01
-    r3 = fc.check(A, pts, source_data=run.data)
+    w3, q3 = world_and_q(run)
+    r3 = fc.check(A, pts, world=w3, robot_q=q3)
     check("a moved beaker is rechecked, not answered from the memory", not r3["cached"] and r3["key"] != r2["key"])
     fc2_cfg = {**FULLCHECK_CFG, "ik_flip_rad": 0.9}
     old = fc.cfg
     fc.cfg = fc2_cfg
-    r4 = fc.check(A, pts, source_data=None)
+    r4 = fc.check(A, pts)
     fc.cfg = old
     check("a changed setting is rechecked", not r4["cached"] and r4["key"] != r2["key"])
     run.data.qpos[fc.model.joint("task_beaker_free").qposadr[0] + 1] -= 0.01
@@ -140,7 +155,7 @@ def main():
     del run
     gc.collect()
     near_arms = {"id": "u0", "outline": [[0.96, 0.78], [1.04, 0.78], [1.04, 0.86], [0.96, 0.86]], "height_range": (0.96, 1.10)}      # on the bench in front of the beaker, near the arms at home
-    ro = fc.check(A, pts, objects=[near_arms], source_data=None)
+    ro = fc.check(A, pts, objects=[near_arms])
     check("an object near the arms at home is not answered from the memory and fails the zombie pose clearance (R2i)", not ro["cached"] and ro["key"] != rA["key"] and not ro["ok"] and "home_clearance" in ro["failed"]
           and "fc_slot" in ro["reason"], ro["reason"][:150])
     blocker = {"id": "u1", "outline": [[0.97, 0.74], [1.03, 0.74], [1.03, 0.78], [0.97, 0.78]], "height_range": (0.96, 1.10)}      # in the hand's way to the beaker
@@ -189,7 +204,7 @@ def main():
     check("control: with the box's collision switched off the same points pass (the box is the cause)", all(r["ok"] for r in off.values()), f"{ {k: r['failed'] for k, r in off.items()} }")
     r_c = fc.check(A, pt(box_c), use_cache=False)
     check("a pad point exactly at the box's centre passes (the open fingers straddle the 25 mm box: no arm part is inside it)", r_c["ok"], f"{r_c['failed']}")
-    rr = fc.check(A, pts, objects=[], source_data=None)
+    rr = fc.check(A, pts, objects=[])
     check("with the objects removed again the answer is the first one (memory)", rr["cached"] and rr["ok"])
 
     print("\n5. the IK path check")

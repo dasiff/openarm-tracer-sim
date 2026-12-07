@@ -22,6 +22,7 @@ the same as the measure rule's, so the logs read the same.
 
 import numpy as np
 
+from src import robot_sensors as rs
 from src import held_mass_ramp as hmr
 from src.task_config import MINK_CFG, PICK_PLACE_CFG, SAG_LAYER_CFG
 
@@ -41,7 +42,7 @@ def correct(self, q_src, data, t, nominal_dt):
         self.guard_count += 1
         return q_src.copy() if self.last_cmd is None else self.last_cmd.copy()
     self.t_last = t
-    q_meas = np.asarray(data.qpos[self.arm.qadr], float)
+    q_meas = rs.joint_angles(data, self.arm.qadr)
     J = self._jacobian(data)
     # 1: the expected joints (motor filter of the reference)
     if getattr(self, "expected_reset", True) or self.expected is None:

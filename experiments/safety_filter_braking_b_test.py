@@ -341,7 +341,8 @@ check("bridge override: nothing to do before the bridge has a command", force_to
 # the plug-in passes the request on, once
 def pst(s, reason=""):
     return SimpleNamespace(status=s, hold_reason=reason, rounds=0, worst_gap=float("nan"), worst_shortfall=0.0, fraction=float("nan"),
-                           worst_pair=None, methods=(), pairs_pushed=0, pairs_skipped=0, pairs_shortened=0, solver_calls=0)
+                           worst_pair=None, methods=(), pairs_pushed=0, pairs_skipped=0, pairs_shortened=0, solver_calls=0,
+                           checked_pair=None, checked_gap=float("nan"), branch_side="", branch_joint=-1, branch_jump=float("nan"))   # the recording-only fields (commit 6f2ae1e; test double updated as in 77ebb3e, task aa62 follow-up Part 2)
 
 
 lay = BrakingLayer(fake_tool)

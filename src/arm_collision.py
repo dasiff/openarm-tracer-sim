@@ -17,7 +17,7 @@ import math
 import mujoco
 import numpy as np
 
-from src import robot_specs
+from src import robot_specs, scratch_state
 from src.robot_helpers import arm_ids
 
 
@@ -111,10 +111,5 @@ class ArmCollisionChecker:
         for n, q in enumerate(Q):
             d.qpos[self.qadr] = q
             mujoco.mj_kinematics(m, d)
-            mujoco.mj_collision(m, d)
-            nc = d.ncon
-            if nc:
-                g1, g2 = d.contact.geom1[:nc], d.contact.geom2[:nc]
-                hit = act[g1] & act[g2] & (mov[g1] | mov[g2]) & (d.contact.dist[:nc] < self.margin)
-                out[n] = bool(hit.any())
+            out[n] = scratch_state.scratch_collision_hit(m, d, act, mov, self.margin)     # the scratch door (task aa62 Part 5): the checker's own copy, not the live state
         return out

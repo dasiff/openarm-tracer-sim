@@ -15,6 +15,8 @@ import math
 
 import mujoco
 
+from src import command_channel
+
 
 def find_base_dof(model):
     """Finds the first free joint of the model, which is the Tracer base.
@@ -34,17 +36,17 @@ def find_base_dof(model):
 def base_yaw(data):
     """Computes the heading of the base from the free joint's orientation quaternion.
 
+    For displays and logs only: the runtime gets the heading from the world model's base pose (src/world_model.robot_base_pose).
+    STAND-IN: exact sim truth until perception/localizer exists.
+
     Args:
-        data (mujoco.MjData): Simulation state. The quaternion is read from `data.qpos[3:7]` (order w, x, y, z), so the base free joint must
-            be the first joint of the model.
+        data (mujoco.MjData): Simulation state. The base free joint must be the first joint of the model.
 
     Returns:
         float: Yaw angle about the world z axis, in radians, in the range -pi to pi.
     """
-    qw, qx, qy, qz = data.qpos[3:7]
-    return math.atan2(
-        2.0 * (qw * qz + qx * qy),
-        1.0 - 2.0 * (qy * qy + qz * qz))
+    from src.world_model import robot_base_pose
+    return robot_base_pose(None, data).yaw
 
 
 def twist_to_world_velocity(yaw, lin_vel, ang_vel):
@@ -79,9 +81,4 @@ def apply_base_velocity(data, base_dof, base_vx, base_vy, base_wz):
         base_vy (float): World-frame y velocity in metres per second.
         base_wz (float): Yaw rate about the world z axis in radians per second.
     """
-    data.qvel[base_dof + 0] = base_vx
-    data.qvel[base_dof + 1] = base_vy
-    # qvel[base_dof + 2] (Z) left to physics
-    data.qvel[base_dof + 3] = 0.0  # no roll
-    data.qvel[base_dof + 4] = 0.0  # no pitch
-    data.qvel[base_dof + 5] = base_wz
+    command_channel.set_base_velocity(data, base_dof, base_vx, base_vy, base_wz)     # the one command channel (task aa62 Part 3)

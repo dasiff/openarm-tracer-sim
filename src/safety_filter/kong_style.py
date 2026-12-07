@@ -312,10 +312,14 @@ def step(res, raw, last, state, world_objects=(), held=None):
         pushed_any = st.pairs_pushed > 0
         st.rounds = sweeps
         reason = res._checks(t, q, targets)
+        if reason not in ("NOT_FINITE", "BRANCH_GUARD"):      # Part 1 (recording only): the gap at the checked pose (the shape check has placed q)
+            st.checked_pair, st.checked_gap = _checked_gap(t, q, key0)
         if reason:
             raise R._Hold(reason)
     except R._Hold as h:
         st.status, st.hold_reason = R.HOLD, h.reason
+        if h.reason == "BRANCH_GUARD" and getattr(res, "_branch_info", None) is not None:
+            st.branch_side, st.branch_joint, st.branch_jump = res._branch_info
         st.methods = tuple(dict.fromkeys(cats + methods))
         res._update_active(t, last)
         return last.copy(), st
@@ -324,6 +328,14 @@ def step(res, raw, last, state, world_objects=(), held=None):
     st.status = R.KONG_PUSH if pushed_any else R.STEP_SHORTENED if R.STEP_SHORTENED in methods else R.PASS
     res._update_active(t, q)
     return q, st
+
+
+def _checked_gap(t, q, key0):
+    """Recording only (Part 1, task aa62 follow-up): the pair that needs action at the checked pose q, and its gap there. The first pair (key0)
+    when no pair needs action. Reads the cached poses and gaps of the shape check, so it changes no decision."""
+    w = t.worst(q)
+    key = w[0] if w is not None else key0
+    return key, float(t.gap(q, key))
 
 
 def _convert(res, t, q, side, S, E2, W2, H2, r_cmd):

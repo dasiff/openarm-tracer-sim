@@ -13,6 +13,13 @@ Checks: the planner's plan fits the schema and has a navigation, a pick and a pl
 objects are the beaker and the hotplate; the log has the two calls with their prompts and replies and no key; the recording replays bit-identically.
 """
 
+import sys
+
+SHELVED = "SHELVED Dec 3: Gemini free plan too unreliable; revisit with a paid plan or local model"
+if __name__ == "__main__":
+    print(f"SKIPPED: {SHELVED}")                      # shelved by David, Dec 3: the test skips (exit 0) until a paid plan or a local model; the file stays
+    sys.exit(0)
+
 import argparse
 import gc
 import json

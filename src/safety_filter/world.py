@@ -80,15 +80,20 @@ class LabMapSource:
         return list(self._objects)
 
 
-def catalog_object(entry_id, position, axis=None):
-    """A world object for a catalog type at a bottom-centre position (the way the world model keeps entries)."""
+def catalog_object(entry_id, position, axis=None, quat=None):
+    """A world object for a catalog type at a bottom-centre position (the way the world model keeps entries).
+
+    quat (w, x, y, z), optional: the object's orientation from the world model. Given, the shape's centre is offset along the object's own axis
+    and the shape is rotated to match (task aa62 Part 1: the held beaker tilts in the hand, and an upright cylinder missed it by 6 to 8 mm).
+    Not given: upright, as before."""
     spec = OBJECT_CATALOG.get(entry_id)
     if spec is None:
         raise KeyError(f"no catalog entry for {entry_id!r}")
+    R = np.eye(3) if quat is None else _rot9(quat).reshape(3, 3)
     if spec.get("entry_at_top"):                      # the entry's position is the centre of the top face: the shape centre is one half height below it
-        centre = np.asarray(position, float) - np.array([0.0, 0.0, spec["half_m"][2]])
+        centre = np.asarray(position, float) - R @ np.array([0.0, 0.0, spec["half_m"][2]])
     else:
-        centre = np.asarray(position, float) + np.array([0.0, 0.0, spec["centre_above_bottom_m"]])
+        centre = np.asarray(position, float) + R @ np.array([0.0, 0.0, spec["centre_above_bottom_m"]])
     if spec["shape"] == "capsule":
         size = (spec["radius_m"], spec["half_height_m"] - spec["radius_m"])   # the segment half length: the cylinder's half height less the radius (see OBJECT_CATALOG)
     elif spec["shape"] == "cylinder":
@@ -96,7 +101,7 @@ def catalog_object(entry_id, position, axis=None):
     else:
         size = tuple(spec["half_m"])
     return WorldObject(id=entry_id, shape=spec["shape"], size=tuple(size), centre=tuple(centre),
-                       rot=tuple(np.eye(3).ravel()), graspable=spec["graspable"], round=spec["round"],
+                       rot=tuple(R.ravel()), graspable=spec["graspable"], round=spec["round"],
                        allowed_contact=bool(spec.get("allowed_contact", False)), work_surface=bool(spec.get("work_surface", False)))
 
 
@@ -113,6 +118,19 @@ class WorldModelAdapter:
     def objects(self):
         out = []
         for e in self.world_model.entries():           # objects, and the catalog's fixtures (the hotplate is a fixture entry of the world model)
+            if e.kind == "furniture":                  # M426 (task aa62, Part 3): loose furniture is a world object too, with no exemption: a box from its outline (xy) and height range (z), the same shape rule as the ray test's loose furniture and the full check's unknown objects
+                geo = (getattr(e, "properties", None) or {}).get("geometry")     # aa62 follow-up (decision of David, Dec 6): the world model stores the enclosing box; read it as is (the same numbers as the outline below)
+                if geo is not None:
+                    out.append(WorldObject(id=e.id, shape="box", size=tuple(geo["half"]), centre=tuple(geo["centre"]), rot=tuple(geo["rot"])))
+                    continue
+                if e.outline is None or e.height_range is None:
+                    continue
+                xy = np.asarray(e.outline, float)
+                z0, z1 = float(e.height_range[0]), float(e.height_range[1])
+                lo, hi = xy.min(axis=0), xy.max(axis=0)
+                out.append(WorldObject(id=e.id, shape="box", size=(float((hi[0] - lo[0]) / 2), float((hi[1] - lo[1]) / 2), float((z1 - z0) / 2)),
+                                       centre=(float((lo[0] + hi[0]) / 2), float((lo[1] + hi[1]) / 2), float((z0 + z1) / 2)), rot=(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)))
+                continue
             if e.kind not in ("object", "fixture"):
                 continue
             fg = (getattr(e, "properties", None) or {}).get("filter_geometry")   # task 4d5f item 2 (M385): a scene object carries its own geometry (a test's post): no catalog entry needed; entries without properties (test fakes) have none
@@ -123,7 +141,8 @@ class WorldModelAdapter:
                 if e.kind == "object":
                     self.skipped.append(e.id)
                 continue
-            out.append(catalog_object(e.id, e.position))
+            quat = (getattr(e, "properties", None) or {}).get("quat")      # task aa62 Part 1: the world model's orientation (w, x, y, z), when it holds one
+            out.append(catalog_object(e.id, e.position, quat=None if quat is None else tuple(quat)))
         return out
 
 

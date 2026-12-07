@@ -174,8 +174,13 @@ def main(args):
         v = wm.obstacle_version
         wm.refresh()
         bo = np.asarray(wm.get("bench").outline)
-        check("the world model's obstacle list holds the bench, outline x +-2.2, y +-0.8, from the floor to the top; refreshing again does not change the version",
-              [e.id for e in obs] == ["bench"] and np.allclose(sorted(set(np.round(np.abs(bo).ravel(), 3))), [0.8, 2.2], atol=0.01) and wm.get("bench").height_range[0] == 0.0 and wm.obstacle_version == v, f"{[e.id for e in obs]} {bo.round(2).tolist()}")
+        from src.fixture_map import fixtures
+        fx = fixtures()
+        ext_map = np.abs(fx.centre("bench_top")[:2]) + fx.half("bench_top")[:2]           # the lab map's bench top: its xy half extent (x 2.2, y 0.8)
+        loose = {"rolling_cart", "lab_stool", "microscope", "balance_scale", "test_tube_rack", "erlenmeyer_flask", "graduated_cylinder", "bunsen_burner", "waste_bin", "fire_extinguisher"}
+        check("the world model's obstacle list holds the bench (outline matches the lab map's bench top, x +-2.2, y +-0.8; from the floor to the map's top) and the ten loose furniture entries (M426); refreshing again does not change the version",
+              {e.id for e in obs} == {"bench"} | loose and np.allclose(np.abs(bo).max(axis=0), ext_map, atol=0.01) and abs(wm.get("bench").height_range[0]) < 1e-9
+              and abs(wm.get("bench").height_range[1] - fx.top_z("bench_top")) < 1e-6 and wm.obstacle_version == v, f"{sorted(e.id for e in obs)} {bo.round(2).tolist()}")
         from src.nav_footprint import obstacles_from_model
         mo = obstacles_from_model(sim.model, sim.data)
         xs = np.concatenate([np.asarray(o["outline"])[:, 0] for o in mo]); ys = np.concatenate([np.asarray(o["outline"])[:, 1] for o in mo])
@@ -185,6 +190,22 @@ def main(args):
         grid, fine = build(mo, foot=fp["polygon"], h_top=fp["h_top"], bounds=bounds)
         r = plan_route(grid, fine, sp, ap)
         check("the bench approach with the real footprint and the model's own obstacles: found, verified, ends within 1 cm and 1 degree", r["ok"] and ends_ok(r, ap), f"{r['reason']} length {r['length']:.2f} m, smoothed {r['smoothed']}, lead-in {r['lead_in_m']}, lead-out {r['lead_out_m']}, max curvature {r['max_curvature']:.2f}")
+        from scipy.spatial import ConvexHull
+        map_obs = []                                                                       # the lab map's 23 fixed fixtures as outlines (the hull of each box's corners) and z spans: the no-peeking source
+        for n in fx.names():
+            c, h, R = fx.centre(n), fx.half(n), fx.rot(n)
+            cs = np.array([c + R @ (np.array([a, b, k]) * h) for a in (-1, 1) for b in (-1, 1) for k in (-1, 1)])
+            zext = float(np.sum(np.abs(R[2, :]) * h))
+            map_obs.append({"id": n, "outline": cs[ConvexHull(cs[:, :2]).vertices, :2], "height_range": (float(c[2] - zext), float(c[2] + zext)), "found": "map"})
+        mxs = np.concatenate([np.asarray(o["outline"])[:, 0] for o in map_obs]); mys = np.concatenate([np.asarray(o["outline"])[:, 1] for o in map_obs])
+        mb = (math.floor(mxs.min()) - 0.5, math.ceil(mxs.max()) + 0.5, math.floor(mys.min()) - 0.5, math.ceil(mys.max()) + 0.5)
+        grid, fine = build(map_obs, foot=fp["polygon"], h_top=fp["h_top"], bounds=mb)
+        r = plan_route(grid, fine, (-3.5, 0.0, 0.0), (3.5, 0.0, 0.0))                       # the straight line from the west to the east end crosses the bench (x -2.2..2.2, y -0.8..0.8)
+        s = r["samples"] if r["ok"] else np.zeros((1, 5))
+        inside = (np.abs(s[:, 0]) < 2.2) & (np.abs(s[:, 1]) < 0.8)
+        gap = np.hypot(np.maximum(np.abs(s[:, 0]) - 2.2, 0.0), np.maximum(np.abs(s[:, 1]) - 0.8, 0.0))
+        check("a route from x -3.5 to x +3.5 (the straight line crosses the bench) with the lab map's fixtures as obstacles: found, and it goes around the bench (no sample inside its outline, the closest sample more than the inscribed radius away, the path north of it at x 0)",
+              r["ok"] and not inside.any() and float(gap.min()) > fp["r_in"] and float(s[np.argmin(np.abs(s[:, 0])), 1]) > 0.8, f"{r['reason']} inside {int(inside.sum())} closest {float(gap.min()) if r['ok'] else float('nan'):.2f} m, y at x=0 {float(s[np.argmin(np.abs(s[:, 0])), 1]) if r['ok'] else float('nan'):.2f} m")
     print(f"\n{sum(results)}/{len(results)} checks passed")
     return all(results)
 

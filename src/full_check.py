@@ -45,7 +45,7 @@ from src.scratch_state import scratch_state
 from src.stance_checks import StanceChecks
 from src.stance_finder import robot_geometry
 from src.task_beaker_hotplate import bench_top_z, load_task
-from src.robot_specs import EAGLE_MOUNT
+from src.robot_specs import HEAD_CFG
 from src.task_points import task_points  # noqa: F401  (moved to src/task_points.py; kept importable from here)
 from src import stance_failure_log as sfl
 from src.task_config import BEAKER_CFG, FULLCHECK_CFG, PICK_PLACE_CFG, STAGING_CFG, STANCE_LOG_CFG, STANCE_REQUIREMENTS, TASK_CFG
@@ -396,7 +396,7 @@ class FullCheck:
             h.update(np.round(np.asarray(pt["p"], float), 6).tobytes() + repr((pt.get("bin"), pt.get("path"), pt.get("arm"), pt.get("pose"), pt.get("pivot"))).encode())
         for o in objects:
             h.update(np.round(np.asarray(o["outline"], float), 6).tobytes() + np.round(np.asarray(o["height_range"], float), 6).tobytes() + str(o.get("id")).encode())
-        h.update(repr(approach_bin).encode() + repr(sorted(self.cfg.items(), key=lambda kv: kv[0])).encode() + repr(sorted(STANCE_REQUIREMENTS.items())).encode() + repr(sorted(EAGLE_MOUNT.items())).encode())      # the camera's mount is part of the answer (it sets the view)
+        h.update(repr(approach_bin).encode() + repr(sorted(self.cfg.items(), key=lambda kv: kv[0])).encode() + repr(sorted(STANCE_REQUIREMENTS.items())).encode() + repr(sorted(HEAD_CFG.items())).encode())      # the head's bracket and pivot are part of the answer (they set the view)
         h.update(np.round(self.chk.q_scene[self._beaker_free:self._beaker_free + 7], 6).tobytes())                    # the beaker's pose
         hp = self.model.body("task_hotplate").id
         h.update(np.round(self.model.body_pos[hp], 6).tobytes())

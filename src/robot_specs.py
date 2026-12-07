@@ -14,8 +14,8 @@ Contents and readers:
     BASE_CONTACT_SPECS: the six low-friction floor contact spheres of the base, added by src/base_contacts.py.
     BATTERY_SPECS: the battery pack (Anker SOLIX C800) strapped to the Tracer deck, a box with mass and collisions, added by
         src/battery.py. PLACEHOLDER: the mount is unconfirmed.
-    EAGLE_BODY_SPECS, EAGLE_MOUNT, EAGLE_FOVY_DEG, EAGLE_RESOLUTION: the eagle camera, fixed to the torso (no neck, M153): its body and collision box (Orbbec Gemini 335 stand-in, M158),
-        its placeholder mount from the search (M166) and the colour sensor's optics; added by src/cameras.add_eagle_body.
+    EAGLE_BODY_SPECS, HEAD_CFG, EAGLE_FOVY_DEG, EAGLE_RESOLUTION: the eagle camera, fixed to the torso (no neck, M153): its body and collision box (Orbbec Gemini 335 stand-in, M158),
+        the colour sensor's optics; added by src/cameras.add_eagle_body on the tilt link of the head (HEAD_CFG, row M436).
     ARM_ACTUATOR_SPECS: per-joint motor, armature, gains and torque limits of the arms, the finger actuator gains and the gravity
         compensation bodies, read by src/arm_actuators.py and legacy/controller.py. The gains are PLACEHOLDERS.
     FACE_CFG: the visual-only face on the eagle camera's body (src/face.py).
@@ -197,16 +197,41 @@ EAGLE_BODY_SPECS = {
     "size": (0.015, 0.045, 0.0125),    # m: half sizes of the collision box along the body's x (forward: depth 30 mm), y (sideways: width 90 mm) and z (up: height 25 mm) [row M158]
     "mass": 0.097,                     # kg: 97 g [row M158]
 }
-# PLACEHOLDER mount until the hardware team decides (David, 2026-10-22, M161): chosen by the search of experiments/camera_mount_search.py (design plan 14.1). The pose of the body's centre in the torso link's
-# frame (x forward, y left, z up; the torso link's axes are parallel to the base's) and its tilt: pitch_deg is how far the optical axis points below the horizontal; facing straight forward, no roll.
-EAGLE_MOUNT = {
-    "parent": "openarm_body_link0",    # the torso link (it rides with the pedestal) [row M161]
-    # Chosen 2026-10-22 by experiments/camera_mount_search.py (280 candidates, 35 pass everything): the camera body's centre is 4 cm in front of where the old neck stood, 13 cm above the torso top
-    # (0.773 m up in that frame) and the camera looks 50 degrees below the horizontal, straight forward, no roll. Smallest margin of the hands, the beaker and the hotplate: 24.3 % of the image
-    # (10 % needed); the beaker 0 % hidden, the hotplate 5.6 % (20 % allowed); the camera box more than 50 mm from everything. The height is the top of the search range (+12 cm; each
-    # 4 cm more would gain about 2 % of margin). A placeholder, in plain words: "a small camera on a short mast on top of the torso, looking down at the bench".
-    "pos": (0.03, 0.0, 0.9055),        # m: where the camera body's centre is, in the torso link's frame (x forward, y left, z up) [row M166 PENDING David: placeholder from the search]
-    "pitch_deg": 50.0,                 # degrees below the horizontal [row M166 PENDING David: placeholder from the search]
+# THE TORSO CAMERA ON A BRACKET WITH A PAN-TILT HEAD (David, 2026-12-07). PROVISIONAL: sim only until the hardware team confirms the design.
+# It replaces the fixed mount EAGLE_MOUNT (row M166). Frames: the torso link openarm_body_link0 (x forward, y left, z up; parallel to the base's axes).
+# The bracket is rigid on the torso (it rides with the pedestal). The head is a pan joint (vertical axis) then a tilt joint (horizontal axis);
+# both axes pass through the camera's optical centre (the pivot), so neither motion moves the camera's position, only its direction.
+# Every number below is a placeholder for the hardware, in plain words where it is given.
+HEAD_CFG = {
+    "parent": "openarm_body_link0",    # the torso link the bracket is fixed to [row M436]
+    "pivot_pos": (-0.16004, 0.0, 0.99363),  # m: the optical centre, where the pan and the tilt axes cross, in the torso frame. It is the old camera's optical centre (0.03996, 0, 0.89363) moved 0.20 m toward the rear and 0.10 m up. The old optical centre is kept in the decisions log. [row M436]
+    "pan_range_deg": (-90.0, 90.0),    # deg: pan limits. 0 = facing straight forward; positive turns the camera left (about the up axis). [row M437]
+    "tilt_range_deg": (-10.0, 65.0),   # deg: tilt limits. Positive = down. -10 = 10 degrees above level, 65 = 65 degrees below level. [row M437]
+    "home_pan_deg": 0.0,               # deg: the working ("home") pan: straight forward. [row M438]
+    "home_tilt_deg": 50.0,             # deg: the working ("home") tilt: 50 degrees below level, the camera's pitch today. [row M438]
+    "speed_limit_deg_s": 60.0,         # deg/s: the highest speed of a commanded head move, both joints (the move is a minimum-jerk curve with this peak). [row M439]
+    "servo_kp": 100.0,                 # N m per rad: the position servo's stiffness (how hard it pulls toward its target). Placeholder for a smart servo. [row M440]
+    "servo_kv": 2.0,                   # N m s per rad: the servo's damping (resists speed). Placeholder. [row M440]
+    "servo_force_limit_nm": 3.0,       # N m: the most torque each servo can give. Placeholder. [row M440]
+    "encoder_counts_per_turn": 4096,   # counts: the joint sensor's resolution, 4096 per full turn (about 0.088 degrees per count), like a typical smart servo. The robot code reads joints only through this. [row M441]
+    "encoder_noise_deg": 0.0,          # deg: standard deviation of Gaussian noise on each joint reading. 0 = no noise (the default). [row M441]
+    "mass_kg": {                       # kg: the head's masses, total 0.80 kg (placeholder). The camera's own 0.097 kg is in EAGLE_BODY_SPECS.
+        "bracket": 0.40,               # kg: the bracket on the torso (its plate 0.15 kg and its upright 0.25 kg)
+        "pan_servo": 0.12,             # kg: the pan servo, in the pan link
+        "pan_yoke": 0.063,             # kg: the arm that carries the tilt axle, in the pan link
+        "tilt_servo": 0.12,            # kg: the tilt servo, in the tilt link
+        "camera": 0.097,               # kg: the camera body (EAGLE_BODY_SPECS), in the tilt link
+    },                                 # [row M442]
+    # The bracket's and the head's box geoms (half sizes in m, centres in the torso frame); PLACEHOLDER shapes, visible in the viewer, with collision.
+    "bracket_boxes": (                 # (name, centre, half sizes, mass kg)
+        ("head_bracket_plate", (-0.05, 0.0, 0.768), (0.05, 0.035, 0.010), 0.15),     # the plate sits on the torso's top (z 0.758 m) at its rear half
+        ("head_bracket_upright", (-0.15, 0.0, 0.861), (0.015, 0.02, 0.083), 0.25),   # the upright carries the pan housing to the pivot
+    ),
+    "head_boxes": (                    # the pan link and the tilt link, in each link's frame; the boxes are placeholders
+        ("head_pan_servo", "pan", (0.0, 0.0, -0.03), (0.025, 0.02, 0.02), 0.12),
+        ("head_pan_yoke", "pan", (0.0, 0.052, 0.0), (0.02, 0.004, 0.03), 0.063),
+        ("head_tilt_servo", "tilt", (-0.047, 0.0, 0.0), (0.015, 0.02, 0.02), 0.12),
+    ),
 }
 
 # The simulated lidar (navigation stage 1; design plan 13.1). David confirmed on 2026-11-25 that the robot has a lidar (row M336); its model, mount, 2D or 3D,
@@ -231,7 +256,7 @@ LOCALIZATION_MAP_SPECS = {
 }
 
 # All camera poses are PLACEHOLDERS until mounting info arrives.
-# - The eagle cam is confirmed robot mounted, fixed (no neck); its mount is EAGLE_MOUNT (placeholder).
+# - The eagle cam is robot mounted on the head's tilt link (no neck; HEAD_CFG, row M436; PROVISIONAL).
 # - pos / look_at / up are in the parent body's frame.
 # - The hand frame has the gripper along +Z (TCP at 0.08) and fingers along Y,
 #   so the wrist cam sits off to +X and set back so the fingertips are in view.
@@ -239,7 +264,7 @@ CAMERA_SPECS = [  # the three policy cameras (eagle, left and right wrist): moun
     {
         "name": "eagle_cam",
         # The eagle camera is FIXED to the torso (design plan 14, M153): the colour sensor of the Orbbec Gemini 335 stand-in (M158) on the front face of its body (EAGLE_BODY_SPECS,
-        # fixed to openarm_body_link0 at EAGLE_MOUNT). pos / look_at / up are in the camera body's frame (x forward, y left, z up): 0.5 mm in front of the body's front face, looking straight
+        # on the head's tilt link, its optical centre on the pan and tilt axes, HEAD_CFG). pos / look_at / up are in the camera body's frame (x forward, y left, z up): 0.5 mm in front of the body's front face, looking straight
         # forward, level. The colour field of view is 86 x 55 degrees (16:9): 55 degrees vertical, rendered 640 x 360.
         "parent": "eagle_cam_body",
         "pos": [EAGLE_BODY_SPECS["size"][0] + 0.0005, 0.0, 0.0],

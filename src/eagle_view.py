@@ -15,26 +15,30 @@ import math
 import mujoco
 import numpy as np
 
+from src.head import camera_state
 from src.task_config import STANCE_REQUIREMENTS
 
 NEAR_DEPTH = 0.05      # m: points closer to the camera than this count as not visible
 
 
-def view_margins(model, data, points, camera="eagle_cam"):
+def view_margins(model, data, points, camera="eagle_cam", readings=None):
     """The margin of each point in the camera's image.
+
+    The camera's pose comes from the head's encoder readings through the robot model (src/head.py camera_state), not from the simulator.
 
     Args:
         model (mujoco.MjModel): The model.
-        data (mujoco.MjData): Its data with the camera's pose up to date (mujoco.mj_forward).
+        data (mujoco.MjData): The robot's state (the base and pedestal poses; mj_forward done).
         points (dict or array-like): {name: world (x, y, z)} or a sequence of points (named "p0", "p1", ...).
         camera (str): The camera. Defaults to "eagle_cam".
+        readings (array-like or None): The head's (pan, tilt) readings in rad. None reads them from `data` (src/head.py read_encoders).
 
     Returns:
         dict: {point name: margin}: the distance to the nearest image edge as a fraction of the image width or height (0.5 at the centre, 0 on an edge, negative outside, -1 for a point closer than
         NEAR_DEPTH to the camera or behind it).
     """
     c = model.camera(camera).id
-    pos, R = data.cam_xpos[c].copy(), data.cam_xmat[c].reshape(3, 3)
+    pos, R = camera_state(model, data, readings)
     W, H = [float(v) for v in model.cam_resolution[c]]
     names = list(points) if isinstance(points, dict) else [f"p{i}" for i in range(len(points))]
     P = np.array([points[n] for n in names] if isinstance(points, dict) else points, float).reshape(-1, 3)
@@ -47,11 +51,11 @@ def view_margins(model, data, points, camera="eagle_cam"):
     return {n: float(m[i]) for i, n in enumerate(names)}
 
 
-def in_view(model, data, points, margin=STANCE_REQUIREMENTS["view_min_margin"], camera="eagle_cam"):
+def in_view(model, data, points, margin=STANCE_REQUIREMENTS["view_min_margin"], camera="eagle_cam", readings=None):
     """Whether every point is inside the image with at least `margin` to every edge.
 
     Returns:
         tuple: (bool, dict): the verdict and view_margins' margins.
     """
-    mg = view_margins(model, data, points, camera)
+    mg = view_margins(model, data, points, camera, readings)
     return all(v >= margin - 1e-9 for v in mg.values()), mg

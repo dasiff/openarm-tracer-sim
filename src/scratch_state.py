@@ -219,10 +219,12 @@ def occlusion_inputs(model, d, world, camera="eagle_cam"):
                "fixtures": [occluders]}.
     """
     from src.robot_specs import CAMERA_SPECS
+    from src.head import camera_state
     cid = model.camera(camera).id
     spec = next(c for c in CAMERA_SPECS if c["name"] == camera)
     width, height = spec["resolution"]
-    cam = {"pos": np.array(d.cam_xpos[cid], float), "R": np.array(d.cam_xmat[cid], float).reshape(3, 3),
+    cam_pos, cam_R = camera_state(model, d)                       # the camera from the head's encoder readings through the model (src/head.py)
+    cam = {"pos": np.array(cam_pos, float), "R": np.array(cam_R, float),
            "fovy_deg": float(model.cam_fovy[cid]), "width": int(width), "height": int(height)}
     targets, objects = {}, {}
     for e in world.entries():

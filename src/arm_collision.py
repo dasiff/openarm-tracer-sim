@@ -69,7 +69,7 @@ class ArmCollisionChecker:
         names = [body_name(g) for g in range(m.ngeom)]
         is_moving = lambda n: n.startswith(f"openarm_{side}_") and not n.endswith("link0")
         is_static = lambda n: (n.startswith(f"openarm_{other}_") and not n.endswith("link0")) or n == "openarm_body_link0" or n == "eagle_cam_body" or n.startswith("pedestal_") \
-            or n == "battery" or n == "base_link"
+            or n == "battery" or n == "base_link" or n in ("head_bracket", "head_pan", "head_tilt")     # the head is held at its working pose during manipulation (src/head.py)
         self.moving = np.array([col[g] and is_moving(names[g]) for g in range(m.ngeom)])
         static = np.array([col[g] and is_static(names[g]) for g in range(m.ngeom)])
         if bench is not None:

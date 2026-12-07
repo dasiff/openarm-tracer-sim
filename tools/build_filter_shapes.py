@@ -18,7 +18,7 @@ Shapes (both arms separately, never mirrored):
   pedestal    boxes: the pedestal base and the pedestal top (box geoms, exact);
   torso       one vertical capsule around the torso mesh (the torso body frame, z up);
   eagle cam   box (exact, the eagle camera's body); battery box (exact).
-  Head and face: visual only, not included.
+  head        the bracket's and the pan and tilt links' boxes (exact; camera-head, src/head.py); the face is visual only, not included.
 
 Upper arm and forearm radii: the links move relative to their segment, so the radius is the maximum over
 the joint-limit corners of the joints involved (upper arm: joints 1-3; forearm: joints 4-6) plus random
@@ -330,6 +330,19 @@ def build_common(m, d, shapes):
                                 m.geom_size[g], [name], note="box geom, exact"))
 
 
+    # Torso camera's bracket and pan-tilt head (camera-head task, DECIDED 2026-12-07, PROVISIONAL; src/head.py, robot_specs.HEAD_CFG): exact boxes of
+    # their geoms. They are common robot shapes, so the arms keep the same margin from them as from the torso (touch.py: robot-robot). The head
+    # joints are not in the filter's state: the shapes sit at the working pose (the joints' reference), which the head holds during manipulation.
+    from src.robot_specs import HEAD_CFG
+    head_geoms = [(n, "head_bracket") for n, _c, _h, _m in HEAD_CFG["bracket_boxes"]]
+    head_geoms += [(n, "head_pan" if link == "pan" else "head_tilt") for n, link, _c, _h, _m in HEAD_CFG["head_boxes"]]
+    for gname, body_name in head_geoms:
+        g = geom_by_name(m, gname)
+        part = "head_bracket" if body_name == "head_bracket" else body_name
+        shapes.append(box_entry(gname, "common", part, body_name, m.geom_pos[g], m.geom_quat[g], m.geom_size[g], [gname],
+                                note="box geom, exact (camera-head: the bracket and the head at the working pose)"))
+
+
 SWEEP_FILE = ROOT / "data" / "safety_filter" / "never_close_sweep.json"
 
 
@@ -387,7 +400,7 @@ def build(out_path, counts=None, cache=None):
     doc = {
         "schema": 2,
         "robot_model": str(ROBOT_XML.relative_to(ROOT)),
-        "robot_model_includes": ["battery (src/battery.py)", "eagle camera body (src/cameras.py)"],
+        "robot_model_includes": ["battery (src/battery.py)", "eagle camera body and the head bracket, pan and tilt links (src/head.py)"],
         "fingerprint": fp,
         "build": {"tool": "tools/build_filter_shapes.py", "config": "src/safety_filter/config.py SHAPE_BUILD"},
         "link_fit": report,

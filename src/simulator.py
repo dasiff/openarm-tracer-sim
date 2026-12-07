@@ -14,7 +14,8 @@ from src import robot_specs
 from src.arm_actuators import add_arm_actuators
 from src.base_contacts import add_base_contacts
 from src.battery import add_battery
-from src.cameras import add_cameras, add_eagle_body, make_offscreen_big_enough
+from src.cameras import add_cameras, make_offscreen_big_enough
+from src.head import add_head
 from src.face import Face, add_face, is_enabled
 from src.pedestal import add_pedestal_lift
 
@@ -90,7 +91,7 @@ class RobotSimulator:
             add_battery(spec, robot_specs.BATTERY_SPECS if battery is True else battery)
         if pedestal_lift:
             add_pedestal_lift(spec, pedestal_lift)
-        add_eagle_body(spec, robot_specs.EAGLE_BODY_SPECS, robot_specs.EAGLE_MOUNT)
+        add_head(spec)                                        # the bracket, the pan and tilt links and the camera's body on the tilt link (src/head.py, HEAD_CFG)
         if cameras:
             add_cameras(spec, cameras)
         if is_enabled() if face is None else face:

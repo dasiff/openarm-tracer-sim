@@ -1,0 +1,250 @@
+"""The torso camera's bracket and pan-tilt head (camera-head task, David 2026-12-07). PROVISIONAL: sim only until the hardware team confirms.
+
+The camera ("eagle_cam") sits on the head's tilt link. The head is a rigid bracket on the torso (openarm_body_link0), a pan joint
+(vertical axis) and a tilt joint (horizontal axis). Both axes pass through the camera's optical centre (robot_specs.HEAD_CFG "pivot_pos"),
+so pan and tilt turn the camera but do not move its position. Each joint has a position servo (MuJoCo position actuator).
+
+Servo convention: the actuator's ctrl is the target as an OFFSET from the working ("home") pose, because the servo's bias carries the home
+angle. So ctrl 0 means the working pose. Anything that steps a model with no control loop (tests, scratch copies) therefore holds the head at
+the working pose, with no special setup.
+
+Robot code reads the head only through the encoders and the robot model:
+    read_encoders(model, data)        the two joint readings (rad), quantised to 4096 counts per turn, noise default 0
+    camera_state(model, data)         the camera's position and axes in the world, computed through the robot model from those readings
+    posed_data(model, data)           a scratch copy of data with the head at the readings, kinematics up to date (for renders)
+Only the head's joints use the encoders; the base and the pedestal keep their state as before (the world model's stand-in).
+
+Controller: HeadController holds the head's setpoint. command(pan_deg, tilt_deg) starts a minimum-jerk move whose peak speed is the speed
+limit (robot_specs.HEAD_CFG "speed_limit_deg_s"); advance(dt) returns the setpoint each physics step. The control loop calls it and writes
+servo_ctrl() to the head actuators (src/control_loop.py). Nothing else commands the head yet: the loop holds it at the working pose.
+
+Functions in this module:
+    add_head(spec)                    builds the bracket, the pan and tilt links, the camera body on the tilt link and the two servos (before compiling)
+    head_ids(model)                   the head joint and actuator ids
+    read_encoders(model, data, rng=None)
+    camera_state(model, data, readings=None)
+    posed_data(model, data, readings=None)
+    home_readings()                   the working pose, as the encoders would read it
+    HeadController
+"""
+
+import mujoco
+import numpy as np
+
+from src import robot_specs
+
+PAN_JOINT, TILT_JOINT = "head_pan_joint", "head_tilt_joint"
+PAN_ACT, TILT_ACT = "head_pan_ctrl", "head_tilt_ctrl"
+CAMERA = "eagle_cam"
+ENCODER_STEP = 2.0 * np.pi / robot_specs.HEAD_CFG["encoder_counts_per_turn"]    # rad per count (about 0.088 deg)
+_HOME = np.radians([robot_specs.HEAD_CFG["home_pan_deg"], robot_specs.HEAD_CFG["home_tilt_deg"]])   # working pose, rad (pan, tilt)
+_BOX = mujoco.mjtGeom.mjGEOM_BOX
+_SCRATCH = {}     # one scratch MjData per compiled model (keyed by id), for the kinematics from readings
+
+
+def add_head(spec, cfg=robot_specs.HEAD_CFG, body_specs=robot_specs.EAGLE_BODY_SPECS, camera_specs=robot_specs.CAMERA_SPECS):
+    """Adds the bracket, the pan and tilt links, the camera's body on the tilt link and the two servos to an MjSpec (not yet compiled).
+
+    The camera's body sits so that the camera's optical centre is exactly on the pivot (the pan and tilt axes cross there), with the camera
+    looking along the tilt link's forward axis.
+
+    Args:
+        spec (mujoco.MjSpec): The robot's specification; changed.
+        cfg (dict): robot_specs.HEAD_CFG.
+        body_specs (dict): robot_specs.EAGLE_BODY_SPECS (the camera body's name, size and mass).
+        camera_specs (list of dict): robot_specs.CAMERA_SPECS; the one named eagle_cam gives the lens's offset from the body's centre.
+
+    Raises:
+        ValueError: If the torso link or the camera is missing from the spec.
+    """
+    parent = spec.body(cfg["parent"])
+    if parent is None:
+        raise ValueError(f"head: torso link '{cfg['parent']}' not found in model")
+    cam = next((c for c in camera_specs if c["name"] == CAMERA), None)
+    if cam is None:
+        raise ValueError(f"head: camera '{CAMERA}' not in camera specs")
+    bracket = parent.add_body(name="head_bracket")
+    for name, centre, half, mass in cfg["bracket_boxes"]:
+        _box(bracket, name, centre, half, mass, rgba=(0.45, 0.47, 0.50, 1.0))
+
+    pan = bracket.add_body(name="head_pan", pos=list(cfg["pivot_pos"]))
+    pan.add_joint(name=PAN_JOINT, type=mujoco.mjtJoint.mjJNT_HINGE, axis=[0.0, 0.0, 1.0],
+                  range=list(np.radians(cfg["pan_range_deg"])), limited=True, armature=0.0005)
+    tilt = pan.add_body(name="head_tilt", pos=[0.0, 0.0, 0.0])
+    tilt.add_joint(name=TILT_JOINT, type=mujoco.mjtJoint.mjJNT_HINGE, axis=[0.0, 1.0, 0.0],
+                   range=list(np.radians(cfg["tilt_range_deg"])), limited=True, armature=0.0005)
+    for name, link, centre, half, mass in cfg["head_boxes"]:
+        _box(pan if link == "pan" else tilt, name, centre, half, mass, rgba=(0.20, 0.20, 0.22, 1.0))
+
+    # The camera body on the tilt link: the lens (the camera's own position in its body) lands on the pivot.
+    body_pos = [-float(v) for v in cam["pos"]]
+    body = tilt.add_body(name=body_specs["name"], pos=body_pos, quat=[1.0, 0.0, 0.0, 0.0])
+    body.add_geom(name=body_specs["name"] + "_box", type=_BOX, size=list(body_specs["size"]), mass=body_specs["mass"], rgba=[0.15, 0.15, 0.17, 1.0])
+
+    # The joints' reference (qpos0) is the working pose, so a fresh or reset MjData starts there (no transient at start-up, no
+    # scratch state that starts level). The joint ranges are absolute angles and do not change.
+    spec.joint(PAN_JOINT).ref = float(_HOME[0])
+    spec.joint(TILT_JOINT).ref = float(_HOME[1])
+    kp, kv, fmax = cfg["servo_kp"], cfg["servo_kv"], cfg["servo_force_limit_nm"]
+    _servo(spec, PAN_ACT, PAN_JOINT, kp, kv, fmax, home=_HOME[0])
+    _servo(spec, TILT_ACT, TILT_JOINT, kp, kv, fmax, home=_HOME[1])
+
+
+def _box(body, name, centre, half, mass, rgba):
+    """One box geom of a head part, collision on, with its mass (the part's mass comes from these geoms)."""
+    body.add_geom(name=name, type=_BOX, pos=list(centre), size=list(half), mass=float(mass), rgba=list(rgba))
+
+
+def _servo(spec, act_name, joint, kp, kv, fmax, home):
+    """A position servo on a head joint whose ctrl is the offset from the home angle: force = kp * (home + ctrl - q) - kv * qdot, limited.
+    The control range is left open: the joint's own range limits the motion."""
+    act = spec.add_actuator()
+    act.name = act_name
+    act.target = joint
+    act.trntype = mujoco.mjtTrn.mjTRN_JOINT
+    act.gaintype = mujoco.mjtGain.mjGAIN_FIXED
+    act.biastype = mujoco.mjtBias.mjBIAS_AFFINE
+    act.gainprm[0] = kp
+    act.biasprm[:3] = [kp * home, -kp, -kv]
+    act.ctrllimited = mujoco.mjtLimited.mjLIMITED_FALSE
+    act.forcelimited = mujoco.mjtLimited.mjLIMITED_TRUE
+    act.forcerange = [-fmax, fmax]
+
+
+def head_ids(model):
+    """The head's joint and actuator ids: (pan joint, tilt joint, pan actuator, tilt actuator), joint ids in qpos order."""
+    return (model.joint(PAN_JOINT).id, model.joint(TILT_JOINT).id,
+            model.actuator(PAN_ACT).id, model.actuator(TILT_ACT).id)
+
+
+def _qadr(model):
+    jp, jt, _, _ = head_ids(model)
+    return int(model.jnt_qposadr[jp]), int(model.jnt_qposadr[jt])
+
+
+def home_readings():
+    """The working pose as the encoders read it: (pan, tilt) in rad, each rounded to the nearest encoder count."""
+    return np.round(_HOME / ENCODER_STEP) * ENCODER_STEP
+
+
+def read_encoders(model, data, rng=None):
+    """The head's joint readings (pan, tilt) in rad, as the encoders report them.
+
+    Each reading is the joint angle rounded to the nearest count (4096 per turn, about 0.088 degrees). Gaussian noise with standard deviation
+    robot_specs.HEAD_CFG "encoder_noise_deg" is added first (0 by default, so the noise is off unless a test turns it on and passes rng).
+
+    Args:
+        model (mujoco.MjModel): The compiled model.
+        data (mujoco.MjData): The simulation state (only the head's two joint values are read).
+        rng (numpy.random.Generator or None): Needed only when the noise is non-zero.
+
+    Returns:
+        numpy.ndarray: Shape (2,), (pan, tilt) in rad.
+    """
+    ap, at = _qadr(model)
+    q = np.array([data.qpos[ap], data.qpos[at]], dtype=float)
+    sd = np.radians(robot_specs.HEAD_CFG["encoder_noise_deg"])
+    if sd > 0.0:
+        q = q + (rng or np.random.default_rng()).normal(0.0, sd, 2)
+    return np.round(q / ENCODER_STEP) * ENCODER_STEP
+
+
+def _scratch(model):
+    key = id(model)
+    if key not in _SCRATCH:
+        _SCRATCH[key] = mujoco.MjData(model)
+    return _SCRATCH[key]
+
+
+def posed_data(model, data, readings=None):
+    """A scratch copy of `data` with the head joints at the readings and the kinematics up to date (mj_kinematics).
+
+    The rest of the state (base, pedestal, arms) is copied from `data`. The returned MjData is a shared scratch object: use it at once and do
+    not keep it (the next call overwrites it). Renders and the view checks use it to see the camera where the encoders say it is.
+
+    Args:
+        model (mujoco.MjModel): The compiled model.
+        data (mujoco.MjData): The robot's state.
+        readings (array-like or None): (pan, tilt) in rad. None reads them from `data` with read_encoders.
+
+    Returns:
+        mujoco.MjData: The scratch data.
+    """
+    if readings is None:
+        readings = read_encoders(model, data)
+    sc = _scratch(model)
+    sc.qpos[:] = data.qpos
+    sc.qvel[:] = 0.0
+    ap, at = _qadr(model)
+    sc.qpos[ap], sc.qpos[at] = float(readings[0]), float(readings[1])
+    mujoco.mj_kinematics(model, sc)
+    mujoco.mj_camlight(model, sc)                 # the camera poses (cam_xpos, cam_xmat) are set here
+    return sc
+
+
+def camera_state(model, data, readings=None):
+    """The camera's position (world, m) and axes (3x3, columns are the camera's x, y and z) from the head's readings, through the robot model.
+
+    The camera's axes follow MuJoCo's convention (the camera looks along its -z, +y is up in the image, +x right).
+
+    Args:
+        model (mujoco.MjModel): The compiled model.
+        data (mujoco.MjData): The robot's state (base, pedestal and arms are taken from it).
+        readings (array-like or None): (pan, tilt) in rad; None reads them from `data` with read_encoders.
+
+    Returns:
+        tuple: (pos (3,), R (3, 3)) copies.
+    """
+    sc = posed_data(model, data, readings)
+    c = model.camera(CAMERA).id
+    return sc.cam_xpos[c].copy(), sc.cam_xmat[c].reshape(3, 3).copy()
+
+
+class HeadController:
+    """The head's setpoint and its speed-limited move.
+
+    A command starts a minimum-jerk move from the current setpoint to the new pan and tilt. The move's duration is set so that the peak speed of
+    each joint equals robot_specs.HEAD_CFG "speed_limit_deg_s" at most (the peak of a minimum-jerk curve is 1.875 times its average speed).
+    Both joints move together and arrive together.
+
+    Attributes:
+        setpoint (numpy.ndarray): The current setpoint (pan, tilt) in rad, absolute.
+    """
+
+    def __init__(self, cfg=robot_specs.HEAD_CFG):
+        self.cfg = cfg
+        self.home = _HOME.copy()
+        self.lo = np.radians([cfg["pan_range_deg"][0], cfg["tilt_range_deg"][0]])
+        self.hi = np.radians([cfg["pan_range_deg"][1], cfg["tilt_range_deg"][1]])
+        self.speed = np.radians(cfg["speed_limit_deg_s"])
+        self.setpoint = self.home.copy()
+        self._start, self._delta, self._dur, self._t = self.home.copy(), np.zeros(2), 0.0, 0.0
+
+    def command(self, pan_deg, tilt_deg):
+        """Starts a move to the given pan and tilt (degrees, absolute). Raises ValueError if outside the joint limits."""
+        target = np.radians([pan_deg, tilt_deg])
+        if np.any(target < self.lo - 1e-9) or np.any(target > self.hi + 1e-9):
+            raise ValueError(f"head target pan {pan_deg} deg, tilt {tilt_deg} deg is outside the limits "
+                             f"pan {self.cfg['pan_range_deg']}, tilt {self.cfg['tilt_range_deg']}")
+        self._start = self.setpoint.copy()
+        self._delta = target - self._start
+        self._dur = 1.875 * float(np.max(np.abs(self._delta))) / self.speed
+        self._t = 0.0
+
+    def advance(self, dt):
+        """Moves the setpoint on by dt seconds along the current move and returns it (absolute, rad)."""
+        if self._dur > 0.0:
+            self._t = min(self._t + dt, self._dur)
+            tau = self._t / self._dur
+            s = 10.0 * tau**3 - 15.0 * tau**4 + 6.0 * tau**5           # minimum-jerk position profile, 0 to 1
+            self.setpoint = self._start + self._delta * s
+        return self.setpoint.copy()
+
+    def servo_ctrl(self):
+        """The two servo ctrl values for the current setpoint: the offset from the working pose (the servo's convention)."""
+        return self.setpoint - self.home
+
+    @property
+    def moving(self):
+        """True while a move is under way."""
+        return self._dur > 0.0 and self._t < self._dur

@@ -20,7 +20,7 @@ import numpy as np
 
 from src import robot_specs
 from src.battery import add_battery
-from src.cameras import add_eagle_body
+from src.head import add_head
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ROBOT_XML = PROJECT_ROOT / "models" / "robot" / "combined_robot.xml"
@@ -53,7 +53,7 @@ def load_robot_only_model(path=ROBOT_XML):
     """
     spec = mujoco.MjSpec.from_file(str(Path(path).resolve()))
     add_battery(spec, robot_specs.BATTERY_SPECS)
-    add_eagle_body(spec, robot_specs.EAGLE_BODY_SPECS, robot_specs.EAGLE_MOUNT)
+    add_head(spec)
     return spec.compile()
 
 

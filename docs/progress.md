@@ -1,3 +1,20 @@
+TASK (camera-head, DECIDED by David 2026-12-07; branch camera-head from main 69fccf5; nothing merged, nothing pushed): torso camera moves to a rigid bracket with a pan-tilt head. Values PROVISIONAL (sim only until the hardware team confirms). Each new number in config with a plain-word note and a decisions-log row (M436 on).
+GEOMETRY (torso frame: x forward, y left, z up; measured 2026-12-07 at pedestal 0.418 m):
+ old optical centre (0.03996, 0, 0.89363), pitch 50 deg down (EAGLE_MOUNT pos (0.03, 0, 0.9055), +0.0155 forward of the body centre).
+ new pivot (pan and tilt axes both pass through the optical centre) = old + (-0.20, 0, +0.10) = (-0.16004, 0, 0.99363).
+ torso collision top z = 0.758 (link0 frame), x and y +-0.03.
+PLAN (steps):
+ 1 robot_specs HEAD block (replaces EAGLE_MOUNT); cameras.add_head; head.py (readings, camera pose from readings, min-jerk controller).
+ 2 simulator + safety_filter/robot_model use add_head; probe old vs new pose.
+ 3 readers of the camera pose: eagle_view, scratch_state.occlusion_inputs, bench_stance.camera_poses, stance_checks.OcclusionMeter, arm_collision, run_record.
+ 4 control_loop: head setpoint (60 deg/s min-jerk) written each physics step; held at home.
+ 5 safety filter: bracket and head as common shapes (same robot-robot margin as torso, 3 cm); rebuild robot_shapes.json; never-close sweep fingerprint check.
+ 6 tests: experiments/head_test.py (new); steadiness, clearance, filter, default episode; re-run targeted tests using eagle cam.
+ 7 30-layout rerun (background, tmux, ~/runs/layouts30_camhead/).
+ 8 design_plan section, decisions rows, report docs/reports/<date>_<time>_camera_head.md, picture.
+CURRENT STEP: 1 (writing robot_specs HEAD block).
+OPEN: decisions log = docs/mpvi_decisions.md (last row M435).
+
 TASK (30-layout measurement, continued; David's answers pasted 2026-12-03): 1 scripted routine = plan-driven MPVI pipeline (make_pipeline_task with the canned plan of experiments/mpvi_pipeline_test.py; Gemini never called; success = the pipeline's place check); no hold/request_operator/cheat. One full default-layout episode first (report whether it completes), then the batch anyway. 2 depth band = usable-strip reading (floor spots in front of the usable edge, measured from the nearest usable edge); regenerate the layout file (same seed). 3 rule d heading = sampler rule. 4 memory: wait until free memory >= 5.5 GB before each layout and each pedestal spot (check every 60 s; log waits; count in total pause time). 5 origin/main = local main = 3118d62 (main was pushed; the 'Not pushed' in 3118d62 was written before the push). 6 git since 3118d62: only my commits (b8e101a, abcd853, fa7faa8, all under David's git identity this session); the on-disk change to experiments/layouts30_generate.py was my own python patch, not another session. Other session: experiments/transit_clearance_test.py (about 2.1 GB, MuJoCo) was running at 19:1x; not mine, not touched.
 PLAN: (a) wait for the other MuJoCo process to finish; (b) usable-strip band (and rule d base spots on the same strip), regenerate layouts; (c) default-layout episode with the canned pipeline plan (report completes or not); (d) batch runner (worktree, symlinks of git-ignored data, nice 19 + ionice idle, run_capped, memory wait, PAUSE file, resumable, CPU and wall timing); (e) batch; (f) lean pedestal pass; (g) summary and report.
 PUSH (David, 2026-12-03 item 5): origin/main = local main = 3118d62 at the start, so main was pushed. Commits since 3118d62 on main are NOT pushed (555cebd is the batch's code): push only when the batch work is complete and reviewed.

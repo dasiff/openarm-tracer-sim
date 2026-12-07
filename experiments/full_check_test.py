@@ -166,7 +166,8 @@ def main():
     info0 = fc._solve_stance(A, pts, None)
     check("the same IK path check without the object solves every point", info0["ok"])
     fc.chk.place(A)
-    cam = fc.chk.d.cam_xpos[fc.model.camera("eagle_cam").id].copy()
+    from src.head import camera_state                # the camera from the head's encoder readings through the model (camera-head task)
+    cam = camera_state(fc.model, fc.chk.d)[0]
     bk = np.array(pts[0]["p"])                                                      # a point of the grasp band at the beaker
     c = cam + 0.6 * (bk - cam)                                                      # on the camera's line to the beaker, 60 % of the way
     occluder = {"id": "u2", "outline": [[c[0] - 0.04, c[1] - 0.04], [c[0] + 0.04, c[1] - 0.04], [c[0] + 0.04, c[1] + 0.04], [c[0] - 0.04, c[1] + 0.04]], "height_range": (c[2] - 0.08, c[2] + 0.08)}

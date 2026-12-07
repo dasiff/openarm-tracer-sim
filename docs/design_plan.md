@@ -584,6 +584,8 @@ Not replaced, on purpose: the demo generator and the reachability map use true o
   - [Resolved 2026-11-26 by M340 and M342: the build stages are listed at the top of this section; the PENDING text below is kept as history.] Exact position of this build in the build order: PENDING, David to decide. The module is built before VLA training (M339, 2026-11-25); §13 and §9 say so, and the old "after VLA" text is marked superseded. M340: built first, before the repositioning run and the multiple-task work.
 ## 14. Eagle camera specification [REWRITTEN 2026-10-22, David, M153: FIXED CAMERA, NO NECK]
 
+See 14.5 (2026-12-07): the camera is no longer fixed to the torso's mount; it sits on a bracket with a pan-tilt head (still no neck).
+
 One place for everything that defines what the eagle camera shows, because its image is a policy input (§7.1, base_0_rgb) and the policy only works if the real robot produces the same view by the same rule. Code that step 2 removed (commit 8cd06f5, M167; this list is history): the neck entries of `src/robot_specs.py` (`NECK_SPECS`, `NECK_AUTO_SPECS`; `ORBBEC_*` stays for the wrist cameras), `src/neck.py`, `src/neck_source.py`, `src/neck_framing.py` (`FRAMING_CFG`), and the neck spread and framing slack limits in `STANCE_REQUIREMENTS` (`src/task_config.py`). `src/stance_checks.py` keeps `OcclusionMeter` for the fixed view.
 
 ### 14.1 The camera and the rule (fixed camera)
@@ -646,6 +648,24 @@ The policy is trained on simulated eagle images, so the real robot must reproduc
 1. **The real camera and mount:** the real camera's field of view, resolution and rate, its fixed mount position and angle on the torso, and its mass; then `CAMERA_SPECS` is edited to match and the data is regenerated (§11).
 2. **The same view rule:** the "inside the fixed view" test of 14.1 with the same 10 % margin and occlusion limits, re-checked with the real camera for the stance and home pose requirements.
 3. **Teleop recorded with the camera fixed:** real demonstrations (§7.1, OpenArm leader to follower) are recorded with the real fixed camera at the same pedestal height rule, so the eagle images of the real data come from the same viewpoint as the simulated ones; there is no neck to log or to move.
+
+### 14.5 Torso camera on bracket with pan-tilt head [DECIDED 2026-12-07, PROVISIONAL until hardware]
+
+Replaces the fixed mount of 14.1 (M166 placeholder). Sim only until the hardware team confirms the design. Values in robot_specs.HEAD_CFG; rows M436 to M446.
+
+- **Position:** the camera's optical centre is 0.20 m toward the rear and 0.10 m up from the old mount: torso frame (-0.16004, 0, 0.99363) m, from (0.03996, 0, 0.89363) m. The torso frame is openarm_body_link0 (x forward, y left, z up), so the camera still rises with the pedestal.
+- **Bracket:** rigid, from the top and rear of the torso (its top is at 0.758 m in that frame) up to the pivot. Two boxes, 0.40 kg.
+- **Head:** a pan joint (vertical axis) then a tilt joint (horizontal axis). Both axes pass through the optical centre, so neither motion moves the camera, only turns it.
+- **Ranges:** pan -90 to +90 deg; tilt -10 (10 deg above level) to +65 deg (65 deg below level).
+- **Working ("home") pose:** pan 0, tilt 50 deg down (today's pitch).
+- **Motors:** two position servos, 60 deg/s speed limit, minimum-jerk moves.
+- **Readings:** joint angles from 4096-count encoders (0.088 deg per count), noise 0 by default. Robot code takes the camera pose from these readings through the robot model; it never reads the simulator's camera.
+- **Mass:** 0.80 kg in total with the camera; bracket 0.40 kg, head 0.40 kg.
+- **Lens and image:** unchanged (55 deg vertical field, 640 x 360).
+- **In use:** the control loop holds the head at the working pose at all times. Nothing commands it yet. Look-around is LATER.
+- **Safety filter:** the bracket and the head are common robot shapes, so the arms keep the torso's 3 cm margin from them.
+
+Not built: look-around (a later task); a real servo model (the servos are placeholders); head joint sensing during a move is exact only at rest (the readings are the joints' true angles, rounded).
 
 ## 15. Held-object handoffs and carry transitions [DECIDED 2026-11-01, David]
 

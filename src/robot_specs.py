@@ -282,6 +282,33 @@ LOCALIZATION_MAP_SPECS = {
     "field_rule": "two_sided_surface_depth",  # the distance grid the filter scores against. "two_sided_surface_depth": a beam whose end lands INSIDE an obstacle reads that cell's depth, so it is penalised, like a mapping drive's outline map (in words: beams that pass through walls cost the particle). "surface_distance_only": the old AMCL field, where inside an obstacle reads 0 (kept for comparison). Unit: none (a name). Why: the sideways lean (navigation stage 4) came from the zero inside obstacles; the two-sided field removes it (ea086ba, variant 6). The rule is part of the cache key. [row NAV-5]
 }
 
+# Self-orientation (navigation stage 5; src/self_orientation.py; decision rows NAV-7). Used when the start pose is NOT known. Every value
+# PROVISIONAL unless its row says otherwise; the procedure itself is David's (2026-11-25).
+SELF_ORIENTATION_SPECS = {
+    "start_guess_count": 5000,            # count: guesses spread over the start mask at the start (a random point in a free cell, a random heading). The most guesses the filter ever holds. [row NAV-7]
+    "kld_min_guesses": 500,               # count: the fewest guesses after a resampling (AMCL's min_particles). [row NAV-7]
+    "kld_max_guesses": 5000,              # count: the most guesses after a resampling (AMCL's max_particles; the start count). [row NAV-7]
+    "kld_pf_err": 0.05,                   # no unit: AMCL's pf_err, the error bound of the KLD sample count (nav2_amcl default). [row NAV-7]
+    "kld_pf_z": 0.99,                     # no unit: AMCL's pf_z, the confidence of the KLD bound (a normal quantile; AMCL default 0.99, as the brief states). [row NAV-7]
+    "kld_bin_x_m": 0.5,                   # m: the width of one KLD histogram bin in x (Beluga's ROS 2 AMCL reference default; not checked against the nav2_amcl source file). [row NAV-7]
+    "kld_bin_y_m": 0.5,                   # m: the width of one KLD histogram bin in y. [row NAV-7]
+    "kld_bin_heading_deg": 10.0,          # degrees: the width of one KLD histogram bin in heading (Beluga's ROS 2 AMCL reference default; not checked against the nav2_amcl source file). [row NAV-7]
+    "turn_rate_deg_s": 15.0,              # degrees per second: the in-place turn of a try (David's brief 2026-12-08). The filter updates every 3 degrees of it, as in stage 4. [row NAV-7]
+    "clear_circle_margin_m": 0.05,        # m: added to the home sweep radius (the circle the arms and base sweep when turning in place, computed from the model) for the clear-circle check. [row NAV-7]
+    "cluster_share": 0.95,                # no unit: the confidence test's tight cluster: this share of the guess weight within the cluster distance and angle of the best guess. [row NAV-7]
+    "cluster_position_m": 0.05,           # m: the tight cluster's radius about the best guess. [row NAV-7]
+    "cluster_heading_deg": 2.0,           # degrees: the tight cluster's heading half-width about the best guess. [row NAV-7]
+    "good_fit_share": 0.80,               # no unit: the confidence test's good fit: this share of usable beams must match the scan predicted from the best guess. [row NAV-7]
+    "good_fit_range_m": 0.10,             # m: a beam matches when its predicted and measured ranges differ by at most this. [row NAV-7]
+    "confirm_scans": 10,                  # count: both confidence tests must hold on this many scans in a row (10 scans at 10 Hz is 1 s). [row NAV-7]
+    "lost_scans": 10,                     # count: the good fit below good_fit_share on this many scans in a row (while tracking) means lost again. [row NAV-7]
+    "max_tries": 3,                       # count: full turns in all; after the last one without confidence the procedure stops. [row NAV-7]
+    "open_check_drive_m": 0.5,            # m: the retry drive towards the most open direction. [row NAV-7]
+    "open_check_margin_m": 0.10,          # m: the clearance added to the footprint's half-width (sideways) and to the drive's far end, for the open-direction check. [row NAV-7]
+    "look_alike_bin_m": 0.3,              # m: the bin size used to report separate clusters of guesses during the turn (a report only; no decision uses it). [row NAV-7]
+    "look_alike_min_share": 0.05,         # no unit: a cluster counts as separate when it holds this share of the guess weight (a report only). [row NAV-7]
+}
+
 # All camera poses are PLACEHOLDERS until mounting info arrives.
 # - The eagle cam is confirmed robot mounted, fixed (no neck); its mount is EAGLE_MOUNT (placeholder).
 # - pos / look_at / up are in the parent body's frame.

@@ -33,7 +33,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.task_config import LAYOUT30_CFG as CFG  # noqa: E402
 
-RUNS = Path(CFG["runs_dir"]).expanduser()
+RUNS = Path(os.environ.get("LAYOUT30_RUNS_DIR", CFG["runs_dir"])).expanduser()     # the environment override lets a rerun keep its own folder (2026-12-08 neck rerun)
 PAUSE = RUNS / "PAUSE"
 FINAL = {"ok", "timeout", "error", "oom_failed"}          # runner statuses that are not retried
 SPOTS = ("winner", "rejected")

@@ -1,6 +1,5 @@
 # Navigation stage 4: the particle filter (tracking from a known start, logged only)
 
-Written for: David (design owner), for the review of stage 4 and the decisions NAV-3 and NAV-4.
 Branch navigation-localizer, worktree /home/vboxuser/projects/openarm-tracer-sim-navigation. Not pushed.
 
 ## Status

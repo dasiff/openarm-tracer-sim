@@ -80,6 +80,13 @@ ALLOWED_CATEGORIES = {
     'src/safety_filter/config.py': ('ALLOWED TO CHEAT', "the filter's config: its scene and geometry lookups are allowed (the config is not a runtime decision)"),
 }
 
+# ROBOT CODE that may read only the sensors and the map (navigation stage 4, task of 2026-12-08): the particle filter. It must have ZERO reads of simulator
+# state; any read in it is a failure (it is not a door and not an allowed category, so an unlisted read already fails). It is listed here so the rule is
+# explicit and the module must exist. Its inputs: the lidar scan's measured ranges and beam states, the odometry's reported motion, the localization map.
+ROBOT_CODE_NO_SIMULATOR_READS = {
+    'src/localizer.py': 'the particle filter (navigation stage 4): reads the scan ranges and states, the reported odometry and the map only; never the simulator or the sensors\' truth fields',
+}
+
 # KNOWN OPEN reads: module -> (count, reason). A module not listed must have zero reads. The count must match exactly.
 # ROBOT MODEL (task aa62 Part 3, David's rule 2026-12-06): model geometry and name lookups that describe the robot's OWN parts (its base, arms, hands, fingers, pedestal,
 # battery, wheels and actuators), read per line with a one-line reason. Only the geometry and name-lookup reads on the listed line are exempt; a line that also reads the
@@ -771,6 +778,15 @@ def main(argv):
     for rel in sorted(KNOWN_OPEN):
         if rel not in open_reads:
             stale.append(f"{rel}: listed but no reads found (remove the entry)")
+    for rel in sorted(ROBOT_CODE_NO_SIMULATOR_READS):
+        if not (ROOT / rel).exists():
+            stale.append(f"{rel}: robot-code module listed but missing")
+        if rel in ALLOWED_DOORS or rel in ALLOWED_CATEGORIES or rel in KNOWN_OPEN or rel in ROBOT_MODEL:
+            stale.append(f"{rel}: listed as robot code and also as a door, an allowed category, known open or robot model")
+        if found.get(rel):
+            fails.append(f"{rel}: robot code with {len(found[rel])} read(s) of simulator state (first at line {found[rel][0][0]})")
+    print(f"  INFO  robot code with no simulator reads: {', '.join(sorted(ROBOT_CODE_NO_SIMULATOR_READS))}: "
+          f"{sum(len(found.get(rel, [])) for rel in ROBOT_CODE_NO_SIMULATOR_READS)} read(s)")
     for rel in sorted(ALLOWED_DOORS):
         if not (ROOT / rel).exists():
             stale.append(f"{rel}: door module listed but missing")

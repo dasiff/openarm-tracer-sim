@@ -83,6 +83,8 @@ echo "=== admitted at $(date +%T) after $(( $(date +%s) - START )) s, cap ${CAP_
 
 exec 8>&-   # the job must not inherit the admission lock
 systemd-run --user --scope -q --slice=sim.slice -p MemoryMax=${CAP_GB}G -p MemorySwapMax=0 -p ManagedOOMPreference=omit /usr/bin/time -v "$@" >> "$LOG" 2>&1
-echo "=== exit $? at $(date +%T)" >> "$LOG"
+RC=$?                                                  # the job's exit code (systemd-run --scope passes it through)
+echo "=== exit $RC at $(date +%T)" >> "$LOG"
 echo "=== free -h after"  >> "$LOG"; free -h >> "$LOG"
 echo JOB_DONE >> "$LOG"
+exit $RC                                               # the wrapper exits with the job's code (Dec 8: it always exited 0 before, so a failed test looked like a pass in queues)

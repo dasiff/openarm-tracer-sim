@@ -140,8 +140,12 @@ KNOWN_OPEN = {'src/arm_collision.py': (3, 'stance/nav: cheating read(s) left ope
 
 # Per-read labels (task aa62 closeout, Dec 8): (line, read text) -> (label, reason). A labelled read is NOT open. Labels: SENSORS, ROBOT MODEL, SCRATCH, ORACLE,
 # SIMULATOR TOOLS (not cheating); WORLD MODEL (the base pose through the world model, decision 1); NAME ONLY (object name as identity only, decision 2);
-# ALLOWED TO CHEAT (VLA stand-in, decision 6). Every label must match a read in the code (checked in main).
-LABELS = {'src/arm_collision.py': {(85, 'MjData(...)'): ('SCRATCH',
+# ALLOWED TO CHEAT (VLA stand-in, decision 6); WORLD MODEL STAND-IN FILL (setup fills the world model with the simulator's truth until perception exists;
+# episode_start.py:139, David Dec 8). Every label must match a read in the code (checked in main).
+LABELS = {'src/episode_start.py': {(139, "data.site('beaker_base')"): ('WORLD MODEL STAND-IN FILL',
+                                                'Setup fills the world model with the simulator truth (the beaker base height, the task heights) until perception exists. '
+                                                'Not a robot decision reading the simulator.')},
+          'src/arm_collision.py': {(85, 'MjData(...)'): ('SCRATCH',
                                                 'Fresh MjData built from a copy of the check’s own model, not from live data, with only the robot’s '
                                                 'parts placed at the candidate pose.'),
                           (84, 'm.geom_margin'): ('SCRATCH',

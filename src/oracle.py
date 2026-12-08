@@ -174,6 +174,14 @@ def base_pose(model, data):
     return float(data.xpos[body][0]), float(data.xpos[body][1]), float(np.arctan2(rot[1, 0], rot[0, 0]))
 
 
+def loose_furniture_geom_mask(model):
+    """ORACLE (logs and tests only, navigation stage 4): True for each geom that belongs to loose furniture (the bodies the localization map leaves
+    out: free-jointed, not the robot, not a task object). Used to count the beams that hit loose furniture (a beam the map cannot explain)."""
+    from src.localization_map import _under_any, loose_furniture_bodies
+    loose = set(loose_furniture_bodies(model))
+    return np.array([_under_any(model, model.geom_bodyid[g], loose) for g in range(model.ngeom)], dtype=bool)
+
+
 def geom_gap(model, data, g, b, limit, buf):
     """ORACLE (logs only): the distance between two live geoms (MuJoCo's geom distance, metres, negative when they penetrate), looked up to `limit` metres; `buf` receives the
     closest points (6 numbers). Read here for the elbow clearance log (task aa62 harness leftovers, Part 3); never a robot decision."""

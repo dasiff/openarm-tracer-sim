@@ -13,16 +13,15 @@ How a held object's weight stays out
   * The mass of any other body (the beaker, the plate, the battery, the base) is never read; the experiments/gravity_ff_test.py checks that the torque is unchanged when the beaker's mass changes.
   * Since M196 one thing besides the arm's own bodies can enter: the held object's MEASURED mass, read from the held-mass ramp (src/held_mass_ramp.mass_at, M217), as a straight-down
     weight at the pad centre. A replay feeds the recorded mass through the same read (held_mass_ramp.set_replay_mass). The true mass of any body is still never read.
-The pose: the robot's own joints (read through src/robot_sensors.joint_angles), written into a private MjData whose base stays at the model's level default. The base's position and heading are
-not read (task aa62 Part 2: the torques do not depend on them, the largest difference is float noise, experiments/gravity_base_pose_test.py). Only the base's tilt is read (roll and pitch, through
-src/robot_sensors.base_tilt), and gravity is turned into the base frame with it (decisions-log M442). No other state is copied: no object's pose, no velocity. The simulation's own state is not touched.
+The pose: the robot's own joints (read through src/robot_sensors.joint_angles) and the base's pose (the first seven qpos values of the state passed in: the control loop's scratch,
+whose base comes from the world model), written into a private MjData. No other state is copied: no object's pose, no velocity. The simulation's own state is not touched.
 """
 
 import mujoco
 import numpy as np
 
 from src import command_channel, held_mass_ramp, robot_specs
-from src.robot_sensors import base_tilt, joint_angles        # the robot's own joints and the base's tilt, through the sensors door (Part 2, task aa62 harness leftovers; tilt: task aa62 audit-final Part 2)
+from src.robot_sensors import joint_angles                   # the robot's own joints, through the sensors door (Part 2, task aa62 harness leftovers)
 from src.scratch_state import robot_joint_addresses
 from src.task_config import BEAKER_GRAVITY_CFG
 from src.gripper_geometry import gripper_frame
@@ -61,9 +60,7 @@ class ArmGravityFeedforward:
         for s in sides:
             self.pads[s] = (int(model.body(f"openarm_{s}_hand_tcp").id), np.asarray(gripper_frame(model, s)["pad_center_in_tcp"], float))
         self.scratch = mujoco.MjData(model)
-        self.scratch.qpos[:] = model.qpos0                  # objects and the rest keep their model default; only the robot's joints are written per call (the base stays level, see _gravity_in_base)
-        if not np.allclose(model.qpos0[3:7], [1.0, 0.0, 0.0, 0.0]):
-            raise ValueError("gravity feedforward: the base's default orientation must be level (identity quaternion)")
+        self.scratch.qpos[:] = model.qpos0                  # objects and the rest keep their model default; only the robot's joints and the base are written per call
         self.robot_qadr = list(robot_joint_addresses(model).keys())
         self.g = np.asarray(model.opt.gravity, float)
         self.bodies = []                                    # (body id, mass) of the arms' own links, hands and fingers only
@@ -98,56 +95,45 @@ class ArmGravityFeedforward:
         return cls(model, arm_act, fing_act, sides)
 
     def _sensed_pose(self, data):
-        """The private MjData at the pose of `data`, copying only the robot's own joints (read through the sensors door). Part 2 of the task aa62 harness leftovers: this replaces
-        the whole-state copy `d.qpos[:] = data.qpos`. Decisions-log M442 (task aa62 audit-final Part 2): the base's position and heading are not copied any more; the base stays level."""
+        """The private MjData at the pose of `data`, copying only the robot's own joints (read through the sensors door) and the base pose (qpos 0 to 6). Part 2 of the
+        task aa62 harness leftovers: this replaces the whole-state copy `d.qpos[:] = data.qpos`. The numbers are the same: the arm's gravity torques depend on these values only."""
         d = self.scratch
+        d.qpos[0:7] = np.asarray(data.qpos[0:7], float)     # the base pose of the state passed in (the control loop passes the world model's base)
         d.qpos[self.robot_qadr] = joint_angles(data, self.robot_qadr)
         return d
-
-    def _gravity_in_base(self, data):
-        """Gravity (m/s^2, 3-vector) in the base frame at the base's tilt: R^T g with R = Ry(pitch) Rx(roll) from robot_sensors.base_tilt. A level base gives the world gravity unchanged.
-        The heading is not part of it (gravity is vertical, so a turn about the vertical axis does not change it)."""
-        roll, pitch = base_tilt(data)
-        cr, sr, cp, sp = np.cos(roll), np.sin(roll), np.cos(pitch), np.sin(pitch)
-        rx = np.array([[1.0, 0.0, 0.0], [0.0, cr, -sr], [0.0, sr, cr]])
-        ry = np.array([[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp, 0.0, cp]])
-        return (ry @ rx).T @ self.g
 
     def torques_arm_only(self, data):
         """2026-11-30 (landing detection and logging): the arms' own gravity torques only, without the held-object term, per actuator in self.ids order, at the measured pose.
         The same numbers as torques() when no held mass is ramped; torques() itself is unchanged."""
         m = self.model
         d = self._sensed_pose(data)
-        g_b = self._gravity_in_base(data)
         mujoco.mj_kinematics(m, d)
         mujoco.mj_comPos(m, d)
         W = np.zeros((3, m.nv))
         for b, mass in self.bodies:
             mujoco.mj_jacBodyCom(m, d, self.jac, None, b)
             W += mass * self.jac
-        t = -(g_b @ W)
+        t = -(self.g @ W)
         return np.array([t[ds].sum() for ds in self.dofs])
 
     def torques(self, data):
         """tau_ff (N m, N for the gripper) of each actuator in `self.ids` at the pose `data.qpos`: the torque that holds the arms' own bodies against gravity."""
         m = self.model
         d = self._sensed_pose(data)
-        g_b = self._gravity_in_base(data)                   # gravity in the base frame (M442: the base's tilt; the world gravity when level)
-        down = -g_b / G                                     # the unit vector of "down" in the base frame (0, 0, 1 when level)
         mujoco.mj_kinematics(m, d)
         mujoco.mj_comPos(m, d)
         W = np.zeros((3, m.nv))
         for b, mass in self.bodies:
             mujoco.mj_jacBodyCom(m, d, self.jac, None, b)
             W += mass * self.jac
-        t = -(g_b @ W)                                      # generalized gravity force is m J^T g; the holding torque is its negative
+        t = -(self.g @ W)                                   # generalized gravity force is m J^T g; the holding torque is its negative
         for s in self.pads:                                 # M196: the held object's weight, straight down at the pad centre: the holding torque is m g J_z of the pad centre (M217: m is the ramp's mass at this tick, 0 when empty)
             m_held = held_mass_ramp.mass_at(m, s, data.time)
             if m_held and BEAKER_GRAVITY_CFG["enabled"]:       # M254: the beaker setting (src/task_config.py): OFF leaves the held term out; the mass record above still runs
                 tcp, pad = self.pads[s]
                 point = d.xpos[tcp] + d.xmat[tcp].reshape(3, 3) @ pad
                 mujoco.mj_jac(m, d, self.jac, None, point, tcp)
-                t = t + m_held * G * (down @ self.jac)
+                t = t + m_held * G * self.jac[2]
         self.tau = np.array([t[ds].sum() for ds in self.dofs])
         # Log raw gravity torques for diagnostic extraction (before kp division); self.tau order: left arm 1-7, left gripper, right arm 1-7, right gripper
         try:

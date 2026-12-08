@@ -36,6 +36,8 @@ committed() {
   local n=0 total=0 pid cap
   for pid in $(pgrep -f '^bash (\S+/)?experiments/run_capped\.sh( |$)'); do
     [ "$pid" = "$ME" ] && continue
+    # our own command-substitution subshells (the $(committed) fork) carry our command line, so pgrep -f finds them: they are not jobs (fixed 2026-12-08)
+    [ "$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')" = "$ME" ] && continue
     [ -f "$JOBS/$pid.wait" ] && continue
     if [ -f "$JOBS/$pid.cap" ]; then cap=$(cat "$JOBS/$pid.cap")
     else cap=$SIM_OLD_JOB_GB; [ "$cap" = "0" ] && continue; fi

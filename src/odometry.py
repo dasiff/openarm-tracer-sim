@@ -141,8 +141,9 @@ class OdometrySensor:
                             + scale * self.sigma_distance * math.sqrt(abs(true_forward)) * normal_distance)
         reported_turn = (float(self.level["turn_bias_ratio"]) * true_turn
                          + scale * self.sigma_turn * math.sqrt(abs(true_turn)) * normal_turn)
-        self.odometry_x += reported_forward * cos_h
-        self.odometry_y += reported_forward * sin_h
+        odometry_cos, odometry_sin = math.cos(self.odometry_heading), math.sin(self.odometry_heading)  # the odometry's own heading at the tick's start
+        self.odometry_x += reported_forward * odometry_cos
+        self.odometry_y += reported_forward * odometry_sin
         self.odometry_heading = wrap_angle(self.odometry_heading + reported_turn)
         self.reference = (float(true_x), float(true_y), float(true_heading))
         return TickMotion(float(time), reported_forward, reported_turn, self.odometry_x, self.odometry_y, self.odometry_heading,

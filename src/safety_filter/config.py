@@ -10,9 +10,9 @@ SHAPE_BUILD = {
     "random_poses_second_set": 1000,  # count: random poses added in the second set, so the total is 2000 (plus corners) [SF-5]
     "seed": 0,                        # the random generator seed for the pose samples (fixed so the build is repeatable) [SF-5]
     "fit_steps": 20000,               # count: the largest number of Nelder-Mead steps in each capsule fit [SF-5]
-    "link_capsules": {                # count per link, per arm (SF-18): the fewest capsules that meet SF-16 (1 to 3); set by experiments/safety_filter_link_counts.py
-        "left": {1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1},
-        "right": {1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1},
+    "link_capsules": {                # count per link, per arm (SF-18, M468): the capsules of the approved arm shapes (the fewest that meet SF-16, 1 to 3; set by experiments/safety_filter_link_counts.py). Approved by David 2026-12-08; matches link_fit in data/safety_filter/robot_shapes.json
+        "left": {1: 3, 2: 1, 3: 2, 4: 1, 5: 2, 6: 1},
+        "right": {1: 3, 2: 1, 3: 1, 4: 1, 5: 2, 6: 1},
     },
     "link7_capsules": 2,              # count: capsules for link 7 in the link 7 frame (SF-15)
 }
@@ -182,6 +182,8 @@ NEVER_CLOSE_ADDED = (
     ("head_bracket_plate", "left_shoulder_mount"),
     ("head_bracket_plate", "right_shoulder_mount"),
     ("head_bracket_plate", "head_pan_servo"),
+    ("head_pan_servo", "left_shoulder_mount"),     # M467 (David, 2026-12-08): the pan servo CASE (head_pan_servo box: case, cap, pin, lugs; all in the fixed body) never moves relative to the shoulder mounts
+    ("head_pan_servo", "right_shoulder_mount"),    # M467: the horn is in head_pan_part and stays checked
     ("head_bracket_plate", "head_pan_part"),
     ("head_pan_servo", "head_pan_part"),
     ("head_pan_part", "head_tilt_bracket"),

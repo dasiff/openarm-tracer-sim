@@ -129,8 +129,11 @@ def restamp(shapes_path=SHAPES_FILE):
     ids = {s["id"] for s in doc["shapes"]}
     neck = {"head_bracket_plate", "head_pan_servo", "head_tilt_bracket", "eagle_cam_body_box"}
     merged = doc["never_close_pairs"]
-    kept = [p for p in merged["pairs"] if p["a"] in ids and p["b"] in ids]
-    if len(kept) != len(merged["pairs"]):
+    # The decided pairs are not kept from the old list: they are re-added from cfg.NEVER_CLOSE_ADDED below (so a changed config
+    # is picked up, and a decided pair that names a neck shape does not block the restamp). Only stage 1 and stage 2 pairs are checked.
+    prior = [p for p in merged["pairs"] if p.get("source") != "decided"]
+    kept = [p for p in prior if p["a"] in ids and p["b"] in ids]
+    if len(kept) != len(prior):
         raise SystemExit("restamp refused: a listed pair names a shape that is not in the shapes file")
     hit = [p for p in kept if (p["a"] in neck or p["b"] in neck)]
     if hit:

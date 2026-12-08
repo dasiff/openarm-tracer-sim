@@ -267,8 +267,10 @@ LOCALIZER_SPECS = {
     "max_distance_m": 2.0,                # m: the distance value used for a beam endpoint outside the map (a maximum distance; the Gaussian is then almost zero). [row NAV-4]
     "resample_below_fraction": 0.5,       # resample only when the effective particle count falls below this share of the particle count (systematic resampling). A fraction. [row NAV-4]
     "believed_error_factor": 2.0,         # the filter believes this many times the injected realistic random error (the filter does not know the biases, so its allowance must cover them; M329, 2025-11-25). A factor, no unit. [row NAV-4]
-    "believed_cross_turn_position_m": 0.01,   # m: a 90 degree turn in place adds this much believed position spread (cross term, PROVISIONAL). [row NAV-4]
-    "believed_cross_drive_heading_deg": 0.5,  # degrees: a 1 m drive adds this much believed heading spread (cross term, PROVISIONAL). [row NAV-4]
+    "believed_cross_turn_position_m": 0.01,   # m: a 90 degree turn in place, done in updates of 3 degrees, adds this much believed position spread (cross term, PROVISIONAL). Re-derived at the update spacing 2026-12-08 (NAV-4 update). [row NAV-4]
+    "believed_cross_drive_heading_deg": 0.5,  # degrees: a 1 m drive, done in updates of 5 cm, adds this much believed heading spread (cross term, PROVISIONAL). Re-derived at the update spacing 2026-12-08 (NAV-4 update). [row NAV-4]
+    "cross_term_turn_deg": 90.0,              # degrees: the reference turn in place for the cross-term derivation (a quarter turn). A reference motion, not a tuning value. [row NAV-4]
+    "cross_term_drive_m": 1.0,                # m: the reference drive for the cross-term derivation (1 metre). A reference motion, not a tuning value. [row NAV-4]
 }
 
 # The localization map (navigation stage 2; src/localization_map.py; design plan 13.1, two-maps rule). One horizontal slice of the fixed scene at the

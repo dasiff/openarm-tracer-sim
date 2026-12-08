@@ -40,48 +40,108 @@ UpdateRecord = namedtuple("UpdateRecord", "time travelled_m turned_rad rot1_rad 
 ALPHA_MOTION_THRESHOLD_M = 0.01  # AMCL's rule: below 1 cm of translation the first rotation is taken as zero
 
 
-def believed_alphas(odometry_specs=None, localizer_specs=None):
-    """The four AMCL odometry-model alphas the filter believes in, derived from the injected error targets (NAV-4).
+def _update_motions(poses):
+    """AMCL's split of each update between consecutive odometry poses (motion_split): a list of (rot1, trans, rot2, yaw_at_start)."""
+    return [motion_split(a, b) + (a[2],) for a, b in zip(poses[:-1], poses[1:])]
 
-    The rule: at the update spacing (d_u metres, t_u radians), the believed random error is believed_error_factor times the injected realistic
-    random error (the targets of ODOMETRY_SPECS, random_error_sizes()):
-      * distance: the injected sd of one update is sigma_d * sqrt(d_u); the believed sd is factor * that. AMCL's translation noise has sd sqrt(alpha3) * trans,
-        so alpha3 = (believed_sd / d_u)^2. (Summed over a straight drive this gives factor * sigma_d * sqrt(D), the injected law at twice the size.)
-      * turn: the injected sd of one update is sigma_t * sqrt(t_u); the believed sd is factor * that. AMCL's rotation noise for a pure turn has sd
-        sqrt(alpha1) * rot, so alpha1 = (believed_sd / t_u)^2.
-      * cross term, turning adds position spread: a 90 degree turn in place (rot2 = pi/2, trans = 0) gives translation sd sqrt(alpha4) * pi/2, and that
-        must equal cross_turn_position_m, so alpha4 = (cross_turn_position_m / (pi/2))^2.
-      * cross term, driving adds heading spread: a 1 m drive gives rot1 and rot2 noise, each with sd sqrt(alpha2) * 1 m, so the heading sd is
-        sqrt(2 alpha2) * 1 m, which must equal cross_drive_heading_deg, so alpha2 = (that in radians)^2 / 2.
+
+def _straight_drive_motions(length_m, spacing_m):
+    """The updates of a straight drive of length_m metres, made of updates of spacing_m metres (heading 0)."""
+    n = int(round(length_m / spacing_m))
+    return _update_motions([(i * spacing_m, 0.0, 0.0) for i in range(n + 1)])
+
+
+def _turn_in_place_motions(angle_rad, spacing_rad):
+    """The updates of a turn in place of angle_rad radians, made of updates of spacing_rad radians (no translation)."""
+    n = int(round(angle_rad / spacing_rad))
+    return _update_motions([(0.0, 0.0, i * spacing_rad) for i in range(n + 1)])
+
+
+def _position_coefficient(motions, share):
+    """The believed position covariance per unit alpha, summed over the updates: share(rot1, trans, rot2) times the outer product of the update's
+    translation direction (yaw at the start + rot1). Returns a 2 x 2 array (metres squared)."""
+    m = np.zeros((2, 2))
+    for rot1, trans, rot2, yaw in motions:
+        u = np.array([math.cos(yaw + rot1), math.sin(yaw + rot1)])
+        m += share(rot1, trans, rot2) * np.outer(u, u)
+    return m
+
+
+def _heading_coefficient(motions, share):
+    """The believed heading variance per unit alpha, summed over the updates (radians squared)."""
+    return float(sum(share(rot1, trans, rot2) for rot1, trans, rot2, _ in motions))
+
+
+def believed_alphas(odometry_specs=None, localizer_specs=None):
+    """The four AMCL odometry-model alphas the filter believes in (NAV-4, cross-term fix of 2026-12-08).
+
+    One rule for all four. The filter believes the realistic odometry error TIMES believed_error_factor (2; it does not know the biases, so its
+    allowance covers them). For each reference motion, the believed spread is the target, and the alpha is the target squared over the coefficient
+    that AMCL's model gives for the REAL update sequence of that motion. The update sequence is made with AMCL's split of each update (motion_split:
+    first rotation, translation, second rotation), at the update spacing (0.05 m, 3 degrees).
+
+    AMCL's model, per update (alphas a1 to a4): the heading noise has variance a1 (rot1^2 + rot2^2) + 2 a2 trans^2; the translation noise has
+    variance a3 trans^2 + a4 (rot1^2 + rot2^2) and points along yaw + rot1. The four targets and their coefficients:
+      * alpha3 (translation from translation): a straight drive of 3 m (odometry reference) has believed sd factor x sigma_d x sqrt(3) = 0.06 m.
+        Coefficient: sum of trans^2 over the updates (60 updates of 0.05 m), summed along the drive. alpha3 = target^2 / coefficient.
+      * alpha1 (rotation from rotation): a turn in place of 90 degrees has believed heading sd factor x sigma_t x sqrt(pi/2) = 3.6 degrees.
+        Coefficient: sum of (rot1^2 + rot2^2) over the updates (30 updates of 3 degrees). alpha1 = target^2 / coefficient.
+      * alpha4 (translation from rotation, the cross term): the same 90 degree turn in place adds 1 cm of believed position spread (sqrt of the larger
+        eigenvalue of the position covariance). Coefficient: the largest eigenvalue of the sum over the updates of (rot1^2 + rot2^2) times the outer
+        product of each update's translation direction. alpha4 = target^2 / that eigenvalue.
+      * alpha2 (rotation from translation, the cross term): a 1 m drive in 5 cm updates adds 0.5 degrees of believed heading spread.
+        Coefficient: sum of 2 trans^2 over the updates (20 updates). alpha2 = target^2 / coefficient.
+    The sigmas are the realistic targets of ODOMETRY_SPECS (random_error_sizes); the 1 cm and 0.5 degree cross-term targets are in LOCALIZER_SPECS.
 
     Args:
         odometry_specs (dict or None): Defaults to robot_specs.ODOMETRY_SPECS.
         localizer_specs (dict or None): Defaults to robot_specs.LOCALIZER_SPECS.
 
     Returns:
-        dict: "alpha1" (rotation from rotation), "alpha2" (rotation from translation), "alpha3" (translation from translation), "alpha4"
-        (translation from rotation), and the inputs used: "believed_distance_sd_per_update_m", "believed_turn_sd_per_update_rad",
-        "sigma_distance", "sigma_turn", "update_distance_m", "update_turn_rad".
+        dict: "alpha1" to "alpha4", and the targets and coefficients used (see the keys returned).
     """
     od = robot_specs.ODOMETRY_SPECS if odometry_specs is None else odometry_specs
     ls = robot_specs.LOCALIZER_SPECS if localizer_specs is None else localizer_specs
-    sigma_distance, sigma_turn = random_error_sizes(od)  # the realistic targets (the level's scale is 1.0 for "realistic")
+    sigma_distance, sigma_turn = random_error_sizes(od)
     factor = float(ls["believed_error_factor"])
     d_u = float(ls["update_after_moved_m"])
     t_u = math.radians(float(ls["update_after_turned_deg"]))
-    believed_distance_sd = factor * sigma_distance * math.sqrt(d_u)
-    believed_turn_sd = factor * sigma_turn * math.sqrt(t_u)
+    reference_drive_m = float(od["straight_distance_m"])
+    reference_turn_rad = math.radians(float(od["turn_angle_deg"]))
+    cross_drive_m = float(ls["cross_term_drive_m"])
+    cross_turn_rad = math.radians(float(ls["cross_term_turn_deg"]))
+
+    drive = _straight_drive_motions(reference_drive_m, d_u)
+    turn = _turn_in_place_motions(reference_turn_rad, t_u)
+    cross_drive = _straight_drive_motions(cross_drive_m, d_u)
+    cross_turn = _turn_in_place_motions(cross_turn_rad, t_u)
+
+    target_drive_sd = factor * sigma_distance * math.sqrt(reference_drive_m)                 # metres
+    target_turn_sd = factor * sigma_turn * math.sqrt(reference_turn_rad)                    # radians
+    target_turn_position = float(ls["believed_cross_turn_position_m"])                      # metres
+    target_drive_heading = math.radians(float(ls["believed_cross_drive_heading_deg"]))      # radians
+
+    translation_share = lambda r1, t, r2: t * t
+    rotation_share = lambda r1, t, r2: r1 * r1 + r2 * r2
+    two_translation_share = lambda r1, t, r2: 2.0 * t * t
+
+    coef_alpha3 = float(np.linalg.eigvalsh(_position_coefficient(drive, translation_share)).max())
+    coef_alpha1 = _heading_coefficient(turn, rotation_share)
+    coef_alpha4 = float(np.linalg.eigvalsh(_position_coefficient(cross_turn, rotation_share)).max())
+    coef_alpha2 = _heading_coefficient(cross_drive, two_translation_share)
     return {
-        "alpha1": (believed_turn_sd / t_u) ** 2,
-        "alpha2": math.radians(float(ls["believed_cross_drive_heading_deg"])) ** 2 / 2.0,
-        "alpha3": (believed_distance_sd / d_u) ** 2,
-        "alpha4": (float(ls["believed_cross_turn_position_m"]) / (math.pi / 2.0)) ** 2,
-        "believed_distance_sd_per_update_m": believed_distance_sd,
-        "believed_turn_sd_per_update_rad": believed_turn_sd,
-        "sigma_distance": sigma_distance,
-        "sigma_turn": sigma_turn,
-        "update_distance_m": d_u,
-        "update_turn_rad": t_u,
+        "alpha1": target_turn_sd ** 2 / coef_alpha1,
+        "alpha2": target_drive_heading ** 2 / coef_alpha2,
+        "alpha3": target_drive_sd ** 2 / coef_alpha3,
+        "alpha4": target_turn_position ** 2 / coef_alpha4,
+        "target_drive_sd_m": target_drive_sd, "target_drive_m": reference_drive_m,
+        "target_turn_sd_rad": target_turn_sd, "target_turn_rad": reference_turn_rad,
+        "target_turn_position_m": target_turn_position, "cross_turn_rad": cross_turn_rad,
+        "target_drive_heading_rad": target_drive_heading, "cross_drive_m": cross_drive_m,
+        "sigma_distance": sigma_distance, "sigma_turn": sigma_turn,
+        "update_distance_m": d_u, "update_turn_rad": t_u,
+        "updates_in_reference_drive": len(drive), "updates_in_reference_turn": len(turn),
+        "updates_in_cross_drive": len(cross_drive), "updates_in_cross_turn": len(cross_turn),
     }
 
 

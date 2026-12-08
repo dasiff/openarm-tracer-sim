@@ -188,6 +188,20 @@ NEVER_CLOSE_ADDED = (
     ("head_pan_servo", "head_pan_part"),
     ("head_pan_part", "head_tilt_bracket"),
     ("head_tilt_bracket", "eagle_cam_body_box"),
+    # M470 (David, 2026-12-08, PROVISIONAL): neck parts vs the FIXED parts (shoulder mounts, torso, plate), mesh distance over pan -90..90
+    # and tilt 0..82 in 5 deg steps (experiments/neck_fixed_sweep.py); smallest distance at least 5 mm, so listed. Arm parts vs every neck
+    # part stay checked with the full margin. The shoulder mounts are the arms' link 0, fixed to the torso (link_rules SHOULDER).
+    ("eagle_cam_body_box", "head_bracket_plate"),    # 15.9 mm (pan -90, tilt 82)
+    ("head_tilt_bracket", "head_bracket_plate"),     # 16.9 mm (pan -90, tilt 82)
+    ("head_pan_part", "torso"),                      # 24.4 mm (pan -45, tilt 0)
+    ("head_pan_part", "left_shoulder_mount"),        # 32.4 mm (pan -35, tilt 0)
+    ("head_pan_part", "right_shoulder_mount"),       # 32.4 mm (pan -35, tilt 0)
+    ("eagle_cam_body_box", "left_shoulder_mount"),   # 41.7 mm (pan 70, tilt 82)
+    ("eagle_cam_body_box", "right_shoulder_mount"),  # 41.7 mm (pan -55, tilt 82)
+    ("eagle_cam_body_box", "torso"),                 # 42.7 mm (pan 85, tilt 82)
+    ("head_tilt_bracket", "left_shoulder_mount"),    # 43.2 mm (pan 50, tilt 82)
+    ("head_tilt_bracket", "right_shoulder_mount"),   # 43.2 mm (pan -50, tilt 82)
+    ("head_tilt_bracket", "torso"),                  # 43.9 mm (pan 45, tilt 82)
 )
 NEVER_CLOSE_REMOVED = ()            # Phase G fix 1 (David): empty. Both torso pairs (left link 1 joint 3 and joint 2 vs torso) are back on the never-close
                                     # list; the removal of SF-80 is withdrawn (the margin is too large for them; per-pair margins are a separate task).

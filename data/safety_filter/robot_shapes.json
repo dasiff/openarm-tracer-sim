@@ -4661,7 +4661,7 @@
   "never_close_pairs": {
     "rule": "SF-23 (stage1, sweep) + SF-27 (stage2, divide and conquer); merge DNC-4",
     "model_fingerprint": "f4ec055fbb67934e9de41fddfdc40797fca2439c9c90c68f1d908cc39e1b3cc0",
-    "fingerprint": "896809c223fb1289b1fd456c4ce2eb1cb9b6472bef09ffd0306adf635d3f2004",
+    "fingerprint": "fa733dc98e57e2ece7fc2e1e40448e308daec82b600aabef4473161f698bfa05",
     "sources": {
       "stage1": {
         "file": "never_close_sweep.json",
@@ -4676,8 +4676,8 @@
       "stage1": 147,
       "stage2": 219,
       "removed": 0,
-      "total": 364,
-      "decided": 9
+      "total": 375,
+      "decided": 20
     },
     "removed": [],
     "pairs": [
@@ -6500,8 +6500,63 @@
         "a": "head_tilt_bracket",
         "b": "eagle_cam_body_box",
         "source": "decided"
+      },
+      {
+        "a": "eagle_cam_body_box",
+        "b": "head_bracket_plate",
+        "source": "decided"
+      },
+      {
+        "a": "head_tilt_bracket",
+        "b": "head_bracket_plate",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_part",
+        "b": "torso",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_part",
+        "b": "left_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_part",
+        "b": "right_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "eagle_cam_body_box",
+        "b": "left_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "eagle_cam_body_box",
+        "b": "right_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "eagle_cam_body_box",
+        "b": "torso",
+        "source": "decided"
+      },
+      {
+        "a": "head_tilt_bracket",
+        "b": "left_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "head_tilt_bracket",
+        "b": "right_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "head_tilt_bracket",
+        "b": "torso",
+        "source": "decided"
       }
     ],
-    "note": "camera-head (2026-12-07): pairs kept, re-stamped to the new model fingerprint (see never_close note). Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED."
+    "note": "camera-head (2026-12-07): pairs kept, re-stamped to the new model fingerprint (see never_close note). Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED."
   }
 }

@@ -43,10 +43,15 @@ DATA_ATTRS = {
     "qpos", "qvel", "qacc", "qacc_warmstart", "xpos", "xmat", "xquat", "xipos", "ximat", "geom_xpos", "geom_xmat", "site_xpos", "site_xmat",
     "ctrl", "contact", "ncon", "actuator_force", "actuator_length", "actuator_velocity", "sensordata", "cvel", "cacc", "subtree_com", "subtree_linvel",
     "ctrl_unused_marker",
+    # task aa62 harness leftovers, follow-up 4: the world-pose fields the list missed (joint anchors and axes, camera and light poses, the
+    # per-dof and contact-force arrays): each is a read of the live pose or of the state the poses come from
+    "xanchor", "xaxis", "cam_xpos", "cam_xmat", "light_xpos", "light_xdir", "cdof", "cdof_dot", "cfrc_ext", "cfrc_int", "subtree_angmom",
 }
 DATA_PREFIXES = ("efc_", "qfrc_")
 MODEL_ATTR_PREFIXES = ("geom_",)
-MODEL_ATTRS = {"body_mass", "body_inertia", "body_ipos", "body_subtreemass"}
+MODEL_ATTRS = {"body_mass", "body_inertia", "body_ipos", "body_subtreemass",
+               # follow-up 4: the model's pose fields (the scene's kinematic offsets and the start configuration): reads of the scene layout
+               "body_pos", "body_quat", "site_pos", "site_quat", "jnt_pos", "jnt_axis", "cam_pos", "cam_quat", "light_pos", "light_dir", "qpos0"}
 DATA_NAMES = {"data", "d", "d_", "d2", "sc", "sc_d", "scene_data", "source_data", "live", "state", "kd", "ds", "sd_data", "scratch", "scratch_d", "dd"}
 MODEL_NAMES = {"model", "m", "mm", "mdl", "model_"}
 LOOKUP_METHODS = {"body", "geom", "site", "joint", "actuator", "sensor", "camera", "light", "mesh", "tendon", "hfield"}
@@ -111,34 +116,38 @@ ROBOT_MODEL = {
 
 KNOWN_OPEN = {
     'src/arm_collision.py': (15, 'the stance check\'s arm filter (full_check.py:420). Its contact test moved behind the scratch door (scratch_state.scratch_collision_hit, task aa62 Part 5); the checker\'s own copy of the task model is built from the stance pose, not the live state. The 15 reads left: geometry and name lookups on that copy and its pose writes (qpos, geom_pos, contype, margin), not the live simulation'),
-    'src/bench_stance.py': (7, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/bench_stance.py': (11, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/control_loop.py': (4, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/elbow_clearance_log.py': (4, 'the live heights, gaps and contacts are read through the oracle door (task aa62 Part 3 and 4, logs only); reads the bench geoms from the model file and looks the bench body up by name (furniture, not the robot); not migrated yet (report section 1)'),
-    'src/elbow_guard.py': (4, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/full_check.py': (35, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/elbow_guard.py': (5, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/full_check.py': (37, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/furniture_map.py': (13, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/ghost_robot.py': (8, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/gravity_ff.py': (7, 'copies the robot joints (through the sensors door) and the base pose (from the state passed in) into a scratch; reads simulator state (MjData fields) for the pad bodies; reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
-    'src/gripper_geometry.py': (6, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/arm_kinematics.py': (4, 'reads the arm joints\' positions, axes and body offsets from the model file (the kinematic chain); not migrated yet (report section 1, follow-up 4)'),
+    'src/eagle_view.py': (2, 'reads the eagle camera\'s live pose (cam_xpos, cam_xmat); not migrated yet (report section 1, follow-up 4)'),
+    'src/mpvi_monitors.py': (4, 'reads the live joint anchors (xanchor) for the monitor; not migrated yet (report section 1, follow-up 4)'),
+    'src/safety_filter/tick.py': (4, 'reads the live joint anchors (xanchor) for the filter\'s arm model; not migrated yet (report section 1, follow-up 4)'),
+    'src/gravity_ff.py': (8, 'copies the robot joints (through the sensors door) and the base pose (from the state passed in) into a scratch; reads simulator state (MjData fields) for the pad bodies; reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
+    'src/gripper_geometry.py': (10, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/home_clearance_map.py': (14, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/mink_arm.py': (7, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/mpvi_modules.py': (6, 'NOT ORACLE: copies the sensed state into a blank scratch for the home and commanded pad poses (robot motion decisions); reads simulator state (MjData fields) on the scratch; not migrated yet (report section 1)'),
     'src/nav_footprint.py': (9, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
     'src/pour_scene.py': (6, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/robot_helpers.py': (3, 'the contacts are read through the oracle door (task aa62 Part 4); reads geometry from the model file; not migrated yet (report section 1)'),
-    'src/safety_filter/arm_conversion.py': (4, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/safety_filter/arm_fk.py': (1, 'reads geometry from the model file; not migrated yet (report section 1)'),
-    'src/safety_filter/robot_model.py': (9, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
-    'src/safety_filter/shapes.py': (9, 'copies the live state into a scratch; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/safety_filter/arm_conversion.py': (13, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/safety_filter/arm_fk.py': (6, 'reads geometry from the model file; not migrated yet (report section 1)'),
+    'src/safety_filter/robot_model.py': (13, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
+    'src/safety_filter/shapes.py': (13, 'copies the live state into a scratch; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/sag_layer.py': (1, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/staging_source.py': (15, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/stance_checks.py': (35, 'copies a state the caller gives (the full check gives none: M425); reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
+    'src/stance_checks.py': (36, 'copies a state the caller gives (the full check gives none: M425); reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/stance_finder.py': (9, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/stance_passes.py': (1, 'reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/task_beaker_hotplate.py': (12, 'LISTED, NOT MOVED (task aa62 harness leftovers, Part 5): plate_top_z and scene_heights read the hotplate and beaker geoms (world heights; stance readers and the world model use them); view_points reads the hotplate and beaker boxes for the stance camera check (a robot decision input); looks geoms or bodies up by name; reads geometry from the model file; not migrated yet'),
     'src/task_points.py': (4, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/trajectory_dryrun.py': (5, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/weight_estimate.py': (6, 'copies the robot joints and the base pose (from the qpos passed in) into a scratch; reads simulator state (MjData fields) for the pad bodies; not migrated yet (report section 1)'),
+    'src/weight_estimate.py': (7, 'copies the robot joints and the base pose (from the qpos passed in) into a scratch; reads simulator state (MjData fields) for the pad bodies; not migrated yet (report section 1)'),
     'src/world_collision.py': (13, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
 }
 

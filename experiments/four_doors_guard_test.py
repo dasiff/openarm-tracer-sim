@@ -155,7 +155,7 @@ KNOWN_OPEN = {
     'src/task_beaker_hotplate.py': (11, 'LEGACY, LISTED (task aa62 harness leftovers, Part 1): plate_top_z and view_points read the hotplate, beaker and gripper poses from the simulator; kept only for callers outside this task (stance_select, task_points, stance_checks, camera_mount_search: owner stance/nav and camera). The task\'s own code uses plate_top_z_world and view_points_world (no open reads); owner stance/nav and camera; not migrated yet'),
     'src/task_points.py': (4, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/trajectory_dryrun.py': (5, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/weight_estimate.py': (7, 'copies the robot joints and the base pose (from the qpos passed in) into a scratch; reads simulator state (MjData fields) for the pad bodies; not migrated yet (report section 1)'),
+    'src/weight_estimate.py': (5, 'copies the robot joints and the base pose (from the qpos passed in, the stand-in base: sim truth until the localizer exists) into a scratch; the hand pose is read through robot_sensors.link_pose (task aa62 audit-final Part 3); the base copy is not migrated yet (report section 1)'),
     'src/world_collision.py': (13, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
 }
 

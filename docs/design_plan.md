@@ -649,30 +649,34 @@ The policy is trained on simulated eagle images, so the real robot must reproduc
 2. **The same view rule:** the "inside the fixed view" test of 14.1 with the same 10 % margin and occlusion limits, re-checked with the real camera for the stance and home pose requirements.
 3. **Teleop recorded with the camera fixed:** real demonstrations (§7.1, OpenArm leader to follower) are recorded with the real fixed camera at the same pedestal height rule, so the eagle images of the real data come from the same viewpoint as the simulated ones; there is no neck to log or to move.
 
-### 14.5 Torso camera on bracket with pan-tilt head [DECIDED 2026-12-07, PROVISIONAL until hardware; status 2026-12-07 evening: geometry redrawn, full-range clearance NOT met]
+### 14.5 Torso camera on a pan-tilt neck [DECIDED 2026-12-07 (David's geometry); BUILT 2026-12-08 in sim; PROVISIONAL until the hardware team confirms; NOT merged]
 
-Replaces the fixed mount of 14.1 (M166 placeholder). Sim only until the hardware team confirms the design. Values in robot_specs.HEAD_CFG; rows M436 to M455.
+Replaces the fixed mount of 14.1 (M166) and the placeholder bracket and head (M436 to M455, superseded and kept in the log). Values in robot_specs.HEAD_CFG and EAGLE_HFOV_DEG; rows M456 to M462. The numbers are David's, taken as given (the team's STEP file is not on the VM).
 
-- **Position:** the camera's optical centre is 0.20 m toward the rear and 0.10 m up from the old mount: torso frame (-0.16004, 0, 0.99363) m, from (0.03996, 0, 0.89363) m (unchanged by the 2026-12-07 redraw). The torso frame is openarm_body_link0 (x forward, y left, z up), so the camera still rises with the pedestal.
-- **Bracket [M450, redrawn 2026-12-07 for David's answer 1]:** rises from the top of the torso rearward. Foot plate on the torso top (z 0.758 to 0.778 m) from x -0.24 to -0.14 m, half width 20 mm; upright at x -0.20 m (half 15 mm) from z 0.778 to 0.930 m, carrying the pan servo to the pivot's height. Two boxes, 0.40 kg. The plate's front edge is 30 mm clear of the shoulder mounts and is outside the camera's view cone. The plate stands about 0.10 m behind the torso's rear face (x -0.042 m): the fixing to the torso is OPEN (see Needs a decision).
-- **Head layout [M451, redrawn 2026-12-07 for David's answer 2]:** the pan servo hangs below and behind the pivot, in the pan link (centre 0.05 m behind and 0.05 m below). The pan yoke carries the tilt axle on the -y side (centre y -0.052 m). The tilt servo sits beside the camera, on the +y side on the tilt axis (centre y 0.067 m in the tilt link). Nothing stands in front of the lens.
-- **Head:** a pan joint (vertical axis) then a tilt joint (horizontal axis). Both axes pass through the optical centre, so neither motion moves the camera, only turns it.
-- **Ranges:** pan -90 to +90 deg; tilt -10 (10 deg above level) to +65 deg (65 deg below level).
-- **Working ("home") pose:** pan 0, tilt 50 deg down (today's pitch). At this pose the camera is 50 deg below level (M447).
-- **Motors:** two position servos, 60 deg/s speed limit, minimum-jerk moves.
-- **Readings:** joint angles from 4096-count encoders (0.088 deg per count), noise 0 by default. The head's two encoders are read through the sensors door (src/robot_sensors.py, M452); the camera pose is computed from them through the robot model (scratch door, src/scratch_state.py). Robot code never reads the simulator's camera.
-- **Mass:** 0.80 kg in total with the camera; bracket 0.40 kg, head 0.40 kg (pan servo 0.12, pan yoke 0.063, tilt servo 0.12, camera 0.097).
-- **Lens and image:** unchanged (55 deg vertical field, 640 x 360).
-- **Image check [M454, David's answer 2]:** at the working pose no head or bracket part is in the camera image (0 px by exact projection of the box corners). Over pan -90 to +90 (10 deg steps) and tilt +10 to -65 (David's sign), the head and bracket cover at most 16.1 percent of the image (pan -90, tilt 65 deg down: the upright); the pan servo, yoke and tilt servo are never in the image; 42 of 171 settings show a head part. Not a render: renders were tried and are not stable (M454).
-- **Safety filter [M455]:** the bracket and the head are common robot shapes, so the arms keep the torso's 3 cm margin from them. At home the plate is 41.5 mm and the upright 63.6 mm from the nearest arm shape; the head parts are more than 140 mm away. Over the arms' full joint ranges the plate stays 46 mm away (passes), but the upright (-65 mm), the pan servo (-43 mm), the yoke (-33 mm) and the tilt servo (26 mm) come inside the margin. The left elbow reaches behind the torso at about 0.9 m height, where the upright lies; the pivot itself is inside that reach. The filter stops commanded arms at the margin (camera_head_filter_test), but the static full-range clearance is not met.
-- **In use:** the control loop holds the head at the working pose at all times. Nothing commands it yet. Look-around is LATER.
+- **Neck:** a fixed mounting plate on the torso top; a pan joint (vertical axis) on the plate; a tilt joint (horizontal axis, 56.5 mm above the pan axis) on the pan part. The camera is on the tilt part, so pan and tilt both move it.
+- **Placement [M457]:** the neck frame's origin (bottom of the plate) at (0.018, 0, 0.759) m in the torso frame (openarm_body_link0: x forward, y left, z up). x puts the plate's front edge flush with the torso top's front edge (the furthest forward the plate allows); z is the top of the shoulder mounts (0.759 m; the torso top is 0.758 m), because the plate overhangs the torso top over the shoulder mounts.
+- **Camera [M456]:** lens front centre (28.5, 0, 88) mm in the neck frame at tilt zero; the optical centre is 3 mm behind it along the lens axis, (25.6, 0, 88.9) mm. The camera looks 17 deg below level at tilt zero.
+- **Field of view and image [M460]:** 100 deg horizontal (David), 67.67 deg vertical (16:9), 640 x 360 px.
+- **Working pose [M457]:** pan 0, tilt 33 deg, so the camera looks 50 deg below level (the old camera's pitch).
+- **Ranges [M457, M461]:** pan -90 to +90 deg. Tilt -17 to +65 deg (positive = down): -17 is camera level, and "65 deg down" is read as the tilt joint's angle (a reading to confirm). The plate clears the tilt parts over this range (6.1 mm at the ends); the tilt range is not limited by the plate.
+- **Boxes and masses [M458, M459]:** from David's ranges (forward, left, up, mm, neck frame at tilt zero): plate 0.040 kg (fixed); pan part 0.025 kg; tilt bracket and camera mount 0.014 kg; camera box 0.25 kg (the camera mass is a PLACEHOLDER; David gave none). Total 0.329 kg.
+- **Motors [M458]:** two position servos, speed limit 60 deg/s (minimum-jerk moves). Gains kept from the placeholder head (kp 1000, kv 2, force 3 N m) and not checked against the neck's masses.
+- **Readings:** joint angles from 4096-count encoders (0.088 deg per count), noise 0 by default. The head's encoders are read through the sensors door (src/robot_sensors.py, M452); the camera pose is computed from the readings through the robot model (scratch door, src/scratch_state.py). Robot code never reads the simulator's camera.
+- **Check results (2026-12-08):** head test PASS (12 checks: ranges, home pose held, camera pose from readings within 0.034 mm and 0.047 deg, speed limit, mass, the tilt-part frame, the axes at tilt 0, 17 and -17, the plate clearance); four doors guard PASS; home pose test PASS (34 of 34); camera-head filter test FAIL on c and d (see Needs a decision).
+- **Pictures (docs/reports/camera_head_images/):** at the working pose the neck is 32 px of the 640 x 360 image (0.01 %: the plate and the pan part); at tilt zero 104 px (the camera box face 60 px); at tilt 65 deg down 0 px.
+- **Lens against the old camera [M456]:** at the working pose the new lens is at (0.0571, 0, 0.8287) m in the torso frame, against the old camera's (0.03996, 0, 0.89363) m: 17 mm further forward and 65 mm lower. In the world at the default pedestal (torso origin at z 0.9428 m): (0.0571, 0, 1.7715) m against (0.04, 0, 1.8364) m.
+- **In use:** the control loop holds the head at the working pose. Nothing commands it yet. Look-around is LATER.
 
-Needs a decision (David):
-- The full-range 30 mm clearance for the upright, the pan servo, the yoke and the tilt servo (M450): options are (a) accept the filter as the guard for those configurations, (b) restrict the arms' joint limits so the elbow cannot reach behind the torso at that height, or (c) move the pivot or the head (the pivot is fixed by 14.5 and M436).
-- The bracket's fixing to the torso: the plate stands 0.10 m behind the torso's rear face; a bridge or back plate is a hardware question.
-- The head's placeholder boxes and masses (M451).
+Needs a decision (David) [rows M458, M459, M461]:
+- The plate's sides overhang the torso top over the shoulder mounts (plate half width 36.6 mm, torso half width 30 mm). The plate sits on the mounts at 0 mm in the sim and at -11 mm in the filter's shoulder capsule; the filter test c and d fail on this. Options: a narrower plate, a higher plate, or accept the filter's clearance for the shoulder.
+- The camera box's front face (33.8 mm) is 5.3 mm ahead of the lens front (28.5 mm). The box is in the view at small tilts (60 px at tilt zero) and not at the working pose.
+- The tilt bracket (up 48.5 mm) sits 17 to 22 mm inside the pan servo's top (up 66 mm) at every tilt. The sim does not check parent and child parts, so only the filter sees it.
+- The pan servo's bottom (23.4 mm) is 2.6 mm below the plate's top (26 mm).
+- The arms at home: the neck's moving parts come within 21.6 mm of an arm shape at the working pose (the rule is 30 mm), and within -9.8 mm (the camera box against the left upper arm) at pan 20 to 50 deg with tilt 40 to 65 deg. Full home sweep: docs/reports/ (neck report).
+- The tilt reading: "level to 65 deg down" as joint angles (-17 to 65), or as camera pitch (tilt -17 to 48).
+- The servo gains and the camera mass (placeholders).
 
-Not built: look-around (a later task); a real servo model (the servos are placeholders); head joint sensing during a move is exact only at rest (the readings are the joints' true angles, rounded); the head parts' clearance from the arms while the head moves (the filter places them at the working pose only); the default-layout episode and the 30-layout rerun are not finished (see the progress log).
+Not built: look-around (a later task); real servos; the neck's clearance while it moves (the filter places the neck at the working pose only); the default-layout episode, the full check on both trees and the grid check are in the progress log with their results.
 
 ## 15. Held-object handoffs and carry transitions [DECIDED 2026-11-01, David]
 

@@ -131,7 +131,7 @@ Log: data/logs/nav5/localizer_quick_20261208_2251.log (JSON beside it). Exit 0. 
 
 ## Not done / needs David
 
-- **Not pushed.** The branch is 12 commits ahead of origin/navigation-localizer and 32 ahead of origin/main (both counted at this report).
+- **Not pushed.** The branch is 13 commits ahead of origin/navigation-localizer and 33 ahead of origin/main (counted after the records commit).
 - **Physics stepped by the map test.** The map test (as written, run in full as asked) steps the physics: the stool check runs 200 physics steps,
   and the base settle (lidar_test.settle_base_height) runs 750 physics steps (1 s). The brief said no physics stepping; I ran the test as specified and did not change it.
   I did not run the staging drives or the manual baseline, and I wrote no stepping code.

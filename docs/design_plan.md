@@ -978,3 +978,67 @@ If an object's position is uncertain by sigma: the comfortable middle of the she
 2. Per-metre distance cost in the reposition cost (17.6).
 3. Whether the world model gets a noise setting (true position plus random error, with its size reported), for testing this before perception exists.
 4. Per-object carrying cost (17.6).
+
+## 18. Perception stand-in: fake object detector, 3D locator and world-model fusion [DECIDED 2026-12-08, NOT BUILT; all numbers PROVISIONAL starting values for David to review before the build]
+
+Decision rows M472 to M485 (docs/mpvi_decisions.md). Plain-language summary below; the rows hold the decision text. Builds on section 17 (the stance score reads the world model this section fills).
+
+### 18.1 Purpose (M472)
+
+Today the world model is filled from the simulator's true object positions. From now on it is filled by a perception chain that behaves like the real one, so the real neural network can be swapped in later without changing anything else:
+
+camera image -> object detector (fake now, neural network later) -> 3D locator -> world model -> stance score, checks, everything else.
+
+Uncertainty enters in the detector, where a real network's errors come from. It is not added as random noise to the final 3D positions.
+
+### 18.2 Fake detector (M473, M474, M475, M476, M477)
+
+The only module allowed to read the simulator's true object state. It is labelled PERCEPTION STAND-IN in the code and in the logs.
+
+- **Input:** the torso camera's image (left lens, M466) and the camera pose from the neck's angle readings.
+- **Output:** a list of detections. Each has a label (for example "beaker"), an identity from colour or marking when the object carries one (for example "blue beaker"), a box in the image, and a confidence.
+- **What it sees:** only what is visible in the image. The box is drawn around the object's visible pixels from the simulator's object mask. Hiding by the arm, the torso or other objects, and cut-off at the image edge, move the box naturally.
+- **Errors.** The sizes are in pixels for a reference object and scale with the object's size in the image (see Needs a decision):
+  - a steady offset per object, 3 px, which stays the same while the viewpoint stays similar; it is drawn again when the viewing direction changes by more than 10 deg or the camera moves more than 0.3 m;
+  - a per-frame wobble, 2 px;
+  - extra error for clear glass, times 1.5 (the beaker);
+  - motion-blur error that grows with camera speed, 1 px per 0.1 m/s.
+- **Misses:** a visible object of more than 400 px is always detected; below 50 px it is never detected; between the two the chance rises smoothly. (The shape of the rise is open; see Needs a decision.)
+- **False alarms:** the setting exists, default 0, so none for now.
+- **Rate and delay:** about 5 detections per second, each delayed 0.15 s, as a running network would be. The random numbers are seeded, so a run repeats exactly.
+
+### 18.3 3D locator (M478)
+
+Real code, kept when the real detector arrives. It turns an image box into a position: it traces the ray from the camera through the centre of the box down to the known surface the object stands on (the bench top, from the pre-made map). This avoids stereo depth, which fails on clear glass. Distance and viewing angle turn pixel errors into position errors automatically; nothing is added by hand.
+
+Objects not on a known surface are LATER (they need stereo depth).
+
+### 18.4 World-model fusion (M479, M480, M481, M482, M483)
+
+- **Per object:** a best estimate of position and an uncertainty. Each new sighting narrows both.
+- **Same viewpoint counts once.** Sightings from nearly the same viewpoint are one piece of evidence. The uncertainty never falls below the steady-offset floor (3 px, as in 18.2) until the object has been seen from a genuinely different angle (the same thresholds: 10 deg, 0.3 m). This prevents false confidence.
+- **Matching.** Each object claims only the sightings inside its own uncertainty zone, 3 standard deviations. Each sighting goes to its best fit. A sighting that no object claims becomes a "maybe new object"; it is confirmed after 3 sightings.
+- **"Moved" needs two things.** (a) The old spot is seen empty: the spot is in view and not hidden, and nothing is detected there for 5 expected sightings in a row. (b) An unclaimed sighting of the same kind is seen somewhere else. Until both hold, both possibilities are kept and the object is flagged as uncertain. No stance that depends on it is committed.
+- **Objects the robot moves.** A held object follows the gripper, from the arm's kinematics. A placed object starts at the hand's release position. Neither needs the detector to explain the move.
+- **Not yet seen.** An object not yet seen is not in the world model.
+
+### 18.5 No-peeking rule (M484)
+
+Only the fake detector reads object truth from the simulator. Everything downstream reads the world model. Success checks stay oracle reads (they read the truth, as now), because they judge the result, not the robot's knowledge.
+
+### 18.6 Uses downstream (M485)
+
+- The stance score (section 17) uses each object's estimate and its uncertainty.
+- The commit decision (section 17.7) uses the uncertainty.
+- OPEN: the neck's job while the arm approaches. Proposed: look at the least certain object, preferring a new viewing angle, then return to the working pose at the commit point.
+
+### 18.7 Open items and needs a decision
+
+- The commit rule: how uncertain is too uncertain to commit (section 17.7 still has its own numbers).
+- The neck's approach behaviour (18.6).
+- Real error values, once the real network can be measured; these starting values are placeholders.
+- Objects not on a known surface (stereo depth; LATER).
+- False-alarm handling (setting exists, default 0).
+- The reference object size behind the pixel values (18.2), and whether errors scale linearly with object size.
+- The shape of the miss rise between 50 and 400 px.
+- Whether the beaker and the other objects carry colour or marking identity in the sim, which the detector's labels need.

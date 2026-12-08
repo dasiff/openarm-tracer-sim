@@ -108,3 +108,19 @@ def geom_pose(data, geom_id):
     g = int(geom_id)
     return np.array(data.geom_xpos[g], dtype=float), np.array(data.geom_xmat[g], dtype=float).reshape(3, 3)
 
+
+def base_tilt(data):
+    """Reads the roll and pitch of the robot base (what the base's inertial sensor would report, task aa62 Part 2). The heading (yaw) is left out on purpose:
+    gravity has no horizontal part, so the heading does not change how gravity loads the arms. The base is level in the simulation today: (0, 0).
+
+    Args:
+        data (mujoco.MjData): The state (the base's free joint is qpos 0 to 6: position, then the orientation quaternion w, x, y, z).
+
+    Returns:
+        tuple: (roll, pitch) in radians.
+    """
+    w, x, y, z = (float(v) for v in data.qpos[3:7])
+    roll = float(np.arctan2(2.0 * (w * x + y * z), 1.0 - 2.0 * (x * x + y * y)))
+    pitch = float(np.arcsin(np.clip(2.0 * (w * y - z * x), -1.0, 1.0)))
+    return roll, pitch
+

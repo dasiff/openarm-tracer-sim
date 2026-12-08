@@ -9,7 +9,7 @@ torques should then be equal to float noise, and the base read can go.
     CAP_GB=5 bash experiments/run_capped.sh <log> python -u experiments/gravity_base_pose_test.py
 
 For each arm pose (zombie and extended) and each base pose (x, y, heading; all level), it prints the largest difference from the
-reference base (x=0, y=0, heading=0) for torques() and torques_arm_only(). Exit 0 always; the numbers are the result (the decision is in the report).
+reference base (x=0, y=0, heading=0) for torques() and torques_arm_only(). Section 2 checks a tilted base against MuJoCo's gravity bias. Exit 0 only when every difference is float noise.
 """
 
 import sys
@@ -46,11 +46,46 @@ def set_base(m, d, x, y, heading, z=0.1527):
     d.qpos[3:7] = [np.cos(heading / 2), 0.0, 0.0, np.sin(heading / 2)]
 
 
+TILTS = [("roll+0.12 pitch-0.07", 0.12, -0.07), ("roll-0.20 pitch+0.15", -0.20, 0.15), ("roll 0 pitch+0.25", 0.0, 0.25)]
+
+
+def quat_from_tilt(roll, pitch):
+    """Quaternion (w, x, y, z) of R = Ry(pitch) Rx(roll), the same convention as src/gravity_ff._gravity_in_base (heading 0)."""
+    qx = np.array([np.cos(roll / 2), np.sin(roll / 2), 0.0, 0.0])
+    qy = np.array([np.cos(pitch / 2), 0.0, np.sin(pitch / 2), 0.0])
+    w1, x1, y1, z1 = qy
+    w2, x2, y2, z2 = qx
+    return np.array([w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+                     w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2])
+
+
+def tilt_check(m, d, gff, ids, fa, pose):
+    """Tilted base (the case the base-frame gravity is for): torques() against MuJoCo's own gravity bias at standstill, for the arm joints and grippers."""
+    worst = 0.0
+    for label, roll, pitch in TILTS:
+        place(m, d, pose, ids)
+        set_base(m, d, 0.4, -0.3, 0.7)
+        d.qpos[3:7] = quat_from_tilt(roll, pitch)
+        mujoco.mj_forward(m, d)
+        tau = gff.torques(d).copy()
+        ref = []
+        for s in SIDES:
+            ref += [d.qfrc_bias[int(m.jnt_dofadr[m.actuator_trnid[a, 0]])] for a in fa[s]]
+            ref.append(sum(d.qfrc_bias[int(m.joint(f"openarm_{s}_finger_joint{k}").dofadr[0])] for k in (1, 2)))
+        diff = float(np.max(np.abs(tau - np.array(ref))))
+        worst = max(worst, diff)
+        print(f"  tilt {label:22s} largest |torques - qfrc_bias| {diff:.3e} N m (largest torque {np.max(np.abs(ref)):.2f})", flush=True)
+    return worst
+
+
 def main():
     sim = make()
     m, d = sim.model, sim.data
     fa, fg, fids = acts(m)
     gff = ArmGravityFeedforward(m, fa, fg)
+    print("2. tilted base against MuJoCo's gravity bias (standstill), extended pose")
+    tilt_worst = tilt_check(m, d, gff, fids, fa, POSES["extended (ready)"])
+    print(f"LARGEST tilt difference {tilt_worst:.3e} N m")
     worst_all = 0.0
     worst_arm_all = 0.0
     print("arm pose / base pose : largest |torque - reference| over all actuators (N m)")
@@ -71,7 +106,10 @@ def main():
             print(f"  {pn:18s} {label:18s} torques {diff:.3e}   torques_arm_only {diff_arm:.3e}", flush=True)
     print(f"LARGEST torques difference {worst_all:.3e} N m; torques_arm_only {worst_arm_all:.3e} N m", flush=True)
     print("FLOAT NOISE (under 1e-9 N m)" if max(worst_all, worst_arm_all) < 1e-9 else "DEPENDS ON BASE POSE", flush=True)
+    ok = tilt_worst < 1e-9 and worst_all < 1e-9 and worst_arm_all < 1e-9
+    print("PASS" if ok else "FAIL", "(tilted base agrees with MuJoCo's gravity bias; base position and heading change nothing)", flush=True)
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

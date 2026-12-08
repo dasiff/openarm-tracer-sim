@@ -3,7 +3,7 @@
 # usage: bash experiments/run_capped.sh <log> <command...>   One heavy job inside the shared simulator budget (systemd slice sim.slice, ~/.config/systemd/user/sim.slice).
 # Admission (decided by David, 2026-12-08: no swapping; a job waits or is rejected rather than overloading the VM):
 #   - at most SIM_MAX_JOBS jobs at once (default 99 = no count limit; David, 2026-12-08: multiple jobs are fine, the memory budget is the limit; set 2 for the old two-process rule);
-#   - the sum of the jobs' memory caps must fit the slice's MemoryMax (10 GB; read from systemd, SIM_BUDGET_GB overrides for tests only);
+#   - the sum of the jobs' memory caps must fit the slice's MemoryMax (8 GB since Dec 8; read from systemd, SIM_BUDGET_GB overrides for tests only);
 #   - MemAvailable must be at least the job's cap plus SIM_ADMIT_HEADROOM_GB (1 GB).
 # A job that does not fit waits and polls every SIM_POLL_S seconds. With SIM_MAX_WAIT_S > 0 it is rejected after that many seconds (exit 75).
 # Inside the slice a job never uses swap (MemorySwapMax=0). CPU for all jobs together is limited by the slice (CPUQuota=800%).
@@ -13,7 +13,7 @@ source .venv/bin/activate
 export MUJOCO_GL=egl
 LOG=$1; shift
 { echo "=== free -h before ($(date +%T))"; free -h; echo "=== command: $*"; } > "$LOG"
-CAP_GB=${CAP_GB:-5}                        # memory cap for this job, GB. Default 5 (David, 2026-12-08; was 7.5 under M396) so two default jobs fit the 10 GB budget. A job that needs more sets CAP_GB; it then runs alone or with smaller jobs (the layout batch sets MemAvailable minus 0.7 GB, at most 5 GB)
+CAP_GB=${CAP_GB:-5}                        # memory cap for this job, GB. Default 5 (David, 2026-12-08; was 7.5 under M396). With the 8 GB budget one default job runs at a time; two at once need CAP_GB=4. A job that needs more sets CAP_GB; it then runs alone or with smaller jobs (the layout batch sets MemAvailable minus 0.7 GB, at most 5 GB)
 SIM_MAX_JOBS=${SIM_MAX_JOBS:-99}           # most simulator jobs at once; 99 = no count limit (David, 2026-12-08). The memory budget is the limit. CLAUDE.md's two-process rule is now superseded by this; set 2 to restore it
 SIM_MAX_WAIT_S=${SIM_MAX_WAIT_S:-0}        # 0 = wait as long as needed; >0 = reject after this many seconds (exit 75)
 SIM_ADMIT_HEADROOM_GB=${SIM_ADMIT_HEADROOM_GB:-1.0}   # MemAvailable must be at least the cap plus this when a job starts

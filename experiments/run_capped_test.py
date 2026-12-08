@@ -90,7 +90,7 @@ def main():
         check("waiting job starts after the others finish and exits 0",
               rc_c == 0 and "=== exit 0" in text(lc) and "=== admitted" in text(lc))
 
-        # Phase 2: budget ample (10 GB), but at most 2 jobs at once: a third job waits on the count.
+        # Phase 2: budget ample (10 GB as a test value), but at most 2 jobs at once: a third job waits on the count.
         e, le = start(tmp, "e", 0.1, 13, 10, extra={"SIM_MAX_JOBS": "2"}); procs.append(e)
         f, lf = start(tmp, "f", 0.1, 13, 10, extra={"SIM_MAX_JOBS": "2"}); procs.append(f)
         check("two jobs run together with SIM_MAX_JOBS=2",

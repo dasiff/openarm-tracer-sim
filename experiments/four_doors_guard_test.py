@@ -122,42 +122,545 @@ ROBOT_MODEL = {
     'src/task_beaker_hotplate.py': {321: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
 }
 
-KNOWN_OPEN = {
-    'src/arm_collision.py': (15, 'the stance check\'s arm filter (full_check.py:420). Its contact test moved behind the scratch door (scratch_state.scratch_collision_hit, task aa62 Part 5); the checker\'s own copy of the task model is built from the stance pose, not the live state. The 15 reads left: geometry and name lookups on that copy and its pose writes (qpos, geom_pos, contype, margin), not the live simulation'),
-    'src/bench_stance.py': (11, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/control_loop.py': (4, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/elbow_clearance_log.py': (4, 'the live heights, gaps and contacts are read through the oracle door (task aa62 Part 3 and 4, logs only); reads the bench geoms from the model file and looks the bench body up by name (furniture, not the robot); not migrated yet (report section 1)'),
-    'src/elbow_guard.py': (5, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/full_check.py': (37, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/furniture_map.py': (13, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/ghost_robot.py': (8, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/arm_kinematics.py': (4, 'reads the arm joints\' positions, axes and body offsets from the model file (the kinematic chain); not migrated yet (report section 1, follow-up 4)'),
-    'src/eagle_view.py': (2, 'reads the eagle camera\'s live pose (cam_xpos, cam_xmat); not migrated yet (report section 1, follow-up 4)'),
-    'src/mpvi_monitors.py': (4, 'reads the live joint anchors (xanchor) for the monitor; not migrated yet (report section 1, follow-up 4)'),
-    'src/safety_filter/tick.py': (4, 'reads the live joint anchors (xanchor) for the filter\'s arm model; not migrated yet (report section 1, follow-up 4)'),
-    'src/gravity_ff.py': (8, 'copies the robot joints (through the sensors door) and the base pose (from the state passed in) into a scratch; reads simulator state (MjData fields) for the pad bodies; reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
-    'src/gripper_geometry.py': (10, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/home_clearance_map.py': (14, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/mink_arm.py': (7, 'reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/mpvi_modules.py': (6, 'NOT ORACLE: copies the sensed state into a blank scratch for the home and commanded pad poses (robot motion decisions); reads simulator state (MjData fields) on the scratch; not migrated yet (report section 1)'),
-    'src/nav_footprint.py': (9, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
-    'src/pour_scene.py': (6, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/robot_helpers.py': (3, 'the contacts are read through the oracle door (task aa62 Part 4); reads geometry from the model file; not migrated yet (report section 1)'),
-    'src/safety_filter/arm_conversion.py': (13, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/safety_filter/arm_fk.py': (6, 'reads geometry from the model file; not migrated yet (report section 1)'),
-    'src/safety_filter/robot_model.py': (11, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
-    'src/safety_filter/shapes.py': (13, 'copies the live state into a scratch; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/sag_layer.py': (1, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/staging_source.py': (15, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/stance_checks.py': (36, 'copies a state the caller gives (the full check gives none: M425); reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/stance_finder.py': (9, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/stance_passes.py': (1, 'reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/task_beaker_hotplate.py': (11, 'LEGACY, LISTED (task aa62 harness leftovers, Part 1): plate_top_z and view_points read the hotplate, beaker and gripper poses from the simulator; kept only for callers outside this task (stance_select, task_points, stance_checks, camera_mount_search: owner stance/nav and camera). The task\'s own code uses plate_top_z_world and view_points_world (no open reads); owner stance/nav and camera; not migrated yet'),
-    'src/task_points.py': (4, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/trajectory_dryrun.py': (5, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/weight_estimate.py': (5, 'copies the robot joints and the base pose (from the qpos passed in, the stand-in base: sim truth until the localizer exists) into a scratch; the hand pose is read through robot_sensors.link_pose (task aa62 audit-final Part 3); the base copy is not migrated yet (report section 1)'),
-    'src/world_collision.py': (13, 'copies the live state into a scratch; reads geometry from the model file; reads simulator state (MjData fields); not migrated yet (report section 1)'),
-}
+KNOWN_OPEN = {'src/arm_collision.py': (3, 'stance/nav: cheating read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
+ 'src/bench_stance.py': (1, 'stance/nav: unsure read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
+ 'src/full_check.py': (11, 'stance/nav: cheating, unsure read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
+ 'src/furniture_map.py': (8, 'stance/nav: cheating read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
+ 'src/home_clearance_map.py': (5, 'stance/nav: cheating read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
+ 'src/nav_footprint.py': (6, 'stance/nav: cheating read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
+ 'src/staging_source.py': (12, 'stance/nav: cheating read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
+ 'src/stance_checks.py': (15, 'stance/nav: cheating read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
+ 'src/stance_passes.py': (1, 'stance/nav: unsure read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
+ 'src/task_beaker_hotplate.py': (10,
+                                 'stance/nav (legacy plate_top_z, view_points: DEPRECATED, callers in stance/nav): cheating read(s) left open (see '
+                                 'docs/reports/*_audit_closeout.md and the handoff)'),
+ 'src/task_points.py': (4, 'stance/nav: unsure read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
+ 'src/world_collision.py': (7, 'stance/nav: unsure read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)')}
+
+
+# Per-read labels (task aa62 closeout, Dec 8): (line, read text) -> (label, reason). A labelled read is NOT open. Labels: SENSORS, ROBOT MODEL, SCRATCH, ORACLE,
+# SIMULATOR TOOLS (not cheating); WORLD MODEL (the base pose through the world model, decision 1); NAME ONLY (object name as identity only, decision 2);
+# ALLOWED TO CHEAT (VLA stand-in, decision 6). Every label must match a read in the code (checked in main).
+LABELS = {'src/arm_collision.py': {(85, 'MjData(...)'): ('SCRATCH',
+                                                'Fresh MjData built from a copy of the check’s own model, not from live data, with only the robot’s '
+                                                'parts placed at the candidate pose.'),
+                          (84, 'm.geom_margin'): ('SCRATCH',
+                                                  'Writes the filter copy’s contact margin from the caller’s configured margin; no world state is '
+                                                  'read.'),
+                          (87, 'd.qpos'): ('SCRATCH', 'Base pose is the candidate stance the caller passes (or the origin), not the true base pose.'),
+                          (90, 'd.qpos'): ('SENSORS', 'Pedestal joints are set to the stance’s commanded pedestal value.'),
+                          (92, 'd.qpos'): ('SENSORS', 'The other arm is held at the configured home pose, a commanded value.'),
+                          (112, 'd.qpos'): ('SENSORS', 'Sets the robot’s own candidate joint vector (IK output) into the filter copy.'),
+                          (82, 'm.geom_contype'): ('SCRATCH',
+                                                   'Zeroes the copy’s contact type for every geom that is not a robot part or a chosen bench geom, '
+                                                   'so objects are left out of the filter.'),
+                          (83, 'm.geom_conaffinity'): ('SCRATCH',
+                                                       'Zeroes the copy’s contact affinity for every geom that is not a robot part or a chosen bench '
+                                                       'geom, so objects are left out of the filter.'),
+                          (95, 'd.qpos'): ('ROBOT MODEL',
+                                           'Finger opening is the robot’s own finger joint limit from the model file, or the configured '
+                                           'finger_open.'),
+                          (67, 'm.geom_bodyid'): ('ROBOT MODEL',
+                                                  'Body names are used only to classify the arm’s own links and the other robot parts, never bench '
+                                                  'or objects.'),
+                          (68, 'm.geom_contype'): ('ROBOT MODEL',
+                                                   'Collision flags of all geoms are read, but only geoms named as robot parts are kept in moving or '
+                                                   'static (objects are excluded).'),
+                          (68, 'm.geom_conaffinity'): ('ROBOT MODEL',
+                                                       'Collision flags of all geoms are read, but only geoms named as robot parts are kept in '
+                                                       'moving or static (objects are excluded).')},
+ 'src/arm_kinematics.py': {(55, 'model.jnt_pos'): ('ROBOT MODEL',
+                                                   'hinge joint offsets of the robot’s own openarm_<side> bodies (an assert on the model file); a '
+                                                   'fixed robot description with no world data.'),
+                           (56, 'model.jnt_axis'): ('ROBOT MODEL',
+                                                    'hinge axes of the robot’s own openarm_<side> joints from the model file; a fixed robot '
+                                                    'description with no world data.'),
+                           (57, 'model.body_quat'): ('ROBOT MODEL',
+                                                     'body orientations of the robot’s own arm links from the model file; a fixed robot description '
+                                                     'with no world data.'),
+                           (57, 'model.body_pos'): ('ROBOT MODEL',
+                                                    'body offsets of the robot’s own arm links from the model file; a fixed robot description with '
+                                                    'no world data.')},
+ 'src/bench_stance.py': {(78, 'MjData(...)'): ('SCRATCH', 'Fresh MjData copy of the model file, used only for the robot’s own camera kinematics.'),
+                         (79, "model.body('base_link')"): ('ROBOT MODEL', 'Name lookups of the robot’s own base link and its eagle camera.'),
+                         (189, 'model.geom_rgba'): ('SCRATCH',
+                                                    'Render-only copy of colours used to hide non-robot geoms; the scene-render question is on the '
+                                                    '195 row.'),
+                         (83, 'd.qpos'): ('SENSORS', 'Sets the pedestal joint to the commanded stage value.'),
+                         (86, 'd.xpos'): ('SENSORS',
+                                          'Base link pose from the fresh copy’s kinematics, used only relative to the camera (the robot’s own sensor '
+                                          'mount).'),
+                         (86, 'd.xmat'): ('SENSORS',
+                                          'Base link orientation from the fresh copy’s kinematics, used only relative to the camera (the robot’s own '
+                                          'sensor mount).'),
+                         (87, 'd.cam_xpos'): ('SENSORS',
+                                              'The eagle camera is fixed to the torso, so its pose follows from the robot’s own kinematics.'),
+                         (88, 'd.cam_xmat'): ('SENSORS',
+                                              'The eagle camera is fixed to the torso, so its orientation follows from the robot’s own kinematics.'),
+                         (169, 'model.cam_pos'): ('ROBOT MODEL', 'The eagle camera mount from the robot’s model, used only to name the cache file.'),
+                         (169, 'model.cam_quat'): ('ROBOT MODEL',
+                                                   'The eagle camera mount from the robot’s model, used only to name the cache file.')},
+ 'src/control_loop.py': {(387, 'mj_name2id(...)'): ('ROBOT MODEL',
+                                                    'Looks up the robot’s own actuators (wheel motors, arms, grippers, pedestal) by name.'),
+                         (435, 'data.qvel'): ('SENSORS',
+                                              'The velocities are read through rs.joint_velocities (the encoders); the flagged name is the kinematic '
+                                              'scratch being written.'),
+                         (702, 'data.xpos'): ('SCRATCH',
+                                              'pad_point reads the kinematic scratch built from sensed joints and the world-model base, not the live '
+                                              'MjData.'),
+                         (702, 'data.xmat'): ('SCRATCH',
+                                              'pad_point reads the kinematic scratch built from sensed joints and the world-model base, not the live '
+                                              'MjData.')},
+ 'src/eagle_view.py': {(37, 'data.cam_xpos'): ('SCRATCH',
+                                               'view_margins is called only on the stance checks’ scratch state (stance_checks.py:302); the camera '
+                                               'is fixed to the robot’s torso.'),
+                       (37, 'data.cam_xmat'): ('SCRATCH',
+                                               'view_margins is called only on the stance checks’ scratch state (stance_checks.py:302); the camera '
+                                               'is fixed to the robot’s torso.')},
+ 'src/elbow_clearance_log.py': {(32, 'model.geom_bodyid'): ('ORACLE',
+                                                            'Selects bench geoms from the model file for a logged gap and contact record that no '
+                                                            'robot decision reads.'),
+                                (32, "model.body('bench')"): ('ORACLE', 'Looks up the bench body for the logged gap and contact record only.'),
+                                (32, 'model.geom_contype'): ('ORACLE',
+                                                             'Collision flags select the logged bench geoms only; the record is written to JSON.'),
+                                (32, 'model.geom_conaffinity'): ('ORACLE',
+                                                                 'Collision flags select the logged bench geoms only; the record is written to '
+                                                                 'JSON.')},
+ 'src/elbow_guard.py': {(43, 'MjData(...)'): ('SCRATCH',
+                                              'The guard’s own scratch, fed the sense_kin() qpos by control_loop.py:518, not the live state.'),
+                        (61, 'd.qpos'): ('SCRATCH', 'Copies the qpos that control_loop.py:518 passes in from the sense_kin() scratch.'),
+                        (62, 'd.qpos'): ('SCRATCH', 'Writes the pedestal command into the sense_kin() scratch copy.'),
+                        (63, 'd.qpos'): ('SCRATCH', 'Writes the candidate arm joints into the sense_kin() scratch copy.'),
+                        (65, 'd.xanchor'): ('SCRATCH',
+                                            'The elbow joint centre is kinematics of the scratch (sensed joints and world-model base), not the live '
+                                            'state.')},
+ 'src/full_check.py': {(666, 'MjData(...)'): ('ORACLE',
+                                              'Snapshot of the check’s own scene data (not the live simulation) written only to the failure log and '
+                                              'used to restore state after logged diagnostic re-'),
+                       (667, 'mj_copyData(...)'): ('ORACLE',
+                                                   'Snapshot of the check’s own scene data (not the live simulation) written only to the failure log '
+                                                   'and used to restore state after logged diagnostic re-'),
+                       (673, 'mj_copyData(...)'): ('ORACLE',
+                                                   'Restores the check’s own scene copy after logged diagnostic group re-runs; the answer is already '
+                                                   'cached and returned before this runs.'),
+                       (101, "m.body('task_beaker')"): ('NAME ONLY',
+                                                        'object name used only as identity (decision 2, Dec 8): no position, shape or state'),
+                       (120, 'd.qpos'): ('SCRATCH',
+                                         'Writes the candidate stance (the robot’s own planned base pose) into the check’s scratch copy before its '
+                                         'clearance tests; reads no true pose.'),
+                       (123, 'd.qvel'): ('SCRATCH', 'Writes zeros into the scratch copy so each check starts from rest; no world state is read.'),
+                       (124, 'd.qacc'): ('SCRATCH', 'Writes zeros into the scratch copy’s accelerations; no world state is read.'),
+                       (125, 'd.qacc_warmstart'): ('SCRATCH',
+                                                   'Writes zeros into the scratch copy’s warm-start accelerations; no world state is read.'),
+                       (156, 'd.qpos'): ('SCRATCH',
+                                         'Writes the robot’s own commanded home pose (TASK_CFG home_q_left) into the scratch copy; no true state is '
+                                         'read.'),
+                       (401, "model.body('task_hotplate')"): ('NAME ONLY',
+                                                              'object name used only as identity (decision 2, Dec 8): no position, shape or state'),
+                       (686, "model.body('task_hotplate')"): ('ORACLE',
+                                                              'Name lookup used only to write the hotplate’s pose into the failure log record.'),
+                       (122, 'd.qpos'): ('SCRATCH',
+                                         'Writes the candidate pedestal command (the robot’s own planned value) into the scratch copy; no true state '
+                                         'is read.'),
+                       (146, 'd.qpos'): ('SCRATCH',
+                                         'Writes candidate joint vectors (the robot’s own IK solutions) into the scratch copy; no true state is '
+                                         'read.'),
+                       (331, "m.joint('task_beaker_free')"): ('SCRATCH',
+                                                              'Index of the beaker’s free joint into the scratch state built from the world model '
+                                                              '(sync), not into the live simulation.'),
+                       (382, 'm.geom_rbound'): ('SCRATCH',
+                                                'Writes the bounding radius of a slot geom sized from the world model’s unknown-object outline into '
+                                                'the check’s own model.'),
+                       (111, 'd.qpos'): ('SCRATCH', 'Writes the robot’s own commanded home joints into the scratch copy; no true state is read.'),
+                       (113, 'd.qpos'): ('SCRATCH',
+                                         'Writes the robot’s own commanded finger opening (STAGING_CFG) into the scratch copy; no true state is '
+                                         'read.'),
+                       (377, 'm.geom_pos'): ('SCRATCH',
+                                             'Places an unknown-object slot from the world model’s outline centre; the value comes from the world '
+                                             'model, not the live simulation.'),
+                       (378, 'm.geom_size'): ('SCRATCH', 'Sizes an unknown-object slot from the world model’s outline and height range.'),
+                       (379, 'm.geom_rgba'): ('SCRATCH', 'Sets the alpha of a used slot to 1; a render setting with no pose or shape truth read.'),
+                       (692, 'model.body_pos'): ('ORACLE', 'Writes the hotplate’s model-file body position into the failure log record only.'),
+                       (381, 'm.geom_pos'): ('SCRATCH', 'Parks unused slot geoms at a constant position, invisible; no world state is read.'),
+                       (381, 'm.geom_size'): ('SCRATCH', 'Parks unused slot geoms with a constant size; no world state is read.'),
+                       (381, 'm.geom_rgba'): ('SCRATCH', 'Parks unused slot geoms with alpha 0; no world state is read.'),
+                       (382, 'm.geom_size'): ('SCRATCH', 'Reads the size of a slot geom that was itself sized from the world model’s outline.'),
+                       (100, 'm.geom_bodyid'): ('ROBOT MODEL',
+                                                'Reads the body names of geoms to pick the robot’s own hand and openarm_left links; robot names '
+                                                'only.')},
+ 'src/furniture_map.py': {(87, 'data.xpos'): ('ROBOT MODEL',
+                                              'Base frame of the robot’s own base_link in a private zero-pedestal kinematics copy made in '
+                                              'robot_geometry, with no world state involved.'),
+                          (82, 'model.geom_contype'): ('ROBOT MODEL',
+                                                       'Collision flags of only the robot’s own base_link and battery geoms (the bodies passed by '
+                                                       'robot_geometry) are read.'),
+                          (82, 'model.geom_conaffinity'): ('ROBOT MODEL',
+                                                           'Collision flags of only the robot’s own base_link and battery geoms (the bodies passed '
+                                                           'by robot_geometry) are read.'),
+                          (87, 'data.xmat'): ('ROBOT MODEL',
+                                              'Base rotation of the robot’s own base_link in a private zero-pedestal kinematics copy made in '
+                                              'robot_geometry, with no world state involved.'),
+                          (82, 'model.geom_bodyid'): ('ROBOT MODEL',
+                                                      'Body ids are compared only against the robot’s own base_link and battery bodies.')},
+ 'src/ghost_robot.py': {(51, 'MjData(...)'): ('SIMULATOR TOOLS',
+                                              'The ghost is a second MjData used only to draw a see-through copy of the robot in the viewer.'),
+                        (52, 'data.qpos'): ('SIMULATOR TOOLS', 'The live qpos is copied into the ghost copy, which is only drawn in the viewer.'),
+                        (52, 'd.qpos'): ('SIMULATOR TOOLS', 'The ghost’s own qpos is copied from the live state for drawing only.'),
+                        (73, 'd.qpos'): ('SIMULATOR TOOLS', 'Writes the requested stance into the ghost copy for drawing only.'),
+                        (57, 'data.qpos'): ('SIMULATOR TOOLS',
+                                            'The live base height only places the drawn ghost; nothing in the robot decides from it.'),
+                        (75, 'd.qpos'): ('SIMULATOR TOOLS', 'Writes the pedestal value into the ghost copy for drawing only.'),
+                        (78, 'd.qpos'): ('SIMULATOR TOOLS', 'Writes the arm joint values into the ghost copy for drawing only.'),
+                        (56, 'd.qpos'): ('SIMULATOR TOOLS', 'Reads the ghost’s home arm joints for drawing only.')},
+ 'src/gravity_ff.py': {(62, 'MjData(...)'): ('SCRATCH', 'the private scratch MjData of the gravity feedforward'),
+                       (63, 'model.qpos0'): ('ROBOT MODEL', 'the model’s own default pose, the robot’s fixed description'),
+                       (63, 'scratch.qpos'): ('SCRATCH', 'writes the scratch copy only'),
+                       (101, 'd.qpos'): ('WORLD MODEL',
+                                         'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world model, truth '
+                                         'now, localizer later); the scratch is seede'),
+                       (102, 'd.qpos'): ('SENSORS', 'the robot’s own joint angles through robot_sensors.joint_angles'),
+                       (101, 'data.qpos'): ('WORLD MODEL',
+                                            'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world model, '
+                                            'truth now, localizer later); the scratch is seede'),
+                       (134, 'd.xpos'): ('WORLD MODEL',
+                                         'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world model, truth '
+                                         'now, localizer later); the scratch is seede'),
+                       (134, 'd.xmat'): ('WORLD MODEL',
+                                         'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world model, truth '
+                                         'now, localizer later); the scratch is seede')},
+ 'src/gripper_geometry.py': {(57, 'MjData(...)'): ('ROBOT MODEL',
+                                                   'A fresh MjData run through mj_kinematics at the model’s default pose (lines 57-58), not the live '
+                                                   'simulation; it yields only the robot’s own gripper fr'),
+                             (25, 'model.geom_type'): ('ROBOT MODEL',
+                                                       'Type of the robot’s own finger collision geoms (the geoms are selected by finger body); a '
+                                                       'fixed model description.'),
+                             (28, 'model.geom_dataid'): ('ROBOT MODEL',
+                                                         'Mesh id of the robot’s own finger geoms from the model file; no world data.'),
+                             (59, 'd.xpos'): ('ROBOT MODEL',
+                                              'Pose of the robot’s hand_tcp body from the fresh default-pose MjData (line 57), not live state; only '
+                                              'the tool frame, a robot constant.'),
+                             (31, 'model.geom_size'): ('ROBOT MODEL', 'Box size of the robot’s own finger geoms from the model file; no world data.'),
+                             (64, 'd.xanchor'): ('ROBOT MODEL',
+                                                 'Finger joint anchors from the fresh default-pose MjData (line 57), not live state; the robot’s own '
+                                                 'finger geometry.'),
+                             (59, 'd.xmat'): ('ROBOT MODEL',
+                                              'Pose of the robot’s hand_tcp body from the fresh default-pose MjData (line 57), not live state; only '
+                                              'the tool frame, a robot constant.'),
+                             (60, 'd.xaxis'): ('ROBOT MODEL',
+                                               'Finger joint axes from the fresh default-pose MjData (line 57), not live state; the robot’s own '
+                                               'finger geometry.')},
+ 'src/home_clearance_map.py': {(60, 'model.geom_bodyid'): ('ORACLE',
+                                                           'furniture_primitives is reached only through StanceContext '
+                                                           '(src/stance_select.py:97-100), which only experiment checks build; a robot stance choice '
+                                                           'wo'),
+                               (63, 'model.geom_type'): ('ORACLE',
+                                                         'furniture_primitives is reached only through StanceContext (src/stance_select.py:97-100), '
+                                                         'which only experiment checks build; a robot stance choice wo'),
+                               (58, 'model.geom_contype'): ('ORACLE',
+                                                            'furniture_primitives is reached only through StanceContext '
+                                                            '(src/stance_select.py:97-100), which only experiment checks build; a robot stance '
+                                                            'choice wo'),
+                               (58, 'model.geom_conaffinity'): ('ORACLE',
+                                                                'furniture_primitives is reached only through StanceContext '
+                                                                '(src/stance_select.py:97-100), which only experiment checks build; a robot stance '
+                                                                'choice wo'),
+                               (256, 'd.xpos'): ('ROBOT MODEL',
+                                                 'Hand TCP pose at the zombie pose comes from the robot’s own kinematics after StanceChecks.place '
+                                                 'sets the home joints, with no object or world state.'),
+                               (68, 'data.geom_xpos'): ('ORACLE',
+                                                        'furniture_primitives is reached only through StanceContext (src/stance_select.py:97-100), '
+                                                        'which only experiment checks build; a robot stance choice wo'),
+                               (68, 'model.geom_size'): ('ORACLE',
+                                                         'furniture_primitives is reached only through StanceContext (src/stance_select.py:97-100), '
+                                                         'which only experiment checks build; a robot stance choice wo'),
+                               (256, 'd.xmat'): ('ROBOT MODEL',
+                                                 'Hand TCP rotation at the zombie pose comes from the robot’s own kinematics after '
+                                                 'StanceChecks.place sets the home joints, with no object or world stat'),
+                               (68, 'data.geom_xmat'): ('ORACLE',
+                                                        'furniture_primitives is reached only through StanceContext (src/stance_select.py:97-100), '
+                                                        'which only experiment checks build; a robot stance choice wo')},
+ 'src/mink_arm.py': {(86, 'data.qpos'): ('SCRATCH',
+                                         'The posture target is copied from the same sensed-joint scratch; only the arm’s own joints carry cost.'),
+                     (142, 'data.qpos'): ('SCRATCH',
+                                          'joint_arc starts from the caller’s sense() scratch (mpvi_modules.py:525), so the dry run uses sensed '
+                                          'joints and the world-model base.'),
+                     (193, 'data.qpos'): ('SCRATCH',
+                                          'step() copies the caller’s state, which is the sense() scratch (mpvi_modules.py:561), not the live '
+                                          'MjData.'),
+                     (81, 'data.qpos'): ('SCRATCH',
+                                         'The caller passes the sense() scratch built from sensed joints and the world-model base '
+                                         '(mpvi_modules.py:212-217), not the live MjData.'),
+                     (108, 'model.geom_contype'): ('ALLOWED TO CHEAT (VLA stand-in)',
+                                                   'the scripted routine’s IK is the VLA stand-in (decision 6, Dec 8): allowed to cheat like '
+                                                   'mock_policy; bench/hotplate collision limit from the model fi'),
+                     (108, 'model.geom_conaffinity'): ('ALLOWED TO CHEAT (VLA stand-in)',
+                                                       'the scripted routine’s IK is the VLA stand-in (decision 6, Dec 8): allowed to cheat like '
+                                                       'mock_policy; bench/hotplate collision limit from the model fi'),
+                     (107, 'model.geom_bodyid'): ('ALLOWED TO CHEAT (VLA stand-in)',
+                                                  'the scripted routine’s IK is the VLA stand-in (decision 6, Dec 8): allowed to cheat like '
+                                                  'mock_policy; bench/hotplate collision limit from the model fi')},
+ 'src/mpvi_modules.py': {(230, 'MjData(...)'): ('SCRATCH',
+                                                'd2 is a fresh MjData seeded from sense(), the sensed-joint and world-model scratch, so the pad pose '
+                                                'comes from sensed joints.'),
+                         (238, 'MjData(...)'): ('SCRATCH', 'd2 is a fresh MjData seeded from sense(), not the live state.'),
+                         (231, 'd2.qpos'): ('SCRATCH',
+                                            'sense() is the scratch of sensed joints and the world-model base (mpvi_modules.py:212-214), not live '
+                                            'state.'),
+                         (232, 'd2.qpos'): ('SCRATCH', 'Writes the arm’s home joints from the robot’s own config into the sensed-joint scratch.'),
+                         (239, 'd2.qpos'): ('SCRATCH', 'sense() scratch of sensed joints and the world-model base.'),
+                         (240, 'd2.qpos'): ('SCRATCH', 'Writes the arm’s own commanded joints into the sensed-joint scratch.')},
+ 'src/mpvi_monitors.py': {(104, 'data.xanchor'): ('ORACLE',
+                                                  'The carry-slice monitor only logs; the orchestrator fails a step only for a dropped entry with '
+                                                  'decides set (orchestrator.py:226).'),
+                          (139, 'data.xanchor'): ('ORACLE',
+                                                  'Logs the true elbow and wrist anchors in the carry rows; the monitor output is never a robot '
+                                                  'input.'),
+                          (134, 'data.xanchor'): ('ORACLE',
+                                                  'Records the true shoulder anchor for the logged carry slice only; the entry carries no decides '
+                                                  'flag.')},
+ 'src/nav_footprint.py': {(47, 'model.geom_contype'): ('ROBOT MODEL',
+                                                       'Collision flags of the robot’s own geoms under base_link define the robot outline.'),
+                          (47, 'model.geom_conaffinity'): ('ROBOT MODEL',
+                                                           'Collision flags of the robot’s own geoms under base_link define the robot outline.'),
+                          (47, 'model.geom_bodyid'): ('ROBOT MODEL', 'Body ids are compared only against the robot’s own base_link subtree.')},
+ 'src/pour_scene.py': {(118, 'data.xpos'): ('ORACLE', '_beaker_pos has no caller in src or experiments, so it feeds no decision.'),
+                       (133, 'data.xpos'): ('SIMULATOR TOOLS',
+                                            'apply_pour_poses places the pour objects once at episode setup, which is simulator setup.'),
+                       (133, "model.body('task_hotplate')"): ('SIMULATOR TOOLS', 'The hotplate top is read once at setup to place the pour objects.'),
+                       (172, 'data.xmat'): ('ORACLE', 'Part of the scoring function ball_counts, used only by experiments.'),
+                       (173, 'data.xpos'): ('ORACLE', 'Part of the scoring function ball_counts, used only by experiments.'),
+                       (169, 'data.xpos'): ('ORACLE',
+                                            'ball_counts is a scoring function called only by experiments (pour_scene_test.py:89, '
+                                            'pour_timing_test.py:54).')},
+ 'src/robot_helpers.py': {(85, 'model.geom_bodyid'): ('ORACLE',
+                                                      'marks the world-body geoms as floor inside the contact monitor; the monitor’s pairs go only '
+                                                      'into the episode summary contacts_by_phase (episode_runner'),
+                          (103, 'model.geom_bodyid'): ('ORACLE',
+                                                       'gives the body name of a contact geom in the contact monitor’s name pairs; the monitor’s '
+                                                       'pairs go only into the episode summary contacts_by_phase (epi'),
+                          (104, 'model.geom_bodyid'): ('ORACLE',
+                                                       'gives the body name of a contact geom in the contact monitor’s name pairs; the monitor’s '
+                                                       'pairs go only into the episode summary contacts_by_phase (epi')},
+ 'src/safety_filter/arm_conversion.py': {(79, 'd.xaxis'): ('WORLD MODEL',
+                                                           'reads the base pose through the world model (decision 1, Dec 8: the base comes from the '
+                                                           'world model, truth now, localizer later); the scratch is seede'),
+                                         (80, 'd.xanchor'): ('WORLD MODEL',
+                                                             'reads the base pose through the world model (decision 1, Dec 8: the base comes from '
+                                                             'the world model, truth now, localizer later); the scratch is seede'),
+                                         (82, 'd.xanchor'): ('WORLD MODEL',
+                                                             'reads the base pose through the world model (decision 1, Dec 8: the base comes from '
+                                                             'the world model, truth now, localizer later); the scratch is seede'),
+                                         (70, 'data.xpos'): ('WORLD MODEL',
+                                                             'reads the base pose through the world model (decision 1, Dec 8: the base comes from '
+                                                             'the world model, truth now, localizer later); the scratch is seede'),
+                                         (83, 'd.xaxis'): ('WORLD MODEL',
+                                                           'reads the base pose through the world model (decision 1, Dec 8: the base comes from the '
+                                                           'world model, truth now, localizer later); the scratch is seede'),
+                                         (122, 'data.xaxis'): ('WORLD MODEL',
+                                                               'reads the base pose through the world model (decision 1, Dec 8: the base comes from '
+                                                               'the world model, truth now, localizer later); the scratch is seede'),
+                                         (123, 'data.xaxis'): ('WORLD MODEL',
+                                                               'reads the base pose through the world model (decision 1, Dec 8: the base comes from '
+                                                               'the world model, truth now, localizer later); the scratch is seede'),
+                                         (118, 'data.xmat'): ('WORLD MODEL',
+                                                              'reads the base pose through the world model (decision 1, Dec 8: the base comes from '
+                                                              'the world model, truth now, localizer later); the scratch is seede'),
+                                         (70, 'data.xmat'): ('WORLD MODEL',
+                                                             'reads the base pose through the world model (decision 1, Dec 8: the base comes from '
+                                                             'the world model, truth now, localizer later); the scratch is seede'),
+                                         (124, 'data.xmat'): ('WORLD MODEL',
+                                                              'reads the base pose through the world model (decision 1, Dec 8: the base comes from '
+                                                              'the world model, truth now, localizer later); the scratch is seede')},
+ 'src/safety_filter/arm_fk.py': {(160, 'model.jnt_pos'): ('ROBOT MODEL',
+                                                          'Fixed parameter copied from the robot-only model file (joint offsets of the robot’s own '
+                                                          'kinematic tree); no world data.'),
+                                 (161, 'model.jnt_axis'): ('ROBOT MODEL',
+                                                           'Fixed parameter copied from the robot-only model file (joint axes of the robot’s own '
+                                                           'kinematic tree); no world data.'),
+                                 (162, 'model.body_pos'): ('ROBOT MODEL',
+                                                           'Fixed parameter copied from the robot-only model file (body offsets of the robot’s own '
+                                                           'kinematic tree); no world data.'),
+                                 (163, 'model.body_ipos'): ('ROBOT MODEL',
+                                                            'Fixed parameter copied from the robot-only model file (body centre-of-mass offsets of '
+                                                            'the robot’s own bodies); no world data.'),
+                                 (167, 'model.qpos0'): ('ROBOT MODEL',
+                                                        'Fixed parameter copied from the robot-only model file (default joint configuration of the '
+                                                        'robot-only model); no world data.'),
+                                 (166, 'model.body_quat'): ('ROBOT MODEL',
+                                                            'Fixed parameter copied from the robot-only model file (body orientations of the robot’s '
+                                                            'own kinematic tree); no world data.')},
+ 'src/safety_filter/robot_model.py': {(71, 'model.geom_type'): ('ROBOT MODEL',
+                                                                'Geometry of the robot-only model (robot parts, with the battery and eagle body '
+                                                                'added as robot parts) hashed into the shapes stamp; no world data.'),
+                                      (71, 'model.geom_size'): ('ROBOT MODEL',
+                                                                'Geometry of the robot-only model (robot parts, with the battery and eagle body '
+                                                                'added as robot parts) hashed into the shapes stamp; no world data.'),
+                                      (71, 'model.geom_pos'): ('ROBOT MODEL',
+                                                               'Geometry of the robot-only model (robot parts, with the battery and eagle body added '
+                                                               'as robot parts) hashed into the shapes stamp; no world data.'),
+                                      (71, 'model.geom_quat'): ('ROBOT MODEL',
+                                                                'Geometry of the robot-only model (robot parts, with the battery and eagle body '
+                                                                'added as robot parts) hashed into the shapes stamp; no world data.'),
+                                      (71, 'model.geom_bodyid'): ('ROBOT MODEL',
+                                                                  'Geometry of the robot-only model (robot parts, with the battery and eagle body '
+                                                                  'added as robot parts) hashed into the shapes stamp; no world data.'),
+                                      (72, 'model.geom_contype'): ('ROBOT MODEL',
+                                                                   'Geometry of the robot-only model (robot parts, with the battery and eagle body '
+                                                                   'added as robot parts) hashed into the shapes stamp; no world data.'),
+                                      (72, 'model.geom_conaffinity'): ('ROBOT MODEL',
+                                                                       'Geometry of the robot-only model (robot parts, with the battery and eagle '
+                                                                       'body added as robot parts) hashed into the shapes stamp; no world data.'),
+                                      (72, 'model.geom_dataid'): ('ROBOT MODEL',
+                                                                  'Geometry of the robot-only model (robot parts, with the battery and eagle body '
+                                                                  'added as robot parts) hashed into the shapes stamp; no world data.'),
+                                      (74, 'model.body_pos'): ('ROBOT MODEL',
+                                                               'Geometry of the robot-only model (robot parts, with the battery and eagle body added '
+                                                               'as robot parts) hashed into the shapes stamp; no world data.'),
+                                      (74, 'model.body_quat'): ('ROBOT MODEL',
+                                                                'Geometry of the robot-only model (robot parts, with the battery and eagle body '
+                                                                'added as robot parts) hashed into the shapes stamp; no world data.'),
+                                      (81, 'mj_id2name(...)'): ('ROBOT MODEL',
+                                                                'Names of the robot-only model’s geoms, bodies and joints hashed into the stamp; '
+                                                                'robot names only.')},
+ 'src/safety_filter/shapes.py': {(117, 'MjData(...)'): ('SCRATCH',
+                                                        'A new, empty MjData on the robot-only model: nothing is copied from the live simulation '
+                                                        'here (the values come later from RobotState, see lines 186 and'),
+                                 (173, 'm.qpos0'): ('ROBOT MODEL',
+                                                    'Default joint configuration of the robot-only model, used as the buffer before the state is '
+                                                    'written; a model-file constant.'),
+                                 (196, 'm.qpos0'): ('ROBOT MODEL',
+                                                    'Default joint configuration of the robot-only model, used as the buffer before the state is '
+                                                    'written; a model-file constant.'),
+                                 (239, 'd.xpos'): ('WORLD MODEL',
+                                                   'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world '
+                                                   'model, truth now, localizer later); the scratch is seede'),
+                                 (186, 'd.qpos'): ('WORLD MODEL',
+                                                   'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world '
+                                                   'model, truth now, localizer later); the scratch is seede'),
+                                 (208, 'd.qpos'): ('WORLD MODEL',
+                                                   'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world '
+                                                   'model, truth now, localizer later); the scratch is seede'),
+                                 (159, 'model.qpos0'): ('ROBOT MODEL',
+                                                        'Default joint configuration of the robot-only model, used as the starting buffer; a '
+                                                        'model-file constant.'),
+                                 (184, 'd.qpos'): ('WORLD MODEL',
+                                                   'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world '
+                                                   'model, truth now, localizer later); the scratch is seede'),
+                                 (206, 'd.qpos'): ('WORLD MODEL',
+                                                   'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world '
+                                                   'model, truth now, localizer later); the scratch is seede'),
+                                 (240, 'd.xmat'): ('WORLD MODEL',
+                                                   'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world '
+                                                   'model, truth now, localizer later); the scratch is seede'),
+                                 (274, 'data.xpos'): ('WORLD MODEL',
+                                                      'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world '
+                                                      'model, truth now, localizer later); the scratch is seede'),
+                                 (274, 'data.xmat'): ('WORLD MODEL',
+                                                      'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world '
+                                                      'model, truth now, localizer later); the scratch is seede')},
+ 'src/safety_filter/tick.py': {(200, 'd.xanchor'): ('WORLD MODEL',
+                                                    'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world '
+                                                    'model, truth now, localizer later); the scratch is seede'),
+                               (530, 'd.xanchor'): ('WORLD MODEL',
+                                                    'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world '
+                                                    'model, truth now, localizer later); the scratch is seede')},
+ 'src/sag_layer.py': {(156, 'MjData(...)'): ('ORACLE',
+                                             'The measurement helper _pose has no caller in src or experiments, so this copy feeds no decision.')},
+ 'src/staging_source.py': {(526, "model.body('bench')"): ('ORACLE',
+                                                          'bench_geoms only feeds M min_clearance, which goes to the report '
+                                                          '(src/staging_source.py:980) and is read by no decision.'),
+                           (526, 'model.geom_bodyid'): ('ORACLE',
+                                                        'bench_geoms only feeds M min_clearance, which goes to the report '
+                                                        '(src/staging_source.py:980) and is read by no decision.'),
+                           (523, 'model.geom_bodyid'): ('ROBOT MODEL',
+                                                        'Selects the robot’s own openarm_ arm geoms (not link0) by body name from the model, the '
+                                                        'robot’s fixed description.')},
+ 'src/stance_checks.py': {(185, 'MjData(...)'): ('SCRATCH',
+                                                 'Allocates the check’s own scratch MjData; src decision callers give it a world-model scratch state '
+                                                 'or None (full_check.py:292, staging_source.py:475),'),
+                          (187, 'model.qpos0'): ('SCRATCH',
+                                                 'The scene-file copy is overwritten by sync (scratch_state from the world model) before any check, '
+                                                 'and only the fixed scene keeps the file pose; no dec'),
+                          (189, 'data.qpos'): ('SCRATCH',
+                                               'Copies the state the caller passes; every src decision caller passes a scratch state (scene_now via '
+                                               'staging_source.py:475, None via full_check.py:292)'),
+                          (219, 'd.qpos'): ('SCRATCH',
+                                            'Copies the check’s own synced scene (q_scene) into its scratch data; no simulator value is read.'),
+                          (220, 'd.qvel'): ('SCRATCH', 'Writes zero velocities into the check’s own scratch data; reads no simulator value.'),
+                          (221, 'd.qacc'): ('SCRATCH', 'Writes zero accelerations into the check’s own scratch data; reads no simulator value.'),
+                          (222, 'd.qacc_warmstart'): ('SCRATCH',
+                                                      'Writes zero warm-start accelerations into the check’s own scratch data; reads no simulator '
+                                                      'value.'),
+                          (223, 'd.qpos'): ('SCRATCH',
+                                            'Writes the candidate stance (the robot’s own planned base pose and heading) into the scratch data.'),
+                          (187, 'd.qpos'): ('SCRATCH', 'Same copy as line 187 (model.qpos0), overwritten by sync before any decision.'),
+                          (189, 'd.qpos'): ('SCRATCH',
+                                            'Same copy as line 189: every src decision caller passes a scratch state, live-state callers are '
+                                            'experiments only.'),
+                          (191, 'd.qpos'): ('SCRATCH',
+                                            'Copies the scratch start state the caller gave (see line 189); no src decision path gives live data.'),
+                          (225, 'd.qpos'): ('SCRATCH',
+                                            'Writes the candidate pedestal command (the robot’s own commanded value) into the scratch data.'),
+                          (229, 'd.qpos'): ('SCRATCH', 'Writes the zombie pose (the robot’s own configured home joints) into the scratch data.'),
+                          (231, 'd.qpos'): ('SCRATCH', 'Writes the configured finger opening (the robot’s own command) into the scratch data.'),
+                          (279, 'd.geom_xpos'): ('SCRATCH',
+                                                 'Reads the hotplate’s pose from the check’s scratch data (scratch_state keeps the scene-file pose '
+                                                 'of the fixed hotplate, the fixed-scene MAP), no live '),
+                          (277, 'd.geom_xpos'): ('SCRATCH',
+                                                 'Reads the hotplate’s height from the check’s scratch data (fixed-scene MAP via scratch_state); the '
+                                                 'model-file half height that completes the top is fl'),
+                          (84, 'model.geom_bodyid'): ('ROBOT MODEL',
+                                                      'Names the robot’s own arm geoms by their body names; their pixel share is only written to the '
+                                                      'row log.'),
+                          (205, 'model.geom_bodyid'): ('ROBOT MODEL',
+                                                       'Tests whether a geom belongs to the robot’s base subtree (the robot’s own structure) to keep '
+                                                       'it out of the world set.'),
+                          (253, 'd.geom_xpos'): ('SCRATCH',
+                                                 'Reads the geoms’ poses from the check’s scratch data (arms from the commanded home pose, world '
+                                                 'objects from scratch_state); no live state.')},
+ 'src/stance_finder.py': {(70, 'MjData(...)'): ('SCRATCH', 'Fresh MjData copy of the model, used only for the robot’s torso and pedestal parts.'),
+                          (111, 'MjData(...)'): ('SCRATCH', 'Fresh MjData copy of the model file; only robot kinematics are computed from it.'),
+                          (122, 'd.qpos'): ('SENSORS', 'Sets the pedestal to command 0 (a commanded value) on the fresh copy.'),
+                          (78, 'd.qpos'): ('SENSORS', 'Sets the pedestal joint to the commanded pedestal value.'),
+                          (80, 'd.xpos'): ('ROBOT MODEL',
+                                           'Robot base and torso poses from the fresh copy’s kinematics, i.e. the robot’s own geometry.'),
+                          (116, 'd.qpos'): ('SENSORS', 'Sets the pedestal joint to the commanded pedestal value.'),
+                          (80, 'd.xmat'): ('ROBOT MODEL', 'Base link orientation from the fresh copy’s kinematics, i.e. the robot’s own geometry.'),
+                          (118, 'd.xpos'): ('ROBOT MODEL', 'Torso and base link heights from the robot’s own kinematics on a fresh copy.')},
+ 'src/task_beaker_hotplate.py': {(241, "data.body('task_beaker')"): ('SCRATCH',
+                                                                     'The full check passes its world-model scratch (full_check.py:292, sync at '
+                                                                     '355-361), so the beaker pose is the world model’s; a live MjData passed here')},
+ 'src/trajectory_dryrun.py': {(51, 'd.qpos'): ('SCRATCH',
+                                               'Copies chk.d, the check’s scratch built from the world model and sensed joints '
+                                               '(stance_checks.py:219).'),
+                              (50, 'MjData(...)'): ('SCRATCH',
+                                                    'The dry run’s copy is built here, and the state it copies is chk.d, seeded from the world-model '
+                                                    'scratch (stance_checks.py:219), never the live MjData.'),
+                              (51, 'd2.qpos'): ('SCRATCH', 'Writes chk.d into the dry-run scratch; chk.d is not the live state.'),
+                              (52, 'd2.qpos'): ('SCRATCH', 'Writes the solver’s own commanded joints into the dry-run scratch.'),
+                              (59, 'd.qpos'): ('SCRATCH', '_track writes the command into the check’s scratch, never the live state.')},
+ 'src/weight_estimate.py': {(27, 'MjData(...)'): ('SCRATCH', 'the private scratch MjData of the load estimate'),
+                            (28, 'model.qpos0'): ('ROBOT MODEL', 'the model’s own default pose'),
+                            (28, 'd.qpos'): ('SCRATCH', 'writes the scratch copy only'),
+                            (30, 'd.qpos'): ('WORLD MODEL',
+                                             'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world model, '
+                                             'truth now, localizer later); the scratch is seede'),
+                            (32, 'd.qpos'): ('SENSORS', 'the robot’s own measured joint angles')},
+ 'src/world_collision.py': {(65, 'model.geom_type'): ('ROBOT MODEL',
+                                                      'Read only for robot-part geoms (robot_group_points filters by robot body first), so it is the '
+                                                      'robot’s own shape.'),
+                            (65, 'model.geom_size'): ('ROBOT MODEL',
+                                                      'Read only for robot-part geoms (robot_group_points filters by robot body first), so it is the '
+                                                      'robot’s own shape.'),
+                            (75, 'model.geom_dataid'): ('ROBOT MODEL', 'Mesh id of a robot-part geom, so the robot’s own mesh.'),
+                            (103, 'model.geom_bodyid'): ('ROBOT MODEL',
+                                                         'Selects only geoms of the robot’s hand, fingers and forearm bodies by body id.'),
+                            (103, 'model.geom_contype'): ('ROBOT MODEL',
+                                                          'Collision flags are read only for geoms already selected as robot-part geoms (the ’or’ '
+                                                          'short-circuits on the body test).'),
+                            (103, 'model.geom_conaffinity'): ('ROBOT MODEL',
+                                                              'Collision flags are read only for geoms already selected as robot-part geoms (the '
+                                                              '’or’ short-circuits on the body test).')}}
 
 
 def _base_name(node):
@@ -219,6 +722,20 @@ def scan_all():
 def main(argv):
     found = scan_all()
     stale = []
+    labelled = {}
+    for rel, items in LABELS.items():
+        present = {(r[0], r[2]) for r in found.get(rel, [])}
+        for (line, text), (label, _) in items.items():
+            if (line, text) not in present:
+                stale.append(f"{rel}:{line}: LABELS entry '{text}' has no such read (remove or fix the entry)")
+        keep = []
+        for r in found.get(rel, []):
+            if (r[0], r[2]) in items:
+                labelled.setdefault(items[(r[0], r[2])][0], 0)
+                labelled[items[(r[0], r[2])][0]] += 1
+            else:
+                keep.append(r)
+        found[rel] = keep
     robot_reads = {}
     for rel, lines in ROBOT_MODEL.items():
         if rel not in found:
@@ -233,6 +750,7 @@ def main(argv):
         found[rel] = kept
     open_reads = {rel: reads for rel, reads in found.items() if reads and rel not in ALLOWED_DOORS and rel not in ALLOWED_CATEGORIES}
     allowed_reads = {rel: reads for rel, reads in found.items() if rel in ALLOWED_CATEGORIES}
+    print('  INFO  labelled reads (not open): ' + ', '.join(f'{k} {v}' for k, v in sorted(labelled.items())))
     if "--print-counts" in argv:
         for rel in sorted(open_reads):
             print(f"    {rel!r}: ({len(open_reads[rel])}, ''),   # {sorted({k for _, k, _ in open_reads[rel]})}")

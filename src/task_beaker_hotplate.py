@@ -70,6 +70,8 @@ def bench_top_z(model):
     return fixtures().top_z("bench_top")
 
 
+# DEPRECATED (task aa62 closeout, decision 3, Dec 8): use plate_top_z_world(world) instead. Kept until the stance/nav conversation moves its callers
+# (src/stance_select.py:215, src/task_points.py, src/stance_checks.py, experiments/camera_mount_search.py). Reads the simulator: CHEATING if used by a decision.
 def plate_top_z(model, data):
     """LEGACY (task aa62 harness leftovers, Part 1): the hotplate's top surface height read from the simulator. Kept only for callers outside
     the task module that are not yet switched (src/stance_select.py, src/task_points.py re-export); the task's own code uses plate_top_z_world().
@@ -201,6 +203,8 @@ def load_task(cfg=TASK_CFG, cameras=True, beaker_cfg=BEAKER_CFG, pour=None, extr
 # ----------------------------------------------------------------------------------------------------------
 # What the fixed eagle camera must see
 # ----------------------------------------------------------------------------------------------------------
+# DEPRECATED (task aa62 closeout, decision 3, Dec 8): use view_points_world(world, model, data, cfg, beaker_cfg) instead. Kept until the stance/nav conversation moves its callers
+# (src/stance_select.py, src/stance_checks.py, src/task_points.py, experiments/camera_mount_search.py). Reads the simulator: CHEATING if used by a decision.
 def view_points(model, data, cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
     """LEGACY (task aa62 harness leftovers, Part 1): the same points as view_points_world(), read from the simulator. Kept only for callers
     outside the task module not yet switched (src/stance_checks.py default, src/camera_mount_search.py: the stance and camera conversation). Listed in

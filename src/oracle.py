@@ -14,12 +14,13 @@ Contents:
     beaker_free_qadr, beaker_qpos: the beaker's qpos, for the monitors and the episode log (task aa62 Part 4; ORACLE, logs only).
 """
 
+import math
+
 import mujoco
 import numpy as np
 
 from src import robot_sensors as rs
 from src.robot_helpers import arm_ids
-from src.task_beaker_hotplate import check_success
 from src.task_config import PICK_PLACE_CFG, SUCCESS_CFG, TASK_CFG
 
 
@@ -156,3 +157,61 @@ def contact_force(model, data, i, out):
     """ORACLE (logs only): the force and torque of the i-th live contact, written into `out` (6 numbers, contact frame). Returns `out`."""
     mujoco.mj_contactForce(model, data, i, out)
     return out
+
+
+def joint_anchor(data, joint_id):
+    """ORACLE (logs only): the live position of a joint's anchor point (world, metres), a copy. Read here for the elbow clearance log (task aa62 harness leftovers, Part 3);
+    never a robot decision (the elbow guard reads the robot's own kinematics through its own door)."""
+    return np.array(data.xanchor[joint_id], float)
+
+
+def geom_gap(model, data, g, b, limit, buf):
+    """ORACLE (logs only): the distance between two live geoms (MuJoCo's geom distance, metres, negative when they penetrate), looked up to `limit` metres; `buf` receives the
+    closest points (6 numbers). Read here for the elbow clearance log (task aa62 harness leftovers, Part 3); never a robot decision."""
+    return mujoco.mj_geomDistance(model, data, g, b, limit, buf)
+
+
+def check_success(model, data, cfg=SUCCESS_CFG):
+    """ORACLE: checks whether the beaker is standing on the hotplate top and at rest (the judge of the episode, and the place verdict of
+    the oracle door, which the orchestrator acts on: a robot decision input, left here; task aa62 Part 4).
+
+    Checks whether the beaker is standing on the hotplate top and at rest.
+
+    All of: (a) beaker_base xy inside the hotplate top footprint minus a margin, (b) beaker_base z within
+    height_tol of hotplate_top z, (c) the beaker's z axis within upright_max_deg of world z, (d) linear speed
+    below speed_max.
+
+    Args:
+        model (mujoco.MjModel): The task model.
+        data (mujoco.MjData): Its current data.
+        cfg (dict): Success configuration with the keys "beaker_site", "hotplate_site", "hotplate_plate_geom", "beaker_body",
+            "footprint_margin" (m), "height_tol" (m), "upright_max_deg" (degrees) and "speed_max" (m/s). Defaults to
+            task_config.SUCCESS_CFG.
+
+    Returns:
+        tuple: (success, diagnostics). success (bool) is True if all four conditions hold. diagnostics (dict) has one entry per
+        condition, each a dict with "ok" (bool) and the measured value with its limit:
+            "a_xy_in_footprint": "offset_xy_m" (beaker base x, y in the hotplate top frame, metres) and "allowed_half_extent_m"
+                (half extent of the top plate less the margin, metres).
+            "b_height": "dz_m" (beaker base height above the hotplate top, metres) and "tol_m".
+            "c_upright": "tilt_deg" (angle between the beaker's z axis and world z, degrees) and "max_deg".
+            "d_at_rest": "speed_m_s" (linear speed of the beaker's free joint, metres per second) and "max_m_s".
+    """
+    base = data.site(cfg["beaker_site"]).xpos
+    top = data.site(cfg["hotplate_site"])
+    top_pos, top_R = top.xpos, top.xmat.reshape(3, 3)
+    half = model.geom_size[model.geom(cfg["hotplate_plate_geom"]).id][:2] - cfg["footprint_margin"]
+    local = top_R.T @ (base - top_pos)                       # beaker_base in the hotplate top frame
+    dz = float(base[2] - top_pos[2])
+    body = model.body(cfg["beaker_body"])
+    z_axis = data.xmat[body.id].reshape(3, 3)[:, 2]
+    tilt = math.degrees(math.acos(float(np.clip(z_axis[2], -1.0, 1.0))))
+    speed = float(np.linalg.norm(data.qvel[model.joint("task_beaker_free").dofadr[0]:][:3]))
+    diag = {
+        "a_xy_in_footprint": {"ok": bool(np.all(np.abs(local[:2]) <= half)), "offset_xy_m": local[:2].round(4).tolist(),
+                              "allowed_half_extent_m": half.round(4).tolist()},
+        "b_height": {"ok": abs(dz) <= cfg["height_tol"], "dz_m": round(dz, 4), "tol_m": cfg["height_tol"]},
+        "c_upright": {"ok": tilt <= cfg["upright_max_deg"], "tilt_deg": round(tilt, 1), "max_deg": cfg["upright_max_deg"]},
+        "d_at_rest": {"ok": speed < cfg["speed_max"], "speed_m_s": round(speed, 4), "max_m_s": cfg["speed_max"]},
+    }
+    return all(v["ok"] for v in diag.values()), diag

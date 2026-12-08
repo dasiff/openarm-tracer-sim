@@ -11,7 +11,6 @@ force with a bench geom (N, from the contacts the physics reports), and the time
 """
 import json
 
-import mujoco
 import numpy as np
 
 PARTS = {"elbow housing": "link4", "upper arm": "link3", "forearm": "link5"}
@@ -51,7 +50,7 @@ def make_elbow_clearance_monitor(model, data, every=5):
         t = float(obs["time"])
         state["n"] += 1
         for side, A in arms.items():
-            z = float(data.xanchor[A["joint4"]][2])
+            z = float(oracle.joint_anchor(data, A["joint4"])[2])          # ORACLE (logs only): the elbow joint's live height, through the oracle door (task aa62 harness leftovers, Part 3)
             if A["min_elbow_z_m"] is None or z < A["min_elbow_z_m"]:
                 A["min_elbow_z_m"], A["t_min_elbow_s"] = z, t
             for name, gs in A["geoms"].items():
@@ -66,7 +65,7 @@ def make_elbow_clearance_monitor(model, data, every=5):
                 if (state["n"] - 1) % every == 0:
                     for g in gs:
                         for b in bench:
-                            dist = mujoco.mj_geomDistance(model, data, g, b, GAP_LIMIT_M, gap_fromto)
+                            dist = oracle.geom_gap(model, data, g, b, GAP_LIMIT_M, gap_fromto)      # ORACLE (logs only): the live geom gap, through the oracle door (Part 3)
                             if dist < GAP_LIMIT_M and (rec["min_gap_mm"] is None or 1000 * dist < rec["min_gap_mm"]):
                                 rec["min_gap_mm"], rec["t_min_gap_s"] = 1000 * float(dist), t
 

@@ -15,7 +15,21 @@ Method
 import mujoco
 import numpy as np
 
+from src.scratch_state import robot_joint_addresses
+
 G = 9.81
+
+
+def _robot_scratch(model, qpos):
+    """A private MjData at the measured pose: the robot's own joints and the base pose of `qpos` only (Part 2, task aa62 harness leftovers). No object's pose is copied:
+    the joint torques of the arm do not depend on any object. Replaces the whole-state copy `d.qpos[:] = qpos`."""
+    d = mujoco.MjData(model)
+    d.qpos[:] = model.qpos0
+    q = np.asarray(qpos, float)
+    d.qpos[0:7] = q[0:7]                                     # the base pose (the caller's state; the world model's in the runtime)
+    idx = list(robot_joint_addresses(model).keys())
+    d.qpos[idx] = q[idx]                                     # the robot's own joints: the measured angles
+    return d
 
 
 def reading_status(speeds, trigger_t, now, speed_thr, window_s, max_wait_s, rate_hz):
@@ -58,8 +72,7 @@ def hand_load(model, qpos, applied7, arm, gff):
     Returns:
         dict: "extra_nm" (7,), "weight_n", "mass_kg" (the straight-down fit), "unexplained_down", "free_force_n" (3,), "free_mag_n", "angle_from_down_deg", "unexplained_free".
     """
-    d = mujoco.MjData(model)
-    d.qpos[:] = qpos
+    d = _robot_scratch(model, qpos)
     mujoco.mj_kinematics(model, d)
     mujoco.mj_comPos(model, d)
     tau_g = gff.torques(d)[:7]
@@ -91,8 +104,7 @@ def hand_load_with_balance_point(model, qpos, applied7, arm, gff):
         dict: "weight_n", "mass_kg", "offset_world_xy_m" (a_x, a_y), "offset_pad_frame_m" (3, with a_z = 0), "a_z" None, "unexplained" (norm of the residual over the norm of the extra torque, this fit),
         "unexplained_down_only" (the one-number fit, for comparison), "extra_nm" (7,), "pad_rot" (3, 3).
     """
-    d = mujoco.MjData(model)
-    d.qpos[:] = qpos
+    d = _robot_scratch(model, qpos)
     mujoco.mj_kinematics(model, d)
     mujoco.mj_comPos(model, d)
     tau_g = gff.torques(d)[:7]

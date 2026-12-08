@@ -8,9 +8,10 @@ Tests of the orchestrator's failure handling and the group text (design plan 8 D
    decision "advance (the plan goes on)", and the plan goes on. recover() is never called.
 2. The plan advances past a failed step: a failed pick, then the place runs and its check decides. A routine that gave up ("gave up: <reason>") gives code "gave up"; a step that runs out of its
    time limit (ORCH_CFG manip_time_limit_s) gives code "time limit". Both advance the plan.
-3. A failed completion check of a manipulation step: a routine with check_failed takes it (the routine re-attempts it, M420; the orchestrator does not); a module without one stops the plan
-   with "completion check failed: <reason>" (M435). Either way no orchestrator retry.
-4. The stops that remain: a navigation failure, and a failed check with no routine to take it.
+3. A failed completion check of a manipulation step: a routine with check_failed takes it (the routine re-attempts it, M420; the orchestrator does not). A module WITHOUT check_failed:
+   "not done yet" (M436, supersedes M435): it is not told and keeps running; a later passing check ends the step; at the time limit the step is marked failed "time limit" and the plan
+   advances. Either way no orchestrator retry.
+4. The stop that remains: a navigation failure.
 5. The final manipulation group of a plan (no navigation after it) is checked: the last segment carries the tag and its check decides (a pick and a place, and a lone place after a navigation).
 6. The group text (E4) reaches the manipulation module's start(): the concatenated descriptions of the group and the final segment's criterion, for every segment of the group.
 """
@@ -215,15 +216,45 @@ def main():
           st["finished"] and not st["failure"] and st["failed_steps"] == [{"segment": 0, "reason_code": "time limit", "reason": "the step's time limit (0.5 s of sim time) ran out"}] and manip.attempt == 2
           and ck3["calls"] == ["Place the beaker on the hotplate"] and manip.recovers == 0, f"{st['failed_steps']} starts {manip.attempt}")
 
-    print("\n3. a failed completion check: a routine takes it, a module without one stops the plan; no orchestrator retry either way")
+    print("\n3. a failed completion check: a routine takes it; a module without one is not done yet (M436); no orchestrator retry either way")
     orch, manip, world, ck, _ = run([PICK, PLACE], {"fail_on": []}, fail_checks=[1])
     st = orch["state"]
     check("a failed check of the final place (the only checked step of the group) is handed to the routine (its check_failed, M420) once; the orchestrator starts no second attempt; the step ends with the routine's own outcome", manip.handed == ["the beaker is not held"]
           and manip.attempt == 2 and manip.recovers == 0 and attempts(orch) == [(0, 1, "done"), (1, 1, "done")] and st["finished"] and not st["failure"], f"{manip.handed} {attempts(orch)}")
-    orch, manip, world, ck, _ = run([PICK, PLACE], {"fail_on": [], "with_check_failed": False}, fail_checks=[1])
+    # M436 (task aa62 harness leftovers, Part 1): no check_failed hook. The place's check fails: not done yet, the module is not told and keeps running; the time limit ends it
+    world = World()
+    manip = Manip(world, with_check_failed=False)
+    ck = checker([1])
+    orch = make_orchestrator(make_plan([PICK, PLACE]), {"navigation": Nav().module(), "manipulation": manip.module(), "checker": ck, "world": world.w, "grounder": make_grounder(world.w)},
+                             {**ORCH_CFG, "manip_time_limit_s": 0.5})
+    for k in range(400):
+        orch["step"]({"time": 0.01 * k})
+        if orch["state"]["finished"] or orch["state"]["failure"]:
+            break
     st = orch["state"]
-    check("a failed check of the final place with no routine to take it: the step fails with the check's reason (no retry) and the plan stops (M435); the pick, not checked, is done", attempts(orch) == [(0, 1, "done"), (1, 1, "failed")] and manip.attempt == 2 and manip.recovers == 0
-          and st["failure"] and "completion check failed: the beaker is not held" in st["failure"] and st["attempts"][1]["reason_code"] == "no_routine", f"{attempts(orch)} {st['failure']}")
+    check("no routine to take a failed check: the place is not done and not stopped; the module is not told and keeps running past the failed check; at its time limit the step is marked failed 'time limit' and the plan advances",
+          st["finished"] and not st["failure"] and st["status"] == ["done", "failed"] and st["failed_steps"] == [{"segment": 1, "reason_code": "time limit", "reason": "the step's time limit (0.5 s of sim time) ran out"}]
+          and manip.recovers == 0 and manip.handed == [] and manip.n > 5 and attempts(orch) == [(0, 1, "done"), (1, 1, "failed")], f"{st['failed_steps']} module steps {manip.n} status {st['status']}")
+
+    # a later passing check ends the step (M436): the module emits its gripper event again at its fifth step; the check passes then
+    class Again(Manip):
+        def events(self):
+            if self.n == 5 and not self.recovering and self.prim == "place":
+                return ["gripper_opened"]
+            return super().events()
+    world = World()
+    manip = Again(world, with_check_failed=False)
+    ck = checker([1])
+    orch = make_orchestrator(make_plan([PICK, PLACE]), {"navigation": Nav().module(), "manipulation": manip.module(), "checker": ck, "world": world.w, "grounder": make_grounder(world.w)},
+                             {**ORCH_CFG, "manip_time_limit_s": 0.5})
+    for k in range(400):
+        orch["step"]({"time": 0.01 * k})
+        if orch["state"]["finished"] or orch["state"]["failure"]:
+            break
+    st = orch["state"]
+    check("a later passing check ends the step (M436): the place's second check passes, the step is done, no time limit, the plan finishes",
+          st["finished"] and not st["failure"] and st["status"] == ["done", "done"] and not st["failed_steps"] and len(ck["calls"]) == 2 and attempts(orch) == [(0, 1, "done"), (1, 1, "done")],
+          f"checks {len(ck['calls'])} status {st['status']} failed {st['failed_steps']}")
 
     print("\n4. the stops that remain: a navigation failure, and nothing else")
     orch, manip, *_ = run([NAV, PICK], nav_fail=True)

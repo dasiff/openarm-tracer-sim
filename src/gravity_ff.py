@@ -13,13 +13,16 @@ How a held object's weight stays out
   * The mass of any other body (the beaker, the plate, the battery, the base) is never read; the experiments/gravity_ff_test.py checks that the torque is unchanged when the beaker's mass changes.
   * Since M196 one thing besides the arm's own bodies can enter: the held object's MEASURED mass, read from the held-mass ramp (src/held_mass_ramp.mass_at, M217), as a straight-down
     weight at the pad centre. A replay feeds the recorded mass through the same read (held_mass_ramp.set_replay_mass). The true mass of any body is still never read.
-The pose comes from `data.qpos` (the measured joints and the base's pose, so a tilted base is included), copied to a private MjData: the simulation's own state is not touched.
+The pose: the robot's own joints (read through src/robot_sensors.joint_angles) and the base's pose (the first seven qpos values of the state passed in: the control loop's scratch,
+whose base comes from the world model), written into a private MjData. No other state is copied: no object's pose, no velocity. The simulation's own state is not touched.
 """
 
 import mujoco
 import numpy as np
 
 from src import command_channel, held_mass_ramp, robot_specs
+from src.robot_sensors import joint_angles                   # the robot's own joints, through the sensors door (Part 2, task aa62 harness leftovers)
+from src.scratch_state import robot_joint_addresses
 from src.task_config import BEAKER_GRAVITY_CFG
 from src.gripper_geometry import gripper_frame
 
@@ -57,6 +60,8 @@ class ArmGravityFeedforward:
         for s in sides:
             self.pads[s] = (int(model.body(f"openarm_{s}_hand_tcp").id), np.asarray(gripper_frame(model, s)["pad_center_in_tcp"], float))
         self.scratch = mujoco.MjData(model)
+        self.scratch.qpos[:] = model.qpos0                  # objects and the rest keep their model default; only the robot's joints and the base are written per call
+        self.robot_qadr = list(robot_joint_addresses(model).keys())
         self.g = np.asarray(model.opt.gravity, float)
         self.bodies = []                                    # (body id, mass) of the arms' own links, hands and fingers only
         for s in sides:
@@ -89,11 +94,19 @@ class ArmGravityFeedforward:
         fing_act = {s: [mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, f"{s}_gripper_ctrl")] for s in sides}
         return cls(model, arm_act, fing_act, sides)
 
+    def _sensed_pose(self, data):
+        """The private MjData at the pose of `data`, copying only the robot's own joints (read through the sensors door) and the base pose (qpos 0 to 6). Part 2 of the
+        task aa62 harness leftovers: this replaces the whole-state copy `d.qpos[:] = data.qpos`. The numbers are the same: the arm's gravity torques depend on these values only."""
+        d = self.scratch
+        d.qpos[0:7] = np.asarray(data.qpos[0:7], float)     # the base pose of the state passed in (the control loop passes the world model's base)
+        d.qpos[self.robot_qadr] = joint_angles(data, self.robot_qadr)
+        return d
+
     def torques_arm_only(self, data):
         """2026-11-30 (landing detection and logging): the arms' own gravity torques only, without the held-object term, per actuator in self.ids order, at the measured pose.
         The same numbers as torques() when no held mass is ramped; torques() itself is unchanged."""
-        d, m = self.scratch, self.model
-        d.qpos[:] = data.qpos
+        m = self.model
+        d = self._sensed_pose(data)
         mujoco.mj_kinematics(m, d)
         mujoco.mj_comPos(m, d)
         W = np.zeros((3, m.nv))
@@ -105,8 +118,8 @@ class ArmGravityFeedforward:
 
     def torques(self, data):
         """tau_ff (N m, N for the gripper) of each actuator in `self.ids` at the pose `data.qpos`: the torque that holds the arms' own bodies against gravity."""
-        d, m = self.scratch, self.model
-        d.qpos[:] = data.qpos
+        m = self.model
+        d = self._sensed_pose(data)
         mujoco.mj_kinematics(m, d)
         mujoco.mj_comPos(m, d)
         W = np.zeros((3, m.nv))

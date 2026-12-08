@@ -141,6 +141,12 @@ class WorldModelAdapter:
                 if e.kind == "object":
                     self.skipped.append(e.id)
                 continue
+            cg = (getattr(e, "properties", None) or {}).get("catalog_geometry")   # M434 (task aa62 harness leftovers, follow-up 1): the world model stores the known object's exact catalog primitive at its pose; the shape is read here, not looked up
+            if cg is not None and e.id in OBJECT_CATALOG:
+                spec = OBJECT_CATALOG[e.id]                                 # the behaviour tags only (graspable, round, contact and work-surface rules); the shape is the entry's
+                out.append(WorldObject(id=e.id, shape=cg["shape"], size=tuple(cg["size"]), centre=tuple(cg["centre"]), rot=tuple(cg["rot"]), graspable=spec["graspable"], round=spec["round"],
+                                       allowed_contact=bool(spec.get("allowed_contact", False)), work_surface=bool(spec.get("work_surface", False))))
+                continue
             quat = (getattr(e, "properties", None) or {}).get("quat")      # task aa62 Part 1: the world model's orientation (w, x, y, z), when it holds one
             out.append(catalog_object(e.id, e.position, quat=None if quat is None else tuple(quat)))
         return out

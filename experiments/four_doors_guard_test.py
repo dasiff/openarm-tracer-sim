@@ -119,7 +119,7 @@ ROBOT_MODEL = {
     'src/keyboard_source.py': {111: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
     'src/mink_arm.py': {93: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
     'src/safety_filter/robot_model.py': {75: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
-    'src/task_beaker_hotplate.py': {321: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
+    'src/task_beaker_hotplate.py': {325: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
 }
 
 KNOWN_OPEN = {'src/arm_collision.py': (3, 'stance/nav: cheating read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
@@ -627,7 +627,7 @@ LABELS = {'src/arm_collision.py': {(85, 'MjData(...)'): ('SCRATCH',
                           (116, 'd.qpos'): ('SENSORS', 'Sets the pedestal joint to the commanded pedestal value.'),
                           (80, 'd.xmat'): ('ROBOT MODEL', 'Base link orientation from the fresh copy’s kinematics, i.e. the robot’s own geometry.'),
                           (118, 'd.xpos'): ('ROBOT MODEL', 'Torso and base link heights from the robot’s own kinematics on a fresh copy.')},
- 'src/task_beaker_hotplate.py': {(241, "data.body('task_beaker')"): ('SCRATCH',
+ 'src/task_beaker_hotplate.py': {(245, "data.body('task_beaker')"): ('SCRATCH',
                                                                      'The full check passes its world-model scratch (full_check.py:292, sync at '
                                                                      '355-361), so the beaker pose is the world model’s; a live MjData passed here')},
  'src/trajectory_dryrun.py': {(51, 'd.qpos'): ('SCRATCH',

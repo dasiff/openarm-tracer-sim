@@ -35,7 +35,7 @@ from src.odometry import random_error_sizes, wrap_angle
 
 # One logged update. The estimate and the spreads are the filter's own (logged only; nothing uses them yet).
 UpdateRecord = namedtuple("UpdateRecord", "time travelled_m turned_rad rot1_rad trans_m rot2_rad usable_beams effective_particles resampled "
-                                          "estimate_x_m estimate_y_m estimate_heading_rad position_spread_m heading_spread_rad")
+                                          "estimate_x_m estimate_y_m estimate_heading_rad position_spread_m heading_spread_rad cov_xx_m2 cov_xy_m2 cov_yy_m2")
 
 ALPHA_MOTION_THRESHOLD_M = 0.01  # AMCL's rule: below 1 cm of translation the first rotation is taken as zero
 
@@ -201,7 +201,9 @@ class ParticleLocalizer:
         record = UpdateRecord(time=self.odometry_time, travelled_m=self.travelled_m, turned_rad=self.turned_rad, rot1_rad=rot1, trans_m=trans,
                               rot2_rad=rot2, usable_beams=usable_beams, effective_particles=effective, resampled=resampled,
                               estimate_x_m=estimate["x_m"], estimate_y_m=estimate["y_m"], estimate_heading_rad=estimate["heading_rad"],
-                              position_spread_m=estimate["position_spread_m"], heading_spread_rad=estimate["heading_spread_rad"])
+                              position_spread_m=estimate["position_spread_m"], heading_spread_rad=estimate["heading_spread_rad"],
+                              cov_xx_m2=float(estimate["covariance"][0, 0]), cov_xy_m2=float(estimate["covariance"][0, 1]),
+                              cov_yy_m2=float(estimate["covariance"][1, 1]))
         self.odometry_at_last_update = self.odometry_now
         self.travelled_m = 0.0
         self.turned_rad = 0.0

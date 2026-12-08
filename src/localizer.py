@@ -22,6 +22,8 @@ Method, as AMCL (ROS 2 nav2_amcl) does it:
     (AMCL's z_hit and z_rand). A particle's score is the SUM OF CUBES of pz over its beams (AMCL's heuristic), and its weight is multiplied by it.
   * Resampling: systematic (low-variance), only when the effective particle count falls below a set share of the particle count.
   * Updates: only when the robot has travelled or turned enough since the last update AND a new scan has arrived. No update while standing still.
+  * Scan timing (NAV-6, as AMCL): a scan is scored at the odometry pose it was taken at, not at the pose when the update runs. The motion from
+    the last update to the scan is applied before scoring; the motion from the scan to now is applied after it. The scan's age is logged.
 """
 
 import math
@@ -34,7 +36,7 @@ from src.lidar import RANGE
 from src.odometry import random_error_sizes, wrap_angle
 
 # One logged update. The estimate and the spreads are the filter's own (logged only; nothing uses them yet).
-UpdateRecord = namedtuple("UpdateRecord", "time travelled_m turned_rad rot1_rad trans_m rot2_rad usable_beams effective_particles resampled "
+UpdateRecord = namedtuple("UpdateRecord", "time travelled_m turned_rad rot1_rad trans_m rot2_rad scan_age_s usable_beams effective_particles resampled "
                                           "estimate_x_m estimate_y_m estimate_heading_rad position_spread_m heading_spread_rad cov_xx_m2 cov_xy_m2 cov_yy_m2")
 
 ALPHA_MOTION_THRESHOLD_M = 0.01  # AMCL's rule: below 1 cm of translation the first rotation is taken as zero
@@ -209,6 +211,8 @@ class ParticleLocalizer:
         self.turned_rad = 0.0
         self.scan_ranges = None
         self.scan_states = None
+        self.scan_odometry = None   # the odometry (x, y, heading) at the tick the newest scan was taken (NAV-6)
+        self.scan_time = 0.0        # s: the time of that tick
         self.scan_is_new = False
         self.updates = 0
         self.resamples = 0
@@ -230,11 +234,16 @@ class ParticleLocalizer:
     def add_scan(self, scan):
         """Takes a new lidar scan. Only its measured ranges and beam states are kept (the scan's truth fields are not read).
 
+        The scan is taken at the tick of the last add_odometry call, so the caller adds the odometry of a tick before the scan of that tick (NAV-6):
+        that tick's odometry pose and time are kept with the scan.
+
         Args:
             scan (LidarScan): From src/lidar.py.
         """
         self.scan_ranges = np.asarray(scan.ranges, float)
         self.scan_states = np.asarray(scan.states)
+        self.scan_odometry = self.odometry_now
+        self.scan_time = self.odometry_time
         self.scan_is_new = True
 
     def maybe_update(self):
@@ -243,15 +252,19 @@ class ParticleLocalizer:
         Returns:
             UpdateRecord or None: the record of the update, or None when no update was made.
         """
-        if not self.scan_is_new or self.odometry_now is None or self.odometry_at_last_update is None:
+        if not self.scan_is_new or self.odometry_now is None or self.odometry_at_last_update is None or self.scan_odometry is None:
             return None
         moved = self.travelled_m >= float(self.specs["update_after_moved_m"])
         turned = self.turned_rad >= math.radians(float(self.specs["update_after_turned_deg"]))
         if not (moved or turned):
             return None
-        rot1, trans, rot2 = motion_split(self.odometry_at_last_update, self.odometry_now)
+        # NAV-6: the scan is scored at the pose it was taken at. Motion up to the scan, then scoring, then the motion from the scan to now.
+        rot1, trans, rot2 = motion_split(self.odometry_at_last_update, self.scan_odometry)
         self._predict(rot1, trans, rot2)
         usable_beams = self._correct()
+        later_rot1, later_trans, later_rot2 = motion_split(self.scan_odometry, self.odometry_now)
+        self._predict(later_rot1, later_trans, later_rot2)
+        scan_age = self.odometry_time - self.scan_time
         effective = self._effective_count()
         estimate = self.estimate()
         resampled = False
@@ -259,7 +272,7 @@ class ParticleLocalizer:
             self._resample()
             resampled = True
         record = UpdateRecord(time=self.odometry_time, travelled_m=self.travelled_m, turned_rad=self.turned_rad, rot1_rad=rot1, trans_m=trans,
-                              rot2_rad=rot2, usable_beams=usable_beams, effective_particles=effective, resampled=resampled,
+                              rot2_rad=rot2, scan_age_s=scan_age, usable_beams=usable_beams, effective_particles=effective, resampled=resampled,
                               estimate_x_m=estimate["x_m"], estimate_y_m=estimate["y_m"], estimate_heading_rad=estimate["heading_rad"],
                               position_spread_m=estimate["position_spread_m"], heading_spread_rad=estimate["heading_spread_rad"],
                               cov_xx_m2=float(estimate["covariance"][0, 0]), cov_xy_m2=float(estimate["covariance"][0, 1]),

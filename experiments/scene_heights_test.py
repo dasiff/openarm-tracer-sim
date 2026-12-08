@@ -14,7 +14,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 
-from src.task_beaker_hotplate import bench_top_z, load_task, plate_top_z, scene_heights  # noqa: E402
+from src.task_beaker_hotplate import bench_top_z, load_task, plate_top_z, plate_top_z_world, scene_heights  # noqa: E402
 from src.task_config import BEAKER_CFG, TASK_CFG  # noqa: E402
 from src.world_model import SimGroundTruthSource, StaticTaskSource, WorldModel  # noqa: E402
 
@@ -53,8 +53,8 @@ def main():
         "beaker z": float(live.object_pose("beaker")["position"][2]),
         "beaker height": float(live.object_height("beaker")),
     }
-    sim_model = scene_heights(m, d, TASK_CFG, BEAKER_CFG)
-    model_reads = {"bench top": sim_model["bench_top"], "hotplate plate top": plate_top_z(m, d), "beaker z": sim_model["beaker_z"], "beaker height": sim_model["beaker_height"]}
+    sim_model = scene_heights(live, TASK_CFG, BEAKER_CFG)                              # task aa62 harness leftovers, Part 1: the heights from the live world model (required argument)
+    model_reads = {"bench top": sim_model["bench_top"], "hotplate plate top": plate_top_z_world(live), "beaker z": sim_model["beaker_z"], "beaker height": sim_model["beaker_height"]}
     site_top = float(d.site("hotplate_top").xpos[2])
     beaker_geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] == m.body("task_beaker").id and m.geom_type[g] != mujoco.mjtGeom.mjGEOM_MESH]
     beaker_top_above_origin = max(float(d.geom_xpos[g][2] + m.geom_size[g][2]) for g in beaker_geoms) - float(d.body("task_beaker").xpos[2])

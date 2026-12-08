@@ -16,7 +16,7 @@ The task module keeps both names as re-exports, so the callers do not change.
 import mujoco
 import numpy as np
 
-from src.task_config import TASK_CFG
+from src.task_config import BEAKER_CFG, TASK_CFG
 
 
 def set_qpos(data, index, values):
@@ -119,3 +119,22 @@ def spawn_and_settle(sim, cfg=TASK_CFG):
     run(cfg["resettle_s"])
 
     return {"hold": hold, "ped": ped, "wheels": wheels, "base_dof": dof, "ff": ff}
+
+
+def scene_heights_from_model(model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
+    """SIMULATOR TOOLS (task setup, task aa62 harness leftovers, Part 1): the task's heights read from the freshly loaded scene, once, before any
+    world model exists (src/task_beaker_hotplate.task_heights uses it for the world model's config source). Moved here from scene_heights().
+    The world model's own heights come from scene_heights(world) in src/task_beaker_hotplate.py.
+
+    Args:
+        model (mujoco.MjModel): The task model.
+        data (mujoco.MjData): Its data, after the task poses are applied and a forward pass is done.
+        task_cfg (dict): TASK_CFG. Defaults to it.
+        beaker_cfg (dict): BEAKER_CFG. Defaults to it.
+
+    Returns:
+        dict: "bench_top", "plate_top", "beaker_z" and "beaker_height", as scene_heights(world).
+    """
+    from src.task_beaker_hotplate import bench_top_z, plate_top_z      # lazy: the task module imports this one
+    return {"bench_top": bench_top_z(model), "plate_top": plate_top_z(model, data), "beaker_z": float(data.site("beaker_base").xpos[2]),
+            "beaker_height": float(beaker_cfg["height"])}

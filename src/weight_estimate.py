@@ -15,6 +15,7 @@ Method
 import mujoco
 import numpy as np
 
+from src.robot_sensors import link_pose
 from src.scratch_state import robot_joint_addresses
 
 G = 9.81
@@ -145,7 +146,8 @@ def live_held_weight(model, data, gff, side, applied_efforts):
     tau_arm = np.asarray(gff.torques_arm_only(data), float)[idx]
     extra = applied - tau_arm
     tcp, pad = gff.pads[side]
-    point = data.xpos[tcp] + data.xmat[tcp].reshape(3, 3) @ pad
+    tcp_pos, tcp_rot = link_pose(data, tcp)                # the hand's own link pose, through the sensors door (Part 3: the same numbers as data.xpos / data.xmat)
+    point = tcp_pos + tcp_rot @ pad
     jac = np.zeros((3, model.nv))
     mujoco.mj_jac(model, data, jac, None, point, tcp)
     dofs = [gff.dofs[i][0] for i in idx]

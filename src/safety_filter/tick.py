@@ -523,56 +523,13 @@ class SleepTimers:
     def _static_lever(self, t):
         """Per item and arm joint: an upper bound, for EVERY pose, of the distance of any point of the item from the joint's anchor:
         the lengths of the links between the joint and the item's link (fixed) plus the item's reach from its own link's last joint.
-        Phase K fix 1: the same numbers as _static_lever_loop, as arrays (the loop made about 500 small numpy calls per tick)."""
+        Phase K fix 1: the arrays version of an earlier Python loop (about 500 small numpy calls per tick; the loop and its vector reference were deleted in the audit closeout, see git history)."""
         tab, st, P = t.tab, self.st, t._P0
         t.res.shapes.set_arms(t.last, t.state)
         d = t.res.shapes.data
         anc = np.stack([d.xanchor[st.jids[side]].copy() for side in SIDES])          # (2, 7, 3): the arm joints' anchors per side
         return static_lever_kernel(np.asarray(tab.link, np.int64), np.asarray(tab.item_side, np.int64), np.asarray(tab.is_capsule, bool),
                                    np.asarray(tab.half, float), np.asarray(P.A, float), np.asarray(P.B, float), np.asarray(P.C, float), anc)
-
-    def _static_lever_vector(self, t):
-        """The vectorised numpy version of _static_lever (Phase K fix 1), kept as the middle reference."""
-        tab, st, P = t.tab, self.st, t._P0
-        t.res.shapes.set_arms(t.last, t.state)
-        d = t.res.shapes.data
-        lever = np.zeros((tab.n, ARM_JOINTS))
-        L_all = np.asarray(tab.link, int)
-        for s, side in enumerate(SIDES):
-            anc = d.xanchor[st.jids[side]].copy()
-            seg = np.linalg.norm(np.diff(anc, axis=0), axis=1)                      # fixed distances between consecutive joint anchors
-            cs = np.concatenate([[0.0], np.cumsum(seg)])                             # cs[j] = seg[0] + ... + seg[j-1]
-            ks = np.flatnonzero((tab.item_side == s) & (L_all > 0))
-            if not len(ks):
-                continue
-            Lk = L_all[ks]
-            a = anc[Lk - 1]
-            cap = np.maximum(np.linalg.norm(P.A[ks] - a, axis=1), np.linalg.norm(P.B[ks] - a, axis=1))
-            box = np.linalg.norm(P.C[ks] - a, axis=1) + np.linalg.norm(tab.half[ks], axis=1)
-            e = np.where(tab.is_capsule[ks], cap, box)
-            for i in range(ARM_JOINTS):
-                m = i < Lk                                                           # joint i lies between the torso and the item's link
-                lever[ks[m], i] = cs[Lk[m] - 1] - cs[i] + e[m]                       # seg[i:L-1].sum() + e
-        return lever
-
-    def _static_lever_loop(self, t):
-        """The reference of _static_lever (the Python loop it replaces, Phase K fix 1): the same numbers."""
-        tab, st, P = t.tab, self.st, t._P0
-        t.res.shapes.set_arms(t.last, t.state)
-        d = t.res.shapes.data
-        lever = np.zeros((tab.n, ARM_JOINTS))
-        for s, side in enumerate(SIDES):
-            anc = d.xanchor[st.jids[side]].copy()
-            seg = np.linalg.norm(np.diff(anc, axis=0), axis=1)                      # fixed distances between consecutive joint anchors
-            for k in np.flatnonzero(tab.item_side == s):
-                L = int(tab.link[k])
-                if L == 0:
-                    continue
-                a = anc[L - 1]
-                e = max(np.linalg.norm(P.A[k] - a), np.linalg.norm(P.B[k] - a)) if tab.is_capsule[k] else np.linalg.norm(P.C[k] - a) + np.linalg.norm(tab.half[k])
-                for i in range(L):
-                    lever[k, i] = seg[i:L - 1].sum() + e
-        return lever
 
     @staticmethod
     def _state_vec(state):

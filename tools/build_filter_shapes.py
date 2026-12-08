@@ -18,7 +18,7 @@ Shapes (both arms separately, never mirrored):
   pedestal    boxes: the pedestal base and the pedestal top (box geoms, exact);
   torso       one vertical capsule around the torso mesh (the torso body frame, z up);
   eagle cam   box (exact, the eagle camera's body); battery box (exact).
-  head        the neck's boxes (exact; camera-head neck, src/head.py): the mounting plate, the pan part, the tilt part, and the camera's box; the face is visual only, not included.
+  head        the neck: five boxes, the minimum-volume box of each rigid group of CAD solids (plate, pan servo, pan part, tilt part, camera; row M465).
 
 Upper arm and forearm radii: the links move relative to their segment, so the radius is the maximum over
 the joint-limit corners of the joints involved (upper arm: joints 1-3; forearm: joints 4-6) plus random
@@ -330,17 +330,17 @@ def build_common(m, d, shapes):
                                 m.geom_size[g], [name], note="box geom, exact"))
 
 
-    # The torso camera's pan-tilt neck and the camera's box (camera-head task, neck, row M456; PROVISIONAL; src/head.py, robot_specs.HEAD_CFG):
-    # exact boxes of their geoms. They are common robot shapes, so the arms keep the same margin from them as from the torso (touch.py: robot-robot).
-    # The head joints are not in the filter's state: the shapes sit at the working pose (the joints' reference), which the head holds during manipulation.
-    # Each box's body: the plate is the neck's base (body head_bracket), the pan part, the tilt part, and the camera box on its body eagle_cam_body.
+    # The neck (camera-head task, row M465): five common boxes, the minimum-volume box of each rigid group of CAD solids in its body's frame
+    # (tools/neck_cad.py writes them to assets/neck/neck_cad.json; src/head.py builds the same bodies). They are common robot shapes, so the
+    # arms keep the robot-robot margin from them (touch.py). The head joints are not in the filter's state: the shapes sit at the working pose.
+    from src.head import neck_cad
     from src.robot_specs import HEAD_CFG
-    body_of = {"fixed": "head_bracket", "pan": "head_pan", "tilt": "head_tilt", "camera": "eagle_cam_body"}
-    for gname, part, _f, _l, _u, _mass in HEAD_CFG["boxes"]:
-        g = geom_by_name(m, gname)
-        body_name = body_of[part]
-        shapes.append(box_entry(gname, "common", "head_bracket" if part == "fixed" else body_name, body_name, m.geom_pos[g], m.geom_quat[g],
-                                m.geom_size[g], [gname], note="box geom, exact (camera-head neck, M456: the neck's boxes at the working pose)"))
+    rec = neck_cad(HEAD_CFG)
+    for sid, fb in rec["filter_boxes"].items():
+        body = fb["body"]
+        part = "head_bracket" if body == "head_bracket" else body
+        shapes.append(box_entry(sid, "common", part, body, fb["centre_m"], fb["quat_wxyz"], fb["half_m"], list(fb["solids"]),
+                                note="min-volume box of the CAD solids of this group (tools/neck_cad.py, row M465)"))
 
 
 SWEEP_FILE = ROOT / "data" / "safety_filter" / "never_close_sweep.json"

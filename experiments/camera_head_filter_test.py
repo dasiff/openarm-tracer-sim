@@ -27,7 +27,7 @@ ARM = "right"
 SIDES = ("left", "right")
 TICKS = 300          # the command goes from home to the target over this many ticks (2 s at 150 Hz)
 SLACK = 0.003        # m: the step's quantisation allowed on the margin
-NEEDED = {"head_bracket_plate", "head_pan_servo", "head_tilt_bracket", "eagle_cam_body_box"}
+NEEDED = {"head_bracket_plate", "head_pan_servo", "head_pan_part", "head_tilt_bracket", "eagle_cam_body_box"}
 fails = []
 
 

@@ -219,15 +219,16 @@ HEAD_CFG = {
     "servo_force_limit_nm": 3.0,       # N m: the most torque each servo can give; kept from the placeholder head. PROVISIONAL. [row M458]
     "encoder_counts_per_turn": 4096,   # counts: the joint sensor's resolution, 4096 per full turn (about 0.088 degrees per count). The robot code reads joints only through this. David's number. [row M458]
     "encoder_noise_deg": 0.0,          # deg: standard deviation of Gaussian noise on each joint reading. 0 = no noise (the default). [row M458]
-    # The boxes (collision and visual; the parts' masses come from these). Each: (name, part, forward (lo, hi), left (lo, hi), up (lo, hi) in mm, mass kg).
-    # part: "fixed" = the mounting plate and the pan servo's base; "pan" = the pan part; "tilt" = the tilt bracket and camera mount; "camera" = the camera's box
-    # (the box is on the camera body). All ranges are David's, at the tilt zero. The masses are PROVISIONAL (David's ranges; the masses from the team's neck).
-    "boxes": (
-        ("head_bracket_plate", "fixed", (-27.0, 12.0), (-36.6, 36.6), (0.0, 26.0), 0.040),     # the mounting plate: 0.040 kg [row M458]
-        ("head_pan_servo", "pan", (-10.2, 10.2), (-14.4, 14.4), (23.4, 66.0), 0.025),           # the pan part: 0.025 kg [row M458]
-        ("head_tilt_bracket", "tilt", (-12.0, 23.2), (-34.1, 34.0), (48.5, 82.3), 0.014),       # the tilt bracket and camera mount: 0.014 kg [row M458]
-        ("eagle_cam_body_box", "camera", (-12.1, 33.8), (-82.1, 81.8), (72.5, 113.1), 0.25),    # the camera's box: 0.25 kg, a PLACEHOLDER mass. Its front face (33.8 mm) is 5.3 mm ahead of the lens front (28.5 mm): see the report. [row M459]
-    ),
+    # The neck's real geometry is the team's CAD (assets/neck/OstrichArm.STEP, 2026-12-08, row M465). tools/neck_cad.py reads it and writes
+    # assets/neck/neck_cad.json (solids, masses, filter boxes, check table), the visual meshes assets/neck/head_*.stl and one convex hull per
+    # solid in assets/neck/collision/. src/head.py builds the neck from that record. The boxes that stood here (rows M458, M459) are replaced.
+    "neck_cad_file": "assets/neck/neck_cad.json",  # the CAD record written by tools/neck_cad.py [row M465]
+    # The tilt subassembly (tilt axis, tilt parts, camera) is turned about up by this angle relative to the pan frame, in the CAD (the tilt axis
+    # and the camera axis both show it: -0.745 deg; the difference from 0 is over the 0.5 deg check, so the CAD wins). Degrees, positive = left turn. [row M465]
+    "tilt_subassembly_yaw_deg": -0.745,
+    # The camera's optical centre is moved from the lens midpoint to the LEFT lens: this far toward the robot's left, along the tilt frame's
+    # left axis, same field of view and direction. The stereo depth image aligns with the left lens and the VLA gets the left image. [row M466; PROVISIONAL]
+    "camera_left_offset_mm": 60.0,
 }
 
 # The simulated lidar (navigation stage 1; design plan 13.1). David confirmed on 2026-11-25 that the robot has a lidar (row M336); its model, mount, 2D or 3D,

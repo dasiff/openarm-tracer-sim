@@ -3,13 +3,13 @@
   "robot_model": "models/robot/combined_robot.xml",
   "robot_model_includes": [
     "battery (src/battery.py)",
-    "the camera-head neck: mounting plate, pan part, tilt part and the eagle camera's box (src/head.py, row M456)"
+    "eagle camera body and the head bracket, pan and tilt links (src/head.py)"
   ],
-  "fingerprint": "8ee303843a9b95033739ad08b1d8be60e97ae375a38a7aa89c964e5adda0ed77",
+  "fingerprint": "f4ec055fbb67934e9de41fddfdc40797fca2439c9c90c68f1d908cc39e1b3cc0",
   "build": {
-    "tool": "tools/build_filter_shapes.py",
+    "tool": "tools/build_filter_shapes.py (neck shapes); arm shapes kept verbatim from the M464 file",
     "config": "src/safety_filter/config.py SHAPE_BUILD",
-    "note": "camera-head: committed arm shapes kept verbatim; head shapes from tools/build_filter_shapes.py build_common"
+    "note": "camera-head CAD neck (row M465): arm and common shapes kept verbatim; the five neck boxes from assets/neck/neck_cad.json"
   },
   "link_fit": {
     "left": {
@@ -1396,53 +1396,93 @@
       "kind": "box",
       "frame": "head_bracket",
       "center_local": [
-        -0.0075,
-        0.0,
-        0.013
+        -0.007500000000000001,
+        -7.901447777046781e-18,
+        0.012999999999999996
       ],
       "quat_local": [
-        1.0,
-        0.0,
-        0.0,
-        0.0
+        0.5,
+        0.5000000000000001,
+        0.5,
+        -0.5
       ],
       "half": [
+        0.013,
         0.0195,
-        0.0366,
-        0.013
+        0.0365625
       ],
       "geoms": [
         "head_bracket_plate"
       ],
-      "note": "box geom, exact (camera-head neck, M456: the neck's boxes at the working pose)",
+      "note": "min-volume box of the CAD solids of this group (tools/neck_cad.py, row M465)",
       "segment": "body"
     },
     {
       "id": "head_pan_servo",
       "arm": "common",
+      "part": "head_bracket",
+      "kind": "box",
+      "frame": "head_bracket",
+      "center_local": [
+        -0.0075,
+        -7.105427357601002e-18,
+        0.0145
+      ],
+      "quat_local": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "half": [
+        0.01,
+        0.0115,
+        0.017
+      ],
+      "geoms": [
+        "pan_servo_case_top",
+        "pan_servo_cap",
+        "pan_servo_case_base",
+        "pan_servo_pin",
+        "pan_servo_lug_a",
+        "pan_servo_lug_b"
+      ],
+      "note": "min-volume box of the CAD solids of this group (tools/neck_cad.py, row M465)",
+      "segment": "body"
+    },
+    {
+      "id": "head_pan_part",
+      "arm": "common",
       "part": "head_pan",
       "kind": "box",
       "frame": "head_pan",
       "center_local": [
-        0.0,
-        0.0,
-        0.044700000000000004
+        -3.375112943277486e-17,
+        -5.7048634573584385e-18,
+        0.04469999778405348
       ],
       "quat_local": [
-        1.0,
-        0.0,
-        0.0,
-        0.0
+        0.006523191404310416,
+        -1.1712307252809173e-15,
+        3.825714614650027e-17,
+        0.9999787237606123
       ],
       "half": [
-        0.010199999999999999,
-        0.0144,
-        0.021300000000000003
+        0.01,
+        0.014300000001579998,
+        0.021300002215946485
       ],
       "geoms": [
-        "head_pan_servo"
+        "pan_horn",
+        "pan_side_frame",
+        "tilt_servo_case",
+        "tilt_servo_cap",
+        "tilt_servo_base",
+        "tilt_servo_led_cap",
+        "tilt_servo_lug_a",
+        "tilt_servo_lug_b"
       ],
-      "note": "box geom, exact (camera-head neck, M456: the neck's boxes at the working pose)",
+      "note": "min-volume box of the CAD solids of this group (tools/neck_cad.py, row M465)",
       "segment": "body"
     },
     {
@@ -1452,25 +1492,29 @@
       "kind": "box",
       "frame": "head_tilt",
       "center_local": [
-        0.005599999999999999,
-        -4.999999999999796e-05,
-        0.008899999999999998
+        0.002012285648930556,
+        -8.808258788574176e-08,
+        0.00670452880218688
       ],
       "quat_local": [
-        1.0,
-        0.0,
-        0.0,
-        0.0
+        0.42207006123055246,
+        -0.4220452276753826,
+        0.5673427762794152,
+        0.5673243017999825
       ],
       "half": [
-        0.017599999999999998,
-        0.03405,
-        0.0169
+        0.015000000000000109,
+        0.016350000000000017,
+        0.03267492791218186
       ],
       "geoms": [
-        "head_tilt_bracket"
+        "camera_mount",
+        "head_tilt_bracket",
+        "tilt_horn",
+        "idle_horn",
+        "idle_cap"
       ],
-      "note": "box geom, exact (camera-head neck, M456: the neck's boxes at the working pose)",
+      "note": "min-volume box of the CAD solids of this group (tools/neck_cad.py, row M465)",
       "segment": "body"
     },
     {
@@ -1480,31 +1524,31 @@
       "kind": "box",
       "frame": "eagle_cam_body",
       "center_local": [
-        -0.015282163125416711,
-        -0.00014999999999999736,
-        -0.0005700977597337389
+        -0.014490756720702984,
+        -0.06036597145851658,
+        -0.00032789531022405795
       ],
       "quat_local": [
-        0.9890158633619168,
-        0.0,
-        -0.14780941112961063,
-        0.0
+        -0.4987250784982048,
+        -0.4987104775781454,
+        0.5012925876776522,
+        -0.5012652961957181
       ],
       "half": [
-        0.022949999999999998,
-        0.08195,
-        0.0203
+        0.015900000000000202,
+        0.018350000000000036,
+        0.08170000000000005
       ],
       "geoms": [
         "eagle_cam_body_box"
       ],
-      "note": "box geom, exact (camera-head neck, M456: the neck's boxes at the working pose)",
+      "note": "min-volume box of the CAD solids of this group (tools/neck_cad.py, row M465)",
       "segment": "body"
     }
   ],
   "never_close": {
     "rule": "SF-23",
-    "fingerprint": "8ee303843a9b95033739ad08b1d8be60e97ae375a38a7aa89c964e5adda0ed77",
+    "fingerprint": "f4ec055fbb67934e9de41fddfdc40797fca2439c9c90c68f1d908cc39e1b3cc0",
     "pairs": [
       {
         "a": "left_link1_1",
@@ -4616,8 +4660,8 @@
   },
   "never_close_pairs": {
     "rule": "SF-23 (stage1, sweep) + SF-27 (stage2, divide and conquer); merge DNC-4",
-    "model_fingerprint": "8ee303843a9b95033739ad08b1d8be60e97ae375a38a7aa89c964e5adda0ed77",
-    "fingerprint": "bf55c405877cf97d15baed72cc3e20e24ac34820f8b4b57a6794f962620fc10d",
+    "model_fingerprint": "f4ec055fbb67934e9de41fddfdc40797fca2439c9c90c68f1d908cc39e1b3cc0",
+    "fingerprint": "7752e649ed1907c540853188cc5e2ae353dea97a6a9193b635940e2a374f1b7c",
     "sources": {
       "stage1": {
         "file": "never_close_sweep.json",
@@ -4632,8 +4676,8 @@
       "stage1": 147,
       "stage2": 219,
       "removed": 0,
-      "total": 358,
-      "decided": 3
+      "total": 362,
+      "decided": 7
     },
     "removed": [],
     "pairs": [
@@ -6423,8 +6467,28 @@
         "source": "decided"
       },
       {
-        "a": "head_tilt_bracket",
+        "a": "head_bracket_plate",
         "b": "head_pan_servo",
+        "source": "decided"
+      },
+      {
+        "a": "head_bracket_plate",
+        "b": "head_pan_part",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_servo",
+        "b": "head_pan_part",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_part",
+        "b": "head_tilt_bracket",
+        "source": "decided"
+      },
+      {
+        "a": "head_tilt_bracket",
+        "b": "eagle_cam_body_box",
         "source": "decided"
       }
     ],

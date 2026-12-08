@@ -11,7 +11,7 @@ c. Camera pose from the encoder readings matches the simulator's true camera pos
    (the readings are the joint angles rounded to 4096 counts per turn, so the match is set by that rounding).
 d. A commanded move respects the speed limit: the setpoint's peak speed is at most 60 deg/s, and the real joints' peak speed is at most
    60 deg/s plus 5 % (the servo lags the setpoint).
-e. Mass: the neck's boxes weigh 0.329 kg in total (plate 0.040, pan part 0.025, tilt bracket 0.014, camera box 0.25; PLACEHOLDER masses).
+e. Mass: the neck's parts weigh the CAD record's total (servos 0.023 kg each; printed and aluminium parts from their volumes; camera 0.25 kg placeholder; row M465).
 f. The optical centre is fixed on the tilt part: in the tilt part's own frame the camera position does not change while the head pans and tilts
    (1 mm at most).
 g. The camera's axes (torso frame): at the working pose the forward direction is 50 deg below level; at tilt zero it is 17 deg below level; at
@@ -158,7 +158,10 @@ def main():
     results.append(("g3 tilt 0 deg below level: camera level (0.1 deg)", abs(e_level) <= 0.1))
     fwd_p = fwd_at(20.0, 57.0)
     el = math.radians(57.0)
-    want = np.array([math.cos(el) * math.cos(math.radians(20.0)), math.cos(el) * math.sin(math.radians(20.0)), -math.sin(el)])
+    psi = math.radians(rs.HEAD_CFG["tilt_subassembly_yaw_deg"])     # the tilt subassembly's yaw (row M465): the camera at pan 0 is yawed by it
+    d0 = np.array([math.cos(el) * math.cos(psi), math.cos(el) * math.sin(psi), -math.sin(el)])
+    pan_r = math.radians(20.0)
+    want = np.array([math.cos(pan_r) * d0[0] - math.sin(pan_r) * d0[1], math.sin(pan_r) * d0[0] + math.cos(pan_r) * d0[1], d0[2]])
     ang_p = float(np.degrees(np.arccos(np.clip(np.dot(fwd_p, want), -1.0, 1.0))))
     print(f"   pan 20, tilt 57 deg below level: forward {np.round(fwd_p, 4).tolist()}, expected {np.round(want, 4).tolist()}, off by {ang_p:.3f} deg")
     results.append(("g4 pan 20 / tilt 57 below level: forward where it should be (0.1 deg)", ang_p <= 0.1))
@@ -191,10 +194,10 @@ def main():
     # e. mass
     print("e. mass")
     mass = float(m.body("head_bracket").subtreemass[0])
-    want_mass = sum(b[5] for b in rs.HEAD_CFG["boxes"])
+    want_mass = sum(sol["mass_kg"] for sol in H.neck_cad(rs.HEAD_CFG)["solids"])     # the CAD record's masses (row M465)
     ok_e = abs(mass - want_mass) < 1e-6
-    print(f"   the neck's boxes together: {mass:.4f} kg (the boxes' masses in config: {want_mass:.4f} kg)")
-    results.append((f"e mass {want_mass:.3f} kg (placeholder masses)", ok_e))
+    print(f"   the neck's parts together: {mass:.4f} kg (the CAD record's masses: {want_mass:.4f} kg)")
+    results.append((f"e mass {want_mass:.4f} kg (CAD parts; servos 0.023 kg each; camera placeholder 0.25 kg)", ok_e))
 
     # h. the neck's boxes at the tilt range's ends (the plate against the tilt parts), pan 0
     print("h. plate against the tilt parts at the tilt range's ends (pan 0)")

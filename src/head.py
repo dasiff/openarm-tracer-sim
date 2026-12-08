@@ -62,7 +62,6 @@ def tilt_joint_range_deg(cfg=robot_specs.HEAD_CFG):
 
 
 _HOME = np.radians([robot_specs.HEAD_CFG["home_pan_deg"], tilt_joint_from_below_level(robot_specs.HEAD_CFG["home_tilt_below_level_deg"])])   # working pose, rad (pan, tilt joint)
-_BOX = mujoco.mjtGeom.mjGEOM_BOX
 
 
 def _rot_y(theta):
@@ -76,27 +75,68 @@ def _quat_y(theta):
     return [math.cos(theta / 2.0), 0.0, math.sin(theta / 2.0), 0.0]
 
 
+def _rot_z(theta):
+    """Rotation about +up by theta (rad): positive turns the +x (forward) axis toward +y (left)."""
+    c, s = math.cos(theta), math.sin(theta)
+    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+
+
+def _quat_z(theta):
+    """The rotation about up as a MuJoCo quaternion (w, x, y, z)."""
+    return [math.cos(theta / 2.0), 0.0, 0.0, math.sin(theta / 2.0)]
+
+
+def _quat_mul(a, b):
+    """The product of two MuJoCo quaternions (w, x, y, z): the rotation a then b in the body frame (a * b)."""
+    out = np.zeros(4)
+    mujoco.mju_mulQuat(out, np.asarray(a, float), np.asarray(b, float))
+    return [float(v) for v in out]
+
+
 def camera_geometry(cfg=robot_specs.HEAD_CFG):
-    """The camera's place on the tilt link, from the neck numbers (all in the tilt link's frame at tilt zero, m).
+    """The camera's place on the tilt link, from the neck numbers (m, the tilt link's frame at tilt zero).
+
+    The tilt link's frame carries the tilt subassembly's yaw (cfg "tilt_subassembly_yaw_deg", from the CAD: the tilt axis and the camera
+    axis are turned about up by that angle). The optical centre is the lens front's midpoint moved to the LEFT lens (cfg
+    "camera_left_offset_mm" toward the robot's left) and then back along the lens axis by "optical_setback_mm".
 
     Returns:
-        dict: "optical" (the camera body's origin: the optical centre), "axis_height" (the tilt axis above the pan axis), "pitch" (rad: the
-        camera body's pitch below the tilt link's level, the body's rotation about +y).
+        dict: "optical" (the camera body's origin: the optical centre, in the tilt link's frame, m), "axis_height" (the tilt axis above the
+        pan axis, m), "pitch" (rad: the camera body's pitch below the tilt link's level, the body's rotation about +y), "yaw" (rad: the tilt
+        link's yaw about up), "optical_neck" (the optical centre in the neck frame at tilt zero, m).
     """
     p = math.radians(cfg["camera_pitch_deg"])
-    lens = np.array(cfg["lens_front_mm"], float) / 1000.0                 # lens front centre, neck frame at tilt zero
-    axis = _rot_y(p) @ np.array([1.0, 0.0, 0.0])                          # the lens axis (pointing out of the lens)
-    optical = lens - cfg["optical_setback_mm"] / 1000.0 * axis            # the optical centre, neck frame at tilt zero
+    psi = math.radians(cfg["tilt_subassembly_yaw_deg"])
     h = float(cfg["tilt_axis_height_m"])
-    return {"optical": optical - np.array([0.0, 0.0, h]), "axis_height": h, "pitch": p}
+    lens = np.array(cfg["lens_front_mm"], float) / 1000.0 + np.array([0.0, cfg["camera_left_offset_mm"] / 1000.0, 0.0])
+    axis = _rot_z(psi) @ _rot_y(p) @ np.array([1.0, 0.0, 0.0])               # the lens axis in the neck frame (pointing out of the lens)
+    optical_neck = lens - cfg["optical_setback_mm"] / 1000.0 * axis
+    optical = _rot_z(-psi) @ (optical_neck - np.array([0.0, 0.0, h]))        # in the tilt link's frame (origin on the tilt axis, yawed)
+    return {"optical": optical, "axis_height": h, "pitch": p, "yaw": psi, "optical_neck": optical_neck}
+
+
+_NECK_CAD_CACHE = {}
+
+
+def neck_cad(cfg=robot_specs.HEAD_CFG):
+    """The CAD record (assets/neck/neck_cad.json, written by tools/neck_cad.py): the solids with their body, mass and hull file, the visual
+    meshes and the filter boxes. Read once per path."""
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    path = root / cfg["neck_cad_file"]
+    if str(path) not in _NECK_CAD_CACHE:
+        _NECK_CAD_CACHE[str(path)] = json.loads(path.read_text(encoding="utf-8"))
+    return _NECK_CAD_CACHE[str(path)]
 
 
 def add_head(spec, cfg=robot_specs.HEAD_CFG, body_specs=robot_specs.EAGLE_BODY_SPECS, camera_specs=robot_specs.CAMERA_SPECS):
-    """Adds the mounting plate, the pan and tilt parts, the camera's body on the tilt part and the two servos to an MjSpec (not yet compiled).
+    """Adds the neck to an MjSpec (not yet compiled): the mounting plate (body head_bracket), the pan part (head_pan), the tilt part
+    (head_tilt) and the camera's body (the body named by body_specs), with the real geometry from the CAD record (neck_cad).
 
-    The camera body's origin is the optical centre, on the tilt part, pitched 17 degrees below the tilt part's level (camera_geometry).
-    Boxes come from cfg["boxes"]: the plate is fixed to the torso, the pan part turns about the vertical axis, the tilt part turns about the
-    horizontal axis, and the camera box is on the camera body (its name is the body's name plus "_box", as the full check expects).
+    Every solid of the CAD is one convex collision geom (a mesh of its convex hull, named by its label, mass from the CAD record). Each body
+    also has one visual mesh geom (no mass, no collision; the simplified CAD mesh of the body). The tilt part's frame carries the tilt
+    subassembly's yaw; the camera body's origin is the optical centre (camera_geometry). The servos are position servos on the two joints.
 
     Args:
         spec (mujoco.MjSpec): The robot's specification; changed.
@@ -105,44 +145,48 @@ def add_head(spec, cfg=robot_specs.HEAD_CFG, body_specs=robot_specs.EAGLE_BODY_S
         camera_specs (list of dict): robot_specs.CAMERA_SPECS; the one named eagle_cam must exist.
 
     Raises:
-        ValueError: If the torso link or the camera is missing from the spec, or a box names an unknown part.
+        ValueError: If the torso link or the camera is missing from the spec, or the CAD record names an unknown body.
     """
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
     parent = spec.body(cfg["parent"])
     if parent is None:
         raise ValueError(f"head: torso link '{cfg['parent']}' not found in model")
     if next((c for c in camera_specs if c["name"] == CAMERA), None) is None:
         raise ValueError(f"head: camera '{CAMERA}' not in camera specs")
     geo = camera_geometry(cfg)
+    rec = neck_cad(cfg)
     base = [float(v) for v in cfg["base_pos_m"]]
     bracket = parent.add_body(name="head_bracket", pos=base)                # the mounting plate's frame: the neck frame
     pan = bracket.add_body(name="head_pan", pos=[0.0, 0.0, 0.0])
     pan.add_joint(name=PAN_JOINT, type=mujoco.mjtJoint.mjJNT_HINGE, axis=[0.0, 0.0, 1.0],
                   range=list(np.radians(cfg["pan_range_deg"])), limited=True, armature=0.0005)
-    # The tilt part's own orientation carries the working tilt (the joint's reference is the same angle, so the part is at this orientation
-    # at the working reading). Its origin is on the tilt axis, 56.5 mm above the pan axis.
+    # The tilt part's orientation at the working tilt (the joint's reference is the same angle), carried in the tilt subassembly's yaw.
+    # Its origin is on the tilt axis, 56.5 mm above the pan axis.
     half = 0.5 * math.radians(tilt_joint_from_below_level(cfg["home_tilt_below_level_deg"]))
-    tilt = pan.add_body(name="head_tilt", pos=[0.0, 0.0, geo["axis_height"]], quat=[math.cos(half), 0.0, math.sin(half), 0.0])
+    quat_tilt = _quat_mul(_quat_z(geo["yaw"]), [math.cos(half), 0.0, math.sin(half), 0.0])
+    tilt = pan.add_body(name="head_tilt", pos=[0.0, 0.0, geo["axis_height"]], quat=quat_tilt)
     tilt.add_joint(name=TILT_JOINT, type=mujoco.mjtJoint.mjJNT_HINGE, axis=[0.0, 1.0, 0.0],
                    range=list(np.radians(tilt_joint_range_deg(cfg))), limited=True, armature=0.0005)
     # The camera body: origin at the optical centre, pitched by the camera's own angle on the tilt part.
-    cam_body = tilt.add_body(name=body_specs["name"], pos=[float(v) for v in geo["optical"]], quat=_quat_y(geo["pitch"]))
-    R_cam = _rot_y(geo["pitch"])
-    parts = {"fixed": bracket, "pan": pan, "tilt": tilt, "camera": cam_body}
-    for name, part, fwd, left, up, mass in cfg["boxes"]:
-        if part not in parts:
-            raise ValueError(f"head: box {name} names an unknown part '{part}'")
-        lo = np.array([fwd[0], left[0], up[0]]) / 1000.0
-        hi = np.array([fwd[1], left[1], up[1]]) / 1000.0
-        centre_neck = 0.5 * (lo + hi)                                          # neck frame at tilt zero
-        half_size = 0.5 * (hi - lo)
-        if part in ("tilt", "camera"):
-            centre_neck = centre_neck - np.array([0.0, 0.0, geo["axis_height"]])   # the tilt part's frame origin is on the tilt axis (centre now in the tilt frame)
-        if part == "camera":
-            # The box is axis-aligned with the tilt part, so inside the camera body it is turned back by the camera's pitch.
-            pos = R_cam.T @ (centre_neck - geo["optical"])
-            _box(cam_body, name, pos, half_size, mass, rgba=(0.15, 0.15, 0.17, 1.0), quat=_quat_y(-geo["pitch"]))
-        else:
-            _box(parts[part], name, centre_neck, half_size, mass, rgba=(0.20, 0.20, 0.22, 1.0) if part != "fixed" else (0.45, 0.47, 0.50, 1.0))
+    cam_name = body_specs["name"]
+    cam_body = tilt.add_body(name=cam_name, pos=[float(v) for v in geo["optical"]], quat=_quat_y(geo["pitch"]))
+    bodies = {"head_bracket": bracket, "head_pan": pan, "head_tilt": tilt, cam_name: cam_body}
+    for solid in rec["solids"]:
+        if solid["body"] not in bodies:
+            raise ValueError(f"head: CAD solid {solid['label']} names an unknown body '{solid['body']}'")
+        mesh_name = f"neck_hull_{solid['label']}"
+        spec.add_mesh(name=mesh_name, file=str(root / solid["hull_file"]))
+        rgba = [0.45, 0.47, 0.50, 1.0] if solid["body"] == "head_bracket" else [0.20, 0.20, 0.22, 1.0]
+        bodies[solid["body"]].add_geom(name=solid["label"], type=mujoco.mjtGeom.mjGEOM_MESH, meshname=mesh_name,
+                                       mass=float(solid["mass_kg"]), rgba=rgba)
+    target_of = {"head_bracket": "head_bracket", "head_pan": "head_pan", "head_tilt": "head_tilt", "eagle_cam_body": cam_name}
+    for body_key, vis in rec["visual"].items():
+        target = target_of[body_key]
+        mesh_name = f"neck_visual_{body_key}"
+        spec.add_mesh(name=mesh_name, file=str(root / vis["file"]))
+        bodies[target].add_geom(name=f"{target}_visual", type=mujoco.mjtGeom.mjGEOM_MESH, meshname=mesh_name, density=0.0,
+                                contype=0, conaffinity=0, rgba=[0.55, 0.57, 0.60, 1.0])
 
     # The joints' reference (qpos0) is the working pose, so a fresh or reset MjData starts there (no transient at start-up, no
     # scratch state that starts level). The joint ranges are absolute angles and do not change.
@@ -151,12 +195,6 @@ def add_head(spec, cfg=robot_specs.HEAD_CFG, body_specs=robot_specs.EAGLE_BODY_S
     kp, kv, fmax = cfg["servo_kp"], cfg["servo_kv"], cfg["servo_force_limit_nm"]
     _servo(spec, PAN_ACT, PAN_JOINT, kp, kv, fmax, home=_HOME[0])
     _servo(spec, TILT_ACT, TILT_JOINT, kp, kv, fmax, home=_HOME[1])
-
-
-def _box(body, name, centre, half, mass, rgba, quat=None):
-    """One box geom of a head part, collision on, with its mass (the part's mass comes from these geoms)."""
-    kw = {} if quat is None else {"quat": list(quat)}
-    body.add_geom(name=name, type=_BOX, pos=[float(v) for v in centre], size=[float(v) for v in half], mass=float(mass), rgba=list(rgba), **kw)
 
 
 def _servo(spec, act_name, joint, kp, kv, fmax, home):

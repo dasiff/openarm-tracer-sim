@@ -171,14 +171,21 @@ ARRAY_FORM = {
 # Never-close pairs taken off the merged list (Braking Phase F fix 3, SF-80, David's decision). tools/build_never_close.py leaves them out of
 # never_close_pairs, so the filter checks them again (rebuild the list with that tool after any change here; it writes a new stamp).
 # The sweep and DC files keep the record of the claim. Both are torso pairs of the left first arm link (shape ids as in robot_shapes.json).
-# Decided pairs added to the never-close list (David, 2026-12-08, row M464; camera-head neck). Each pair is rigid or permanently wrapped, so it can never
-# close: the plate (neck, fixed to the torso top) and each shoulder mount (torso-fixed link 0): the two never move relative to each other; the tilt bracket
-# wraps the pan servo, a parent and child pair that stay overlapped at every tilt (the sim does not check a part against its parent; the filter does).
-# Shape ids as in robot_shapes.json. Added by tools/build_never_close.py (source "decided"); no box is resized (the real CAD meshes replace the boxes).
+# Decided pairs added to the never-close list (David, 2026-12-08, row M464; camera-head neck). Each pair is rigid or permanently touching,
+# so it can never close: the plate (neck, fixed to the torso top) and each shoulder mount (torso-fixed link 0) never move relative to each other.
+# Row M465 (the CAD neck, tools/neck_cad.py): the neck's five boxes are the rigid groups (plate, pan servo, pan part, tilt part, camera). Each
+# pair below stays in contact or overlapped at every pan and tilt reading (hull gaps over pan -90..90 and tilt 0..82: constant or always
+# negative, no pose opens it): the pan servo's plate (same rigid body), the pan part on the pan servo (horn on the cap) and on the plate (side
+# frame), the tilt part on the pan part (tilt servo on the side frame), and the camera on the tilt part. The sim does not check a part against
+# its parent; the filter does. Shape ids as in robot_shapes.json. Added by tools/build_never_close.py (source "decided").
 NEVER_CLOSE_ADDED = (
     ("head_bracket_plate", "left_shoulder_mount"),
     ("head_bracket_plate", "right_shoulder_mount"),
-    ("head_tilt_bracket", "head_pan_servo"),
+    ("head_bracket_plate", "head_pan_servo"),
+    ("head_bracket_plate", "head_pan_part"),
+    ("head_pan_servo", "head_pan_part"),
+    ("head_pan_part", "head_tilt_bracket"),
+    ("head_tilt_bracket", "eagle_cam_body_box"),
 )
 NEVER_CLOSE_REMOVED = ()            # Phase G fix 1 (David): empty. Both torso pairs (left link 1 joint 3 and joint 2 vs torso) are back on the never-close
                                     # list; the removal of SF-80 is withdrawn (the margin is too large for them; per-pair margins are a separate task).

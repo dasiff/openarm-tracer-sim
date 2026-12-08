@@ -202,6 +202,9 @@ NEVER_CLOSE_ADDED = (
     ("head_tilt_bracket", "left_shoulder_mount"),    # 43.2 mm (pan 50, tilt 82)
     ("head_tilt_bracket", "right_shoulder_mount"),   # 43.2 mm (pan -50, tilt 82)
     ("head_tilt_bracket", "torso"),                  # 43.9 mm (pan 45, tilt 82)
+    # M471 (David, 2026-12-08, PROVISIONAL): rigidly bolted parts are always never-close, whatever the distance (the rule in M471):
+    ("head_bracket_plate", "torso"),                 # plate bolted to the torso top (1.0 mm at the closest; contact-level)
+    ("head_pan_servo", "torso"),                     # pan-servo case bolted to the plate, plate bolted to the torso (4.0 mm at the closest)
 )
 NEVER_CLOSE_REMOVED = ()            # Phase G fix 1 (David): empty. Both torso pairs (left link 1 joint 3 and joint 2 vs torso) are back on the never-close
                                     # list; the removal of SF-80 is withdrawn (the margin is too large for them; per-pair margins are a separate task).

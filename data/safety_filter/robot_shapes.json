@@ -4661,7 +4661,7 @@
   "never_close_pairs": {
     "rule": "SF-23 (stage1, sweep) + SF-27 (stage2, divide and conquer); merge DNC-4",
     "model_fingerprint": "f4ec055fbb67934e9de41fddfdc40797fca2439c9c90c68f1d908cc39e1b3cc0",
-    "fingerprint": "fa733dc98e57e2ece7fc2e1e40448e308daec82b600aabef4473161f698bfa05",
+    "fingerprint": "f29c4abbeabd779e2107d1c89cf3b7c0e666a286a6bcb505bb427d3bd1bf9cb5",
     "sources": {
       "stage1": {
         "file": "never_close_sweep.json",
@@ -4676,8 +4676,8 @@
       "stage1": 147,
       "stage2": 219,
       "removed": 0,
-      "total": 375,
-      "decided": 20
+      "total": 377,
+      "decided": 22
     },
     "removed": [],
     "pairs": [
@@ -6555,8 +6555,18 @@
         "a": "head_tilt_bracket",
         "b": "torso",
         "source": "decided"
+      },
+      {
+        "a": "head_bracket_plate",
+        "b": "torso",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_servo",
+        "b": "torso",
+        "source": "decided"
       }
     ],
-    "note": "camera-head (2026-12-07): pairs kept, re-stamped to the new model fingerprint (see never_close note). Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED."
+    "note": "camera-head (2026-12-07): pairs kept, re-stamped to the new model fingerprint (see never_close note). Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED."
   }
 }

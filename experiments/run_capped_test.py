@@ -35,6 +35,16 @@ def start(tmp, name, cap, secs, budget, extra=None):
     return proc, log
 
 
+def start_cmd(tmp, name, args, cap=0.4, budget=1.0):
+    """Runs one job to its end and returns (the wrapper's exit code, its log)."""
+    env = dict(os.environ, SIM_LOCK_DIR=str(tmp / "lock"), SIM_OLD_JOB_GB="0",
+               SIM_ADMIT_HEADROOM_GB="0.1", SIM_POLL_S="2", SIM_BUDGET_GB=str(budget), CAP_GB=str(cap))
+    log = tmp / f"{name}.log"
+    r = subprocess.run(["bash", str(WRAP), str(log)] + args, env=env, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=60)
+    return r.returncode, log
+
+
 def text(log):
     return log.read_text() if log.exists() else ""
 
@@ -110,6 +120,14 @@ def main():
             rc_h = None
         check("cap above the whole budget is refused at once (exit 2)",
               rc_h == 2 and "above the whole budget" in text(lh))
+
+        # Phase 4: the wrapper exits with the job's exit code, so a failing job cannot look like a pass (Dec 8).
+        rc3, l3 = start_cmd(tmp, "exit3", ["sh", "-c", "exit 3"])
+        check("a job that exits 3 gives the wrapper exit 3 (its log says exit 3)",
+              rc3 == 3 and "=== exit 3" in text(l3))
+        rc0, l0 = start_cmd(tmp, "exit0", ["true"])
+        check("a job that exits 0 gives the wrapper exit 0",
+              rc0 == 0 and "=== exit 0" in text(l0))
     finally:
         for p in procs:
             if p.poll() is None:

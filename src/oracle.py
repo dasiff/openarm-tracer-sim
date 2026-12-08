@@ -165,6 +165,15 @@ def joint_anchor(data, joint_id):
     return np.array(data.xanchor[joint_id], float)
 
 
+def base_pose(model, data):
+    """ORACLE (logs and scoring only, navigation stage 3): the true pose of the robot base: x and y (metres, world) and the heading (radians, about +z).
+    The base body is "base_link" (the same body the lidar and the odometry use). Read here for the odometry log and the odometry tests; the odometry
+    sensor itself reads the base in src/odometry.py. Never a robot decision."""
+    body = model.body("base_link").id
+    rot = np.asarray(data.xmat[body], float).reshape(3, 3)
+    return float(data.xpos[body][0]), float(data.xpos[body][1]), float(np.arctan2(rot[1, 0], rot[0, 0]))
+
+
 def geom_gap(model, data, g, b, limit, buf):
     """ORACLE (logs only): the distance between two live geoms (MuJoCo's geom distance, metres, negative when they penetrate), looked up to `limit` metres; `buf` receives the
     closest points (6 numbers). Read here for the elbow clearance log (task aa62 harness leftovers, Part 3); never a robot decision."""

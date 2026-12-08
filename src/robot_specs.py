@@ -222,6 +222,35 @@ LIDAR_SPECS = {
     "mount_height_above_deck_m": 0.05, # m: the scan plane is this far above the top of the base deck (the top of the chassis mesh, read from the model). Placeholder. [row M328]
 }
 
+# The simulated wheel odometry (navigation stage 3; src/odometry.py; design plan 13.1). The sim has no wheel turns to count (the base is driven by its velocity and the
+# wheels have no traction), so the odometry is made from the base's true motion each control tick, with the error below added on purpose. Nothing uses it yet: the
+# particle filter (stage 4) will. Every value is PROVISIONAL. The rows are on the navigation branch: NAV-1 (these values and the approved targets, which come from
+# M329 of 2026-11-25) and NAV-2 (how the error is built).
+ODOMETRY_SPECS = {
+    "odometry_error_level": "realistic",  # which error the odometry gives: "none" (perfect), "realistic" or "harsh" (about double). An experiment setting. Default "realistic". [row NAV-1]
+    "levels": {  # the three levels; each sets the steady bias and how much random error is added (the targets below are scaled by random_error_scale). [row NAV-1]
+        "none": {
+            "distance_bias_ratio": 1.0,   # no bias: the reported distance is the true distance. A ratio, no unit.
+            "turn_bias_ratio": 1.0,       # no bias: the reported turn is the true turn. A ratio, no unit.
+            "random_error_scale": 0.0,    # no random error. A multiplier of the targets below, no unit.
+        },
+        "realistic": {
+            "distance_bias_ratio": 1.005, # the reported distance reads 0.5 percent long (true distance x 1.005). A ratio; steady, never cancels. Approved in M329.
+            "turn_bias_ratio": 1.01,      # the reported turn reads 1 percent large (true turn x 1.01). A ratio; steady, never cancels. Approved in M329.
+            "random_error_scale": 1.0,    # the random error is the targets below as they stand. A multiplier, no unit.
+        },
+        "harsh": {
+            "distance_bias_ratio": 1.01,  # about double the realistic bias: the reported distance reads 1 percent long. A ratio. Approved in M329 ("about double").
+            "turn_bias_ratio": 1.02,      # about double the realistic bias: the reported turn reads 2 percent large. A ratio. Approved in M329.
+            "random_error_scale": 2.0,    # double the targets below. A multiplier, no unit.
+        },
+    },
+    "straight_distance_m": 3.0,           # m: the reference straight drive the distance target is measured over (3 m). Chosen with the target below (M329's 1 percent of a 3 m drive). [row NAV-1]
+    "straight_error_sd_m": 0.03,          # m: the standard deviation of the random distance error after the reference drive (1 percent of 3 m). A target: the code derives the per-metre size from it (src/odometry.py). [row NAV-1]
+    "turn_angle_deg": 90.0,               # degrees: the reference turn the heading target is measured over (a quarter turn). [row NAV-1]
+    "turn_error_sd_deg": 1.8,             # degrees: the standard deviation of the random heading error after the reference quarter turn (2 percent of 90 degrees). A target, as above. [row NAV-1]
+}
+
 # The localization map (navigation stage 2; src/localization_map.py; design plan 13.1, two-maps rule). One horizontal slice of the fixed scene at the
 # lidar's scan plane height (LIDAR_SPECS, read from the model: not typed in). The planner grid (src/nav_grid.py, 5 cm) is a different map and is unchanged.
 LOCALIZATION_MAP_SPECS = {

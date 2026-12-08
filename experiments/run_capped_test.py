@@ -101,6 +101,15 @@ def main():
         e.wait(timeout=60); f.wait(timeout=60)
         check("job after the count frees up exits 0",
               g.wait(timeout=60) == 0 and "=== exit 0" in text(lg))
+
+        # Phase 3: a cap above the whole budget can never start; it is refused at once.
+        h, lh = start(tmp, "h", 2, 1, 1.0); procs.append(h)
+        try:
+            rc_h = h.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            rc_h = None
+        check("cap above the whole budget is refused at once (exit 2)",
+              rc_h == 2 and "above the whole budget" in text(lh))
     finally:
         for p in procs:
             if p.poll() is None:

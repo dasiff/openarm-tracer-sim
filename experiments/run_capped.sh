@@ -13,7 +13,7 @@ source .venv/bin/activate
 export MUJOCO_GL=egl
 LOG=$1; shift
 { echo "=== free -h before ($(date +%T))"; free -h; echo "=== command: $*"; } > "$LOG"
-CAP_GB=${CAP_GB:-7.5}                      # 2026-12-03 (David): CAP_GB overrides the cap for one run (the layout batch sets MemAvailable minus 0.7 GB, at most 5 GB); default unchanged (M396)
+CAP_GB=${CAP_GB:-5}                        # memory cap for this job, GB. Default 5 (David, 2026-12-08; was 7.5 under M396) so two default jobs fit the 10 GB budget. A job that needs more sets CAP_GB; it then runs alone or with smaller jobs (the layout batch sets MemAvailable minus 0.7 GB, at most 5 GB)
 SIM_MAX_JOBS=${SIM_MAX_JOBS:-2}            # most simulator jobs at once (CLAUDE.md: up to two MuJoCo processes)
 SIM_MAX_WAIT_S=${SIM_MAX_WAIT_S:-0}        # 0 = wait as long as needed; >0 = reject after this many seconds (exit 75)
 SIM_ADMIT_HEADROOM_GB=${SIM_ADMIT_HEADROOM_GB:-1.0}   # MemAvailable must be at least the cap plus this when a job starts
@@ -56,6 +56,9 @@ while :; do
   BUDGET=$(budget_gb)
   if [ -z "$BUDGET" ]; then
     flock -u 8; echo "=== not started: sim.slice has no MemoryMax (run systemctl --user daemon-reload)" >> "$LOG"; echo JOB_DONE >> "$LOG"; exit 2
+  fi
+  if awk -v c="$CAP_GB" -v b="$BUDGET" 'BEGIN{exit !(c>b)}'; then
+    flock -u 8; echo "=== not started: cap ${CAP_GB} GB is above the whole budget ${BUDGET} GB; it could never start (exit 2)" >> "$LOG"; echo JOB_DONE >> "$LOG"; exit 2
   fi
   read -r N USED <<< "$(committed)"
   AVAIL=$(awk '/^MemAvailable/{printf "%.3f", $2/1048576}' /proc/meminfo)

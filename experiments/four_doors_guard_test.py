@@ -130,7 +130,8 @@ ROBOT_MODEL = {
     'src/task_beaker_hotplate.py': {325: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
 }
 
-KNOWN_OPEN = {'src/arm_collision.py': (3, 'stance/nav: cheating read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
+KNOWN_OPEN = {'src/self_orientation.py': (23, 'stage 5 DECISION FOR DAVID (NAV-7): the home sweep radius and the footprint are computed from the robot MODEL in a private model data object (MjData at the home pose, lines 140 to 193); the guard counts those data-object reads as simulator state. Model only, never the running simulation. Options: a labelled private-model-data category, or the radius as a checked model value'),
+ 'src/arm_collision.py': (3, 'stance/nav: cheating read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
  'src/bench_stance.py': (1, 'stance/nav: unsure read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
  'src/full_check.py': (11, 'stance/nav: cheating, unsure read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),
  'src/furniture_map.py': (8, 'stance/nav: cheating read(s) left open (see docs/reports/*_audit_closeout.md and the handoff)'),

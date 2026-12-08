@@ -19,12 +19,18 @@ experiments/lidar_slice_picture.py.
 
 Arrays (rows are y, columns are x; cell (iy, ix) has its centre at x0 + (ix + 0.5) * cell, y0 + (iy + 0.5) * cell):
   state     uint8: OUTSIDE (0) outside the room's interior and not occupied; FREE (1); OCCUPIED (2).
-  distance  float32, metres: from the cell centre to the nearest occupied cell centre (exact Euclidean distance transform, no cap);
-            0 on occupied cells.
-  start_mask bool: the self-orientation start mask (design plan 13.1). A cell is in it when it is FREE in the slice and its distance
-            value is at least the base's half-width (read from the model: base_half_width). Deliberately generous: it ignores the bench
-            top and everything else above the scan plane, so a robot parked with its base under the bench top still has its true spot
-            among the first guesses. The A* planner grid (src/nav_grid.py) is not used for it.
+  distance  float32, metres: the FIELD the filter scores against (exact Euclidean distance transforms, no cap). The field rule is
+            LOCALIZATION_MAP_SPECS["field_rule"] (NAV-5). Under "two_sided_surface_depth" (the default):
+              * a FREE cell: the distance from its centre to the nearest occupied cell centre (the surface distance, as AMCL's field);
+              * an OCCUPIED cell: its depth, the distance from its centre to the nearest free cell centre (how far it lies inside an
+                obstacle). A beam whose endpoint lands inside an obstacle therefore reads a larger value than one that stops at the
+                surface, so beams that run past a surface are penalised, as a mapping drive's outline map does.
+            Under "surface_distance_only" (the old rule, kept for comparison): occupied cells are 0.
+  start_mask bool: the self-orientation start mask (design plan 13.1). A cell is in it when it is FREE in the slice and its SOLID distance
+            (the distance to the nearest occupied cell, from the solid occupancy, not from the field) is at least the base's half-width
+            (read from the model: base_half_width). The field's depths never count, so the inside of a large cabinet is never a start.
+            Deliberately generous: it ignores the bench top and everything else above the scan plane, so a robot parked with its base
+            under the bench top still has its true spot among the first guesses. The A* planner grid (src/nav_grid.py) is not used for it.
 
 Cache: data/localization_map/localization_map.npz (path from LOCALIZATION_MAP_SPECS). It holds a staleness key, a SHA-256 over the version,
 the cell size, the margin, the slice height, the room, the base half-width and the geometry of every fixed geom. A cache whose key differs
@@ -46,8 +52,9 @@ from src import robot_specs
 from src.lidar import robot_geom_mask
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "localization_map_v5"  # changing this string forces a rebuild of every cache
+VERSION = "localization_map_v6"  # changing this string forces a rebuild of every cache (v6: the field rule of NAV-5)
 OUTSIDE, FREE, OCCUPIED = 0, 1, 2
+FIELD_RULES = ("two_sided_surface_depth", "surface_distance_only")  # the values LOCALIZATION_MAP_SPECS["field_rule"] may take (NAV-5)
 GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_CYLINDER, GEOM_BOX = 0, 2, 3, 5, 6
 TASK_BODY_PREFIXES = ("task_", "pour_ball_")  # bodies a task places or moves: the beakers, the hotplate, the pour balls (src/pour_scene.BALL_PREFIX)
 EXCLUDED_GEOM_PREFIXES = ("fc_slot",)  # object slots, as src/nav_footprint.obstacles_from_model
@@ -298,6 +305,7 @@ def _staleness_key(model, start, specs, geom_ids, z, inner, outer, half_width):
     from src.run_record import model_hash
     h = hashlib.sha256()
     h.update(json.dumps({"version": VERSION, "model_sha256": model_hash(model), "cell_m": specs["cell_m"], "margin_m": specs["margin_m"],
+                         "field_rule": specs["field_rule"],
                          "slice_z_m": round(z, 12), "room_inner": [round(v, 12) for v in inner],
                          "walls_outer": [round(v, 12) for v in outer], "base_half_width_m": round(half_width, 12)}, sort_keys=True).encode())
     for g in geom_ids:
@@ -307,6 +315,26 @@ def _staleness_key(model, start, specs, geom_ids, z, inner, outer, half_width):
         h.update(np.ascontiguousarray(start.geom_xpos[g], dtype=np.float64).tobytes())
         h.update(np.ascontiguousarray(start.geom_xmat[g], dtype=np.float64).tobytes())
     return h.hexdigest()
+
+
+def _field(occupied, surface, cell, rule):
+    """The distance grid the filter scores against, for the field rule (NAV-5).
+
+    Args:
+        occupied (numpy.ndarray): bool, the solid occupancy (True on occupied cells).
+        surface (numpy.ndarray): metres, the distance from each cell centre to the nearest occupied cell centre (0 on occupied cells).
+        cell (float): the cell edge, metres.
+        rule (str): one of FIELD_RULES.
+
+    Returns:
+        numpy.ndarray: metres, the same shape. Free cells: the surface distance. Occupied cells: their depth (two-sided rule) or 0 (old rule).
+    """
+    if rule == "surface_distance_only":
+        return surface
+    if rule == "two_sided_surface_depth":
+        depth = ndimage.distance_transform_edt(occupied) * cell  # per occupied cell: distance to the nearest free cell centre
+        return np.where(occupied, depth, surface)
+    raise ValueError(f"unknown field_rule {rule!r}; expected one of {FIELD_RULES}")
 
 
 def _grid_axes(outer, margin, cell):
@@ -345,12 +373,13 @@ def build_localization_map(model, specs=None):
     X, Y = np.meshgrid(xs, ys)
     in_room = (X > inner[0]) & (X < inner[1]) & (Y > inner[2]) & (Y < inner[3])
     state = np.where(occupied, OCCUPIED, np.where(in_room, FREE, OUTSIDE)).astype(np.uint8)
-    distance = ndimage.distance_transform_edt(~occupied) * cell
-    start_mask = (state == FREE) & (distance >= half_width)
+    surface = ndimage.distance_transform_edt(~occupied) * cell   # per cell: distance to the nearest occupied cell (0 on occupied cells)
+    distance = _field(occupied, surface, cell, specs["field_rule"])
+    start_mask = (state == FREE) & (surface >= half_width)       # from the solid occupancy, never from the field (NAV-5)
     return {"state": state, "distance": distance.astype(np.float32), "start_mask": start_mask,
             "meta": {"version": VERSION, "x0": float(x0), "y0": float(y0), "cell_m": cell, "shape": [int(s) for s in state.shape],
                      "slice_z_m": float(z), "room_inner": [float(v) for v in inner], "walls_outer": [float(v) for v in outer],
-                     "base_half_width_m": half_width, "base_half_width_source": half_source,
+                     "base_half_width_m": half_width, "base_half_width_source": half_source, "field_rule": specs["field_rule"],
                      "loose_furniture_excluded": [model.body(b).name for b in loose_furniture_bodies(model)],
                      "fixed_geoms": len(geoms), "key": key, "build_s": round(time.time() - t0, 3)}}
 

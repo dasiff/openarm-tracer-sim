@@ -116,6 +116,27 @@ def check_distances(maps, model, data, z, geoms):
           f"worst difference {worst:.4f} m; " + " | ".join(rows))
 
 
+CABINET_CENTRE = (-4.4, 2.2)  # m: the centre of the storage cabinet (models/scenes/chemistry_lab_beaker_hotplate.xml, body storage_cabinet, solid box
+                              # 0.7 x 0.6 m half-size); its nearest face is 0.6 m away, so a field-based start mask would have admitted it (NAV-5)
+
+
+def check_field_and_cabinet(maps, half_width):
+    """Check 4b (field rule, NAV-5): the grid under the rule in the config; and a point deep inside a solid cabinet is not in the start mask."""
+    rule = robot_specs.LOCALIZATION_MAP_SPECS["field_rule"]
+    ix, iy, on = cell_of(maps, CABINET_CENTRE)
+    occupied = on and maps["state"][iy, ix] == OCCUPIED
+    depth = float(maps["distance"][iy, ix]) if on else float("nan")
+    in_mask = bool(on and maps["start_mask"][iy, ix])
+    free_ix, free_iy, free_on = cell_of(maps, (-4.4, 2.2 + 0.6 + 0.3))  # 0.3 m beyond the cabinet's north face: in the room, free
+    free_value = float(maps["distance"][free_iy, free_ix]) if free_on else float("nan")
+    free_state = bool(free_on and maps["state"][free_iy, free_ix] == FREE)
+    ok = occupied and in_mask is False and depth >= 0.5 and rule == maps["meta"]["field_rule"] and free_state and free_value > 0.0
+    check("4b cabinet interior: the centre of the storage cabinet is occupied, its field depth is at least 0.5 m, and it is not in the start mask "
+          "(the field's depths never count)", ok,
+          f"rule {rule}; centre occupied {occupied}, depth {depth:.3f} m, in start mask {in_mask} (base half-width {half_width:.3f} m); "
+          f"a free cell 0.3 m beyond the cabinet's north face reads {free_value:.3f} m")
+
+
 RANDOM_POSE_SEED = 20261126  # the seed of the 20 random poses drawn from the start mask (recorded here and in the report)
 RANDOM_POSE_COUNT = 20
 NOISE_SEED = 7  # the lidar's noise seed for the noise-on information run
@@ -256,6 +277,7 @@ def main():
           f"{diagnostic['usable']} usable beams ({diagnostic['share_pct']:.2f} %)", flush=True)
     fallback = None
     check_start_mask(maps, meta["base_half_width_m"])
+    check_field_and_cabinet(maps, meta["base_half_width_m"])
     # check 5: the cache
     cache_file = TEST_CACHE / "localization_map.npz"
     t1 = time.time()
@@ -285,6 +307,14 @@ def main():
     _, source3, build3 = load_or_build_localization_map(m, d, specs=changed, cache_dir=TEST_CACHE)
     check("5 cache: a changed cell size (test copy of the config) rebuilds the maps", source3 == "built",
           f"source {source3} with cell 0.03 m, built in {build3:.2f} s")
+    # the field rule changes the key and rebuilds (NAV-5); the other rule is the old field
+    other_rule = "surface_distance_only" if robot_specs.LOCALIZATION_MAP_SPECS["field_rule"] != "surface_distance_only" else "two_sided_surface_depth"
+    _, source_rule, build_rule = load_or_build_localization_map(m, d, specs={**robot_specs.LOCALIZATION_MAP_SPECS, "field_rule": other_rule},
+                                                               cache_dir=TEST_CACHE)
+    back_again, source_back, _ = load_or_build_localization_map(m, d, cache_dir=TEST_CACHE)
+    check("5 cache: a changed field rule (test copy of the config) rebuilds the maps, and the config's rule rebuilds back",
+          source_rule == "built" and source_back == "built" and back_again["meta"]["field_rule"] == robot_specs.LOCALIZATION_MAP_SPECS["field_rule"],
+          f"source {source_rule} with rule {other_rule} (built in {build_rule:.2f} s); source {source_back} back to the config's rule")
     # a changed starting position of one loose object in a test copy of the scene does NOT rebuild (loose furniture is not in the map, DECIDED 2026-12-02)
     default_again, _, _ = load_or_build_localization_map(m, d, cache_dir=TEST_CACHE)
     scene_text = (ROOT / "models" / "scenes" / "chemistry_lab_beaker_hotplate.xml").read_text()

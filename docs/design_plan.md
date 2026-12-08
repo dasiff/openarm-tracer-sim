@@ -671,13 +671,13 @@ Replaces the fixed mount of 14.1 (M166) and the placeholder bracket and head (M4
 - **In use:** the control loop holds the head at the working pose. Nothing commands it yet. Look-around is LATER.
 
 Needs a decision (David) [rows M458, M459, M461]:
-- DECIDED (M464): the plate against the shoulder mounts is a never-close pair; the plate is not resized (the CAD meshes replace the boxes). Open: the pan servo against the right shoulder mount at 21.6 mm (filter test c) and the pan part against the left shoulder base at 28.7 mm (episode), both under 30 mm; neither is a decided pair.
+- DECIDED (M464): the plate against the shoulder mounts is a never-close pair; the plate is not resized (the CAD meshes replace the boxes). DECIDED (M467, David 2026-12-08): the pan servo CASE against each shoulder mount is a never-close pair (the case never moves relative to the plate); the horn and the pan part stay checked. Still open: the pan part (horn) against the right shoulder mount at 21.8 mm (filter test c, 30 mm margin) and the pan part against the left shoulder base at 28.7 mm (episode).
 - The camera box's front face (33.8 mm) is 5.3 mm ahead of the lens front (28.5 mm). The box is in the view at small tilts (60 px at tilt zero) and not at the working pose.
 - The tilt bracket (up 48.5 mm) sits 17 to 22 mm inside the pan servo's top (up 66 mm) at every tilt. The sim does not check parent and child parts, so only the filter sees it.
 - The pan servo's bottom (23.4 mm) is 2.6 mm below the plate's top (26 mm).
 - The arms at home: the neck's moving parts come within 21.6 mm of an arm shape at the working pose (the rule is 30 mm), and within -9.8 mm (the camera box against the left upper arm) at pan 20 to 50 deg with tilt 40 to 65 deg. Full home sweep: docs/reports/ (neck report).
 - The tilt reading: "65 deg down" read as the joint (82 deg below level, built; M463). If it means the camera's own pitch, the range is 0 to 65 below level.
-- The servo gains and the camera mass (placeholders).
+- APPROVED as PROVISIONAL (M469, David 2026-12-08): materials (plate aluminium, printed parts PLA), the tilt range 0 to 82 deg below level, the placeholder camera mass (0.25 kg) and servo gains. The left-lens optical centre (M466) is confirmed. Filter test d (right_link5_1 vs torso, KONG_PUSH) is pre-existing and listed, not fixed on this branch (M469).
 
 Not built: look-around (a later task); real servos; the neck's clearance while it moves (the filter places the neck at the working pose only); the default-layout episode, the full check on both trees and the grid check are in the progress log with their results.
 

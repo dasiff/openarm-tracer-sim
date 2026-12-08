@@ -118,7 +118,7 @@ def summarise(rows, log_rows):
         rec["lean_deg"] = max(rec["lean_deg"], r["lean_deg"])
         overall["wobble_mm"], overall["wobble_deg"] = max(overall["wobble_mm"], r["wobble_mm"]), max(overall["wobble_deg"], r["wobble_deg"])
         overall["lean_deg"] = max(overall["lean_deg"], r["lean_deg"])
-        if phase.upper().startswith("DRIVE"):
+        if "DRIVE" in phase.upper():                  # the log names the phase "NAV: DRIVE" (the phase prefix is the stage number)
             overall["lean_drive_deg"] = max(overall["lean_drive_deg"], r["lean_deg"])
         overall["readings_deg"] = [max(overall["readings_deg"][k], abs(r["readings_deg"][k])) for k in (0, 1)]
         for key, (mm_, gname, bname) in r["clearance"].items():

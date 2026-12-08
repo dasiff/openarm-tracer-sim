@@ -190,52 +190,43 @@ ORBBEC_FOVY_DEG = 58.0  # [row M100]
 
 # The eagle camera (David, 2026-10-22, M153, M158): fixed to the torso, no neck. STAND-IN: the Orbbec Gemini 335, values from Orbbec's page
 # https://www.orbbec.com/products/stereo-vision-camera/gemini-335/ (read 2026-10-22): colour field of view H 86 x V 55 degrees (16:9), body W x H x D 90 x 25 x 30 mm, weight 97 g.
-EAGLE_FOVY_DEG = 55.0   # vertical colour field of view, degrees [row M158]
+EAGLE_HFOV_DEG = 100.0            # horizontal colour field of view, degrees (David, 2026-12-08; replaces the 55 degree vertical of the Orbbec stand-in) [row M460]
+EAGLE_FOVY_DEG = 67.67            # vertical field of view, degrees: 2 atan(tan(50 deg) x 360/640), the 100 degree horizontal at 16:9 [row M460]
 EAGLE_RESOLUTION = (640, 360)   # (width, height): 640 px wide at the colour sensor's 16:9 aspect [row M158]
 EAGLE_BODY_SPECS = {
-    "name": "eagle_cam_body",          # the body fixed to the torso that carries the camera, its collision box and the head [row M158]
-    "size": (0.015, 0.045, 0.0125),    # m: half sizes of the collision box along the body's x (forward: depth 30 mm), y (sideways: width 90 mm) and z (up: height 25 mm) [row M158]
-    "mass": 0.097,                     # kg: 97 g [row M158]
+    "name": "eagle_cam_body",          # the body on the neck's tilt link that carries the camera; its origin is the optical centre (src/head.py) [row M456]
 }
-# THE TORSO CAMERA ON A BRACKET WITH A PAN-TILT HEAD (David, 2026-12-07). PROVISIONAL: sim only until the hardware team confirms the design.
-# It replaces the fixed mount EAGLE_MOUNT (row M166). Frames: the torso link openarm_body_link0 (x forward, y left, z up; parallel to the base's axes).
-# The bracket is rigid on the torso (it rides with the pedestal). The head is a pan joint (vertical axis) then a tilt joint (horizontal axis);
-# both axes pass through the camera's optical centre (the pivot), so neither motion moves the camera's position, only its direction.
-# Every number below is a placeholder for the hardware, in plain words where it is given.
+
+# THE TORSO CAMERA ON A PAN-TILT NECK (David's geometry, 2026-12-07; built 2026-12-08, row M456). PROVISIONAL: sim only until the hardware team confirms.
+# It replaces the placeholder bracket and head of rows M436 to M455 (superseded). The neck: a fixed mounting plate on the torso top, a pan joint (vertical axis)
+# on the plate, and a tilt joint (horizontal axis, 56.5 mm above the pan axis) on the pan part. The camera sits on the tilt part, so pan and tilt both move it.
+# Frames: the neck frame has its origin at the bottom of the mounting plate, x forward, y left, z up, parallel to the torso frame (openarm_body_link0).
+# David's box and lens numbers are in mm, in the neck frame with the tilt at zero, as (forward, left, up) ranges; src/head.py converts them.
 HEAD_CFG = {
-    "parent": "openarm_body_link0",    # the torso link the bracket is fixed to [row M436]
-    "pivot_pos": (-0.16004, 0.0, 0.99363),  # m: the optical centre, where the pan and the tilt axes cross, in the torso frame. It is the old camera's optical centre (0.03996, 0, 0.89363) moved 0.20 m toward the rear and 0.10 m up. The old optical centre is kept in the decisions log. [row M436]
-    "pan_range_deg": (-90.0, 90.0),    # deg: pan limits. 0 = facing straight forward; positive turns the camera left (about the up axis). [row M437]
-    "tilt_range_deg": (-10.0, 65.0),   # deg: tilt limits. Positive = down. -10 = 10 degrees above level, 65 = 65 degrees below level. [row M437]
-    "home_pan_deg": 0.0,               # deg: the working ("home") pan: straight forward. [row M438]
-    "home_tilt_deg": 50.0,             # deg: the working ("home") tilt: 50 degrees below level, the camera's pitch today. [row M438]
-    "speed_limit_deg_s": 60.0,         # deg/s: the highest speed of a commanded head move, both joints (the move is a minimum-jerk curve with this peak). [row M439]
-    "servo_kp": 1000.0,                # N m per rad: the position servo's stiffness (how hard it pulls toward its target). Stiff enough that gravity sags the tilt by under 0.01 deg at the working pose. Placeholder for a smart servo. [row M440]
-    "servo_kv": 2.0,                   # N m s per rad: the servo's damping (resists speed); 2.0 is about critical damping for this stiffness. Placeholder. [row M440]
-    "servo_force_limit_nm": 3.0,       # N m: the most torque each servo can give. Placeholder. [row M440]
-    "encoder_counts_per_turn": 4096,   # counts: the joint sensor's resolution, 4096 per full turn (about 0.088 degrees per count), like a typical smart servo. The robot code reads joints only through this. [row M441]
-    "encoder_noise_deg": 0.0,          # deg: standard deviation of Gaussian noise on each joint reading. 0 = no noise (the default). [row M441]
-    "mass_kg": {                       # kg: the head's masses, total 0.80 kg (placeholder). The camera's own 0.097 kg is in EAGLE_BODY_SPECS.
-        "bracket": 0.40,               # kg: the bracket on the torso (its plate 0.15 kg and its upright 0.25 kg)
-        "pan_servo": 0.12,             # kg: the pan servo, in the pan link
-        "pan_yoke": 0.063,             # kg: the arm that carries the tilt axle, in the pan link
-        "tilt_servo": 0.12,            # kg: the tilt servo, in the tilt link
-        "camera": 0.097,               # kg: the camera body (EAGLE_BODY_SPECS), in the tilt link
-    },                                 # [row M442]
-    # The bracket's and the head's box geoms (half sizes in m, centres in the torso frame for the bracket; in the pan link's frame for the pan parts
-    # and the tilt link's frame for the tilt parts, both at the pivot, at the working pose). PLACEHOLDER shapes, visible in the viewer, with collision.
-    # The bracket rises from the torso top (z 0.758 m) rearward, behind the shoulder mounts (30 mm clear of them: the plate's front edge is at x -0.14 m)
-    # and out of the camera's view cone (the cone reaches 77.5 deg below level at the working pose: nothing forward of about 0.22 x |height below the pivot|
-    # may be inside it); the upright carries the pan servo up to the pivot's height. (camera-head 2026-12-07, decision M450.) The pan servo hangs BELOW the pivot in the pan link (out of the camera's cone), the yoke carries the tilt axle on the
-    # -y side and the tilt servo sits BESIDE the camera on the +y side, in the tilt link, so nothing stands in front of the lens (M451).
-    "bracket_boxes": (                 # (name, centre, half sizes, mass kg)
-        ("head_bracket_plate", (-0.19, 0.0, 0.768), (0.05, 0.02, 0.010), 0.15),      # the plate at the torso's top (z 0.758 m), from x -0.24 to -0.14 m: a standoff behind the torso's rear face (x -0.042 m); its front edge keeps out of the camera's view cone
-        ("head_bracket_upright", (-0.20, 0.0, 0.854), (0.015, 0.02, 0.076), 0.25),   # the upright, z 0.778 to 0.930 m: carries the pan servo's underside to the pivot's height
-    ),
-    "head_boxes": (                    # the pan link and the tilt link, in each link's frame; the boxes are placeholders
-        ("head_pan_servo", "pan", (-0.05, 0.0, -0.05), (0.025, 0.02, 0.02), 0.12),    # below the pivot and to the rear: its underside rests on the upright's top
-        ("head_pan_yoke", "pan", (0.0, -0.052, 0.0), (0.02, 0.004, 0.03), 0.063),     # the yoke on the -y side of the camera, carrying the tilt axle
-        ("head_tilt_servo", "tilt", (0.0, 0.067, 0.0), (0.015, 0.02, 0.02), 0.12),    # beside the camera on the +y side, on the tilt axis
+    "parent": "openarm_body_link0",    # the torso link the mounting plate sits on [row M456]
+    "base_pos_m": (0.018, 0.0, 0.759),  # m: the neck frame's origin (bottom of the plate) in the torso frame. x 0.018 m: the plate's front edge is flush with the torso top's front edge (x 0.030 m), the furthest forward the plate allows. z 0.759 m: the top of the shoulder mounts (0.759 m), 1 mm above the torso top (0.758 m), because the plate overhangs the torso top over the shoulder mounts. [row M457]
+    "tilt_axis_height_m": 0.0565,      # m: the tilt axis is this far above the pan axis: 56.5 mm, David's number. [row M456]
+    "lens_front_mm": (28.5, 0.0, 88.0),  # mm: the lens front's centre in the neck frame at tilt zero (forward, left, up), David's number. [row M456]
+    "optical_setback_mm": 3.0,         # mm: the optical centre lies this far behind the lens front, along the lens axis (David: about 3 mm). [row M456]
+    "camera_pitch_deg": 17.0,          # deg: the camera looks this far below level at tilt zero (David). The tilt joint adds to it, so the working pose (tilt 33) looks 50 deg below level. [row M457]
+    "pan_range_deg": (-90.0, 90.0),    # deg: pan limits, David's: -90 to +90. 0 = straight forward; positive turns the camera left. [row M457]
+    "tilt_range_deg": (-17.0, 65.0),   # deg: tilt limits. Positive = down. -17 = the camera level (David: "at least level"). 65 = David's "65 deg down", read as the tilt joint's angle (a reading to confirm: see the report). [row M461]
+    "home_pan_deg": 0.0,               # deg: the working pan: straight forward. [row M457]
+    "home_tilt_deg": 33.0,             # deg: the working tilt: the camera looks 50 deg below level (33 + 17). [row M457]
+    "speed_limit_deg_s": 60.0,         # deg/s: the highest speed of a head move, both joints (a minimum-jerk move with this peak). David's 60 deg/s. [row M458]
+    "servo_kp": 1000.0,                # N m per rad: the position servo's stiffness. Kept from the placeholder head; not yet checked against the neck's masses. PROVISIONAL. [row M458]
+    "servo_kv": 2.0,                   # N m s per rad: the servo's damping; kept from the placeholder head. PROVISIONAL. [row M458]
+    "servo_force_limit_nm": 3.0,       # N m: the most torque each servo can give; kept from the placeholder head. PROVISIONAL. [row M458]
+    "encoder_counts_per_turn": 4096,   # counts: the joint sensor's resolution, 4096 per full turn (about 0.088 degrees per count). The robot code reads joints only through this. David's number. [row M458]
+    "encoder_noise_deg": 0.0,          # deg: standard deviation of Gaussian noise on each joint reading. 0 = no noise (the default). [row M458]
+    # The boxes (collision and visual; the parts' masses come from these). Each: (name, part, forward (lo, hi), left (lo, hi), up (lo, hi) in mm, mass kg).
+    # part: "fixed" = the mounting plate and the pan servo's base; "pan" = the pan part; "tilt" = the tilt bracket and camera mount; "camera" = the camera's box
+    # (the box is on the camera body). All ranges are David's, at the tilt zero. The masses are PROVISIONAL (David's ranges; the masses from the team's neck).
+    "boxes": (
+        ("head_bracket_plate", "fixed", (-27.0, 12.0), (-36.6, 36.6), (0.0, 26.0), 0.040),     # the mounting plate: 0.040 kg [row M458]
+        ("head_pan_servo", "pan", (-10.2, 10.2), (-14.4, 14.4), (23.4, 66.0), 0.025),           # the pan part: 0.025 kg [row M458]
+        ("head_tilt_bracket", "tilt", (-12.0, 23.2), (-34.1, 34.0), (48.5, 82.3), 0.014),       # the tilt bracket and camera mount: 0.014 kg [row M458]
+        ("eagle_cam_body_box", "camera", (-12.1, 33.8), (-82.1, 81.8), (72.5, 113.1), 0.25),    # the camera's box: 0.25 kg, a PLACEHOLDER mass. Its front face (33.8 mm) is 5.3 mm ahead of the lens front (28.5 mm): see the report. [row M459]
     ),
 }
 
@@ -261,19 +252,19 @@ LOCALIZATION_MAP_SPECS = {
 }
 
 # All camera poses are PLACEHOLDERS until mounting info arrives.
-# - The eagle cam is robot mounted on the head's tilt link (no neck; HEAD_CFG, row M436; PROVISIONAL).
+# - The eagle cam is on the neck's tilt link (HEAD_CFG, row M456; PROVISIONAL).
 # - pos / look_at / up are in the parent body's frame.
 # - The hand frame has the gripper along +Z (TCP at 0.08) and fingers along Y,
 #   so the wrist cam sits off to +X and set back so the fingertips are in view.
 CAMERA_SPECS = [  # the three policy cameras (eagle, left and right wrist): mounts, look-at points and up vectors in the parent body's frame, placeholders until the mounts are known [row M100]
     {
         "name": "eagle_cam",
-        # The eagle camera is FIXED to the torso (design plan 14, M153): the colour sensor of the Orbbec Gemini 335 stand-in (M158) on the front face of its body (EAGLE_BODY_SPECS,
-        # on the head's tilt link, its optical centre on the pan and tilt axes, HEAD_CFG). pos / look_at / up are in the camera body's frame (x forward, y left, z up): 0.5 mm in front of the body's front face, looking straight
-        # forward, level. The colour field of view is 86 x 55 degrees (16:9): 55 degrees vertical, rendered 640 x 360.
+        # The eagle camera is on the neck's tilt link (HEAD_CFG, row M456; PROVISIONAL): the colour sensor's optical centre is its body's origin
+        # (head.py). pos / look_at / up are in the camera body's frame (x forward, y left, z up): the body is pitched 17 deg below the tilt link's level,
+        # so the camera looks 17 deg below level at tilt zero. Colour field of view 100 x 67.67 degrees (16:9), rendered 640 x 360 (row M460).
         "parent": "eagle_cam_body",
-        "pos": [EAGLE_BODY_SPECS["size"][0] + 0.0005, 0.0, 0.0],
-        "look_at": [EAGLE_BODY_SPECS["size"][0] + 1.0005, 0.0, 0.0],
+        "pos": [0.0, 0.0, 0.0],        # m: the camera sits at its body's origin, the optical centre [row M456]
+        "look_at": [1.0, 0.0, 0.0],    # the camera looks along the body's +x (forward) [row M456]
         "up": [0.0, 0.0, 1.0],
         "fovy": EAGLE_FOVY_DEG,
         "resolution": EAGLE_RESOLUTION,

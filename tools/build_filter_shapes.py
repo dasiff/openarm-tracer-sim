@@ -18,7 +18,7 @@ Shapes (both arms separately, never mirrored):
   pedestal    boxes: the pedestal base and the pedestal top (box geoms, exact);
   torso       one vertical capsule around the torso mesh (the torso body frame, z up);
   eagle cam   box (exact, the eagle camera's body); battery box (exact).
-  head        the bracket's and the pan and tilt links' boxes (exact; camera-head, src/head.py); the face is visual only, not included.
+  head        the neck's boxes (exact; camera-head neck, src/head.py): the mounting plate, the pan part, the tilt part, and the camera's box; the face is visual only, not included.
 
 Upper arm and forearm radii: the links move relative to their segment, so the radius is the maximum over
 the joint-limit corners of the joints involved (upper arm: joints 1-3; forearm: joints 4-6) plus random
@@ -318,8 +318,8 @@ def build_common(m, d, shapes):
                                    SHAPE_BUILD["fit_steps"])
     shapes.append(capsule_entry("torso", "common", "torso", "openarm_body_link0", A, B, r,
                                 ["openarm_body_link0_collision"], note="vertical capsule around the torso mesh"))
-    # Eagle camera body and battery: exact boxes of their own bodies.
-    for body_name in ("eagle_cam_body", "battery"):
+    # Battery: an exact box of its own body. (The eagle camera's box is in the head section below.)
+    for body_name in ("battery",):
         gids = [g for g in range(m.ngeom) if m.geom_bodyid[g] == body_by_name(m, body_name)
                 and m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX]
         if len(gids) != 1:
@@ -330,17 +330,17 @@ def build_common(m, d, shapes):
                                 m.geom_size[g], [name], note="box geom, exact"))
 
 
-    # Torso camera's bracket and pan-tilt head (camera-head task, DECIDED 2026-12-07, PROVISIONAL; src/head.py, robot_specs.HEAD_CFG): exact boxes of
-    # their geoms. They are common robot shapes, so the arms keep the same margin from them as from the torso (touch.py: robot-robot). The head
-    # joints are not in the filter's state: the shapes sit at the working pose (the joints' reference), which the head holds during manipulation.
+    # The torso camera's pan-tilt neck and the camera's box (camera-head task, neck, row M456; PROVISIONAL; src/head.py, robot_specs.HEAD_CFG):
+    # exact boxes of their geoms. They are common robot shapes, so the arms keep the same margin from them as from the torso (touch.py: robot-robot).
+    # The head joints are not in the filter's state: the shapes sit at the working pose (the joints' reference), which the head holds during manipulation.
+    # Each box's body: the plate is the neck's base (body head_bracket), the pan part, the tilt part, and the camera box on its body eagle_cam_body.
     from src.robot_specs import HEAD_CFG
-    head_geoms = [(n, "head_bracket") for n, _c, _h, _m in HEAD_CFG["bracket_boxes"]]
-    head_geoms += [(n, "head_pan" if link == "pan" else "head_tilt") for n, link, _c, _h, _m in HEAD_CFG["head_boxes"]]
-    for gname, body_name in head_geoms:
+    body_of = {"fixed": "head_bracket", "pan": "head_pan", "tilt": "head_tilt", "camera": "eagle_cam_body"}
+    for gname, part, _f, _l, _u, _mass in HEAD_CFG["boxes"]:
         g = geom_by_name(m, gname)
-        part = "head_bracket" if body_name == "head_bracket" else body_name
-        shapes.append(box_entry(gname, "common", part, body_name, m.geom_pos[g], m.geom_quat[g], m.geom_size[g], [gname],
-                                note="box geom, exact (camera-head: the bracket and the head at the working pose)"))
+        body_name = body_of[part]
+        shapes.append(box_entry(gname, "common", "head_bracket" if part == "fixed" else body_name, body_name, m.geom_pos[g], m.geom_quat[g],
+                                m.geom_size[g], [gname], note="box geom, exact (camera-head neck, M456: the neck's boxes at the working pose)"))
 
 
 SWEEP_FILE = ROOT / "data" / "safety_filter" / "never_close_sweep.json"

@@ -3,10 +3,9 @@
   "robot_model": "models/robot/combined_robot.xml",
   "robot_model_includes": [
     "battery (src/battery.py)",
-    "eagle camera body (src/cameras.py)",
-    "camera-head bracket and pan-tilt head (src/head.py, HEAD_CFG)"
+    "the camera-head neck: mounting plate, pan part, tilt part and the eagle camera's box (src/head.py, row M456)"
   ],
-  "fingerprint": "a677ba2b2a8d171ced406eb88a4a43e74a22ff2a2742000f2dfad86d48f2d3cc",
+  "fingerprint": "8ee303843a9b95033739ad08b1d8be60e97ae375a38a7aa89c964e5adda0ed77",
   "build": {
     "tool": "tools/build_filter_shapes.py",
     "config": "src/safety_filter/config.py SHAPE_BUILD",
@@ -1363,34 +1362,6 @@
       "segment": "body"
     },
     {
-      "id": "eagle_cam_body",
-      "arm": "common",
-      "part": "eagle_cam_body",
-      "kind": "box",
-      "frame": "eagle_cam_body",
-      "center_local": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "quat_local": [
-        1.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "half": [
-        0.015,
-        0.045,
-        0.0125
-      ],
-      "geoms": [
-        "eagle_cam_body_box"
-      ],
-      "note": "box geom, exact",
-      "segment": "body"
-    },
-    {
       "id": "battery",
       "arm": "common",
       "part": "battery",
@@ -1425,9 +1396,9 @@
       "kind": "box",
       "frame": "head_bracket",
       "center_local": [
-        -0.19,
+        -0.0075,
         0.0,
-        0.768
+        0.013
       ],
       "quat_local": [
         1.0,
@@ -1436,42 +1407,14 @@
         0.0
       ],
       "half": [
-        0.05,
-        0.02,
-        0.01
+        0.0195,
+        0.0366,
+        0.013
       ],
       "geoms": [
         "head_bracket_plate"
       ],
-      "note": "box geom, exact (camera-head: the bracket and the head at the working pose)",
-      "segment": "body"
-    },
-    {
-      "id": "head_bracket_upright",
-      "arm": "common",
-      "part": "head_bracket",
-      "kind": "box",
-      "frame": "head_bracket",
-      "center_local": [
-        -0.2,
-        0.0,
-        0.854
-      ],
-      "quat_local": [
-        1.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "half": [
-        0.015,
-        0.02,
-        0.076
-      ],
-      "geoms": [
-        "head_bracket_upright"
-      ],
-      "note": "box geom, exact (camera-head: the bracket and the head at the working pose)",
+      "note": "box geom, exact (camera-head neck, M456: the neck's boxes at the working pose)",
       "segment": "body"
     },
     {
@@ -1481,9 +1424,9 @@
       "kind": "box",
       "frame": "head_pan",
       "center_local": [
-        -0.05,
         0.0,
-        -0.05
+        0.0,
+        0.044700000000000004
       ],
       "quat_local": [
         1.0,
@@ -1492,54 +1435,26 @@
         0.0
       ],
       "half": [
-        0.025,
-        0.02,
-        0.02
+        0.010199999999999999,
+        0.0144,
+        0.021300000000000003
       ],
       "geoms": [
         "head_pan_servo"
       ],
-      "note": "box geom, exact (camera-head: the bracket and the head at the working pose)",
+      "note": "box geom, exact (camera-head neck, M456: the neck's boxes at the working pose)",
       "segment": "body"
     },
     {
-      "id": "head_pan_yoke",
-      "arm": "common",
-      "part": "head_pan",
-      "kind": "box",
-      "frame": "head_pan",
-      "center_local": [
-        0.0,
-        -0.052,
-        0.0
-      ],
-      "quat_local": [
-        1.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "half": [
-        0.02,
-        0.004,
-        0.03
-      ],
-      "geoms": [
-        "head_pan_yoke"
-      ],
-      "note": "box geom, exact (camera-head: the bracket and the head at the working pose)",
-      "segment": "body"
-    },
-    {
-      "id": "head_tilt_servo",
+      "id": "head_tilt_bracket",
       "arm": "common",
       "part": "head_tilt",
       "kind": "box",
       "frame": "head_tilt",
       "center_local": [
-        0.0,
-        0.067,
-        0.0
+        0.005599999999999999,
+        -4.999999999999796e-05,
+        0.008899999999999998
       ],
       "quat_local": [
         1.0,
@@ -1548,20 +1463,48 @@
         0.0
       ],
       "half": [
-        0.015,
-        0.02,
-        0.02
+        0.017599999999999998,
+        0.03405,
+        0.0169
       ],
       "geoms": [
-        "head_tilt_servo"
+        "head_tilt_bracket"
       ],
-      "note": "box geom, exact (camera-head: the bracket and the head at the working pose)",
+      "note": "box geom, exact (camera-head neck, M456: the neck's boxes at the working pose)",
+      "segment": "body"
+    },
+    {
+      "id": "eagle_cam_body_box",
+      "arm": "common",
+      "part": "eagle_cam_body",
+      "kind": "box",
+      "frame": "eagle_cam_body",
+      "center_local": [
+        -0.015282163125416711,
+        -0.00014999999999999736,
+        -0.0005700977597337389
+      ],
+      "quat_local": [
+        0.9890158633619168,
+        0.0,
+        -0.14780941112961063,
+        0.0
+      ],
+      "half": [
+        0.022949999999999998,
+        0.08195,
+        0.0203
+      ],
+      "geoms": [
+        "eagle_cam_body_box"
+      ],
+      "note": "box geom, exact (camera-head neck, M456: the neck's boxes at the working pose)",
       "segment": "body"
     }
   ],
   "never_close": {
     "rule": "SF-23",
-    "fingerprint": "a677ba2b2a8d171ced406eb88a4a43e74a22ff2a2742000f2dfad86d48f2d3cc",
+    "fingerprint": "8ee303843a9b95033739ad08b1d8be60e97ae375a38a7aa89c964e5adda0ed77",
     "pairs": [
       {
         "a": "left_link1_1",
@@ -4673,8 +4616,8 @@
   },
   "never_close_pairs": {
     "rule": "SF-23 (stage1, sweep) + SF-27 (stage2, divide and conquer); merge DNC-4",
-    "model_fingerprint": "a677ba2b2a8d171ced406eb88a4a43e74a22ff2a2742000f2dfad86d48f2d3cc",
-    "fingerprint": "8c12ac1b67e812e1718c67142dd5a9ea7b30eaee992acb97754409e8d035cd04",
+    "model_fingerprint": "8ee303843a9b95033739ad08b1d8be60e97ae375a38a7aa89c964e5adda0ed77",
+    "fingerprint": "6b9d998a1b29142cbc8bcad66adc5414bff0ea90e9d5ffba1635c8c28f5ce1e2",
     "sources": {
       "stage1": {
         "file": "never_close_sweep.json",

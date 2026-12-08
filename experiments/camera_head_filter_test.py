@@ -25,7 +25,7 @@ from src.safety_filter.touch import gap_between  # noqa: E402
 ARM = "right"
 TICKS = 300          # the command goes from home to the target over this many ticks (2 s at 150 Hz)
 SLACK = 0.003        # m: the step's quantisation allowed on the margin
-NEEDED = {"head_bracket_plate", "head_bracket_upright", "head_pan_servo", "head_pan_yoke", "head_tilt_servo"}
+NEEDED = {"head_bracket_plate", "head_pan_servo", "head_tilt_bracket", "eagle_cam_body_box"}
 fails = []
 
 

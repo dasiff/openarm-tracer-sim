@@ -4,7 +4,7 @@ Values: robot_specs.HEAD_CFG and EAGLE_BODY_SPECS (rows M456 to M462).
 
     MUJOCO_GL=egl python experiments/head_test.py
 
-a. Joint ranges and limits: pan -90 to +90 deg, tilt -17 (camera level) to +65 deg (positive = down); a command outside them is refused.
+a. Limits: pan -90 to +90 deg; tilt 0 (camera level) to 82 deg BELOW LEVEL (David: "at least level", "65 deg down" as the joint reading +17); a command outside them is refused.
 b. Home pose: the working pose (pan 0, tilt 33 deg, so the camera looks 50 deg below level) is held with no control loop: from the model's own
    start, the encoders read the working pose after 2 s with no command (0.1 deg).
 c. Camera pose from the encoder readings matches the simulator's true camera pose within 1 mm and 0.1 deg at five pan / tilt settings
@@ -36,7 +36,12 @@ from src import robot_specs as rs             # noqa: E402
 from src.simulator import RobotSimulator      # noqa: E402
 
 DT = rs.SIMULATION_TIMESTEP
-HOME_TILT = rs.HEAD_CFG["home_tilt_deg"]
+HOME_TILT = rs.HEAD_CFG["home_tilt_below_level_deg"]          # degrees below level (50)
+HOME_JOINT = H.tilt_joint_from_below_level(HOME_TILT)          # the tilt joint reads this at the working pose (33)
+TILT_RANGE = rs.HEAD_CFG["tilt_below_level_range_deg"]        # degrees below level (0 to 82)
+def below(rd):
+    """Pan and tilt readings (deg) with the tilt joint shown as degrees below level."""
+    return [float(rd[0]), H.tilt_below_level_from_joint(float(rd[1]))]
 
 
 def dof_adr(model):
@@ -74,16 +79,17 @@ def main():
     # a. joint ranges and limits
     print("a. joint ranges and limits")
     rp, rt = np.degrees(m.jnt_range[jp]), np.degrees(m.jnt_range[jt])
-    ok_a = np.allclose(rp, rs.HEAD_CFG["pan_range_deg"], atol=1e-6) and np.allclose(rt, rs.HEAD_CFG["tilt_range_deg"], atol=1e-6)
+    rt_below = [H.tilt_below_level_from_joint(x) for x in rt]
+    ok_a = np.allclose(rp, rs.HEAD_CFG["pan_range_deg"], atol=1e-6) and np.allclose(rt_below, TILT_RANGE, atol=1e-6)
     ctl = H.HeadController()
     refused = 0
-    for bad in ((0.0, 66.0), (0.0, -18.0), (91.0, 0.0), (-91.0, 0.0)):
+    for bad in ((0.0, 83.0), (0.0, -1.0), (91.0, 0.0), (-91.0, 0.0)):
         try:
             ctl.command(*bad)
         except ValueError:
             refused += 1
     ok_a = ok_a and refused == 4
-    print(f"   pan range {rp.round(3).tolist()} deg, tilt range {rt.round(3).tolist()} deg (tilt positive = down); out-of-range commands refused: {refused} of 4")
+    print(f"   pan range {rp.round(3).tolist()} deg, tilt range {np.round(rt_below, 3).tolist()} deg below level; out-of-range commands refused: {refused} of 4")
     results.append(("a ranges and limits", ok_a))
 
     # b. home pose
@@ -91,13 +97,13 @@ def main():
     home_ref = np.degrees([m.qpos0[m.jnt_qposadr[jp]], m.qpos0[m.jnt_qposadr[jt]]])
     settle(sim, lambda: (0.0, 0.0), 2.0)              # no command: the servos are at zero offset (the working pose)
     rd = np.degrees(H.read_encoders(m, d))
-    ok_b = np.allclose(home_ref, [0.0, HOME_TILT], atol=1e-9) and abs(rd[0]) < 0.1 and abs(rd[1] - HOME_TILT) < 0.1
-    print(f"   model reference (qpos0) pan {home_ref[0]:.3f}, tilt {home_ref[1]:.3f} deg; after 2 s with no command, encoders read pan {rd[0]:.3f}, tilt {rd[1]:.3f} deg")
+    ok_b = np.allclose(home_ref, [0.0, HOME_JOINT], atol=1e-9) and abs(rd[0]) < 0.1 and abs(rd[1] - HOME_JOINT) < 0.1
+    print(f"   model reference (qpos0) pan {home_ref[0]:.3f}, tilt {H.tilt_below_level_from_joint(home_ref[1]):.3f} deg below level; after 2 s with no command, encoders read pan {rd[0]:.3f}, tilt {H.tilt_below_level_from_joint(rd[1]):.3f} deg below level")
     results.append(("b home pose held with no command", ok_b))
 
     # c. camera pose from readings vs the simulator's true pose; f. the optical centre stays on the tilt part
     print("c. camera pose from encoder readings vs the simulator's true camera pose")
-    settings = [(0.0, HOME_TILT), (-45.0, 20.0), (35.0, -8.0), (-80.0, 62.0), (70.0, 40.0)]
+    settings = [(0.0, HOME_TILT), (-45.0, 37.0), (35.0, 9.0), (-80.0, 79.0), (70.0, 57.0)]     # (pan deg, tilt deg below level)
     worst_mm, worst_deg = 0.0, 0.0
     in_tilt = []
     tilt_body = m.body("head_tilt").id
@@ -117,7 +123,7 @@ def main():
         worst_mm, worst_deg = max(worst_mm, mm), max(worst_deg, ang)
         Rt_, pt_ = d.xmat[tilt_body].reshape(3, 3), d.xpos[tilt_body]
         in_tilt.append(Rt_.T @ (pos_r - pt_))          # the camera in the tilt part's frame: the head's own motion only
-        print(f"   pan {pan_deg:6.1f}, tilt {tilt_deg:5.1f} deg: readings {np.degrees(H.read_encoders(m, d)).round(3).tolist()}, "
+        print(f"   pan {pan_deg:6.1f}, tilt {tilt_deg:5.1f} deg below level: readings {np.round(below(np.degrees(H.read_encoders(m, d))), 3).tolist()}, "
               f"position error {mm:.4f} mm, axes error {ang:.4f} deg")
     ok_c = worst_mm <= 1.0 and worst_deg <= 0.1
     results.append((f"c camera pose from readings within 1 mm / 0.1 deg (worst {worst_mm:.4f} mm, {worst_deg:.4f} deg)", ok_c))
@@ -132,9 +138,9 @@ def main():
     torso = m3.body("openarm_body_link0").id
     jp3, jt3, _, _ = H.head_ids(m3)
 
-    def fwd_at(pan_deg, tilt_deg):
-        """The camera's forward direction in the torso frame at a pose (kinematics only)."""
-        d3.qpos[m3.jnt_qposadr[jp3]], d3.qpos[m3.jnt_qposadr[jt3]] = np.radians(pan_deg), np.radians(tilt_deg)
+    def fwd_at(pan_deg, tilt_below_deg):
+        """The camera's forward direction in the torso frame at a pose (kinematics only); the tilt in degrees below level."""
+        d3.qpos[m3.jnt_qposadr[jp3]], d3.qpos[m3.jnt_qposadr[jt3]] = np.radians(pan_deg), np.radians(H.tilt_joint_from_below_level(tilt_below_deg))
         mujoco.mj_forward(m3, d3)
         _, R = H.camera_state(m3, d3)
         Rt = d3.xmat[torso].reshape(3, 3)
@@ -144,23 +150,23 @@ def main():
         return math.degrees(math.asin(max(-1.0, min(1.0, -v[2]))))
 
     e_home = elevation(fwd_at(0.0, HOME_TILT))
-    e_zero = elevation(fwd_at(0.0, 0.0))
-    e_level = elevation(fwd_at(0.0, -17.0))
-    print(f"   forward elevation below level: working pose (tilt {HOME_TILT:g}) {e_home:.3f} deg; tilt 0 {e_zero:.3f} deg; tilt -17 {e_level:.3f} deg")
+    e_zero = elevation(fwd_at(0.0, 17.0))
+    e_level = elevation(fwd_at(0.0, 0.0))
+    print(f"   forward elevation below level: working pose (tilt {HOME_TILT:g}) {e_home:.3f} deg; tilt 17 {e_zero:.3f} deg; tilt 0 {e_level:.3f} deg")
     results.append(("g1 working pose: camera 50 deg below level (0.1 deg)", abs(e_home - 50.0) <= 0.1))
-    results.append(("g2 tilt zero: camera 17 deg below level (0.1 deg)", abs(e_zero - 17.0) <= 0.1))
-    results.append(("g3 tilt -17: camera level (0.1 deg)", abs(e_level) <= 0.1))
-    fwd_p = fwd_at(20.0, 40.0)
-    el = math.radians(40.0 + 17.0)
+    results.append(("g2 tilt 17 deg below level: camera 17 deg below level (0.1 deg)", abs(e_zero - 17.0) <= 0.1))
+    results.append(("g3 tilt 0 deg below level: camera level (0.1 deg)", abs(e_level) <= 0.1))
+    fwd_p = fwd_at(20.0, 57.0)
+    el = math.radians(57.0)
     want = np.array([math.cos(el) * math.cos(math.radians(20.0)), math.cos(el) * math.sin(math.radians(20.0)), -math.sin(el)])
     ang_p = float(np.degrees(np.arccos(np.clip(np.dot(fwd_p, want), -1.0, 1.0))))
-    print(f"   pan 20, tilt 40: forward {np.round(fwd_p, 4).tolist()}, expected {np.round(want, 4).tolist()}, off by {ang_p:.3f} deg")
-    results.append(("g4 pan 20 / tilt 40: forward where it should be (0.1 deg)", ang_p <= 0.1))
+    print(f"   pan 20, tilt 57 deg below level: forward {np.round(fwd_p, 4).tolist()}, expected {np.round(want, 4).tolist()}, off by {ang_p:.3f} deg")
+    results.append(("g4 pan 20 / tilt 57 below level: forward where it should be (0.1 deg)", ang_p <= 0.1))
 
     # d. commanded move: setpoint peak and real joint peak
     print("d. commanded move and the speed limit")
     H_home = H.HeadController()
-    H_home.command(-90.0, -10.0)                      # from the working pose to the far corner: the largest move
+    H_home.command(-90.0, 7.0)                        # from the working pose to the far corner (tilt 7 deg below level): the largest move
     setp_prev = H_home.setpoint.copy()
     setp_peak = 0.0
     sim2 = new_sim()
@@ -178,7 +184,7 @@ def main():
         real_peak = max(real_peak, abs(d2.qvel[vp2]), abs(d2.qvel[vt2]))
     setp_deg, real_deg = np.degrees(setp_peak), np.degrees(real_peak)
     ok_d = setp_deg <= rs.HEAD_CFG["speed_limit_deg_s"] * 1.001 and real_deg <= rs.HEAD_CFG["speed_limit_deg_s"] * 1.05
-    print(f"   move pan 0 -> -90, tilt {HOME_TILT:g} -> -10 deg (duration {H_home._dur:.3f} s): setpoint peak {setp_deg:.2f} deg/s, "
+    print(f"   move pan 0 -> -90, tilt {HOME_TILT:g} -> 7 deg below level (duration {H_home._dur:.3f} s): setpoint peak {setp_deg:.2f} deg/s, "
           f"real joint peak {real_deg:.2f} deg/s (limit {rs.HEAD_CFG['speed_limit_deg_s']:.0f})")
     results.append(("d move respects the speed limit", ok_d))
 
@@ -194,14 +200,14 @@ def main():
     print("h. plate against the tilt parts at the tilt range's ends (pan 0)")
     dh = mujoco.MjData(m)
     dmin = []
-    for tilt in rs.HEAD_CFG["tilt_range_deg"]:
+    for tilt in TILT_RANGE:
         dh.qpos[:] = d.qpos[:]
-        dh.qpos[m.jnt_qposadr[jp]], dh.qpos[m.jnt_qposadr[jt]] = 0.0, math.radians(tilt)
+        dh.qpos[m.jnt_qposadr[jp]], dh.qpos[m.jnt_qposadr[jt]] = 0.0, math.radians(H.tilt_joint_from_below_level(tilt))
         mujoco.mj_forward(m, dh)
         dists = {n: mujoco.mj_geomDistance(m, dh, m.geom("head_bracket_plate").id, m.geom(n).id, 0.5, None) * 1000.0
                  for n in ("head_tilt_bracket", "eagle_cam_body_box")}
         dmin.append(min(dists.values()))
-        print(f"   tilt {tilt:6.1f}: plate to tilt bracket {dists['head_tilt_bracket']:.2f} mm, plate to camera box {dists['eagle_cam_body_box']:.2f} mm")
+        print(f"   tilt {tilt:6.1f} deg below level: plate to tilt bracket {dists['head_tilt_bracket']:.2f} mm, plate to camera box {dists['eagle_cam_body_box']:.2f} mm")
     results.append((f"h plate clear of the tilt parts at the tilt range's ends (worst {min(dmin):.2f} mm)", min(dmin) >= 0.0))
 
     print()

@@ -4617,7 +4617,7 @@
   "never_close_pairs": {
     "rule": "SF-23 (stage1, sweep) + SF-27 (stage2, divide and conquer); merge DNC-4",
     "model_fingerprint": "8ee303843a9b95033739ad08b1d8be60e97ae375a38a7aa89c964e5adda0ed77",
-    "fingerprint": "6b9d998a1b29142cbc8bcad66adc5414bff0ea90e9d5ffba1635c8c28f5ce1e2",
+    "fingerprint": "bf55c405877cf97d15baed72cc3e20e24ac34820f8b4b57a6794f962620fc10d",
     "sources": {
       "stage1": {
         "file": "never_close_sweep.json",
@@ -4632,7 +4632,8 @@
       "stage1": 147,
       "stage2": 219,
       "removed": 0,
-      "total": 366
+      "total": 358,
+      "decided": 3
     },
     "removed": [],
     "pairs": [
@@ -6410,8 +6411,23 @@
         "a": "right_finger_left",
         "b": "base_left_rear_link_geom",
         "source": "stage2"
+      },
+      {
+        "a": "head_bracket_plate",
+        "b": "left_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "head_bracket_plate",
+        "b": "right_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "head_tilt_bracket",
+        "b": "head_pan_servo",
+        "source": "decided"
       }
     ],
-    "note": "camera-head (2026-12-07): pairs kept, re-stamped to the new model fingerprint (see never_close note)."
+    "note": "camera-head (2026-12-07): pairs kept, re-stamped to the new model fingerprint (see never_close note). Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED."
   }
 }

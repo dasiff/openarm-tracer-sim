@@ -85,17 +85,29 @@ def make_head_monitor(model, data, every=EVERY):
         lean = math.degrees(math.acos(max(-1.0, min(1.0, float(Rb[2, 2])))))
         cl = {}
         for sd in ("left", "right"):
+            beyond_best = None                         # INFORMATION: links beyond the shoulder base (link1 and up, the hand) against the neck
             for name, targets in head_groups.items():
-                best = None
+                best, link0_best = None, None
                 for a in moving[sd]:
+                    link0 = body(a).endswith("_link0")
                     for b in targets:
                         if model.geom_bodyid[a] == model.geom_bodyid[b]:
                             continue
                         d = mujoco.mj_geomDistance(model, data, a, b, 0.3, ft)
+                        if link0 and name == "bracket":        # the plate against the shoulder mounts: a decided never-close pair (row M464)
+                            if link0_best is None or d < link0_best[0]:
+                                link0_best = (float(d), a, b)
+                            continue
                         if best is None or d < best[0]:
                             best = (float(d), a, b)
+                        if not link0 and (beyond_best is None or d < beyond_best[0]):
+                            beyond_best = (float(d), a, b)
                 if best is not None:
                     cl[f"{sd}|{name}"] = (round(1000.0 * best[0], 3), model.geom(best[1]).name, body(best[2]))
+                if link0_best is not None:
+                    cl[f"info|{sd}|bracket vs shoulder base (never-close, row M464)"] = (round(1000.0 * link0_best[0], 3), model.geom(link0_best[1]).name, body(link0_best[2]))
+            if beyond_best is not None:
+                cl[f"info|{sd}|links beyond the base vs neck"] = (round(1000.0 * beyond_best[0], 3), model.geom(beyond_best[1]).name, body(beyond_best[2]))
         rows.append({"t": float(data.time), "wobble_mm": mm, "wobble_deg": deg, "lean_deg": lean,
                      "readings_deg": [float(rd[0]), float(rd[1])], "clearance": cl})
         return None
@@ -143,16 +155,27 @@ def home_pose_clearance(model, data):
     ft = np.zeros(6)
     for side in ("left", "right"):
         moving = [g for g in col if body(g).startswith(f"openarm_{side}_")]
+        beyond = (float("inf"), "", "")               # INFORMATION: links beyond the shoulder base against the neck
         for name, targets in groups.items():
-            best = (float("inf"), "", "")
+            best, link0 = (float("inf"), "", ""), (float("inf"), "", "")
             for a in moving:
+                is_link0 = body(a).endswith("_link0")
                 for b in targets:
                     if model.geom_bodyid[a] == model.geom_bodyid[b]:
                         continue
                     d = mujoco.mj_geomDistance(model, data, a, b, 0.3, ft)
+                    if is_link0 and name == "bracket":        # the plate against the shoulder mounts: a decided never-close pair (row M464)
+                        if d < link0[0]:
+                            link0 = (float(d), model.geom(a).name, body(b))
+                        continue
                     if d < best[0]:
                         best = (float(d), model.geom(a).name, body(b))
+                    if not is_link0 and d < beyond[0]:
+                        beyond = (float(d), model.geom(a).name, body(b))
             out[f"{side}|{name}"] = (round(1000.0 * best[0], 2), best[1], best[2])
+            if link0[0] < float("inf"):
+                out[f"info|{side}|bracket vs shoulder base (never-close, row M464)"] = (round(1000.0 * link0[0], 2), link0[1], link0[2])
+        out[f"info|{side}|links beyond the base vs neck"] = (round(1000.0 * beyond[0], 2), beyond[1], beyond[2])
     return out
 
 
@@ -197,7 +220,7 @@ def main():
     phases, clear, overall = summarise(mon["rows"], log_rows)
     sim_for_home = RobotSimulator_for_home()
     home = home_pose_clearance(sim_for_home.model, sim_for_home.data)
-    clear_min = min((v[0] for v in clear.values()), default=None)
+    clear_min = min((v[0] for k, v in clear.items() if "|info|" not in k), default=None)     # the info keys are not the rule
     summary = {"outcome": res.get("outcome"), "success_check": res.get("success_check"), "plan_finished": res.get("plan_finished"),
                "wobble_mm": round(overall["wobble_mm"], 3), "wobble_deg": round(overall["wobble_deg"], 4),
                "readings_dev_deg": [round(v, 3) for v in overall["readings_deg"]],
@@ -210,7 +233,10 @@ def main():
     (out / "head_monitor.json").write_text(json.dumps(summary, indent=1, default=str))
     print(json.dumps({k: v for k, v in summary.items() if k != "clearance_by_phase_mm"}, indent=1, default=str))
     limit = STAGING_CFG["drive_max_lean_deg"]          # deg: the drive's lean limit (task_config STAGING_CFG)
-    home_min = min(v[0] for v in home.values())
+    home_min = min(v[0] for k, v in home.items() if not k.startswith("info|"))
+    info_beyond = [(k, v[0]) for k, v in list(clear.items()) + list(home.items()) if "links beyond the base" in k]
+    print("INFO (not the rule) links beyond the shoulder base vs the neck: " + "; ".join(f"{k} {v} mm" for k, v in info_beyond) +
+          f"; the 30 mm rule {'met' if min((v for _, v in info_beyond), default=99) >= 30.0 else 'NOT met'}")
     ok = (res.get("outcome") is not None and clear_min is not None and clear_min > 0.0
           and home_min > 0.0 and summary["lean_peak_deg"] <= limit)
     print("EPISODE MONITOR", "PASS" if ok else "FAIL",

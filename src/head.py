@@ -43,7 +43,25 @@ PAN_JOINT, TILT_JOINT = "head_pan_joint", "head_tilt_joint"
 PAN_ACT, TILT_ACT = "head_pan_ctrl", "head_tilt_ctrl"
 CAMERA = "eagle_cam"
 ENCODER_STEP = 2.0 * np.pi / robot_specs.HEAD_CFG["encoder_counts_per_turn"]    # rad per count (about 0.088 deg)
-_HOME = np.radians([robot_specs.HEAD_CFG["home_pan_deg"], robot_specs.HEAD_CFG["home_tilt_deg"]])   # working pose, rad (pan, tilt)
+def tilt_joint_from_below_level(deg):
+    """The tilt joint's angle (deg, positive = down) for a tilt given in degrees BELOW LEVEL (the camera's optical axis). The joint reads
+    -camera_pitch_deg (-17) with the camera level and 0 when the camera looks 17 deg below level. Commands, config and reports use the
+    below-level value; this offset is internal (the joint and the encoders)."""
+    return float(deg) - float(robot_specs.HEAD_CFG["camera_pitch_deg"])
+
+
+def tilt_below_level_from_joint(deg):
+    """The inverse of tilt_joint_from_below_level: degrees below level for a tilt joint angle in degrees."""
+    return float(deg) + float(robot_specs.HEAD_CFG["camera_pitch_deg"])
+
+
+def tilt_joint_range_deg(cfg=robot_specs.HEAD_CFG):
+    """The tilt joint's limits in degrees (joint convention), from the below-level limits."""
+    lo, hi = cfg["tilt_below_level_range_deg"]
+    return (tilt_joint_from_below_level(lo), tilt_joint_from_below_level(hi))
+
+
+_HOME = np.radians([robot_specs.HEAD_CFG["home_pan_deg"], tilt_joint_from_below_level(robot_specs.HEAD_CFG["home_tilt_below_level_deg"])])   # working pose, rad (pan, tilt joint)
 _BOX = mujoco.mjtGeom.mjGEOM_BOX
 
 
@@ -102,10 +120,10 @@ def add_head(spec, cfg=robot_specs.HEAD_CFG, body_specs=robot_specs.EAGLE_BODY_S
                   range=list(np.radians(cfg["pan_range_deg"])), limited=True, armature=0.0005)
     # The tilt part's own orientation carries the working tilt (the joint's reference is the same angle, so the part is at this orientation
     # at the working reading). Its origin is on the tilt axis, 56.5 mm above the pan axis.
-    half = 0.5 * math.radians(cfg["home_tilt_deg"])
+    half = 0.5 * math.radians(tilt_joint_from_below_level(cfg["home_tilt_below_level_deg"]))
     tilt = pan.add_body(name="head_tilt", pos=[0.0, 0.0, geo["axis_height"]], quat=[math.cos(half), 0.0, math.sin(half), 0.0])
     tilt.add_joint(name=TILT_JOINT, type=mujoco.mjtJoint.mjJNT_HINGE, axis=[0.0, 1.0, 0.0],
-                   range=list(np.radians(cfg["tilt_range_deg"])), limited=True, armature=0.0005)
+                   range=list(np.radians(tilt_joint_range_deg(cfg))), limited=True, armature=0.0005)
     # The camera body: origin at the optical centre, pitched by the camera's own angle on the tilt part.
     cam_body = tilt.add_body(name=body_specs["name"], pos=[float(v) for v in geo["optical"]], quat=_quat_y(geo["pitch"]))
     R_cam = _rot_y(geo["pitch"])
@@ -245,18 +263,19 @@ class HeadController:
     def __init__(self, cfg=robot_specs.HEAD_CFG):
         self.cfg = cfg
         self.home = _HOME.copy()
-        self.lo = np.radians([cfg["pan_range_deg"][0], cfg["tilt_range_deg"][0]])
-        self.hi = np.radians([cfg["pan_range_deg"][1], cfg["tilt_range_deg"][1]])
+        tlo, thi = tilt_joint_range_deg(cfg)
+        self.lo = np.radians([cfg["pan_range_deg"][0], tlo])
+        self.hi = np.radians([cfg["pan_range_deg"][1], thi])
         self.speed = np.radians(cfg["speed_limit_deg_s"])
         self.setpoint = self.home.copy()
         self._start, self._delta, self._dur, self._t = self.home.copy(), np.zeros(2), 0.0, 0.0
 
-    def command(self, pan_deg, tilt_deg):
-        """Starts a move to the given pan and tilt (degrees, absolute). Raises ValueError if outside the joint limits."""
-        target = np.radians([pan_deg, tilt_deg])
+    def command(self, pan_deg, tilt_below_level_deg):
+        """Starts a move to the given pan (degrees, absolute) and tilt (degrees BELOW LEVEL, absolute). Raises ValueError if outside the limits."""
+        target = np.radians([pan_deg, tilt_joint_from_below_level(tilt_below_level_deg)])
         if np.any(target < self.lo - 1e-9) or np.any(target > self.hi + 1e-9):
-            raise ValueError(f"head target pan {pan_deg} deg, tilt {tilt_deg} deg is outside the limits "
-                             f"pan {self.cfg['pan_range_deg']}, tilt {self.cfg['tilt_range_deg']}")
+            raise ValueError(f"head target pan {pan_deg} deg, tilt {tilt_below_level_deg} deg below level is outside the limits "
+                             f"pan {self.cfg['pan_range_deg']}, tilt {self.cfg['tilt_below_level_range_deg']} below level")
         self._start = self.setpoint.copy()
         self._delta = target - self._start
         self._dur = 1.875 * float(np.max(np.abs(self._delta))) / self.speed

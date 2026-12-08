@@ -40,12 +40,14 @@ import lidar_test as lt  # noqa: E402  (the scene loader and the base placement,
 from src import robot_specs  # noqa: E402
 from src.lidar import Lidar, NO_RETURN, RANGE  # noqa: E402
 from src.localization_map import FREE, cell_of, load_or_build_localization_map, predict_ranges, base_rest_height  # noqa: E402
+from src import localizer  # noqa: E402
 from src.localizer import ParticleLocalizer  # noqa: E402
 from src.odometry import OdometrySensor, wrap_angle  # noqa: E402
 from src.oracle import loose_furniture_geom_mask  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
 
 RESULTS = []
+RESULTS_EXTRA = {}
 TICK_S = 0.02                 # s: the control tick of the synthetic drives (the odometry is read every tick)
 SCAN_EVERY_TICKS = 15         # a new lidar scan every 15 ticks (0.3 s), the lidar's cadence in the staging runs
 STEP_M = 0.004                # m: the straight-line step of the planned path (0.2 m/s at the tick)
@@ -224,6 +226,84 @@ def test_a4(maps, lidar, path):
     return {"average_ms": float(times_ms.mean()), "worst_ms": float(times_ms.max()), "updates": int(loc.updates)}
 
 
+BELIEF_CHECK_PARTICLES = 20000   # particles in the believed-model check (no lidar): enough that the Monte Carlo error is well under 10 percent
+BELIEF_CHECK_SEED = 707
+PULL_IN_SEEDS = [1001 + 37 * k for k in range(20)]  # twenty fixed odometry seeds for the pull-in sweep; the filter's seed is the odometry seed plus 1
+BELIEF_TOLERANCE = 0.10
+
+
+def believed_model_spreads(motions):
+    """The believed model alone (no lidar): particles all start at the origin, take the given AMCL motions, and the spreads are measured.
+
+    Returns:
+        tuple: (position spread in metres, heading spread in radians) of the particles after the motions.
+    """
+    specs = {**robot_specs.LOCALIZER_SPECS, "particle_count": BELIEF_CHECK_PARTICLES, "start_spread_xy_m": 0.0, "start_spread_heading_deg": 0.0}
+    stub_lidar = types.SimpleNamespace(mount=(0.0, 0.0), beam_angles=np.zeros(360), specs={"beam_count": 360, "max_range_m": 12.0})
+    stub_maps = {"distance": np.zeros((1, 1)), "meta": {"x0": 0.0, "y0": 0.0, "cell_m": 1.0, "shape": [1, 1]}}
+    loc = ParticleLocalizer(stub_lidar, stub_maps, (0.0, 0.0, 0.0), seed=BELIEF_CHECK_SEED, specs=specs)
+    for rot1, trans, rot2, _ in motions:
+        loc._predict(rot1, trans, rot2)
+    e = loc.estimate()
+    return e["position_spread_m"], e["heading_spread_rad"]
+
+
+def test_believed_model_spreads():
+    """The believed model alone, over four reference motions made of real update sequences. Targets are written from the config (twice the
+    injected odometry targets, and the two cross-term targets), not from the derivation. Each measured value must be within 10 percent."""
+    od, ls = robot_specs.ODOMETRY_SPECS, robot_specs.LOCALIZER_SPECS
+    d_u = float(ls["update_after_moved_m"])
+    t_u = math.radians(float(ls["update_after_turned_deg"]))
+    drive3 = localizer._straight_drive_motions(float(od["straight_distance_m"]), d_u)
+    turn90 = localizer._turn_in_place_motions(math.radians(float(od["turn_angle_deg"])), t_u)
+    drive1 = localizer._straight_drive_motions(float(ls["cross_term_drive_m"]), d_u)
+    targets = [
+        ("3 m straight drive, 5 cm updates: position spread", 2.0 * float(od["straight_error_sd_m"]), "m", "pos", drive3),
+        ("90 degree turn in place, 3 degree updates: heading spread", 2.0 * float(od["turn_error_sd_deg"]), "deg", "head", turn90),
+        ("90 degree turn in place, 3 degree updates: position spread (cross term)", float(ls["believed_cross_turn_position_m"]), "m", "pos", turn90),
+        ("1 m drive, 5 cm updates: heading spread (cross term)", float(ls["believed_cross_drive_heading_deg"]), "deg", "head", drive1),
+    ]
+    rows = []
+    cache = {}
+    for name, target, unit, kind, motions in targets:
+        key = id(motions)
+        if key not in cache:
+            cache[key] = believed_model_spreads(motions)
+        pos, head = cache[key]
+        measured = pos if kind == "pos" else math.degrees(head)
+        error = abs(measured - target) / target
+        ok = error <= BELIEF_TOLERANCE
+        rows.append({"motion": name, "target": target, "unit": unit, "measured": measured, "error_fraction": error, "pass": bool(ok)})
+        check(f"believed model: {name}: target {target:.4f} {unit}, measured {measured:.4f} {unit} (within 10 percent)", ok,
+              f"off by {100 * error:.2f} percent with {BELIEF_CHECK_PARTICLES} particles, no lidar")
+    RESULTS_EXTRA["believed_model"] = rows
+
+
+def test_pull_in_seed_sweep(maps, lidar, path):
+    """A2 repeated with twenty odometry seeds (filter seed = odometry seed + 1). Reported per seed and in summary; no pass line for the share.
+    The check itself passes when every run makes at least one update."""
+    rows = []
+    for seed in PULL_IN_SEEDS:
+        offset_start = (path[0][0] + 0.05, path[0][1], wrap_angle(path[0][2] + math.radians(2.0)))
+        records, _ = run_drive(maps, lidar, path, seed, seed + 1, offset_start)
+        if not records:
+            rows.append({"seed": seed, "position_cm": float("nan"), "heading_deg": float("nan"), "updates": 0})
+            continue
+        last_i, last = records[-1]
+        pos_err, head_err = pose_error(last.estimate_x_m, last.estimate_y_m, last.estimate_heading_rad, path[last_i])
+        rows.append({"seed": seed, "position_cm": 100 * pos_err, "heading_deg": head_err, "updates": len(records)})
+    pos = np.array([r["position_cm"] for r in rows])
+    head = np.array([r["heading_deg"] for r in rows])
+    under = int(np.sum((pos < 2.0) & (head < 1.0)))
+    ok = all(r["updates"] > 0 for r in rows)
+    check("pull-in over 20 seeds: every run makes updates (the numbers are reported, no pass line for the share)", ok,
+          f"median position {np.median(pos):.2f} cm, worst {np.max(pos):.2f} cm; median heading {np.median(head):.3f} deg, worst {np.max(head):.3f} deg; "
+          f"under 2 cm and 1 deg: {under} of {len(rows)}")
+    RESULTS_EXTRA["pull_in_seeds"] = {"rows": rows, "median_position_cm": float(np.median(pos)), "worst_position_cm": float(np.max(pos)),
+                                      "median_heading_deg": float(np.median(head)), "worst_heading_deg": float(np.max(head)),
+                                      "under_2cm_and_1deg": under, "runs": len(rows)}
+
+
 def test_b(sim, maps):
     """B: the loose-furniture share at 50 poses from the start mask (noise-free scans, ORACLE labels). Reported."""
     m, d = sim.model, sim.data
@@ -271,16 +351,18 @@ def main():
     path = choose_path(maps, seed=A_FILTER_SEED)
     print(f"path: start ({path[0][0]:.3f}, {path[0][1]:.3f}) heading {math.degrees(path[0][2]):.1f} deg, {len(path)} ticks", flush=True)
 
+    test_believed_model_spreads()
     test_a1(maps, lidar, path)
     first = test_a2(maps, lidar, path)
     test_a3(maps, lidar, path, first)
+    test_pull_in_seed_sweep(maps, lidar, path)
     timing = test_a4(maps, lidar, path)
     share = test_b(sim, maps)
 
     passed = sum(1 for r in RESULTS if r["pass"])
     print(f"{passed} of {len(RESULTS)} checks pass ({time.time() - t0:.1f} s)", flush=True)
     if args.json:
-        Path(args.json).write_text(json.dumps({"checks": RESULTS, "timing": timing, "loose_share": share}, indent=1, default=str))
+        Path(args.json).write_text(json.dumps({"checks": RESULTS, "extra": RESULTS_EXTRA, "timing": timing, "loose_share": share}, indent=1, default=str))
     return all(r["pass"] for r in RESULTS)
 
 

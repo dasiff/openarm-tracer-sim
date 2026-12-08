@@ -32,8 +32,8 @@ from src.task_config import TASK_CFG  # noqa: E402
 CANDIDATE = (1.0314, 1.1156, math.radians(-123.0), 0.0657)     # the default candidate of the stance search (as camera_head_pictures.py)
 W, HH = 640, 360                                              # the eagle camera's image size (EAGLE_RESOLUTION)
 PAN_DEG = list(range(-90, 91, 10))                            # pan, positive = left (our convention)
-TILT_DAVID = list(range(10, -61, -10)) + [-65]                # David's convention: positive up; the grid ends at -65
-TILT_DEG = [-t for t in TILT_DAVID]                           # our convention: positive down (tilt -10 .. 65)
+TILT_DEG = [float(t) for t in range(0, 81, 10)] + [82.0]     # deg BELOW LEVEL: the whole tilt range 0..82 (config tilt_below_level_range_deg, row M463); 50 = the working pose
+TILT_DAVID = [-t for t in TILT_DEG]                           # David's convention: positive up (the camera's level-to-down sign flipped)
 HEAD_BODIES = ("head_bracket", "head_pan", "head_tilt")
 CAM_BODY = "eagle_cam_body"
 

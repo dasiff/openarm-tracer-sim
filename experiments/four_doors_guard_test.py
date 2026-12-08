@@ -51,7 +51,9 @@ DATA_PREFIXES = ("efc_", "qfrc_")
 MODEL_ATTR_PREFIXES = ("geom_",)
 MODEL_ATTRS = {"body_mass", "body_inertia", "body_ipos", "body_subtreemass",
                # follow-up 4: the model's pose fields (the scene's kinematic offsets and the start configuration): reads of the scene layout
-               "body_pos", "body_quat", "site_pos", "site_quat", "jnt_pos", "jnt_axis", "cam_pos", "cam_quat", "light_pos", "light_dir", "qpos0"}
+               "body_pos", "body_quat", "site_pos", "site_quat", "jnt_pos", "jnt_axis", "cam_pos", "cam_quat", "light_pos", "light_dir", "qpos0",
+               # task aa62 harness leftovers, Part 1: the joint limits (the robot's own geometry; every read of them is labelled ROBOT MODEL)
+               "jnt_range"}
 DATA_NAMES = {"data", "d", "d_", "d2", "sc", "sc_d", "scene_data", "source_data", "live", "state", "kd", "ds", "sd_data", "scratch", "scratch_d", "dd"}
 MODEL_NAMES = {"model", "m", "mm", "mdl", "model_"}
 LOOKUP_METHODS = {"body", "geom", "site", "joint", "actuator", "sensor", "camera", "light", "mesh", "tendon", "hfield"}
@@ -84,19 +86,19 @@ ALLOWED_CATEGORIES = {
 GEOMETRY_KINDS = {"model geometry", "name lookup"}
 ROBOT_MODEL = {
     'src/bench_stance.py': {178: "base_link, the robot's root body", 188: "the geoms of the robot's own subtree (under base_link)"},
-    'src/control_loop.py': {448: "base_link, the robot's root body (base body id for the base velocity)"},
+    'src/control_loop.py': {415: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 448: "base_link, the robot's root body (base body id for the base velocity)"},
     'src/elbow_clearance_log.py': {40: "the arm links' geoms (openarm_<side>_<link>), the robot's own parts"},
     'src/full_check.py': {91: "base_link, the robot's root body", 105: "the geoms under base_link, the robot's own parts"},
     'src/ghost_robot.py': {26: "base_link, the robot's root body (default root_name)", 58: "the bodies below base_link, the robot's own parts"},
-    'src/gravity_ff.py': {69: "the arm's own body names (openarm_<side>_<link>)", 72: "the mass of the robot's arm bodies (the gravity feedforward's own list)",
+    'src/gravity_ff.py': {85: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 86: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 69: "the arm's own body names (openarm_<side>_<link>)", 72: "the mass of the robot's arm bodies (the gravity feedforward's own list)",
                           73: "the mass of the robot's arm bodies (the gravity feedforward's own list)", 93: "the robot's arm actuators (<side>_joint<i>_ctrl)",
                           94: "the robot's gripper actuator (<side>_gripper_ctrl)"},
-    'src/gripper_geometry.py': {73: "the collision geoms of the robot's finger body"},
+    'src/gripper_geometry.py': {88: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 73: "the collision geoms of the robot's finger body"},
     'src/home_clearance_map.py': {256: "the robot's hand tool-centre body (openarm_left_hand_tcp)"},
     'src/nav_footprint.py': {38: "base_link, the robot's root body", 71: "base_link, the robot's root body"},
     'src/pedestal.py': {46: "the pedestal joint's body (the robot's pedestal)", 53: "the masses of the robot's pedestal and arm bodies (carried mass)"},
     'src/robot_helpers.py': {84: "the robot's body membership (base_link subtree)", 86: "the finger body names (openarm fingers)"},
-    'src/safety_filter/arm_conversion.py': {56: "the robot's body ids (openarm_<side>_link7 and openarm_body_link0)"},
+    'src/safety_filter/arm_conversion.py': {61: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 56: "the robot's body ids (openarm_<side>_link7 and openarm_body_link0)"},
     'src/safety_filter/shapes.py': {143: "the robot body frames from the robot specs", 147: "the robot body ends from the robot specs",
                                     163: "the robot's joint by name (the filter's own joint table)", 219: "the robot body names of the capsule and box ends (robot specs)",
                                     273: "openarm_<side>_link7, the robot's hand body"},
@@ -107,11 +109,17 @@ ROBOT_MODEL = {
     'src/stance_finder.py': {71: "base_link, the robot's root body", 72: "the geom body names, to pick the robot's own parts",
                              73: "the robot's collidable parts (openarm_body_link0 and openarm_ bodies)", 112: "base_link and openarm_body_link0 (the robot's root and torso)",
                              124: "the battery pack (the robot's own body)"},
-    'src/teleop_source.py': {241: "the robot's arm actuators (<side>_joint<i>_ctrl)"},
+    'src/teleop_source.py': {246: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 247: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 241: "the robot's arm actuators (<side>_joint<i>_ctrl)"},
     'src/usable_edges.py': {44: "base_link, the robot's root body", 47: "the geom names, to pick the base's own geoms (base_link_geom and the base prefix)",
                             50: "the base's own geoms (body is the robot's root)"},
     'src/staging_source.py': {500: "base_link, the robot's root body", 521: "the robot base's bodies (base_names)",
                               522: "the arm geoms (openarm_ bodies, group 3, both arms)"},
+    'src/arm_collision.py': {95: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
+    'src/grasp_rules.py': {110: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
+    'src/keyboard_source.py': {111: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
+    'src/mink_arm.py': {93: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
+    'src/safety_filter/robot_model.py': {75: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
+    'src/task_beaker_hotplate.py': {321: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
 }
 
 KNOWN_OPEN = {
@@ -137,14 +145,14 @@ KNOWN_OPEN = {
     'src/robot_helpers.py': (3, 'the contacts are read through the oracle door (task aa62 Part 4); reads geometry from the model file; not migrated yet (report section 1)'),
     'src/safety_filter/arm_conversion.py': (13, 'looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/safety_filter/arm_fk.py': (6, 'reads geometry from the model file; not migrated yet (report section 1)'),
-    'src/safety_filter/robot_model.py': (13, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
+    'src/safety_filter/robot_model.py': (11, 'reads geometry from the model file; looks geoms or bodies up by name; not migrated yet (report section 1)'),
     'src/safety_filter/shapes.py': (13, 'copies the live state into a scratch; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/sag_layer.py': (1, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/staging_source.py': (15, 'reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/stance_checks.py': (36, 'copies a state the caller gives (the full check gives none: M425); reads geometry from the model file; looks geoms or bodies up by name; uses segmentation renders; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/stance_finder.py': (9, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/stance_passes.py': (1, 'reads simulator state (MjData fields); not migrated yet (report section 1)'),
-    'src/task_beaker_hotplate.py': (12, 'LISTED, NOT MOVED (task aa62 harness leftovers, Part 5): plate_top_z and scene_heights read the hotplate and beaker geoms (world heights; stance readers and the world model use them); view_points reads the hotplate and beaker boxes for the stance camera check (a robot decision input); looks geoms or bodies up by name; reads geometry from the model file; not migrated yet'),
+    'src/task_beaker_hotplate.py': (11, 'LEGACY, LISTED (task aa62 harness leftovers, Part 1): plate_top_z and view_points read the hotplate, beaker and gripper poses from the simulator; kept only for callers outside this task (stance_select, task_points, stance_checks, camera_mount_search: owner stance/nav and camera). The task\'s own code uses plate_top_z_world and view_points_world (no open reads); owner stance/nav and camera; not migrated yet'),
     'src/task_points.py': (4, 'copies the live state into a scratch; reads geometry from the model file; looks geoms or bodies up by name; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/trajectory_dryrun.py': (5, 'copies the live state into a scratch; reads simulator state (MjData fields); not migrated yet (report section 1)'),
     'src/weight_estimate.py': (7, 'copies the robot joints and the base pose (from the qpos passed in) into a scratch; reads simulator state (MjData fields) for the pad bodies; not migrated yet (report section 1)'),

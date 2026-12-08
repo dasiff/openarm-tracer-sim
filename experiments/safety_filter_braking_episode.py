@@ -32,7 +32,8 @@ from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.mpvi_planner import make_llm_planner  # noqa: E402
 from src.safety_filter import config as sfcfg  # noqa: E402
 from src.safety_filter.world import WorldObject  # noqa: E402
-from src.task_beaker_hotplate import load_task, plate_top_z  # noqa: E402
+from src.task_beaker_hotplate import load_task, plate_top_z_world  # noqa: E402
+from src.world_model import make_sim_world_model  # noqa: E402
 from src.task_config import LLM_CFG  # noqa: E402
 
 SAMPLER_SEED = 3244244957              # the stance search's sampler seed of the quick run brk_quick (found a stance in about a minute); pinned so every run starts from the same stance
@@ -139,7 +140,7 @@ def main():
                               mock_stats_path=out / "mock_queries.csv", run_dir=out)
     import mujoco
     mujoco.mj_forward(sim.model, sim.data)
-    shelf = Wall(plate_top_z(sim.model, sim.data), enabled=not args.no_shelf)
+    shelf = Wall(plate_top_z_world(make_sim_world_model(sim.model, sim.data)), enabled=not args.no_shelf)
     loop = {**(task.get("loop_cfg") or {}), "command_bridge": {"enabled": True}, "safety_filter_mode": "on", "safety_filter_run_name": run,
             "safety_filter_extra_objects": shelf}
     if args.hold_policy:

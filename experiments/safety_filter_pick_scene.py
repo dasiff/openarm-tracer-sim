@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.task_config import BEAKER_CFG, PICK_PLACE_CFG, TASK_CFG  # noqa: E402
-from src.task_beaker_hotplate import apply_task_poses, bench_top_z, load_task, plate_top_z  # noqa: E402
+from src.task_beaker_hotplate import apply_task_poses, bench_top_z, load_task, plate_top_z_world  # noqa: E402
+from src.world_model import make_sim_world_model  # noqa: E402
 from src.mink_arm import MinkArm, pad_rotation  # noqa: E402
 from src.task_points import approach_unit  # noqa: E402
 
@@ -46,7 +47,7 @@ def setup(verbose=False, pedestal=None):
     mujoco.mj_forward(m, d)
 
     top = bench_top_z(m)
-    plate_top = plate_top_z(m, d)
+    plate_top = plate_top_z_world(make_sim_world_model(m, d))         # task aa62 harness leftovers, Part 1: from the world model
     h = BEAKER_CFG["height"]
     bx, by = TASK_CFG["beaker_xy"]
     hx, hy = TASK_CFG["hotplate_xy"]

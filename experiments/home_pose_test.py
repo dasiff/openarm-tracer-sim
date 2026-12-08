@@ -43,7 +43,8 @@ from episode_test_sources import make_clearance_monitor  # noqa: E402
 from src import robot_specs  # noqa: E402
 from src.eagle_view import in_view, view_margins  # noqa: E402
 from src.robot_helpers import arm_ids  # noqa: E402
-from src.task_beaker_hotplate import view_points, home_targets, load_task, run_beaker_episode, yaw_to_quat  # noqa: E402
+from src.task_beaker_hotplate import view_points_world, home_targets, load_task, run_beaker_episode, yaw_to_quat  # noqa: E402
+from src.world_model import make_sim_world_model  # noqa: E402
 from src.stance_checks import OcclusionMeter, StanceChecks, occlusion_ok  # noqa: E402
 from src.stance_finder import robot_geometry  # noqa: E402
 from src.task_config import EPISODE_CFG, STAGING_CFG, STANCE_REQUIREMENTS, TASK_CFG  # noqa: E402
@@ -72,7 +73,7 @@ def make_snapshot_stage(model, data, snap):
             snap["bench_top"] = top
             meter = OcclusionMeter(model)
             snap["occlusion"] = meter.measure(data)
-            snap["view"] = view_margins(model, data, view_points(model, data))
+            snap["view"] = view_margins(model, data, view_points_world(make_sim_world_model(model, data), model, data))
             meter.close()
         return None
 
@@ -125,7 +126,7 @@ def staging(sim):
         check(f"the robot hides at most {100 * lim[name]:.0f} % of the {name}'s pixels in the eagle camera's image (pixel area)", occlusion_ok(oc, {name: lim[name]}),
               f"{100 * oc[name + '_hidden_frac']:.1f} % hidden ({oc[name + '_px']} of {oc[name + '_px_free']} px)")
     place_home(sim, {sd: np.array(TASK_CFG[f"home_q_{sd}"]) for sd in ("left", "right")})
-    ok_v, mgs = in_view(sim.model, sim.data, view_points(sim.model, sim.data))
+    ok_v, mgs = in_view(sim.model, sim.data, view_points_world(make_sim_world_model(sim.model, sim.data), sim.model, sim.data))
     bm, who = min(mgs.values()), min(mgs, key=mgs.get)
     print(f"      smallest margin of the points in the fixed eagle image at the nominal home: {100 * bm:.1f} % (limited by {who}); the requirement is 10 %")
     chk = StanceChecks(sim.model, sim.data, robot_geometry(sim.model)["base_z"])
@@ -172,7 +173,7 @@ def variation(sim, deg=3.0, n=10):
             ok_range &= bool((dev <= spread + 1e-12).all())
             ok_limit &= bool(((q[sd] >= lim[sd][:, 0]) & (q[sd] <= lim[sd][:, 1])).all())
         place_home(sim, q)
-        pts = view_points(m, sim.data)
+        pts = view_points_world(make_sim_world_model(m, sim.data), m, sim.data)
         mg = view_margins(m, sim.data, pts)
         who = min(mg, key=mg.get)
         rows.append((seed, min(mg.values()) >= STANCE_REQUIREMENTS["view_min_margin"] - 1e-9, min(mg.values()), who))

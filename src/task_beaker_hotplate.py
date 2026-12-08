@@ -71,7 +71,9 @@ def bench_top_z(model):
 
 
 def plate_top_z(model, data):
-    """The hotplate's top surface height (world, metres) from the scene: the carry reference of a pick (the surface the next place goes to) and the place's target height.
+    """LEGACY (task aa62 harness leftovers, Part 1): the hotplate's top surface height read from the simulator. Kept only for callers outside
+    the task module that are not yet switched (src/stance_select.py, src/task_points.py re-export); the task's own code uses plate_top_z_world().
+    Reads simulator state: listed in the guard, owner stance/nav conversation (report docs/reports, Part 3).
 
     Args:
         model (mujoco.MjModel): The task model with the geom "task_hotplate_top_plate".
@@ -84,21 +86,36 @@ def plate_top_z(model, data):
     return float(data.geom_xpos[g][2] + model.geom_size[g][2])
 
 
-def scene_heights(model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
-    """THE source of the task's heights (world z, metres), read from the scene. Every reader of a height takes it from here or from the same model
-    (the simulator's world model, the stance-time world model via task_heights, the pick path and the place target).
+def plate_top_z_world(world):
+    """The hotplate's top surface height (world, metres) from the world model: the hotplate entry's stored catalog shape and pose (the shape's centre
+    plus its half height is the top face; no simulator read). Required argument: there is no fallback to the simulator.
 
     Args:
-        model (mujoco.MjModel): The task model.
-        data (mujoco.MjData): Its data, after the task poses are applied and a forward pass is done.
-        task_cfg (dict): TASK_CFG (the beaker's settle clearance is read from it). Defaults to it.
+        world (WorldModel): A world model with the entry "hotplate" (src/world_model.py), refreshed.
+
+    Returns:
+        float: World z of the top face of the hotplate, in metres.
+    """
+    g = world.get("hotplate").properties["catalog_geometry"]
+    return float(g["centre"][2] + g["size"][2])
+
+
+def scene_heights(world, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
+    """The task's heights (world z, metres) from the WORLD MODEL (task aa62 harness leftovers, Part 1; required world argument, no simulator read).
+
+    The bench top comes from the lab map (fixture_map, through the world's "bench" entry), the hotplate from its stored shape and pose, the beaker's
+    base from its entry's position.
+
+    Args:
+        world (WorldModel): A refreshed world model with the entries "bench", "hotplate" and "beaker".
+        task_cfg (dict): TASK_CFG (kept for the callers; not read here). Defaults to it.
         beaker_cfg (dict): BEAKER_CFG (the beaker's height). Defaults to it.
 
     Returns:
-        dict: "bench_top" (the bench top's surface), "plate_top" (the hotplate's plate top), "beaker_z" (the beaker's base site: the beaker's bottom centre)
+        dict: "bench_top" (the bench top's surface), "plate_top" (the hotplate's plate top), "beaker_z" (the beaker's base: the bottom centre)
             and "beaker_height" (the beaker's height above its bottom, from its configuration).
     """
-    return {"bench_top": bench_top_z(model), "plate_top": plate_top_z(model, data), "beaker_z": float(data.site("beaker_base").xpos[2]),
+    return {"bench_top": world.bench_top_z(), "plate_top": plate_top_z_world(world), "beaker_z": float(world.get("beaker").position[2]),
             "beaker_height": float(beaker_cfg["height"])}
 
 
@@ -118,7 +135,7 @@ def task_heights(task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
     key = (task_cfg["scene"], tuple(task_cfg["beaker_xy"]), tuple(task_cfg["hotplate_xy"]), task_cfg["beaker_settle_clearance"], beaker_cfg["height"])
     if key not in _HEIGHTS:
         sim = load_task(task_cfg, cameras=False, beaker_cfg=beaker_cfg)
-        _HEIGHTS[key] = scene_heights(sim.model, sim.data, task_cfg, beaker_cfg)
+        _HEIGHTS[key] = episode_start.scene_heights_from_model(sim.model, sim.data, task_cfg, beaker_cfg)     # setup: the scene's heights read once, before any world model exists
     return dict(_HEIGHTS[key])
 
 
@@ -185,7 +202,11 @@ def load_task(cfg=TASK_CFG, cameras=True, beaker_cfg=BEAKER_CFG, pour=None, extr
 # What the fixed eagle camera must see
 # ----------------------------------------------------------------------------------------------------------
 def view_points(model, data, cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
-    """Returns the world points the fixed eagle camera has to see for this task: the beaker, the hotplate and both grippers.
+    """LEGACY (task aa62 harness leftovers, Part 1): the same points as view_points_world(), read from the simulator. Kept only for callers
+    outside the task module not yet switched (src/stance_checks.py default, src/camera_mount_search.py: the stance and camera conversation). Listed in
+    the guard, owner stance/nav and camera (report, Part 3). The task's own code uses view_points_world().
+
+    Returns the world points the fixed eagle camera has to see for this task: the beaker, the hotplate and both grippers.
 
     Corners of the beaker's and the hotplate's bounding boxes (so their whole bodies fit, not just their centres) and, for each arm of
     cfg["view_arms"], the gripper's tool centre point (TCP), hand origin and finger tips (at whatever pose the arm is in).
@@ -234,6 +255,50 @@ def view_points(model, data, cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
     return pts
 
 
+def view_points_world(world, model, data, cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
+    """The world points the fixed eagle camera has to see for this task, with the beaker and the hotplate from the WORLD MODEL (task aa62 harness
+    leftovers, Part 1; required world argument).
+
+    The beaker's box: the entry "beaker"'s stored position (its base centre) raised by half its configured height; its half extents from
+    beaker_cfg. The hotplate's box: the entry "hotplate"'s stored catalog shape (its centre and half extents). The grippers are the robot's own links,
+    read through the sensors door (robot_sensors.link_pose): the robot's own state, not the world's.
+
+    Args:
+        world (WorldModel): A refreshed world model with the entries "beaker" and "hotplate".
+        model (mujoco.MjModel): The model, for the robot's link ids (ROBOT MODEL: the body names of the arms).
+        data (mujoco.MjData): The current state (the grippers' poses).
+        cfg (dict): Task configuration; "view_arms" picks the grippers. Defaults to task_config.TASK_CFG.
+        beaker_cfg (dict): The beaker's configuration, for its size. Defaults to task_config.BEAKER_CFG.
+
+    Returns:
+        dict: As view_points(): "beaker_corner0" to "beaker_corner7", "hotplate_corner0" to "hotplate_corner7", and per side "<side>_gripper_tcp",
+        "<side>_gripper_hand", "<side>_gripper_tip0", "<side>_gripper_tip1". Empty if the world has no beaker.
+    """
+    try:
+        beaker = world.get("beaker")
+    except KeyError:
+        return {}
+    pts = {}
+
+    def box(name, center, half):
+        """Adds the 8 corners of a box to `pts` as "<name>_corner0" to "<name>_corner7" (the same corners as view_points())."""
+        for i, (sx, sy, sz) in enumerate(((a, b, c) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1))):
+            pts[f"{name}_corner{i}"] = np.array(center) + np.array([sx, sy, sz]) * np.array(half)
+
+    r, hh = beaker_cfg["outer_diameter"] / 2, beaker_cfg["height"] / 2
+    box("beaker", np.array(beaker.position, float) + [0, 0, hh], [r, r, hh])
+    hp = world.get("hotplate").properties["catalog_geometry"]
+    box("hotplate", np.array(hp["centre"], float), np.array(hp["size"], float))
+    for side in cfg.get("view_arms", ("left", "right")):
+        hand_pos, hand_R = rs.link_pose(data, model.body(f"openarm_{side}_hand").id)          # ROBOT MODEL: the robot's own link (labelled in the guard)
+        tcp_pos, _ = rs.link_pose(data, model.body(f"openarm_{side}_hand_tcp").id)              # ROBOT MODEL: the robot's own tool point (labelled in the guard)
+        pts[f"{side}_gripper_tcp"] = tcp_pos.copy()
+        pts[f"{side}_gripper_hand"] = hand_pos.copy()
+        for k, sgn in enumerate((-1, 1)):                                  # the finger tips: 1.5 cm past the TCP, +-4.5 cm across
+            pts[f"{side}_gripper_tip{k}"] = tcp_pos + hand_R @ np.array([0.0, sgn * 0.045, 0.015])
+    return pts
+
+
 def home_targets(model, cfg=TASK_CFG):
     """Gives the joint targets of both arms' home pose, with the random variation applied.
 
@@ -253,7 +318,7 @@ def home_targets(model, cfg=TASK_CFG):
     out = {}
     for side in ("left", "right"):
         q = np.array(cfg[f"home_q_{side}"], float) + rng.uniform(-spread, spread)
-        lim = model.jnt_range[arm_ids(model, side)["jnt"]]
+        lim = model.jnt_range[arm_ids(model, side)["jnt"]]     # ROBOT MODEL: the arm joints' limits, the robot's own geometry (home_targets is computed from the config home pose, the seeded spread and these limits; no bench or object input)
         out[side] = np.clip(q, lim[:, 0], lim[:, 1])
     return out
 
@@ -261,6 +326,12 @@ def home_targets(model, cfg=TASK_CFG):
 # ----------------------------------------------------------------------------------------------------------
 # The task for the generic episode runner
 # ----------------------------------------------------------------------------------------------------------
+def _view_points_for(model, data, task_cfg, beaker_cfg):
+    """view_points_world() with a world model built from the live state (the make_task "view_points" key): the world is built here, per call."""
+    from src.world_model import make_sim_world_model          # lazy: src/world_model.py imports this module
+    return view_points_world(make_sim_world_model(model, data, task_cfg, beaker_cfg), model, data, task_cfg, beaker_cfg)
+
+
 def make_task(arm_stage=None, task_cfg=TASK_CFG, staging_cfg=STAGING_CFG, episode_cfg=EPISODE_CFG, success_cfg=SUCCESS_CFG, beaker_cfg=BEAKER_CFG):
     """Packages the beaker task for src/episode_runner.run_episode().
 
@@ -301,7 +372,7 @@ def make_task(arm_stage=None, task_cfg=TASK_CFG, staging_cfg=STAGING_CFG, episod
     return {"name": "beaker_hotplate", "reset": reset, "make_policy": make_policy,
             "check_success": lambda model, data: check_success(model, data, success_cfg),
             "limits": dict(episode_cfg), "log_extras": log_extras,
-            "view_points": lambda model, data: view_points(model, data, task_cfg, beaker_cfg),
+            "view_points": lambda model, data: _view_points_for(model, data, task_cfg, beaker_cfg),
             "handoff_camera": "eagle_cam", "handoff_label": "DONE",
             "recipe": {"entry": "src.task_beaker_hotplate:rebuild_task", "cfg": {"task_cfg": task_cfg, "beaker_cfg": beaker_cfg},
                        "success": "src.task_beaker_hotplate:check_success"},       # replay: the success check that switches the face to the smile

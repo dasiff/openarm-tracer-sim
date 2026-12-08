@@ -102,7 +102,7 @@ Note for the record: the committed arm shapes were built with per-link capsule c
 - Stance group replay (experiments/stance_group_replay_test.py, 7.5 GB, alone, exit 0, 414 s): 8 of 8 rows OK, config in force MATCH.
 - Full check (experiments/full_check_test.py, 7.5 GB, alone): the neck tree 29 of 31 and the base tree 29 of 31. The same two cases fail on both trees: case 5 (control) and case 6 (pad point). The base tree gave 31 of 31 in an earlier record (Dec 8 00:25) and gives 29 today; the cause of that change is not found. The test's box cases are not changed (section 4, decision on the box move).
 - 30-layout rerun (~/runs/layouts30_neck/, code 1daced1, report docs/reports/20261208_0616_layouts30_batch.md): success_clean 2 (layouts 9 and 14), false_pass 7, no_stance candidate cap 15, no_stance gate cap 5, no stance clear path 1. Dec 3 run: 1 success, 6 false_pass. The pipeline does not record the closest arm-to-neck approach; that is not built.
-- Grid check (b0ceb3a grid with the neck, occlusion, lens 85.6 / 100 / 110 deg): PENDING (see the progress log: tmux neck_grid, ~/runs/camera_study/neck/).
+- Grid check (b0ceb3a grid with the neck): DONE, 110 of 110 layouts; calc passes 18,644 (Dec 4: 10,219); see docs/reports/20261208_0850_neck_grid.md. Lens options (85.6 / 100 / 110 deg) and occlusion: NOT RUN, they need David's decision on the camera pose and the mounts (that report, section 3).
 
 ## 6. Not built
 

@@ -36,6 +36,7 @@ import mujoco
 import numpy as np
 
 from src.localization_map import loose_furniture_bodies
+from src.safety_filter.world import catalog_object
 from src.task_beaker_hotplate import bench_top_z, task_heights
 from src.task_config import BEAKER_CFG, TASK_CFG
 
@@ -343,6 +344,16 @@ def scene_object_bodies(model):
     return out
 
 
+def _catalog_geometry(entry_id, position, quat=None):
+    """The exact catalog primitive of a KNOWN object at its entry's pose (M434, decision of David, Dec 6; task aa62 harness leftovers, follow-up 1).
+
+    Built by the filter's own catalog function (src/safety_filter/world.catalog_object), so the numbers are the ones the filter used before:
+    shape, size, centre and rotation in the world frame. Stored as the entry property "catalog_geometry"; the filter reads it from there.
+    """
+    o = catalog_object(entry_id, position, quat=quat)
+    return {"shape": o.shape, "size": tuple(float(v) for v in o.size), "centre": tuple(float(v) for v in o.centre), "rot": tuple(float(v) for v in o.rot)}
+
+
 class SimGroundTruthSource:
     """The source that reads the task scene from the simulator: the beaker (object), the hotplate and the bench (fixtures).
 
@@ -436,12 +447,13 @@ class SimGroundTruthSource:
         world.upsert(Entry("beaker", "beaker", BEAKER_PHRASES, "object", bpos,
                            d.xmat[self.beaker_body].reshape(3, 3)[:, 2].copy(),
                            {"contents": "liquid" if self.beaker_cfg["liquid_mass"] > 0 else "empty", "height": self.beaker_cfg["height"], "held_by": held, "location": "bench",
-                            "supported_by": "hotplate" if on_plate else "bench", "shape": BEAKER_SHAPE(), "body": self.beaker_name, "quat": np.array(d.xquat[self.beaker_body], float)},
+                            "supported_by": "hotplate" if on_plate else "bench", "shape": BEAKER_SHAPE(), "body": self.beaker_name, "quat": np.array(d.xquat[self.beaker_body], float),
+                            "catalog_geometry": _catalog_geometry("beaker", bpos, np.array(d.xquat[self.beaker_body], float))},
                            "sim_ground_truth", t))
         for oid, _b, g in self.scene_objects:                       # task 4d5f item 2 (M385): the scene's added objects, the same route as the beaker
             world.upsert(self._scene_entry(oid, g, t))
         world.upsert(Entry("hotplate", "hotplate", HOTPLATE_PHRASES, "fixture", hp_top,
-                           d.xmat[self.hotplate_body].reshape(3, 3)[:, 2].copy(), {"location": "bench", "supported_by": "bench", "height": float(hp_top[2] - top_z), "shape": HOTPLATE_SHAPE}, "map", t))
+                           d.xmat[self.hotplate_body].reshape(3, 3)[:, 2].copy(), {"location": "bench", "supported_by": "bench", "height": float(hp_top[2] - top_z), "shape": HOTPLATE_SHAPE, "catalog_geometry": _catalog_geometry("hotplate", hp_top)}, "map", t))
         xy = cfg["staging_xy"]
         g = m.geom("bench_top")
         c, hs = d.geom_xpos[g.id], m.geom_size[g.id]                  # the open bench blocks its whole outline from the floor up (an overhang: A* never drives under it)
@@ -520,8 +532,10 @@ class StaticTaskSource:
         held = world._entries["beaker"].properties.get("held_by") if "beaker" in world._entries else None
         up = np.array([0.0, 0.0, 1.0])
         world.upsert(Entry("beaker", "beaker", BEAKER_PHRASES, "object", np.array([*c["beaker_xy"], h["beaker_z"]]), up,
-                           {"contents": "liquid" if b["liquid_mass"] > 0 else "empty", "height": h["beaker_height"], "held_by": held, "location": "bench", "supported_by": "bench", "shape": BEAKER_SHAPE()}, "config", t))
+                           {"contents": "liquid" if b["liquid_mass"] > 0 else "empty", "height": h["beaker_height"], "held_by": held, "location": "bench", "supported_by": "bench", "shape": BEAKER_SHAPE(),
+                            "catalog_geometry": _catalog_geometry("beaker", np.array([*c["beaker_xy"], h["beaker_z"]]))}, "config", t))
         world.upsert(Entry("hotplate", "hotplate", HOTPLATE_PHRASES, "fixture", np.array([*c["hotplate_xy"], h["plate_top"]]), up,
-                           {"location": "bench", "supported_by": "bench", "height": h["plate_top"] - h["bench_top"], "shape": HOTPLATE_SHAPE}, "config", t))
+                           {"location": "bench", "supported_by": "bench", "height": h["plate_top"] - h["bench_top"], "shape": HOTPLATE_SHAPE,
+                           "catalog_geometry": _catalog_geometry("hotplate", np.array([*c["hotplate_xy"], h["plate_top"]]))}, "config", t))
         world.upsert(Entry("bench", "bench", BENCH_PHRASES, "fixture", np.array([*c["staging_xy"], h["bench_top"]]), None,
                            {"top_z": h["bench_top"], "top_z_known": True, "surface": True, "stance": _stance(c)}, "config", t))

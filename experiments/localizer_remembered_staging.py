@@ -101,7 +101,12 @@ def main():
     ap.add_argument("--arm-stage", choices=["cheat"], default=None,
                     help="pick-and-place (test only): the task's arm stage 'cheat' (the beaker is teleported onto the hotplate 2 s after the handoff; "
                          "NOT the arm policy). Runs the episode to its end (SUCCESS expected). Default: stop 0.5 s after the handoff (staging only).")
+    ap.add_argument("--pipeline", action="store_true",
+                    help="the real end-to-end pick-and-place: the scripted MPVI pipeline (src/mpvi_pipeline.py: the fixed plan with the scripted pick and "
+                         "place skills; no cheat stage). The stance search runs first (seeded with --seed). Runs to the end (SUCCESS expected).")
     args = ap.parse_args()
+    if args.pipeline and args.arm_stage:
+        sys.exit("--pipeline and --arm-stage cheat are different tests; pick one")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if NAV_CFG.get("follow"):
@@ -110,7 +115,17 @@ def main():
     seeds = {"lidar": args.seed + 1, "odometry": args.seed + 2, "filter": args.seed + 3, "remembered": args.seed + 4}
     sim = load_task(cameras=True)
     # the arm stage factory (test only): the cheat stage from the test helpers, or none (the staging only)
-    task = make_task((lambda m, d: make_cheat_arm_stage(m, d)) if args.arm_stage == "cheat" else None)
+    if args.pipeline:
+        from src.mpvi_pipeline import make_pipeline_task
+        from src.stance_select import StanceSelectionError
+        try:
+            task = make_pipeline_task(task_cfg=TASK_CFG, run_dir=out / "search", stance_seed=args.seed)
+        except StanceSelectionError as e:
+            write_json(out / "summary.json", {"level": args.level, "seed": args.seed, "outcome": "no_stance", "stop": str(e)})
+            print(f"FAIL  no stance: {e}", flush=True)
+            return False
+    else:
+        task = make_task((lambda m, d: make_cheat_arm_stage(m, d)) if args.arm_stage == "cheat" else None)
     maps, map_source, _ = load_or_build_localization_map(sim.model, sim.data)
     x0, y0 = TASK_CFG["spawn_xy"]                                        # the true start: the designed spawn (TASK_CFG); the first tick's truth is checked against it below
     h0 = TASK_CFG["spawn_yaw"]
@@ -161,7 +176,7 @@ def main():
 
     try:
         summary = run_episode(task, sim.model, sim.data, out_dir=out, extra_sources=extra,
-                              stop_after_handoff_s=None if args.arm_stage else 0.5)
+                              stop_after_handoff_s=None if (args.arm_stage or args.pipeline) else 0.5)
     finally:
         base_pose_source.clear()
 
@@ -214,7 +229,7 @@ def main():
     if truth.size:
         write_npz(out / "truth_log.npz", {"t": truth[:, 0], "x": truth[:, 1], "y": truth[:, 2], "h": truth[:, 3]})
     meta = {"test": "navigation stage 6 (NAV-10): the staging on the robot's own estimate, remembered start", "level": args.level,
-            "base_pose_source": "sim_truth_stand_in" if runtime is None else "localizer", "seeds": seeds, "arm_stage": args.arm_stage,
+            "base_pose_source": "sim_truth_stand_in" if runtime is None else "localizer", "seeds": seeds, "arm_stage": args.arm_stage or ("pipeline" if args.pipeline else None),
             "localizer_specs": None if runtime is None else dict(robot_specs.LOCALIZER_SPECS), "kidnap": bool(args.kidnap),
             "outcome": summary["outcome"]}
     write_json(out / "meta.json", meta)
@@ -236,8 +251,17 @@ def main():
         for r in report["relocations"]:
             print(f"    relocation: lost at {r.get('lost_t')} s, relocated at {r.get('relocated_t')} s ({r.get('duration_s')} s), "
                   f"pose {r.get('relocated_pose')}", flush=True)
-    ok = summary["outcome"] == ("SUCCESS" if args.arm_stage else "STAGING_COMPLETE") and handoff is not None
-    print(f"{'PASS' if ok else 'FAIL'}  {'the pick-and-place episode succeeds (arm stage cheat, test only)' if args.arm_stage else 'the staging reaches the handoff'}", flush=True)
+    if args.pipeline:
+        orch = task["pipeline"]["orchestrator"]["state"]
+        ok_check, diag = task["check_success"](sim.model, sim.data)
+        report["pipeline"] = {"plan_finished": bool(orch.get("finished")), "success_check": bool(ok_check),
+                              "success_diag": {k: v for k, v in diag.items() if k != "plan_finished"},
+                              "stance_search_dir": task.get("stance_search_dir")}
+        write_json(out / "summary.json", report)
+        ok = summary["outcome"] == "SUCCESS" and bool(ok_check)
+    else:
+        ok = summary["outcome"] == ("SUCCESS" if args.arm_stage else "STAGING_COMPLETE") and handoff is not None
+    print(f"{'PASS' if ok else 'FAIL'}  {'the pick-and-place episode succeeds (scripted pipeline)' if args.pipeline else 'the pick-and-place episode succeeds (arm stage cheat, test only)' if args.arm_stage else 'the staging reaches the handoff'}", flush=True)
     return ok
 
 

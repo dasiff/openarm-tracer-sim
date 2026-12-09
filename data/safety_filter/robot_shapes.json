@@ -6568,5 +6568,6 @@
       }
     ],
     "note": "camera-head (2026-12-07): pairs kept, re-stamped to the new model fingerprint (see never_close note). Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED."
-  }
+  },
+  "shapes_fingerprint": "d2d2d018bd5dc2d8a7d00bdbbb85bd71b98533aee14c4811da14808589a0cca4"
 }

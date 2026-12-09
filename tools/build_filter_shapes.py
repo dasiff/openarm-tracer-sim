@@ -44,6 +44,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.safety_filter.config import SHAPE_BUILD  # noqa: E402
 from src.safety_filter.robot_model import ROBOT_XML, load_robot_only_model, robot_fingerprint  # noqa: E402
+from src.safety_filter.shapes import shapes_fingerprint  # noqa: E402
 
 DEFAULT_OUT = ROOT / "data" / "safety_filter" / "robot_shapes.json"
 SIDES = ("left", "right")
@@ -406,6 +407,7 @@ def build(out_path, counts=None, cache=None):
         "link_fit": report,
         "shapes": shapes,
         "never_close": never_close,
+        "shapes_fingerprint": shapes_fingerprint(fp, shapes),   # covers the capsule values (added 2026-12-09)
     }
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -420,7 +422,23 @@ def main():
     ap.add_argument("--out", default=str(DEFAULT_OUT))
     ap.add_argument("--merge-never-close", action="store_true",
                     help="keep the shapes of the existing file and only replace its never-close list from the sweep file (SF-23)")
+    ap.add_argument("--restamp-shapes", action="store_true",
+                    help="keep every shape of the existing file and only write its shapes_fingerprint (2026-12-09); "
+                         "refuses if the file's model fingerprint is not the compiled model's")
     args = ap.parse_args()
+    if args.restamp_shapes:
+        path = Path(args.out)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        fp = robot_fingerprint(load_robot_only_model())
+        if doc["fingerprint"] != fp:
+            raise SystemExit("refused: the file was built for another robot model")
+        old = doc.get("shapes_fingerprint", "(none)")
+        doc["shapes_fingerprint"] = shapes_fingerprint(fp, doc["shapes"])
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+        print(f"restamped {path}: {len(doc['shapes'])} shapes unchanged; shapes_fingerprint {old[:16]} -> {doc['shapes_fingerprint'][:16]}")
+        return
     if args.merge_never_close:
         path = Path(args.out)
         doc = json.loads(path.read_text(encoding="utf-8"))

@@ -39,6 +39,15 @@ def never_close_fingerprint(model_fp, pairs):
     return h.hexdigest()
 
 
+def shapes_fingerprint(model_fp, shapes):
+    """The stamp over the shape values (the "shapes" list of robot_shapes.json: every capsule end, radius and box). SHA-256 over the
+    robot model's fingerprint and the shapes as JSON. Added 2026-12-09 (David: the model fingerprint alone did not change when the
+    capsule values did). tools/build_filter_shapes.py writes it; the loader recomputes it and refuses a file whose shapes do not match."""
+    h = hashlib.sha256()
+    h.update(json.dumps([model_fp, shapes], sort_keys=True, separators=(",", ":")).encode())
+    return h.hexdigest()
+
+
 class FingerprintMismatch(RuntimeError):
     """The robot model differs from the one the shapes were built from (SF-5)."""
 
@@ -121,6 +130,10 @@ class RobotShapes:
             raise FingerprintMismatch(
                 f"robot model fingerprint {fp[:12]} differs from the shapes file's {str(doc.get('fingerprint'))[:12]}; "
                 "rebuild with tools/build_filter_shapes.py")
+        if doc.get("shapes_fingerprint") != shapes_fingerprint(fp, doc["shapes"]):
+            raise FingerprintMismatch(
+                "the shapes do not match the file's shapes_fingerprint (values edited, or a rebuild that is not the stamped file); "
+                "re-stamp with tools/build_filter_shapes.py --restamp-shapes, or rebuild")
         self.doc = doc
         global _NEVER_CLOSE
         nc = doc.get("never_close", {})

@@ -1,0 +1,15 @@
+Bench scenario baseline: manual (manual_reference_20261209_cc26e17.csv)
+================================================
+Made from commit: cc26e173dc9e635876fe8c45a830a7b9ec6d8693 (cc26e17), from a clean worktree (uncommitted edits cannot leak in)
+Date: 2026-12-09
+Command: bash experiments/cc_bench_regen.sh manual (inside it: bash experiments/run_capped.sh <log> env CC_HEADLESS=1 bash experiments/cc_bench_scenarios.sh manual <csv>)
+Settings (copied from experiments/cc_bench_scenarios.sh at cc26e17, case 'manual'):
+ manual) export CC_BENCH_FRAMES=1248
+   export CC_BENCH_KEYS="12-108:UP,108-228:SPACE,240-336:LEFT,336-456:SPACE,480-624:PAGE_DOWN,648-792:PAGE_UP,816-888:3,936-1008:E,1032-1128:A,1152-1188:8,1200-1248:I"
+   .venv/bin/python experiments/combined_controller.py $CC_EXTRA_ARGS ;;
+Runs: 2 (byte-identical: yes)
+Environment record: manual_reference_20261209_cc26e17.environment.txt (threads OPENBLAS/OMP/MKL_NUM_THREADS=1/1/1; compare with experiments/cc_bench_compare.py)
+Size: 85 lines (one header and 84 data rows), 23 columns
+SHA-256: f901347fbe4a7e1e0ed9dc689d26977f616a09f1f21df025cec0623c7296b5d9
+Environment record: manual_reference_20261209_cc26e17.environment.txt. It was written by the run itself (cc_bench_scenarios.sh, in the run's shell: MUJOCO_GL=egl, thread pins 1) from a clean worktree of commit 4665449, which is cc26e17 plus the environment-record commits. Between cc26e17 and 4665449 no file under src/ that the manual scenario runs changed; the rebuild from 4665449 reproduced this CSV byte for byte (same SHA-256), which is the evidence.
+Thread pins: OPENBLAS_NUM_THREADS, OMP_NUM_THREADS and MKL_NUM_THREADS = 1 (decision M534). The reference of 4d80d52 was made with 4 threads on a 4-CPU VM and is not reproduced with 1 thread; see the retired file's note in docs/mpvi_decisions.md M534.

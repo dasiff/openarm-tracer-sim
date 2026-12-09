@@ -301,17 +301,36 @@ class ParticleLocalizer:
 
     def _correct(self):
         """AMCL's likelihood-field correction with the usable beams of the newest scan. Returns the number of beams used."""
+        return self._correct_with_sigma(float(self.specs["hit_sd_m"]))
+
+    def _correct_with_sigma(self, sigma):
+        """The correction with the given hit standard deviation (metres). Returns the number of beams used."""
         idx = self.beam_index
         ok = self.scan_states[idx] == RANGE
         ranges = self.scan_ranges[idx][ok]
         angles = self.beam_angles[idx][ok]
         if ranges.size == 0:
             return 0
-        x = self.particles[:, 0]
-        y = self.particles[:, 1]
-        h = self.particles[:, 2]
+        score = self.pose_scores(self.particles[:, 0], self.particles[:, 1], self.particles[:, 2], ranges, angles, sigma)
+        weights = self.weights * score
+        total = weights.sum()
+        self.weights = weights / total if total > 0 else np.full(self.count, 1.0 / self.count)
+        return int(ranges.size)
+
+    def pose_scores(self, x, y, h, ranges, angles, sigma):
+        """AMCL's sum-of-cubes score of each pose for the given beams: the likelihood field (hit Gaussian with standard deviation sigma, plus
+        the floor) at each beam's end, summed over the beams, cubed per beam.
+
+        Args:
+            x, y, h (numpy arrays, equal length): the poses (metres, metres, radians), the robot's base frame.
+            ranges, angles (numpy arrays): the usable beams' measured ranges (metres) and beam angles (radians, base frame).
+            sigma (float): the hit standard deviation (metres).
+
+        Returns:
+            numpy array: one score per pose (not normalised).
+        """
         cos_h, sin_h = np.cos(h), np.sin(h)
-        origin_x = x + cos_h * self.lidar_mount_x - sin_h * self.lidar_mount_y   # the lidar's position for each particle
+        origin_x = x + cos_h * self.lidar_mount_x - sin_h * self.lidar_mount_y   # the lidar's position for each pose
         origin_y = y + sin_h * self.lidar_mount_x + cos_h * self.lidar_mount_y
         beam_heading = h[:, None] + angles[None, :]
         end_x = origin_x[:, None] + ranges[None, :] * np.cos(beam_heading)
@@ -321,14 +340,9 @@ class ParticleLocalizer:
         on_map = (ix >= 0) & (ix < self.grid_nx) & (iy >= 0) & (iy < self.grid_ny)
         distance = np.full(end_x.shape, float(self.specs["max_distance_m"]))
         distance[on_map] = self.grid[iy[on_map], ix[on_map]]
-        sigma = float(self.specs["hit_sd_m"])
         pz = (float(self.specs["hit_weight"]) * np.exp(-distance * distance / (2.0 * sigma * sigma))
               + float(self.specs["baseline_floor_weight"]) / self.max_range_m)
-        score = np.sum(pz ** 3, axis=1)                                          # AMCL's sum-of-cubes heuristic
-        weights = self.weights * score
-        total = weights.sum()
-        self.weights = weights / total if total > 0 else np.full(self.count, 1.0 / self.count)
-        return int(ranges.size)
+        return np.sum(pz ** 3, axis=1)                                           # AMCL's sum-of-cubes heuristic
 
     def _effective_count(self):
         """The effective number of particles: 1 / sum of squared normalised weights."""

@@ -47,6 +47,14 @@ Phase end = the target reached, with the moving joints below the settle velocity
 STAGING_CFG (arms_timeout, pedestal_timeout, drive_timeout, creep_in_timeout) that does not count the time an operator had
 control. state["final_turn_deg"] is the in-place turn done at the end of DRIVE; state["planned_final_turn_deg"] is what the straight approach from the spawn
 implies. state["corrections"] holds the CREEP_IN record: the pose error before and after, its duration, the smallest clearances and the trace.
+
+Localizer mode (navigation stage 6, NAV-10; only when NAV_CFG base_pose_source is "localizer"): the robot's own localizer (src/localizer_runtime.py)
+gives the base pose the drive and the checks use. The order is ARMS, PEDESTAL, START, DRIVE, CREEP_IN, DONE. START: the arms are at home and the base
+turns in place from the remembered start (the stored parked pose) until the procedure is confident (the turn stops there); then the base stops and
+is at rest for the dwell time, and DRIVE starts from the estimate. If the robot is lost again while DRIVE or CREEP_IN, the phase becomes RELOCATE:
+the base stops, the full self-orientation runs from the new pose, and the interrupted phase resumes with its controller reset from the new pose
+(the relocation time does not count against that phase's timeout). The clearance watch is not run during RELOCATE (the pose is not known then).
+The navigation follower (NAV_CFG follow) is not built in localizer mode yet.
 """
 
 import math
@@ -54,9 +62,11 @@ import math
 import mujoco
 import numpy as np
 
+from src import base_pose_source
 from src import robot_specs
 from src import robot_sensors as rs                                  # door 1: the robot's own joints (sensors)
 from src.localization_map import loose_furniture_bodies
+from src.localizer_runtime import FAILED, STOPPING, TRACKING
 from src.rate_limit import min_jerk, rate_limit
 from src.scratch_state import robot_joint_addresses, scratch_state
 from src.task_beaker_hotplate import arm_ids, home_targets, wrap
@@ -454,12 +464,17 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
              "planned_final_turn_deg": math.degrees(wrap(gyaw - planned_heading)), "first_turn_deg": None, "reapproaches": 0,
              "corrections": [], "home_q": {sd: [float(v) for v in home[sd]] for sd in sides}, "arms_path_clearance_mm": None}
     P = {"entered": False, "still_since": None, "u": 0.0, "last_arm": None, "path": None,
-         "corr": None, "lim_grip": False, "paused": 0.0, "last_t": None, "restore": False}
+         "corr": None, "lim_grip": False, "paused": 0.0, "last_t": None, "restore": False,
+         "resume": None, "reloc_t0": None}
     pos_tol, yaw_tol = cfg["drive_pos_tol"], cfg["drive_yaw_tol"]
     frac = cfg["correction_aim_frac"]
     drive_ctl = _pose_controller(cfg, goal0, cfg["drive_max_lin_vel"], cfg["drive_max_ang_vel"], pos_tol, yaw_tol, pos_tol, yaw_tol,
                                  cfg["drive_max_reapproach"])
     creep_ctl = _creep_controller(cfg, goal, frac * pos_tol, frac * yaw_tol, pos_tol, yaw_tol, cfg["creep_in_max_pos"], cfg["correction_arms_max_yaw"])
+    loc_rt = base_pose_source.localizer_runtime()   # navigation stage 6 (NAV-10): the robot's own localizer when base_pose_source is "localizer"; None for the stand-in
+    if loc_rt is not None and nav_cfg["follow"]:
+        raise ValueError("base_pose_source 'localizer' is not built with NAV_CFG follow on yet (navigation stage 6)")
+    FIRST_DRIVE = "DRIVE" if loc_rt is None else "START"   # the phase after PEDESTAL
     drive_ctl["started"] = False
     nav = {"ctl": None, "build_s": 0.0}
 
@@ -612,6 +627,8 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         state["phase"] = name
         state["phases"][name] = {"start": t, "end": None, "p0": P["paused"]}
         P.update(still_since=None)
+        if loc_rt is not None:
+            print(f"  [phase] t={t:.2f} enter {name}", flush=True)   # localizer mode: the phase log line (the run logs show the handover order)
 
     def finish_stage(t):
         """Ends the staging: enters DONE and sets state["done"] (the handoff)."""
@@ -727,7 +744,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         applied = obs["applied"]["pedestal"]
         if abs(obs["pedestal_height"] - target) < cfg["pedestal_tol"] and abs(applied - target) < 1e-9 and \
                 still_for(t, abs(obs["joint_velocities"][ped_vadr]) < cfg["pedestal_settle_vel"], cfg["pedestal_settle_s"]):
-            enter("DRIVE", t)
+            enter(FIRST_DRIVE, t)
             return []
         if abs(applied - target) < 1e-9:
             return []
@@ -777,6 +794,56 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             rec.pop("_last_along", None)
             finish_stage(t)
         return cmds
+
+    # ------------------------------------------------------------------ START and RELOCATE (navigation stage 6, NAV-10; localizer mode only)
+    def stop_cmd():
+        """The base command that stops the base."""
+        return {"mode": "base", "twist": (0.0, 0.0)}
+
+    def twist_of(cmd):
+        """The base twist of a procedure command: ("turn", rad/s) -> (0, w); ("drive", m/s) -> (v, 0); ("stop", 0) -> (0, 0)."""
+        kind, value = cmd
+        if kind == "turn":
+            return (0.0, float(value))
+        if kind == "drive":
+            return (float(value), 0.0)
+        return (0.0, 0.0)
+
+    def start_turn(obs, t, dt):
+        """Runs the START phase: the robot's own procedure from the remembered start (the arms are at home). The base turns as the procedure asks until
+        it hands over; then it stops, and once it is at rest DRIVE starts from the estimate."""
+        loc_rt.begin()
+        if loc_rt.phase == FAILED:
+            fail(t, f"START: the self-orientation stopped: {loc_rt.fail_reason}")
+            return [stop_cmd()]
+        if loc_rt.phase == TRACKING:
+            if loc_rt.at_rest():
+                enter("DRIVE", t)                                      # the estimate is handed over and the base is at rest: drive on it (was FIRST_DRIVE, which re-entered START every tick)
+            return [stop_cmd()]
+        return [{"mode": "base", "twist": twist_of(loc_rt.command())}]
+
+    def relocate(obs, t, dt):
+        """Runs the RELOCATE phase: lost again while DRIVE or CREEP_IN. The base stops, then the full self-orientation runs from the new pose (the
+        runtime does both). When it hands over, the interrupted phase resumes with its controller reset from the new pose, so the robot continues to
+        the same target; the time spent here is not counted against that phase's timeout."""
+        if loc_rt.phase == FAILED:
+            fail(t, f"RELOCATE: the self-orientation stopped: {loc_rt.fail_reason}")
+            return [stop_cmd()]
+        if t - P["reloc_t0"] > cfg["relocate_timeout"]:
+            fail(t, f"RELOCATE timed out after {cfg['relocate_timeout']:.0f} s")
+            return [stop_cmd()]
+        if loc_rt.phase == TRACKING:
+            resume_to = P["resume"]
+            P["paused"] += t - P["reloc_t0"]
+            P["still_since"] = None
+            state["phase"] = resume_to
+            if resume_to == "DRIVE":
+                drive_ctl["reset"](*obs["base_pose"])
+                drive_ctl["started"] = True
+            else:
+                creep_ctl["S"].update(stage="CHECK", ok_since=None, fail=None, twist=(0.0, 0.0))
+            return [stop_cmd()]
+        return [{"mode": "base", "twist": twist_of(loc_rt.command())}]
 
     # ------------------------------------------------------------------ ARMS
     def path_clearance(path):
@@ -863,6 +930,9 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
 
     phases = {"ARMS": (arms, "arms_timeout"), "PEDESTAL": (pedestal, "pedestal_timeout"), "DRIVE": (drive, "drive_timeout"),
               "CREEP_IN": (creep_in, "creep_in_timeout")}
+    if loc_rt is not None:
+        phases["START"] = (start_turn, "start_timeout")
+        phases["RELOCATE"] = (relocate, "relocate_timeout")
 
     def step(obs):
         """Runs one control tick of the staging source.
@@ -888,6 +958,8 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             for c in (drive_ctl, creep_ctl):
                 c["S"]["ok_since"] = None
         P["last_t"] = t
+        if loc_rt is not None:
+            loc_rt.step(t)                     # the robot's own localizer: its odometry, its scans and its procedure, once per tick (NAV-10)
         if P["restore"]:
             cmds, finished = restore_step(obs, t, dt)
             if not finished:
@@ -896,16 +968,19 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             P["entered"] = True
             state["phases"]["ARMS"] = {"start": t, "end": None, "p0": 0.0}
         phase = state["phase"]
+        if loc_rt is not None and phase in ("DRIVE", "CREEP_IN") and loc_rt.phase == STOPPING:
+            P["resume"], P["reloc_t0"] = phase, t          # lost again while driving or creeping (NAV-10): stop, relocate, then resume
+            phase = state["phase"] = "RELOCATE"
         fn, timeout_key = phases[phase]
-        if elapsed(t) > cfg[timeout_key]:
+        if phase != "RELOCATE" and elapsed(t) > cfg[timeout_key]:
             fail(t, f"{phase} timed out after {cfg[timeout_key]:.0f} s")
             return []
         lean = lean_deg()                                                       # checks with the arms out: the lean while driving, the clearances while the arms move or the robot drives
         lean_max[phase] = max(lean_max.get(phase, 0.0), lean)
-        if phase in ("DRIVE", "CREEP_IN") and lean > cfg["drive_max_lean_deg"]:
+        if phase in ("START", "DRIVE", "CREEP_IN") and lean > cfg["drive_max_lean_deg"]:
             fail(t, f"{phase}: the base leans {lean:.2f} deg with the arms out (limit {cfg['drive_max_lean_deg']:.1f} deg)")
             return []
-        if phase in ("ARMS", "DRIVE", "CREEP_IN"):
+        if phase in ("ARMS", "START", "DRIVE", "CREEP_IN") and (loc_rt is None or phase == "ARMS" or loc_rt.pose_known()):
             bc, ac = watch(phase)
             min_ac = cfg["arms_open_space_min_clearance"] if phase == "ARMS" else cfg["correction_arms_min_arm_clearance"]
             if bc < cfg["correction_arms_min_base_clearance"] or ac < min_ac:
@@ -983,10 +1058,12 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             "min_arm_to_obstacle_clearance_mm_by_phase": {k: 1000 * v for k, v in W["min_arm"].items()},
             "max_base_lean_deg_by_phase": dict(lean_max),
             "home_pose_rad": state["home_q"],
+            "localizer": (None if loc_rt is None else {"seed": loc_rt.seed, "procedures": loc_rt.procedures, "relocations": loc_rt.relocations,
+                                                       "events": loc_rt.events, "fail_reason": loc_rt.fail_reason}),
             **({"nav": state["nav"]} if "nav" in state else {})}      # only with NAV_CFG["follow"]: the routes, replans, cross-track error and planning time of the DRIVE
 
     # ------------------------------------------------------------------ restoring what the operator moved
-    AFTER_PEDESTAL = ("DRIVE", "CREEP_IN", "DONE")
+    AFTER_PEDESTAL = ("START", "DRIVE", "CREEP_IN", "RELOCATE", "DONE")
 
     def restore_step(obs, t, dt):
         """After a hand-back, puts back what this stage still needs and an operator may have moved, smoothly and one thing at a time.

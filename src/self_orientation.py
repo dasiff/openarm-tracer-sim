@@ -104,15 +104,30 @@ class SelfOrientationLocalizer(ParticleLocalizer):
     at start_guess_count (no KLD shrinking). While LOCATED: the stage 4 tolerance and KLD resampling (the guess count changes at each
     resampling). The switch between them follows the spread of the guesses (navigation stage 5 fix, NAV-8)."""
 
-    def __init__(self, lidar, maps, seed=None, specs=None, alphas=None, so_specs=None):
-        """Spreads the start guesses over the start mask. The filter's own settings are the stage 4 ones (LOCALIZER_SPECS, unchanged)."""
+    def __init__(self, lidar, maps, seed=None, specs=None, alphas=None, so_specs=None, remembered_pose=None):
+        """Spreads the start guesses over the start mask, or around the remembered pose (navigation stage 6). The filter's own settings are the stage 4
+        ones (LOCALIZER_SPECS, unchanged)."""
         super().__init__(lidar, maps, (0.0, 0.0, 0.0), seed=seed, specs=specs, alphas=alphas)
         self.so = dict(SO if so_specs is None else so_specs)
         self.start_mask = np.asarray(maps["start_mask"], bool)
         self.kld_resamples_counts = []   # the guess count after each KLD resampling (for the report)
         self.phase = "lost"              # "lost" or "located" (navigation stage 5 fix, NAV-8)
         self.phase_log = []              # (update number, new phase, share within the located limits) at each switch
-        self.spread_global(int(self.so["start_guess_count"]))
+        if remembered_pose is None:
+            self.spread_global(int(self.so["start_guess_count"]))
+        else:
+            self.spread_around(remembered_pose, float(self.so["remembered_guess_sd_m"]), float(self.so["remembered_guess_sd_deg"]),
+                               int(self.so["start_guess_count"]))
+
+    def spread_around(self, pose, sd_m, sd_deg, count):
+        """Replaces the guesses with `count` guesses around one pose: a normal spread in x and y (sd_m) and in heading (sd_deg), uniform weights.
+        The remembered start (navigation stage 6): the robot's stored last parked pose, not a global search."""
+        x = float(pose[0]) + self.rng.normal(0.0, sd_m, count)
+        y = float(pose[1]) + self.rng.normal(0.0, sd_m, count)
+        h = np.mod(float(pose[2]) + self.rng.normal(0.0, math.radians(sd_deg), count) + math.pi, TWO_PI) - math.pi
+        self.particles = np.stack([x, y, h], axis=1)
+        self.weights = np.full(count, 1.0 / count)
+        self.count = count
 
     def _correct(self):
         """The correction with the hit tolerance of the phase: lost_hit_sd_m while lost, the stage 4 hit_sd_m when located."""
@@ -494,11 +509,17 @@ class SelfOrientation:
     watching for lost again) and lost (the tracking rule fired: start again).
     """
 
-    def __init__(self, lidar, maps, model, seed=None, specs=None, alphas=None, so_specs=None):
+    def __init__(self, lidar, maps, model, seed=None, specs=None, alphas=None, so_specs=None, remembered_pose=None):
+        """remembered_pose (navigation stage 6): (x, y, heading) of the robot's stored last parked pose. None: the full self-orientation (the whole-map
+        start). Given: the guesses start around it, the turn stops at confidence (no 360 degrees), and a full turn without confidence falls back to the
+        full self-orientation (see _fall_back_to_full)."""
         self.lidar = lidar
         self.maps = maps
         self.so = dict(SO if so_specs is None else so_specs)
-        self.loc = SelfOrientationLocalizer(lidar, maps, seed=seed, specs=specs, alphas=alphas, so_specs=self.so)
+        self.remembered_pose = None if remembered_pose is None else tuple(float(v) for v in remembered_pose)
+        self.fallback_time_s = None     # the time the remembered start fell back to the full procedure (None: it did not)
+        self.loc = SelfOrientationLocalizer(lidar, maps, seed=seed, specs=specs, alphas=alphas, so_specs=self.so,
+                                            remembered_pose=self.remembered_pose)
         self.radius_m, self.radius_detail = home_sweep_radius_m(model)
         self.clear_radius_m = self.radius_m + float(self.so["clear_circle_margin_m"])
         self.half_width_m = float(maps["meta"]["base_half_width_m"])
@@ -583,7 +604,7 @@ class SelfOrientation:
         if self.state == "idle":
             if not scan_now:
                 return
-            if self.search is None:
+            if self.search is None and self.remembered_pose is None:
                 self._whole_map_start()
             clear, nearest = clear_circle(self.lidar, self._latest_scan(), self.clear_radius_m)
             self.clear_nearest_m = nearest
@@ -643,7 +664,10 @@ class SelfOrientation:
             self.confident_time_s = self.time_s
             self.confident_estimate = self.reported_pose()
             self.confirmed_turn_rad = self.turn_done_rad
-            if self.state == "turn":
+            if self.state == "turn" and self.remembered_pose is not None:
+                self.status = "remembered start: confident, handing over"   # navigation stage 6: the turn stops at confidence
+                self._hand_over()
+            elif self.state == "turn":
                 self.status = "confirmed, turning on"    # the handover comes at 360 degrees (NAV-9)
             else:
                 self._hand_over()
@@ -695,9 +719,26 @@ class SelfOrientation:
         self.state = "tracking"
         self.lost_run = 0
 
+    def _fall_back_to_full(self):
+        """Remembered start (navigation stage 6): a full turn without confidence. The full self-orientation takes over as built: the whole-map start
+        from a standing scan (idle), then the normal tries. The remembered turn does not count as a try."""
+        self.fallback_time_s = round(self.time_s, 3)
+        self.remembered_pose = None
+        self.loc.phase = "lost"
+        self.loc.phase_log.append((self.loc.updates, "fallback to whole-map start", None))
+        self.search = None
+        self.tries = 0
+        self.turn_done_rad = 0.0
+        self.confirm_run = 0
+        self.state = "idle"
+        self.status = "remembered start failed: full self-orientation"
+
     def _end_try(self):
         """A full turn without confidence: give up after the third try, else drive towards the most open direction and turn again."""
         self.tries_log.append((self.tries, round(self.time_s, 3), round(self.turn_done_rad, 4), False))
+        if self.remembered_pose is not None:
+            self._fall_back_to_full()
+            return
         if self.tries >= int(self.so["max_tries"]):
             self._stop("could not find position")
             self.guess_snapshot = (self.loc.particles.copy(), self.loc.weights.copy())

@@ -34,6 +34,100 @@ def check(name, ok, detail):
     print(f"{'PASS' if ok else 'FAIL'}  {name}: {detail}", flush=True)
 
 
+TICK_S = 0.02          # the control tick (150 per second in the sim; the turn is measured per tick)
+SCAN_TICKS = 5         # a scan every 5 ticks (10 Hz)
+
+
+def _tick(t, turn_rad):
+    """A control tick of odometry: only the reported turn matters to the procedure (no forward motion)."""
+    return SimpleNamespace(time=t, reported_turn_rad=turn_rad, reported_forward_m=0.0, odometry_x_m=0.0, odometry_y_m=0.0,
+                           odometry_heading_rad=0.0)
+
+
+def _run_procedure(so, lidar, sim, ticks, stop_when=None):
+    """Feeds the procedure one tick at a time (the reported turn at the commanded rate while it is turning), with a real scan every 5 ticks.
+    Returns the number of ticks run. stop_when(so) ends the run early."""
+    rate = math.radians(float(SO["turn_rate_deg_s"]))
+    for k in range(ticks):
+        turn = rate * TICK_S if so.state in ("turn", "face") else 0.0
+        t = so.time_s + TICK_S
+        so.on_tick(_tick(t, turn))
+        scan_now = k % SCAN_TICKS == 0
+        if scan_now:
+            so.on_scan(lidar.scan(sim.data))
+        so.after_tick(scan_now)
+        if stop_when is not None and stop_when(so):
+            return k + 1
+    return ticks
+
+
+def turn_and_remembered_checks(sim, maps, lidar):
+    """Navigation stage 6 checks, no physics: the finish-the-turn path after confidence (Part B2), and the remembered start (guesses around the
+    remembered pose, the turn stops at confidence, a full turn without confidence falls back to the full procedure)."""
+    import src.self_orientation as SOM
+    saved = (SOM.cluster_share, SOM.good_fit_share, SOM.clear_circle)
+    full_turn = 2.0 * math.pi
+    try:
+        # B2: confidence during the turn; the turn goes on to 360 degrees before the handover
+        SOM.cluster_share = lambda *a, **k: 1.0
+        SOM.good_fit_share = lambda *a, **k: (1.0, 100)
+        SOM.clear_circle = lambda lidar_, scan, radius: (True, 9.9)
+        so = SOM.SelfOrientation(lidar, maps, sim.model, seed=21)
+        ticks_to_confidence = _run_procedure(so, lidar, sim, 10000, stop_when=lambda s: s.confident_time_s is not None)
+        conf_turn = so.turn_done_rad
+        state_at_conf = so.state
+        turn_at_conf_ok = conf_turn < full_turn
+        mid = _run_procedure(so, lidar, sim, 300)
+        still_turning = so.state == "turn" and so.turn_done_rad < full_turn
+        _run_procedure(so, lidar, sim, 10000, stop_when=lambda s: s.state == "confident")
+        check("B2 finish-the-turn: confidence during the turn does not hand over; the turn runs to 360 degrees first",
+              state_at_conf == "turn" and turn_at_conf_ok and still_turning and so.state == "confident"
+              and so.handover_turn_rad is not None and so.handover_turn_rad >= full_turn - 1e-9,
+              f"confident at {conf_turn * 180 / math.pi:.1f} deg (state {state_at_conf}), still turning mid-turn {still_turning}, "
+              f"handover at {math.degrees(so.handover_turn_rad):.1f} deg, handover after confidence by "
+              f"{so.handover_time_s - so.confident_time_s:.2f} s")
+
+        # R1: the remembered start's guesses sit around the remembered pose (sd 0.20 m and 10 degrees, per the config)
+        pose = (0.5, -0.3, 0.4)
+        loc = SOM.SelfOrientationLocalizer(lidar, maps, seed=31, remembered_pose=pose)
+        sd_xy = float(np.std(loc.particles[:, 0]))
+        sd_h = math.degrees(float(np.std(loc.particles[:, 2])))
+        mean_ok = abs(float(np.mean(loc.particles[:, 0])) - pose[0]) < 0.02 and abs(float(np.mean(loc.particles[:, 1])) - pose[1]) < 0.02
+        check("remembered start: guesses around the remembered pose (sd 0.20 m in x and y, 10 degrees in heading, count 5000)",
+              mean_ok and abs(sd_xy - SO["remembered_guess_sd_m"]) < 0.01 and abs(sd_h - SO["remembered_guess_sd_deg"]) < 0.5
+              and loc.particles.shape[0] == SO["start_guess_count"],
+              f"sd x/y {sd_xy:.3f} m (limit {SO['remembered_guess_sd_m']}), sd heading {sd_h:.2f} deg, count {loc.particles.shape[0]}")
+
+        # R2: remembered start, confidence during the turn: the turn stops at once (no 360 degrees)
+        SOM.cluster_share = lambda *a, **k: 1.0
+        SOM.good_fit_share = lambda *a, **k: (1.0, 100)
+        so = SOM.SelfOrientation(lidar, maps, sim.model, seed=41, remembered_pose=pose)
+        _run_procedure(so, lidar, sim, 10000, stop_when=lambda s: s.state == "confident")
+        check("remembered start: confidence in the turn hands over at once (the turn stops short of 360 degrees)",
+              so.state == "confident" and so.remembered_pose is not None and so.handover_turn_rad < full_turn - 0.1
+              and so.fallback_time_s is None,
+              f"handed over at {math.degrees(so.handover_turn_rad):.1f} deg of turn, fallback {so.fallback_time_s}")
+
+        # R3: remembered start, no confidence in the full turn: fall back to the full self-orientation (whole-map start, normal tries)
+        SOM.cluster_share = lambda *a, **k: 0.0
+        SOM.good_fit_share = lambda *a, **k: (0.0, 100)
+        so = SOM.SelfOrientation(lidar, maps, sim.model, seed=51, remembered_pose=pose)
+        _run_procedure(so, lidar, sim, 10000, stop_when=lambda s: s.fallback_time_s is not None)
+        fell_back = so.fallback_time_s is not None and so.remembered_pose is None and so.state == "idle" and so.search is None
+        turn_back = so.tries_log and so.tries_log[0][2] >= full_turn - 0.05
+        SOM.cluster_share = lambda *a, **k: 1.0
+        SOM.good_fit_share = lambda *a, **k: (1.0, 100)
+        _run_procedure(so, lidar, sim, 2000, stop_when=lambda s: s.search is not None and s.state == "turn")
+        whole = so.search is not None and so.search["picks"] and so.tries == 1
+        inside = so.search is not None and len(so.search["picks"]) > 0
+        check("remembered start: a full turn without confidence falls back to the full self-orientation (whole-map start, then try 1)",
+              fell_back and turn_back and bool(whole) and inside,
+              f"fallback at {so.fallback_time_s} s, remembered turn {so.tries_log[0][2] * 180 / math.pi if so.tries_log else None} deg, "
+              f"whole-map picks {len(so.search['picks']) if so.search else 0}")
+    finally:
+        SOM.cluster_share, SOM.good_fit_share, SOM.clear_circle = saved
+
+
 def main():
     sim = lt.load_task()
     m = sim.model
@@ -219,6 +313,8 @@ def main():
     check("cluster share: all guesses at the pose give 1.0; half of them 20 cm away give 0.5",
           abs(cluster_share(np.tile(np.array([[pose[0], pose[1], pose[2]]]), (100, 1)), np.full(100, 0.01), pose) - 1.0) < 1e-9
           and abs(cs_one - 0.5) < 1e-9, f"cluster share with the far half {cs_one:.3f}")
+
+    turn_and_remembered_checks(sim, maps, lidar)
 
     failed = [name for name, ok in RESULTS if not ok]
     print(f"{len(RESULTS) - len(failed)} of {len(RESULTS)} checks pass (map source {source})", flush=True)

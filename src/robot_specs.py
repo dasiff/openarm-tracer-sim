@@ -306,6 +306,8 @@ SELF_ORIENTATION_SPECS = {
     "confirm_scans": 10,                  # count: both confidence tests must hold on this many scans in a row (10 scans at 10 Hz is 1 s). [row NAV-7]
     "lost_scans": 10,                     # count: the good fit below good_fit_share on this many scans in a row (while tracking) means lost again. [row NAV-7]
     "max_tries": 3,                       # count: full turns in all; after the last one without confidence the procedure stops. [row NAV-7]
+    "remembered_guess_sd_m": 0.20,        # m: standard deviation of the guesses in x and y around the REMEMBERED pose (the last known parked position). PROVISIONAL, navigation stage 6 task value (NAV-10).
+    "remembered_guess_sd_deg": 10.0,      # degrees: standard deviation of the guesses' heading around the remembered pose. PROVISIONAL, navigation stage 6 task value (NAV-10).
     "open_check_drive_m": 0.5,            # m: the retry drive towards the most open direction. [row NAV-7]
     "open_check_margin_m": 0.10,          # m: the clearance added to the footprint's half-width (sideways) and to the drive's far end, for the open-direction check. [row NAV-7]
     "look_alike_bin_m": 0.3,              # m: the bin size used to report separate clusters of guesses during the turn (a report only; no decision uses it). [row NAV-7]

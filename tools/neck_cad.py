@@ -19,9 +19,11 @@ Outputs (all written atomically; a failed run leaves the old files):
   assets/neck/head_<fixed|pan|tilt|camera>.stl  one simplified visual mesh per body, metres, in that body's frame (under 1 MB each)
   assets/neck/collision/<label>.stl    one convex hull per solid (metres, body frame); MuJoCo uses each as a convex collision geom
 
-Run: /home/vboxuser/venvs/openarm-tracer-sim-cad/bin/python tools/neck_cad.py
-     (separate CAD venv with cadquery-ocp and trimesh; the simulation venv does not have them; OCP reads the STEP.
-      Only needed to regenerate assets/neck; the simulator reads the committed assets and needs none of these packages.)
+CAD tooling is NOT installed (David, 2026-12-09: no longer needed). To run this script again it needs its own
+venv with cadquery-ocp and trimesh (OCP reads the STEP); do not install them into the simulation venv. The simulator
+reads the committed assets/neck files and needs none of these packages.
+
+Run (in that separate venv): python tools/neck_cad.py
 """
 
 import hashlib

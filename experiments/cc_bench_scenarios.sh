@@ -22,3 +22,6 @@ case $1 in
    export CC_BENCH_KEYS="48-144:UP,144-264:SPACE,312-408:LEFT,408-528:SPACE,720-792:3"
    .venv/bin/python experiments/cc_bench_policy.py ;;
 esac
+# The environment of THIS run (decision M534), written beside its output: cc_bench_compare.py compares it with the baseline's record.
+# Written from the run's own shell, so the thread pins and the libraries are those the run used.
+if [ -s "$2" ]; then .venv/bin/python experiments/env_record.py write "${2%.csv}.environment.txt" >/dev/null || echo "cc_bench_scenarios: could not write the run's environment record" >&2; fi

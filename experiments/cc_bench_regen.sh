@@ -93,13 +93,15 @@ done
 
 # Step 3: the two runs must match byte for byte.
 cmp -s "$OUT/run1.csv" "$OUT/run2.csv" || { echo "cc_bench_regen: the two runs DIFFER; nothing written (outputs in $OUT)" >&2; exit 1; }
+# The two runs' environment records (written by cc_bench_scenarios.sh inside each run) must be identical too.
+[ -s "$OUT/run1.environment.txt" ] && cmp -s "$OUT/run1.environment.txt" "$OUT/run2.environment.txt" || { echo "cc_bench_regen: the environment records of the two runs are missing or DIFFER; nothing written (outputs in $OUT)" >&2; exit 1; }
 
 # Step 4: the new file and its note (written to a temporary name, then renamed).
 ROWS=$(wc -l < "$OUT/run1.csv"); COLS=$(head -1 "$OUT/run1.csv" | awk -F, '{print NF}')
 SHA=$(sha256sum "$OUT/run1.csv" | cut -d' ' -f1)
 cp "$OUT/run1.csv" "$CSV.tmp" && mv "$CSV.tmp" "$CSV"
 # The environment record, written by the script inside the clean worktree (so its commit is REV), in the same shell environment as the runs.
-"$PY" "$WT/experiments/env_record.py" write "$ENVF.tmp" >/dev/null && mv "$ENVF.tmp" "$ENVF" || { echo "cc_bench_regen: could not write the environment record $ENVF; the CSV is written, INDEX.csv is NOT updated (fix by hand)" >&2; exit 1; }
+cp "$OUT/run1.environment.txt" "$ENVF.tmp" && mv "$ENVF.tmp" "$ENVF" || { echo "cc_bench_regen: could not write the environment record $ENVF; the CSV is written, INDEX.csv is NOT updated (fix by hand)" >&2; exit 1; }
 {
   echo "Bench scenario baseline: $SC ($NAME.csv)"
   echo "================================================"

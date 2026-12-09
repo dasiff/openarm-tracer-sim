@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 import mujoco
 import numpy as np
 
+from src import base_pose_source
 from src.localization_map import loose_furniture_bodies
 from src.safety_filter.world import catalog_object
 from src.task_beaker_hotplate import bench_top_z, task_heights
@@ -48,7 +49,7 @@ BEAKER_SHAPE = lambda: {"kind": "cylinder", "radius": BEAKER_CFG["outer_diameter
 BENCH_PHRASES = ("bench", "lab bench")
 _SIGNS = np.array([[a, b, c] for a in (-1.0, 1.0) for b in (-1.0, 1.0) for c in (-1.0, 1.0)])
 
-BasePose = namedtuple("BasePose", "x y z yaw quat vx vy wz")   # metres (the free joint's origin), radians (about the world z axis), unit quaternion (w, x, y, z), world velocities (m/s, rad/s)
+BasePose = namedtuple("BasePose", "x y z yaw quat vx vy wz cov", defaults=(None,))   # metres (the free joint's origin), radians (about the world z axis), unit quaternion (w, x, y, z), world velocities (m/s, rad/s); cov: the estimate's spread (3x3 over x, y, heading) when the localizer gives it (navigation stage 6), else None
 
 
 def robot_base_pose(model, data):
@@ -435,7 +436,8 @@ class SimGroundTruthSource:
         m, d, cfg = self.model, self.data, self.task_cfg
         t = float(d.time)
         world.time = t
-        world.set_base_pose(robot_base_pose(m, d))                    # STAND-IN: exact sim truth until the localizer exists
+        estimate = base_pose_source.estimated_base_pose()     # NAV-10: the localizer's estimate when NAV_CFG base_pose_source says so
+        world.set_base_pose(estimate if estimate is not None else robot_base_pose(m, d))   # else the sim truth stand-in
         for b in self.loose_bodies:                                   # the loose furniture: bounding boxes (STAND-IN: exact sim truth)
             world.upsert(self._loose_entry(b, t))
         top_z = bench_top_z(m)
@@ -464,7 +466,7 @@ class SimGroundTruthSource:
 class BaseTruthSource:
     """The source that writes only the robot base pose into a world model (the control loop's base; the same route the full source uses).
 
-    STAND-IN: exact sim truth until the localizer exists (robot_base_pose reads the free joint).
+    The pose is the localizer's estimate when base_pose_source is "localizer" (NAV-10); otherwise the STAND-IN exact sim truth (robot_base_pose reads the free joint).
     """
 
     def __init__(self, model, data):
@@ -483,7 +485,8 @@ class BaseTruthSource:
             world (WorldModel): The knowledge base to write.
             t (float): The time (unused; the pose is stamped with the simulator's clock).
         """
-        world.set_base_pose(robot_base_pose(self.model, self.data))
+        estimate = base_pose_source.estimated_base_pose()     # NAV-10: the localizer's estimate when base_pose_source is "localizer"
+        world.set_base_pose(estimate if estimate is not None else robot_base_pose(self.model, self.data))
 
 
 def make_sim_world_model(model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):

@@ -385,6 +385,8 @@ STAGING_CFG = {
     "arms_tol": 0.03,                      # rad, every joint [row M109 PENDING David: no decision recorded]
     "arms_settle_vel": 0.02,               # rad/s [row M109 PENDING David: no decision recorded]
     "arms_settle_s": 0.3,  # s: the arm joint speeds must stay below arms_settle_vel this long before the ARMS phase ends [row M109 PENDING David: no decision recorded]
+    "start_timeout": 200.0,      # s: the START phase (the remembered start's turn, or the full procedure after a fallback) fails after this long (NAV-10; PROVISIONAL)
+    "relocate_timeout": 200.0,   # s: the RELOCATE phase (stop, then the full self-orientation after a lost-again) fails after this long (NAV-10; PROVISIONAL)
     "arms_timeout": 30.0,  # s: the ARMS phase fails after this long (operator time not counted) [row M109 PENDING David: no decision recorded]
     "finger_open": 0.044,                  # m [row M098]
 }
@@ -604,6 +606,9 @@ NAV_CFG = {
     "spline_s_per_point": 1.0e-4,          # m^2 per point: the B-spline's smoothing (splprep `s` = this * number of points: the fit stays within about 1 cm of the smoothed points) [row M148 PENDING David]
     "verify_step_m": 0.025, "verify_heading_deg": 2.0,   # the dense verification samples the spline every 2.5 cm of arc length and at every 2 degrees of heading change (proposal N7) [row M148 PENDING David]
     "turn_in_place_deg": 90.0,             # degrees: when the path's first (last) stretch leaves the robot's (goal's) heading by more than this, the lead-out (lead-in) is dropped for a checked in-place turn, so the route has no cusp (Nav2's rotate-to-heading) [row M148 PENDING David]
+    "base_pose_source": "sim_truth_stand_in",   # where the world model's base pose comes from: "sim_truth_stand_in" (the stand-in: exact sim truth, today's pipeline) or "localizer" (the robot's own estimate, navigation stage 6; src/base_pose_source.py). DEFAULT STAYS sim_truth_stand_in until David flips it after the stage 6 review [row NAV-10]
+    "remembered_test_error_xy_m": 0.10,    # m (TESTS ONLY): the stored "last known parked position" is the true start plus a seeded error with this standard deviation in x and y, so the remembered start is not exact. Not a robot value. [row NAV-10 PROVISIONAL]
+    "remembered_test_error_deg": 5.0,      # degrees (TESTS ONLY): the same for the stored heading. Not a robot value. [row NAV-10 PROVISIONAL]
     "follow": False,                       # False: the scripted go-to-pose DRIVE of today (the pipeline is byte-identical); True: the navigation core plans a route and the follower drives it (stage 3) [row M149]
     "desired_linear_vel": 0.3,             # m/s: the follower's cruise speed (Nav2 RPP `desired_linear_vel`); today's drive_max_lin_vel until the lean measurement (N9) says otherwise [row M149 PENDING David]
     "use_velocity_scaled_lookahead_dist": True, "lookahead_time": 1.0, "min_lookahead_dist": 0.25, "max_lookahead_dist": 0.8,   # RPP names; the lookahead is speed * lookahead_time, kept between the two distances (m) [row M149 PENDING David]

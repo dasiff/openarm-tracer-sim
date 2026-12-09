@@ -216,6 +216,21 @@ def test_v2_overextension_in_score():
     check("v2 score: over-extension limit 1 (the max reach) adds no over-extension fail", not any(f.startswith("overext:") for f in none_out["fails"]))
 
 
+def test_camera_hard_limit():
+    """Decision e (M524): the camera hard limit (camera_max_hidden) is part of score v2 again."""
+    scene, arm = scene_and_arm()
+    st = S.Stance(0.35, -0.1, 0.0, 0.1)
+    saved = C["camera_max_hidden"]
+    try:
+        C["camera_max_hidden"] = -1.0
+        r = S.score_stance(scene, arm, st, path_in_ok=True)
+    finally:
+        C["camera_max_hidden"] = saved
+    check("camera hard: a share above camera_max_hidden is a hard fail", any(f.startswith("camera:") for f in r["fails"]) and r["total"] is None,
+          "; ".join(r["fails"])[:120])
+    check("camera hard: the limit is 40 % (decision e)", abs(C["camera_max_hidden"] - 0.40) < 1e-12)
+
+
 def test_max_reach_and_approach_switch():
     # the measured maximum reach is a hard fail (2026-12-09, David); the approach rule can be switched off for the analysis only
     sh = np.zeros(3)
@@ -241,6 +256,7 @@ def main():
     test_reach()
     test_max_reach_and_approach_switch()
     test_v2_overextension_in_score()
+    test_camera_hard_limit()
     test_reach_is_soft_and_voxel_and_corridor()
     test_elbow_circle()
     test_capsule_clearance()

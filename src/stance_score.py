@@ -11,10 +11,10 @@ Score v2 (David 2026-12-09, decision row M519). Hard rules rule a stance out; th
   HARD  base room     footprint clears the obstacles by the margin, and the path in is clear (given by the caller)
   HARD  approach      corridor clear for the pick and for the place (world_corridors; the hand half-width is the palm radius, M518)
   HARD  elbow         per target, one of the 12 elbow positions clears the obstacles by the margin
-  HARD  voxel         every reach-map voxel within voxel_sigma_m (2 cm) of each pick and place target is reachable in its approach bin (M516; needs reach_maps)
+  HARD  voxel         every reach-map voxel within voxel_sigma_m (2 cm) of each PICK target is reachable in its approach bin (M516, pick only M523; needs reach_maps)
   HARD  max reach     every target within arm_max_reach_m (0.663 m, M515)
   HARD  over-extension every target within overext_frac (X) of arm_max_reach_m (M517); no cost term for it
-  COST  camera        fraction of 20 outline rays per object blocked by the resting arms, the torso, the neck and other objects (no hard limit in v2)
+  HARD  camera        above camera_max_hidden (40 %, M496, back in v2 by decision e, M524); the cost is the worst object's hidden share
   COST  load          held weight x horizontal shoulder-to-hand distance at the place targets / (planning mass x lever)
   total = camera + load. Diagnostic only (not in the total): the largest target distance as a share of max reach, the elbow clearance cost, the corridor clearance cost.
   Removed in v2: the smooth reach score (M511 soft cost), the continuity term, the elbow and corridor clearance costs as costs.
@@ -534,24 +534,24 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_marg
 
     terms["load"] = load_cost(S, place_pts)                          # cost
 
-    terms_cam, shares = camera_terms(stance, arm, scene, sigma=sigma)   # cost (no hard limit in v2)
+    terms_cam, shares = camera_terms(stance, arm, scene, sigma=sigma)   # cost; hard above camera_max_hidden (M496, M524)
     terms["camera"] = float(terms_cam)
     terms["camera_shares"] = shares
+    if terms_cam > C["camera_max_hidden"]:
+        fails.append(f"camera: {100 * terms_cam:.0f}% of the outline hidden (max {100 * C['camera_max_hidden']:.0f}%)")
 
     rr = base_room(stance, arm, list(scene.others), base_margin_m, path_in_ok)   # hard: the bench top is above the base; the legs are in the path-in check
     if rr:
         fails.append(rr)
 
-    if reach_maps is not None:                              # hard, M516: the approach bin of each move (reach_maps: bin -> VoxelMap, all bins). The
-        # approach is the robot-side direction d that the pre-grasp and the retreat use (move_targets). The corridor's own angle is NOT used: it gave
+    if reach_maps is not None:                              # hard, M516, pick targets only (M523, David decision c): the place feasibility is left to the exact check
+        # The approach is the robot-side direction d that the pre-grasp and the retreat use (move_targets). The corridor's own angle is NOT used: it gave
         # 22 of 639 labelled good stances passing on the pick targets, against 522 with d (experiments/stance_score_followup2.py, bin_choice).
-        kp = kq = approach_bin(d, stance.heading)
+        kp = approach_bin(d, stance.heading)
         w1, f1 = voxel_terms(pick_pts, S, stance, reach_maps, kp)
-        w2, f2 = voxel_terms(place_pts, S, stance, reach_maps, kq)
-        terms["voxel"] = max(w1, w2)
-        for f in (f1, f2):
-            if f:
-                fails.append(f)
+        terms["voxel"] = w1
+        if f1:
+            fails.append(f1)
 
     total = None
     if not fails:

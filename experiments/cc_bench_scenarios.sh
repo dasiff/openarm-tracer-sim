@@ -6,6 +6,8 @@
 # Tick numbers are for the 150 Hz tick (the scenarios were written for 62.5 Hz ticks: every tick number is 2.4 times the old one).
 # Needs a display for the controller window: DISPLAY / XAUTHORITY are taken from the desktop session if unset.
 cd "$(dirname "$0")/.."
+# Math-library threads pinned to 1 (decision M534); an explicit value in the caller's environment wins (the thread test only).
+export OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1} OMP_NUM_THREADS=${OMP_NUM_THREADS:-1} MKL_NUM_THREADS=${MKL_NUM_THREADS:-1}
 # With CC_HEADLESS=1 no window is opened and no display is needed (EGL offscreen); otherwise the display of the desktop session is used.
 if [ "$CC_HEADLESS" != "1" ]; then export DISPLAY=${DISPLAY:-:0} XAUTHORITY=${XAUTHORITY:-$(ls /run/user/$(id -u)/.mutter-Xwaylandauth.* | head -1)}; else export MUJOCO_GL=${MUJOCO_GL:-egl} QT_QPA_PLATFORM=offscreen; unset DISPLAY; fi
 export CC_INSETS=0 CC_HUD=0 CC_BENCH_LOG=$2

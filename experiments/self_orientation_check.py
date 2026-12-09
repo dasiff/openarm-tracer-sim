@@ -1,10 +1,14 @@
-"""Self-orientation study (navigation stage 5): random starts, error levels, false confidence, look-alikes, lost-again (kidnap), blocked turn and timing.
+"""Self-orientation study (navigation stage 5, and the two fixes of NAV-8): random starts under both fixes, error levels, false confidence,
+look-alikes, lost-again (kidnap), blocked turn, timing per phase, and the whole-map search.
 
     python experiments/self_orientation_check.py --out <output folder> [--starts N] [--skip-kidnap] [--skip-timing]
 
 No physics is stepped. The robot is placed kinematically at each true pose (lidar_test.place, mj_forward only), a lidar scan with noise is cast
-from it at 10 Hz (every 5 control ticks of 0.02 s), and the odometry is synthesised from the true motion at the chosen error level. The turns
-and the 0.5 m retry drive are moved kinematically: a turn at 15 degrees per second, a drive at NAV_CFG desired_linear_vel (0.3 m/s).
+from it at 10 Hz (every 5 control ticks of 0.02 s), and the odometry is synthesised from the true motion at the chosen error level. The turns,
+the creep and the retry drive are moved kinematically: a turn at 15 degrees per second, a drive at robot_specs lost_drive_speed_mps (0.15 m/s).
+
+Both fixes run on the same starts (robot_specs global_start_fix: "forgiving_while_lost" and "whole_map_first"). The kidnap test and the blocked
+turn use the better fix (fewest failures; ties by median time to confidence).
 
 The ORACLE (this script only) reads the true pose to score the results. The procedure itself (src/self_orientation.py) never sees it.
 """
@@ -28,18 +32,23 @@ from src import robot_specs  # noqa: E402
 from src.lidar import Lidar  # noqa: E402
 from src.localization_map import base_rest_height, load_or_build_localization_map  # noqa: E402
 from src.odometry import OdometrySensor, wrap_angle  # noqa: E402
-from src.self_orientation import SelfOrientation, home_sweep_radius_m  # noqa: E402
-from src.task_config import NAV_CFG, TASK_CFG  # noqa: E402
+from src.self_orientation import SelfOrientation, base_half_length_m, home_sweep_radius_m  # noqa: E402
+from src.task_config import TASK_CFG  # noqa: E402
 
 TICK_S = LT.TICK_S
 SCAN_TICKS = 5                 # a scan every 5 control ticks: 10 Hz at the 0.02 s tick
-MAX_TICKS = 8000               # a safety cap per run (160 s); a full procedure needs about 3 turns of 24 s and 2 drives
+MAX_TICKS = 10000              # a safety cap per run (200 s): three turns of 24 s, the creep (up to 6.7 s) and two drives of 3.3 s
 POS_PASS_M = 0.10              # a confident handover within this and the heading limit is "right" (the false-confidence test)
 HEAD_PASS_DEG = 5.0
-DRIVE_SPEED_MPS = float(NAV_CFG["desired_linear_vel"])
-TURN_RATE = math.radians(float(robot_specs.SELF_ORIENTATION_SPECS["turn_rate_deg_s"]))
-START_SEED = 20261208          # the seed of the random start poses
-RESULTS = []
+SO_BASE = robot_specs.SELF_ORIENTATION_SPECS
+FIXES = ("forgiving_while_lost", "whole_map_first")
+START_SEED = 20261208          # the seed of the random start poses (the same starts as the stage 5 study)
+ARGS = None
+
+
+def specs_for(fix):
+    """SELF_ORIENTATION_SPECS with the given global-start fix."""
+    return {**SO_BASE, "global_start_fix": fix}
 
 
 def level_specs(level):
@@ -62,7 +71,8 @@ def sample_starts(maps, count, seed):
 
 
 class Rig:
-    """The robot, kinematic: its true pose, its odometry sensor, its lidar and the procedure. step() moves it one control tick."""
+    """The robot, kinematic: its true pose, its odometry sensor, its lidar and the procedure. step() moves it one control tick.
+    timed holds (phase, seconds) for each filter update: the phase the update ran in (lost or located)."""
 
     def __init__(self, sim, maps, base_z, start, seeds, level="realistic", so_specs=None):
         self.sim, self.maps, self.base_z = sim, maps, base_z
@@ -76,16 +86,20 @@ class Rig:
         self.true_turn = 0.0
         self.true_forward = 0.0
         self.turn_commands = 0
-        self.timed = []             # the seconds each filter update took
-        original = self.so.loc.maybe_update
+        self.timed = []
+        self._wrap_timing(self.so)
+
+    def _wrap_timing(self, so):
+        original = so.loc.maybe_update
 
         def timed_update():
+            phase_before = so.loc.phase
             t0 = time.perf_counter()
             record = original()
             if record is not None:
-                self.timed.append(time.perf_counter() - t0)
+                self.timed.append((phase_before, time.perf_counter() - t0))
             return record
-        self.so.loc.maybe_update = timed_update
+        so.loc.maybe_update = timed_update
 
     def step(self, true_pose=None, odo_pose=None):
         """One control tick. Without true_pose the robot follows the procedure's command; with it, the test places the robot (a path).
@@ -121,42 +135,52 @@ def error_to_truth(est, true_pose):
     return pos, head
 
 
-def run_random(sim, maps, base_z, index, start, seeds, level):
+def phase_timing(timed):
+    """Mean and worst update time (ms) by the phase the update ran in."""
+    out = {}
+    for phase in ("lost", "located"):
+        vals = [s for p, s in timed if p == phase]
+        out[phase] = {"updates": len(vals),
+                      "mean_ms": round(1000 * float(np.mean(vals)), 2) if vals else None,
+                      "max_ms": round(1000 * float(np.max(vals)), 2) if vals else None}
+    return out
+
+
+def run_random(sim, maps, base_z, index, start, seeds, level, fix, clear_radius_m):
     """One self-orientation run from a random start (no tracking afterwards). The handover (or the stop) is scored by the ORACLE."""
-    rig = Rig(sim, maps, base_z, start, seeds, level=level)
-    handover = None
+    rig = Rig(sim, maps, base_z, start, seeds, level=level, so_specs=specs_for(fix))
     while rig.t < MAX_TICKS and rig.so.state not in ("confident", "stopped"):
         rig.step()
     so = rig.so
     if so.state == "confident":
-        handover = (so.confident_estimate, (rig.x, rig.y, rig.h))
         pos_err, head_err = error_to_truth(so.confident_estimate, (rig.x, rig.y, rig.h))
     else:
-        est = rig.so.loc.estimate()
+        est = so.loc.estimate()
         pos_err, head_err = error_to_truth((est["x_m"], est["y_m"], est["heading_rad"]), (rig.x, rig.y, rig.h))
     first = so.first_scan_time_s if so.first_scan_time_s is not None else 0.0
     confident = so.state == "confident"
     wrong = confident and (pos_err > POS_PASS_M or head_err > HEAD_PASS_DEG)
+    success = confident and not wrong and so.tries <= int(SO_BASE["max_tries"])
+    creep_first = so.creep_first_nearest_m
     row = {
-        "index": index, "level": level, "seeds": list(seeds),
+        "fix": fix, "index": index, "level": level, "seeds": list(seeds),
         "start_xy_h_deg": [round(start[0], 3), round(start[1], 3), round(math.degrees(start[2]), 1)],
-        "status": so.status, "reason": so.reason, "confident": confident,
+        "status": so.status, "reason": so.reason, "confident": confident, "success": bool(success),
         "tries": so.tries, "time_to_confidence_s": round(so.confident_time_s - first, 2) if confident else None,
         "run_time_s": round(rig.t * TICK_S, 2),
+        "creep_m": round(so.creep_done_m, 3), "clear_at_start": creep_first is None or creep_first > clear_radius_m,
+        "creep_first_nearest_m": None if creep_first is None else round(creep_first, 3),
         "true_turn_deg": round(math.degrees(rig.true_turn), 1), "reported_turn_deg": round(math.degrees(so.total_turn_rad), 1),
         "pos_err_cm": round(100 * pos_err, 2), "head_err_deg": round(head_err, 3),
-        "clear_passed": bool(so.clear_nearest_m is not None and so.clear_nearest_m > so.clear_radius_m),
-        "clear_nearest_m": None if so.clear_nearest_m is None else round(so.clear_nearest_m, 3),
-        "open_choices": [(int(t), round(math.degrees(a), 1), round(r, 2)) for t, a, r in so.open_choices],
         "wrong_confidence": bool(wrong),
-        "cluster_updates": [(t, st, n, c) for t, st, n, c in so.cluster_log],
+        "open_choices": [(int(t), round(math.degrees(a), 1), round(r, 2)) for t, a, r in so.open_choices],
+        "phase_log": so.loc.phase_log,
         "max_clusters": max([n for _, _, n, _ in so.cluster_log], default=0),
-        "guess_count_per_resample": [c for _, c in so.loc.kld_resamples_counts[-5:]],
-        "update_s_mean": float(np.mean(rig.timed)) if rig.timed else None,
-        "update_s_max": float(np.max(rig.timed)) if rig.timed else None,
+        "search": None if so.search is None else {k: v for k, v in so.search.items() if k != "picks"},
+        "timing": phase_timing(rig.timed),
     }
     if so.state == "stopped" and so.guess_snapshot is not None:
-        out = Path(ARGS.out) / f"guesses_{level}_{index:02d}.npz"
+        out = Path(ARGS.out) / f"guesses_{fix}_{level}_{index:02d}.npz"
         np.savez(out.with_suffix(".tmp.npz"), particles=so.guess_snapshot[0], weights=so.guess_snapshot[1])
         Path(out.with_suffix(".tmp.npz")).replace(out)
         row["guesses_file"] = out.name
@@ -165,17 +189,17 @@ def run_random(sim, maps, base_z, index, start, seeds, level):
 
 def clear_radius_report(model):
     radius, detail = home_sweep_radius_m(model)
-    return {"sweep_radius_m": round(radius, 4), "clear_radius_m": round(radius + float(robot_specs.SELF_ORIENTATION_SPECS["clear_circle_margin_m"]), 4),
+    return {"sweep_radius_m": round(radius, 4), "clear_radius_m": round(radius + float(SO_BASE["clear_circle_margin_m"]), 4),
             **detail}
 
 
-def run_kidnap(sim, maps, base_z, start, seeds):
+def run_kidnap(sim, maps, base_z, start, seeds, fix):
     """Track along an A2-shaped drive after a handover; at 1 m, teleport 1 m sideways and 45 degrees (the odometry does not see it).
     Count the scans until lost-again fires, then start self-orientation again from where the robot stopped."""
-    rig = Rig(sim, maps, base_z, start, seeds, level="realistic")
+    rig = Rig(sim, maps, base_z, start, seeds, level="realistic", so_specs=specs_for(fix))
     while rig.t < MAX_TICKS and rig.so.state not in ("confident", "stopped"):
         rig.step()
-    out = {"handover_state": rig.so.state, "handover_reason": rig.so.reason}
+    out = {"fix": fix, "handover_state": rig.so.state, "handover_reason": rig.so.reason}
     if rig.so.state != "confident":
         out["note"] = "no handover from the start pose, so no kidnap test"
         return out
@@ -190,7 +214,6 @@ def run_kidnap(sim, maps, base_z, start, seeds):
     rig.so.start_tracking()
     lost_at = None
     scans_after = 0
-    false_lost_before = False
     for i, (tx, ty, th) in enumerate(plan):
         if i < k0:
             true = (tx, ty, th)
@@ -218,16 +241,8 @@ def run_kidnap(sim, maps, base_z, start, seeds):
     # start again where the robot stands (the odometry starts a new reference: the teleport is not motion)
     from src.self_orientation import SelfOrientation as SO2
     rig.sensor.reset(rig.x, rig.y, rig.h)
-    rig.so = SO2(rig.lidar, maps, sim.model, seed=seeds[2] + 1000)
-    original = rig.so.loc.maybe_update
-
-    def timed_update():
-        t0 = time.perf_counter()
-        record = original()
-        if record is not None:
-            rig.timed.append(time.perf_counter() - t0)
-        return record
-    rig.so.loc.maybe_update = timed_update
+    rig.so = SO2(rig.lidar, maps, sim.model, seed=seeds[2] + 1000, so_specs=specs_for(fix))
+    rig._wrap_timing(rig.so)
     t_restart = rig.t
     while rig.t < t_restart + MAX_TICKS and rig.so.state not in ("confident", "stopped"):
         rig.step()
@@ -241,33 +256,60 @@ def run_kidnap(sim, maps, base_z, start, seeds):
     return out
 
 
-def run_blocked(sim_box, maps, base_z, start, seeds):
-    """A test-only box inside the clear circle: the check must refuse to turn."""
-    rig = Rig(sim_box, maps, base_z, start, seeds, level="realistic")
-    while rig.t < 200 and rig.so.state not in ("confident", "stopped", "turn", "face", "drive"):
-        rig.step()
-    return {"status": rig.so.status, "reason": rig.so.reason, "turn_commands": rig.turn_commands,
-            "clear_nearest_m": None if rig.so.clear_nearest_m is None else round(rig.so.clear_nearest_m, 3),
-            "clear_radius_m": round(rig.so.clear_radius_m, 3), "refused": rig.so.state == "stopped" and rig.so.reason == "no clear circle to turn in"
-            and rig.turn_commands == 0}
+def run_blocked(sim_box, maps, base_z, start, seeds, fix):
+    """A test-only box in the clear circle: the robot creeps forward (no turn) until the circle is clear, or stops with
+    "no clear space to turn" when forward is blocked. Reports which."""
+    rig = Rig(sim_box, maps, base_z, start, seeds, level="realistic", so_specs=specs_for(fix))
+    while rig.t < MAX_TICKS and rig.so.state not in ("confident", "stopped") and rig.turn_commands < 50:
+        rig.step()     # runs until stopped, or until the turn has really begun (50 turn ticks, 0.17 s of 15 degrees per second)
+    so = rig.so
+    return {"fix": fix, "status": so.status, "reason": so.reason, "turn_commands": rig.turn_commands,
+            "creep_m": round(so.creep_done_m, 3),
+            "creep_first_nearest_m": None if so.creep_first_nearest_m is None else round(so.creep_first_nearest_m, 3),
+            "clear_radius_m": round(so.clear_radius_m, 3),
+            "refused": so.state == "stopped" and so.reason == "no clear space to turn" and rig.turn_commands == 0,
+            "turned_after_creep": rig.turn_commands > 0}
 
 
-def make_box_scene(start):
-    """A copy of the scene with one test-only box 0.40 m to the left of the start pose (90 degrees from its heading), inside the clear circle
-    (the scene file is not changed). Not ahead: the lidar mount is 0.347 m ahead of the base origin and drops returns nearer than 0.15 m, so a box
-    ahead within 0.50 m of the origin is never seen; behind, the robot's own chassis blocks the rays. Sideways the box is seen as range returns.
-    The box is 1.0 m tall, so it crosses the scan plane."""
+def make_box_scene(start, place):
+    """A copy of the scene with one test-only box (1.0 m tall, so it crosses the scan plane), 0.40 m from the base origin: "ahead" (along the
+    heading) or "left" (90 degrees from it). The scene file is not changed; the copy is removed after the run."""
     scene_path = ROOT / "models" / "scenes" / "chemistry_lab_beaker_hotplate.xml"
     text = scene_path.read_text()
     x, y, h = start
-    side = h + math.pi / 2
-    bx, by = x + 0.40 * math.cos(side), y + 0.40 * math.sin(side)
+    angle = h if place == "ahead" else h + math.pi / 2
+    bx, by = x + 0.40 * math.cos(angle), y + 0.40 * math.sin(angle)
     body = (f'<body name="self_orientation_test_box" pos="{bx:.4f} {by:.4f} 0.5">'
             f'<geom name="self_orientation_test_box_geom" type="box" size="0.05 0.05 0.5" rgba="1 0 0 1"/></body>')
     assert text.count("</worldbody>") == 1
     copy = ROOT / "models" / "scenes" / "_self_orientation_test_box.xml"
     copy.write_text(text.replace("</worldbody>", body + "\n  </worldbody>"))
     return copy
+
+
+def summarise(rows):
+    """Successes (confident, under 10 cm and 5 degrees, within 3 tries), false confidence, median time to confidence, creep and endings."""
+    successes = [r for r in rows if r["success"]]
+    times = [r["time_to_confidence_s"] for r in successes]
+    endings = {}
+    for r in rows:
+        key = "confident" if r["confident"] else (r["reason"] or "none")
+        endings[key] = endings.get(key, 0) + 1
+    real = [r for r in rows if r["level"] == "realistic"]
+    return {"runs": len(rows), "successes": len(successes), "realistic_successes": sum(r["success"] for r in real),
+            "realistic_runs": len(real), "false_confidence": sum(bool(r["wrong_confidence"]) for r in rows),
+            "median_time_to_confidence_s": round(float(np.median(times)), 2) if times else None,
+            "endings": endings, "runs_that_crept": sum(1 for r in rows if r["creep_m"] > 0),
+            "refused_at_start": sum(1 for r in rows if not r["clear_at_start"])}
+
+
+def choose_better(summaries):
+    """The fix with the most successes; ties go to the lower median time to confidence (none counts as slowest)."""
+    def key(fix):
+        s = summaries[fix]
+        med = s["median_time_to_confidence_s"]
+        return (-s["successes"], med if med is not None else math.inf)
+    return sorted(FIXES, key=key)[0]
 
 
 def main():
@@ -277,7 +319,6 @@ def main():
     ap.add_argument("--starts", type=int, default=20)
     ap.add_argument("--skip-kidnap", action="store_true")
     ap.add_argument("--skip-timing", action="store_true")
-    ap.add_argument("--json", default=None)
     ARGS = ap.parse_args()
     out = Path(ARGS.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -286,57 +327,63 @@ def main():
     maps, source, _ = load_or_build_localization_map(sim.model, sim.data)
     base_z = base_rest_height(sim.model)
     radius = clear_radius_report(sim.model)
+    clear_radius = radius["clear_radius_m"]
     print(f"map source {source}; home sweep radius {radius['sweep_radius_m']} m (limit geom {radius['limit_geom']}); "
-          f"clear circle {radius['clear_radius_m']} m; geoms {radius['geoms_by_shape']}", flush=True)
+          f"clear circle {clear_radius} m; base half length {round(base_half_length_m(sim.model), 4)} m; geoms {radius['geoms_by_shape']}", flush=True)
     starts = sample_starts(maps, ARGS.starts, START_SEED)
-    report = {"map_source": source, "radius": radius, "starts": [list(s) for s in starts], "random": [], "levels": [], "kidnap": None,
-              "blocked": None, "timing": None}
-    for k, start in enumerate(starts):
-        seeds = (7000 + k, 8000 + k, 9000 + k)
-        row = run_random(sim, maps, base_z, k, start, seeds, "realistic")
-        report["random"].append(row)
-        print(f"random {k:02d}: confident {row['confident']} tries {row['tries']} time {row['time_to_confidence_s']} s "
-              f"turn {row['true_turn_deg']} deg; pos {row['pos_err_cm']} cm head {row['head_err_deg']} deg; clear {row['clear_passed']} "
-              f"({row['status']}{' / ' + row['reason'] if row['reason'] else ''}); wrong {row['wrong_confidence']}; max clusters {row['max_clusters']}", flush=True)
-    for level in ("none", "harsh"):
-        for k in range(min(5, len(starts))):
-            seeds = (7100 + k, 8100 + k, 9100 + k)
-            row = run_random(sim, maps, base_z, k, starts[k], seeds, level)
-            report["levels"].append(row)
-            print(f"{level:6s} {k:02d}: confident {row['confident']} tries {row['tries']} time {row['time_to_confidence_s']} s "
-                  f"turn {row['true_turn_deg']} deg; pos {row['pos_err_cm']} cm head {row['head_err_deg']} deg; clear {row['clear_passed']}; "
-                  f"wrong {row['wrong_confidence']}", flush=True)
+    report = {"map_source": source, "radius": radius, "base_half_length_m": round(base_half_length_m(sim.model), 4), "fixes": list(FIXES),
+              "starts": [list(s) for s in starts], "rows": [], "summary": {}, "better_fix": None, "kidnap": None, "blocked": None,
+              "timing": None}
+    for fix in FIXES:
+        for k, start in enumerate(starts):
+            row = run_random(sim, maps, base_z, k, start, (7000 + k, 8000 + k, 9000 + k), "realistic", fix, clear_radius)
+            report["rows"].append(row)
+            print(f"{fix:21s} realistic {k:02d}: success {row['success']} tries {row['tries']} time {row['time_to_confidence_s']} s "
+                  f"creep {row['creep_m']} m; pos {row['pos_err_cm']} cm head {row['head_err_deg']} deg; end {row['reason'] or 'confident'}; "
+                  f"wrong {row['wrong_confidence']}; phases {row['phase_log']}", flush=True)
+        for level in ("none", "harsh"):
+            for k in range(min(5, len(starts))):
+                row = run_random(sim, maps, base_z, k, starts[k], (7100 + k, 8100 + k, 9100 + k), level, fix, clear_radius)
+                report["rows"].append(row)
+                print(f"{fix:21s} {level:6s} {k:02d}: success {row['success']} tries {row['tries']} time {row['time_to_confidence_s']} s "
+                      f"creep {row['creep_m']} m; pos {row['pos_err_cm']} cm head {row['head_err_deg']} deg; end {row['reason'] or 'confident'}; "
+                      f"wrong {row['wrong_confidence']}", flush=True)
+    for fix in FIXES:
+        report["summary"][fix] = summarise([r for r in report["rows"] if r["fix"] == fix])
+    better = choose_better(report["summary"])
+    report["better_fix"] = better
+    print("summary:", json.dumps(report["summary"], indent=1), flush=True)
+    print("better fix (fewest failures, then time):", better, flush=True)
     if not ARGS.skip_kidnap:
         kidnap_start = None
-        for k, start in enumerate(starts):
-            if report["random"][k]["clear_passed"]:
-                kidnap_start = (k, start)
+        for k in range(len(starts)):
+            row = next(r for r in report["rows"] if r["fix"] == better and r["level"] == "realistic" and r["index"] == k)
+            if row["success"]:
+                kidnap_start = (k, starts[k])
                 break
         if kidnap_start is None:
-            report["kidnap"] = {"note": "no random start passed the clear-circle check"}
+            report["kidnap"] = {"fix": better, "note": "no realistic start succeeded with the better fix, so no kidnap test"}
         else:
-            report["kidnap"] = run_kidnap(sim, maps, base_z, kidnap_start[1], (6100, 6200, 6300))
+            report["kidnap"] = run_kidnap(sim, maps, base_z, kidnap_start[1], (6100, 6200, 6300), better)
             report["kidnap"]["start_index"] = kidnap_start[0]
             print("kidnap:", {k: v for k, v in report["kidnap"].items() if k != "note"}, flush=True)
-    copy = None
-    try:
-        box_start = starts[0]
-        copy = make_box_scene(box_start)
-        sim_box = lt.load_task(cfg={**TASK_CFG, "scene": str(copy.relative_to(ROOT))})
-        report["blocked"] = run_blocked(sim_box, maps, base_z, box_start, (5100, 5200, 5300))
-        print("blocked:", report["blocked"], flush=True)
-    finally:
-        if copy is not None:
+    report["blocked"] = {}
+    for place in ("ahead", "left"):
+        copy = make_box_scene(starts[0], place)
+        try:
+            sim_box = lt.load_task(cfg={**TASK_CFG, "scene": str(copy.relative_to(ROOT))})
+            report["blocked"][place] = run_blocked(sim_box, maps, base_z, starts[0], (5100, 5200, 5300), better)
+            print(f"blocked ({place}):", report["blocked"][place], flush=True)
+        finally:
             copy.unlink(missing_ok=True)
     if not ARGS.skip_timing:
         timing = {}
         for n in (5000, 500):
-            specs = {**robot_specs.SELF_ORIENTATION_SPECS, "start_guess_count": n, "kld_min_guesses": n, "kld_max_guesses": n}
+            specs = {**specs_for(better), "start_guess_count": n, "kld_min_guesses": n, "kld_max_guesses": n}
             rig = Rig(sim, maps, base_z, starts[1], (5200, 5300, 5400), level="realistic", so_specs=specs)
             while rig.t < MAX_TICKS and rig.so.state not in ("confident", "stopped"):
                 rig.step()
-            timing[str(n)] = {"updates": len(rig.timed), "mean_ms": round(1000 * float(np.mean(rig.timed)), 2) if rig.timed else None,
-                              "max_ms": round(1000 * float(np.max(rig.timed)), 2) if rig.timed else None, "state": rig.so.state}
+            timing[str(n)] = {"fix": better, "phase_timing": phase_timing(rig.timed), "state": rig.so.state}
             print(f"timing {n} guesses: {timing[str(n)]}", flush=True)
         report["timing"] = timing
     report["time_s"] = round(time.time() - t0, 1)

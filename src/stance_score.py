@@ -22,12 +22,14 @@ Score v2 (David 2026-12-09, decision row M519). Hard rules rule a stance out; th
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
-from src.task_config import GRASP_MAP_CFG, STANCE_SCORE_CFG as C
+from src.task_config import GRASP_MAP_CFG, STANCE_REQUIREMENTS, STANCE_SCORE_CFG as C
 
 N_SEG_SAMPLES = 65            # points along each segment for the distance test (about 5 mm spacing on a 0.3 m arm segment)
 N_RAY_SAMPLES = 48            # points along each camera ray that are tested against the occluders
@@ -416,6 +418,59 @@ def camera_terms(stance, arm, scene, sigma=C["sigma_m"], n=C["camera_rays"]):
     return max(shares.values()), shares
 
 
+VIEW_MODEL_PATH = Path(__file__).resolve().parents[1] / "data" / "stance_score" / "view_model.json"   # written by experiments/stance_view_model.py
+_VIEW_CACHE = {}
+
+
+def load_view_model(path=VIEW_MODEL_PATH):
+    """The eagle camera's constants (fovy, resolution, near depth, the camera's rotation at heading 0), from experiments/stance_view_model.py (cached)."""
+    key = str(path)
+    if key not in _VIEW_CACHE:
+        d = json.loads(Path(path).read_text())
+        _VIEW_CACHE[key] = {"fovy_deg": float(d["fovy_deg"]), "resolution": [float(v) for v in d["resolution"]],
+                            "near_depth_m": float(d["near_depth_m"]), "R_zero_heading": np.asarray(d["R_zero_heading"], float)}
+    return _VIEW_CACHE[key]
+
+
+def view_margins_analytic(stance, arm, points, vm=None):
+    """The pipeline's view margin (src/eagle_view.view_margins) for world points, computed from the analytic camera pose: the camera is at camera_world(stance)
+    and its axes are Rz(heading) @ R_zero_heading. Returns (N,) margins: the fraction of the image to the nearest edge (-1 closer than near_depth)."""
+    vm = load_view_model() if vm is None else vm
+    pos = camera_world(stance, arm)
+    c, s = math.cos(stance.heading), math.sin(stance.heading)
+    Rz = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    R = Rz @ vm["R_zero_heading"]
+    P = np.asarray(points, float).reshape(-1, 3)
+    pc = (P - pos) @ R
+    depth = -pc[:, 2]
+    W, H = vm["resolution"]
+    th = math.tan(math.radians(vm["fovy_deg"]) / 2)
+    safe = np.maximum(depth, 1e-6)
+    u = pc[:, 0] / safe / (th * W / H)
+    v = pc[:, 1] / safe / th
+    return np.where(depth < vm["near_depth_m"], -1.0, np.minimum((1 - np.abs(u)) / 2, (1 - np.abs(v)) / 2))
+
+
+def object_corners(scene):
+    """The 8 corners of each object's box (beaker, then hotplate): the points the view rule checks (M530, David's answer)."""
+    out = []
+    for box in (scene.beaker, scene.hotplate):
+        c = np.asarray(box.centre, float)
+        h = np.asarray(box.half, float)
+        out += [c + h * np.array([sx, sy, sz]) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+    return np.array(out)
+
+
+def view_terms(scene, arm, stance, vm=None):
+    """Hard rule (M530): both objects' corners inside the eagle image with the framing margin of the full check (view_min_margin, 10 % of the image).
+    Returns (smallest margin, fail reason or None)."""
+    mg = view_margins_analytic(stance, arm, object_corners(scene), vm)
+    worst = float(mg.min())
+    if worst < STANCE_REQUIREMENTS["view_min_margin"]:
+        return worst, f"view: an object corner is {100 * worst:.1f} % from the image edge (min {100 * STANCE_REQUIREMENTS['view_min_margin']:.0f} %)"
+    return worst, None
+
+
 def to_world(stance, arm, base_point):
     """A base-frame point (at pedestal 0) in the world, at this stance: the torso and the arms rise with the pedestal."""
     p = np.asarray(base_point, float)
@@ -505,13 +560,13 @@ def voxel_terms(points, shoulder_w, stance, maps, k, sigma=C["voxel_sigma_m"]):
 
 
 def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_margin_m"], sigma=C["sigma_m"], corr=None, approach_required=True,
-                 reach_maps=None, overext_frac=None):
+                 reach_maps=None, overext_frac=None, view_model=None):
     """All the terms of one stance under score v2 (M519). Returns a dict: total (camera + load; None if a hard fail), fails (the hard fails, as reasons),
     terms (camera and load are the costs; the others are hard-rule values or diagnostics), pedestal, approach_angle_deg, approach_place_deg.
     corr: the world's corridors (world_corridors(scene)), computed once per world by the caller; computed here if None. reach_maps: bin -> VoxelMap
     (the voxel rule); None skips the voxel rule. overext_frac: the over-extension limit (default: overext_frac in the config)."""
     fails = []
-    terms = {"overext": None, "elbow": None, "approach": None, "voxel": None, "load": None, "camera": None}
+    terms = {"overext": None, "elbow": None, "approach": None, "voxel": None, "load": None, "camera": None, "view": None}
     S = shoulder_world(stance, arm)
     # the approach direction for the pre-grasp and retreat: from the base toward the beaker (M489)
     d = _horizontal_dir((stance.x, stance.y), scene.beaker.centre[:2])
@@ -557,6 +612,11 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_marg
     if terms_cam > C["camera_max_hidden"]:
         fails.append(f"camera: {100 * terms_cam:.0f}% of the outline hidden (max {100 * C['camera_max_hidden']:.0f}%)")
 
+    vmin, fv = view_terms(scene, arm, stance, view_model)   # hard, M530: both objects inside the eagle image with the full check's margin
+    terms["view"] = vmin
+    if fv:
+        fails.append(fv)
+
     rr = base_room(stance, arm, list(scene.others), base_margin_m, path_in_ok)   # hard: the bench top is above the base; the legs are in the path-in check
     if rr:
         fails.append(rr)
@@ -582,13 +642,13 @@ def best_pedestal(scene, arm, x, y, heading, path_in_ok=None, base_margin_m=C["b
     """Pedestal is not a term (M499): try the 2 cm grid over the range; keep the feasible stance with the lowest total."""
     best = None
     for ped in np.arange(ped_range[0], ped_range[1] + 1e-9, C["pedestal_step_m"]):
-        r = score_stance(scene, arm, Stance(x, y, heading, float(ped)), path_in_ok, base_margin_m)
+        r = score_stance(scene, arm, Stance(x, y, heading, float(ped)), path_in_ok, base_margin_m, view_model=view_model)
         if r["total"] is not None and (best is None or r["total"] < best["total"]):
             best = r
     return best if best is not None else {"total": None, "fails": ["no pedestal height feasible"], "pedestal": None}
 
 
-def search(scene, arm, base_spots, headings, ped_range=(0.0, 0.418), keep=None, path_in_ok=None, base_margin_m=C["base_margin_m"]):
+def search(scene, arm, base_spots, headings, ped_range=(0.0, 0.418), keep=None, path_in_ok=None, base_margin_m=C["base_margin_m"], view_model=None):
     """Full search (M500): base spots (x, y) x headings (radians) x the pedestal grid. Pre-filter (v2): the stances within the hard reach rules, ordered
     by their largest target distance (the nearest to the shoulder first); the full score on the best `keep` (default 300). Returns the feasible results
     sorted by total, best first (dicts from score_stance, with x, y, heading)."""
@@ -607,14 +667,14 @@ def search(scene, arm, base_spots, headings, ped_range=(0.0, 0.418), keep=None, 
     cheap.sort(key=lambda t: t[0])
     out = []
     for _c, st in cheap[:keep]:
-        r = score_stance(scene, arm, st, path_in_ok, base_margin_m)
+        r = score_stance(scene, arm, st, path_in_ok, base_margin_m, view_model=view_model)
         if r["total"] is not None:
             out.append({**r, "x": st.x, "y": st.y, "heading": st.heading, "pedestal": st.pedestal})
     out.sort(key=lambda r: r["total"])
     return out
 
 
-def rescore_neighbourhood(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_margin_m"]):
+def rescore_neighbourhood(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_margin_m"], view_model=None):
     """Re-score the stance and its neighbours (M500, while driving): +-10 cm in x and y, +-10 degrees heading, +-4 cm height."""
     best = None
     for dx in (-C["rescore_pos_m"], 0.0, C["rescore_pos_m"]):
@@ -623,7 +683,7 @@ def rescore_neighbourhood(scene, arm, stance, path_in_ok=None, base_margin_m=C["
                 for dz in (-C["rescore_height_m"], 0.0, C["rescore_height_m"]):
                     st = Stance(stance.x + dx, stance.y + dy, stance.heading + math.radians(dh),
                                 max(0.0, min(0.418, stance.pedestal + dz)))
-                    r = score_stance(scene, arm, st, path_in_ok, base_margin_m)
+                    r = score_stance(scene, arm, st, path_in_ok, base_margin_m, view_model=view_model)
                     if r["total"] is not None and (best is None or r["total"] < best["total"]):
                         best = {**r, "x": st.x, "y": st.y, "heading": st.heading, "pedestal": st.pedestal}
     return best

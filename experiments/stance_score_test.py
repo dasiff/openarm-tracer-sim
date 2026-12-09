@@ -16,6 +16,7 @@ from src import stance_score as S  # noqa: E402
 from src.task_config import STANCE_SCORE_CFG as C  # noqa: E402
 
 RESULTS = []
+ROOT_DATA = Path(__file__).resolve().parents[1] / "data" / "stance_score"
 
 
 def check(name, ok, detail=""):
@@ -188,13 +189,21 @@ def test_reach_is_soft_and_voxel_and_corridor():
     check("corridor: a shelf 5 cm above the grasp blocks the lift (sideways/upward needs hand + sigma + margin)", not corr2["pick_clear"].any())
 
 
+def test_view_model():
+    """A horizontal test camera (looks along +x, +y is left in the image's x direction, +z up), same image size and field of view as the eagle camera."""
+    cols = [np.array([0.0, -1.0, 0.0]), np.array([0.0, 0.0, 1.0]), np.array([-1.0, 0.0, 0.0])]
+    return {"fovy_deg": 67.67, "resolution": [640.0, 360.0], "near_depth_m": 0.05, "R_zero_heading": np.column_stack(cols)}
+
+
 def test_score_and_search():
     scene, arm = scene_and_arm()
     far = S.score_stance(scene, arm, S.Stance(-2.0, 0.0, 0.0, 0.1))
     check("score: a stance far from the objects is a hard fail", far["total"] is None and any("reach" in f for f in far["fails"]),
           "; ".join(far["fails"])[:120])
     spots = [(x, y) for x in np.arange(0.35, 0.501, 0.05) for y in np.arange(-0.4, 0.01, 0.05)]     # the beaker is at x = 0.8 (within the arm's reach band)
-    res = S.search(scene, arm, spots, [math.radians(h) for h in (-20, -10, 0, 10, 20)], keep=60)
+    # the hand-made scene sits at the camera's height, so the real eagle camera (tilted 50 deg down, M530) would see none of it: this check uses a horizontal test camera
+    spots = [(x, y) for x in np.arange(0.2, 0.351, 0.025) for y in np.arange(-0.35, -0.199, 0.025)]     # where the test camera sees the objects (checked 2026-12-09)
+    res = S.search(scene, arm, spots, [math.radians(h) for h in (-20, -10, 0, 10)], ped_range=(0.0, 0.1), keep=10000, view_model=test_view_model())
     check("search: returns feasible stances on a simple scene", len(res) > 0, f"{len(res)} feasible")
     if res:
         t = res[0]["terms"]
@@ -252,6 +261,33 @@ def test_max_reach_and_approach_switch():
           and off["terms"]["approach"] == 0.0, f"fails {off['fails']} term {off['terms']['approach']}")
 
 
+def test_view_rule():
+    """M530 (David 2026-12-09): the eagle view is a HARD rule: both objects' corners inside the image with view_min_margin (10 %) at the stance's pose.
+    Analytic checks on the projection, the facing-away case through score_stance, and the recorded check against the MuJoCo projection."""
+    import json
+    from src.task_config import STANCE_REQUIREMENTS
+    scene, arm = scene_and_arm()
+    vm = S.load_view_model()
+    st = S.Stance(0.0, 0.2, 0.7, 0.1)
+    pos = S.camera_world(st, arm)
+    c, s_ = math.cos(st.heading), math.sin(st.heading)
+    R = np.array([[c, -s_, 0.0], [s_, c, 0.0], [0.0, 0.0, 1.0]]) @ vm["R_zero_heading"]
+    mg = S.view_margins_analytic(st, arm, [pos - R[:, 2] * 1.0, pos + R[:, 2] * 1.0], vm)
+    check("view: a point on the camera axis (1 m ahead) is at the image centre (margin 0.5)", abs(mg[0] - 0.5) < 1e-9, f"{mg[0]:.6f}")
+    check("view: a point behind the camera has margin -1", abs(mg[1] + 1.0) < 1e-12, f"{mg[1]:.3f}")
+    # facing away: the camera looks at +y, the objects are at y 0.7 and the base at y 1.2, so they are behind it
+    away = S.Stance(0.0, 1.2, math.pi / 2, 0.1)
+    worst, fv = S.view_terms(scene, arm, away, vm)
+    check("view: facing away from the objects is a hard fail", fv is not None and fv.startswith("view:") and worst < STANCE_REQUIREMENTS["view_min_margin"], f"{worst:.3f}")
+    r = S.score_stance(scene, arm, away, path_in_ok=True, approach_required=False)
+    check("view: score_stance lists the view fail and gives no total", any(f.startswith("view:") for f in r["fails"]) and r["total"] is None,
+          str([f for f in r["fails"] if f.startswith("view")]))
+    check("view: the view term is reported in terms", r["terms"]["view"] is not None and abs(r["terms"]["view"] - worst) < 1e-9)
+    rec = json.loads((ROOT_DATA / "view_model.json").read_text())["validation"]
+    check("view: the analytic margins match the pipeline's projection (recorded check: max diff < 0.01, pass/fail agree 100 %)",
+          rec["max_abs_margin_diff"] < 0.01 and rec["pass_fail_agree_share"] == 1.0, f"max {rec['max_abs_margin_diff']:.4f}, agree {rec['pass_fail_agree_share']}")
+
+
 def main():
     test_reach()
     test_max_reach_and_approach_switch()
@@ -269,6 +305,7 @@ def main():
     test_base_room()
     test_approach_corridors()
     test_score_and_search()
+    test_view_rule()
     n_ok = sum(ok for _, ok in RESULTS)
     print(f"{n_ok} of {len(RESULTS)} checks pass")
     failed = [n for n, ok in RESULTS if not ok]

@@ -647,7 +647,7 @@ class SelfOrientation:
         pose = (est["x_m"], est["y_m"], est["heading_rad"])
         cshare = cluster_share(self.loc.particles, self.loc.weights, pose,
                                float(self.so["cluster_position_m"]), float(self.so["cluster_heading_deg"]))
-        fshare, _ = good_fit_share(self.maps, self.lidar, pose, self._latest_scan(), float(self.so["good_fit_range_m"]))
+        fshare, _ = good_fit_share(self.maps, self.lidar, self.loc.scan_pose(), self._latest_scan(), float(self.so["good_fit_range_m"]))   # the scan's own pose (NAV-10)
         self.fit_log.append((round(self.time_s, 3), round(cshare, 4), round(fshare, 4)))
         cluster_ok = cshare >= float(self.so["cluster_share"])
         fit_ok = fshare >= float(self.so["good_fit_share"])

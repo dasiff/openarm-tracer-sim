@@ -264,9 +264,26 @@ class ParticleLocalizer:
         if self.anchor_pose is None or self.odometry_now is None:
             est = self.estimate()
             return est["x_m"], est["y_m"], est["heading_rad"]
+        return self._carried_to(self.odometry_now)
+
+    def scan_pose(self):
+        """The pose at the tick of the newest scan (navigation stage 6 fix, NAV-10): the last update's estimate carried forward by the
+        odometry motion from the anchor to the scan's own odometry pose. The particles are only valid at the last update, so a scan taken
+        after it must be scored at this pose, not at the particle mean (a 1.4 deg heading lag in a 15 deg/s turn fails the good-fit test).
+
+        Returns:
+            tuple: (x, y, heading) in metres and radians.
+        """
+        if self.anchor_pose is None or self.scan_odometry is None:
+            est = self.estimate()
+            return est["x_m"], est["y_m"], est["heading_rad"]
+        return self._carried_to(self.scan_odometry)
+
+    def _carried_to(self, odometry_pose):
+        """The anchor estimate carried to an odometry pose (the motion since the anchor, in the anchor's robot frame)."""
         ax, ay, ah = self.anchor_pose
         ox, oy, oh = self.anchor_odometry
-        nx, ny, nh = self.odometry_now
+        nx, ny, nh = odometry_pose
         dx, dy = nx - ox, ny - oy
         c, s = math.cos(oh), math.sin(oh)
         rx = c * dx + s * dy                     # the motion since the anchor, in the anchor's robot frame

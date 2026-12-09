@@ -23,22 +23,26 @@ def check(name, ok, detail=""):
     print(("PASS" if ok else "FAIL"), name, detail)
 
 
-FLOOR = 0.3   # the old score floor level, used only to place the test distances (the score is no longer a hard fail; M511)
-
-
 def test_reach():
-    check("reach: centre scores 1 (cost 0)", abs(S.reach_score(C["reach_centre_m"]) - 1.0) < 1e-12)
-    floor_d_out = C["reach_centre_m"] + C["reach_sigma_out_m"] * math.sqrt(-2 * math.log(FLOOR))
-    check("reach: beyond the centre the score hits the floor at sigma_out", abs(S.reach_score(floor_d_out) - FLOOR) < 1e-9)
-    floor_d_in = C["reach_centre_m"] - C["reach_sigma_in_m"] * math.sqrt(-2 * math.log(FLOOR))
-    check("reach: inside the centre the score hits the floor at sigma_in", abs(S.reach_score(floor_d_in) - FLOOR) < 1e-9)
-    # each side uses its own width (the widths are equal after M502, so a "narrower" check would not test the asymmetry)
-    out_ok = abs(S.reach_score(C["reach_centre_m"] + 0.1) - math.exp(-0.5 * (0.1 / C["reach_sigma_out_m"]) ** 2)) < 1e-12
-    in_ok = abs(S.reach_score(C["reach_centre_m"] - 0.1) - math.exp(-0.5 * (0.1 / C["reach_sigma_in_m"]) ** 2)) < 1e-12
-    check("reach: each side uses its own sigma (outside sigma_out, inside sigma_in)", out_ok and in_ok)
+    """v2 reach (M515, M517): no smooth score; hard max reach and hard over-extension on every target, no cost."""
+    check("reach v2: the smooth reach score is gone from the module", not hasattr(S, "reach_score"))
     sh = np.zeros(3)
-    scores, costs, fail = S.reach_terms(sh, [("far", np.array([0.9, 0.0, 0.0]))], None)
-    check("reach: a target far away is a hard fail", fail is not None and "far" in fail, fail or "")
+    R = C["arm_max_reach_m"]
+    X = C["overext_frac"]
+    dists, fail = S.reach_terms(sh, [("far", np.array([0.9, 0.0, 0.0]))])
+    check("reach v2: a target beyond the max reach is a hard fail (max reach)", fail is not None and fail.startswith("reach:") and "far" in fail, fail or "")
+    check("reach v2: the distances are returned from the shoulder", abs(dists[0] - 0.9) < 1e-12)
+    d_in = np.array([X * R - 0.01, 0.0, 0.0])
+    _d, f_in = S.reach_terms(sh, [("grasp", d_in)])
+    check("over-extension: a target 1 cm inside X x max reach has no fail", f_in is None, str(f_in))
+    d_out = np.array([X * R + 0.01, 0.0, 0.0])
+    _d, f_out = S.reach_terms(sh, [("grasp", d_out)])
+    check("over-extension: a target 1 cm beyond X x max reach is a hard fail", f_out is not None and f_out.startswith("overext:") and "grasp" in f_out, str(f_out))
+    _d, f_lo = S.reach_terms(sh, [("grasp", np.array([0.5 * R, 0.0, 0.0]))], frac=0.5)
+    check("over-extension: the limit is the argument when given (frac 0.5 fails at 0.5 max reach + 1 mm)",
+          S.reach_terms(sh, [("grasp", np.array([0.5 * R + 0.001, 0.0, 0.0]))], frac=0.5)[1] is not None and f_lo is None)
+    _d, f_place = S.reach_terms(sh, [("pre_grasp", np.array([0.1, 0.0, 0.0])), ("set_down", np.array([X * R + 0.02, 0.0, 0.0]))])
+    check("over-extension applies to every target (the place target fails too)", f_place is not None and "set_down" in f_place, str(f_place))
 
 
 def test_elbow_circle():
@@ -68,17 +72,9 @@ def test_clearance_cost():
     check("cost: hard fail (None) below the margin", S.clearance_cost(0.005, m, full) is None)
 
 
-def test_continuity():
-    n = 12
-    a = np.zeros(n, bool); a[0] = True
-    b_touch = np.zeros(n, bool); b_touch[1] = True
-    b_far = np.zeros(n, bool); b_far[6] = True
-    b_wrap = np.zeros(n, bool); b_wrap[11] = True
-    same = a.copy()
-    check("continuity: overlapping stretches cost 0", S.continuity_cost([a, same]) == 0.0)
-    check("continuity: touching stretches (one step apart) cost 0", S.continuity_cost([a, b_touch]) == 0.0)
-    check("continuity: touching across the wrap (11 and 0) cost 0", S.continuity_cost([a, b_wrap]) == 0.0)
-    check("continuity: disjoint stretches cost +1", S.continuity_cost([a, b_far]) == 1.0)
+def test_removed_terms():
+    """v2 (M519): the continuity term and the elbow and corridor clearance costs are not part of the score; the total is camera + load."""
+    check("v2: the continuity term is removed from the module", not hasattr(S, "continuity_cost"))
 
 
 def test_middle_of_largest_range():
@@ -153,10 +149,6 @@ def test_approach_corridors():
 
 
 def test_reach_is_soft_and_voxel_and_corridor():
-    # M511: a low reach score is a cost, not a fail (only the measured max reach is a hard limit)
-    sh = np.zeros(3)
-    scores, costs, fail = S.reach_terms(sh, [("mid", np.array([0.6, 0.0, 0.0]))], None)
-    check("reach soft: a target at 0.6 m scores below 0.3 but is not a hard fail", fail is None and scores[0] < FLOOR and costs[0] > 0, f"score {scores[0]:.3f}")
     # M513: approach bin of a motion direction (the torso forward axis is the base x axis, so it turns with the heading)
     check("voxel bin: motion along +x at heading 0 is bin 0", S.approach_bin((1.0, 0.0), 0.0) == 0)
     check("voxel bin: motion along +y at heading 0 is bin 3 (90 degrees)", S.approach_bin((0.0, 1.0), 0.0) == 3)
@@ -206,22 +198,33 @@ def test_score_and_search():
     check("search: returns feasible stances on a simple scene", len(res) > 0, f"{len(res)} feasible")
     if res:
         t = res[0]["terms"]
-        check("search: best result has every term finite",
-              all(t[k] is not None and math.isfinite(t[k]) for k in ("reach", "elbow", "continuity", "approach", "load", "camera")))
+        check("search: best result has the cost terms finite and total = camera + load (M519)",
+              all(t[k] is not None and math.isfinite(t[k]) for k in ("overext", "load", "camera"))
+              and abs(res[0]["total"] - (t["camera"] + t["load"])) < 1e-12)
         check("search: results are sorted by total", all(res[i]["total"] <= res[i + 1]["total"] for i in range(len(res) - 1)))
     nb = S.rescore_neighbourhood(scene, arm, S.Stance(0.0, -0.2, 0.0, 0.1))
     check("rescore: the neighbourhood returns a best stance or none", nb is None or nb["total"] is not None)
+
+
+def test_v2_overextension_in_score():
+    scene, arm = scene_and_arm()
+    st = S.Stance(0.35, -0.1, 0.0, 0.1)
+    all_out = S.score_stance(scene, arm, st, path_in_ok=True, overext_frac=0.0)
+    check("v2 score: over-extension limit 0 rules out every stance (the limit applies to the stance's targets)",
+          all_out["total"] is None and any(f.startswith("overext:") for f in all_out["fails"]), "; ".join(all_out["fails"])[:160])
+    none_out = S.score_stance(scene, arm, st, path_in_ok=True, overext_frac=1.0)
+    check("v2 score: over-extension limit 1 (the max reach) adds no over-extension fail", not any(f.startswith("overext:") for f in none_out["fails"]))
 
 
 def test_max_reach_and_approach_switch():
     # the measured maximum reach is a hard fail (2026-12-09, David); the approach rule can be switched off for the analysis only
     sh = np.zeros(3)
     beyond = np.array([C["arm_max_reach_m"] + 0.02, 0.0, 0.0])
-    _s, _c, fail = S.reach_terms(sh, [("tool", beyond)], None)
+    _d, fail = S.reach_terms(sh, [("tool", beyond)])
     check("max reach: a target beyond arm_max_reach_m is a hard fail", fail is not None and "measured max reach" in fail, fail or "")
     within = np.array([C["arm_max_reach_m"] - 0.02, 0.0, 0.0])
-    _s, _c, fail2 = S.reach_terms(sh, [("tool", within)], None)
-    check("max reach: a target inside arm_max_reach_m has no max-reach fail", fail2 is None or "max reach" not in fail2, str(fail2))
+    _d, fail2 = S.reach_terms(sh, [("tool", within)])
+    check("max reach: a target inside arm_max_reach_m has no max-reach fail (an over-extension fail may still apply)", fail2 is None or not fail2.startswith("reach:"), str(fail2))
     scene, arm = scene_and_arm()
     wall = S.Box("ring", (0.8, 0.0, 1.12), (0.25, 0.25, 0.1))           # no clear pick angle (as in test_approach_corridors)
     scene3 = S.Scene(beaker=scene.beaker, hotplate=scene.hotplate, bench=scene.bench, others=(wall,))
@@ -237,11 +240,12 @@ def test_max_reach_and_approach_switch():
 def main():
     test_reach()
     test_max_reach_and_approach_switch()
+    test_v2_overextension_in_score()
     test_reach_is_soft_and_voxel_and_corridor()
     test_elbow_circle()
     test_capsule_clearance()
     test_clearance_cost()
-    test_continuity()
+    test_removed_terms()
     test_middle_of_largest_range()
     test_load()
     test_ray_blocking()

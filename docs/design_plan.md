@@ -1137,3 +1137,11 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - Top choice: (i) all pick terms 22 of 31 layouts (71%) against random 91%; (ii) camera + voxel + base room 31 of 31 (100%) against random 91%. The score does not clearly beat random picking on this set.
 - POSITION failures (107): best separator is distance fraction of max reach (AUC 0.733; 0.847 for grasp only); 89 of 107 sit at 0.9 to 1.1 of max reach.
 
+
+### 19.20 Score v2 and extended maps (2026-12-09; report docs/reports/20261209_1625_stance_score_v2.md; supersedes 19.19 where they differ)
+- Hard rules: base room, approach corridor (pick and place, hand half-width = palm radius 0.08422 m, M518), elbow (pick and place), voxel 2 cm (pick and place, M516), max reach 0.663 m (M515), over-extension X (M517, value NOT decided).
+- Costs with equal weights: camera and load. Smooth reach score, continuity and the clearance costs are out of the total (M519).
+- Extended maps data/reach_map_ext (M520): built, no new reachable voxel; not a voxel-for-voxel match with the November maps (code and model changed since; data/reach_map does not reproduce with the current code).
+- X study: no value in {85, 90, 95} % leaves no grid scene without a stance under the decided voxel rule. Cause: the place targets at 'above', 'set_down', 'release_retreat' have no reachable voxel in the level-grasp maps (M516 finding). Open for David.
+- D rerun on set C (pick targets, X = 95 % provisional): the over-extension ratio does not separate good from bad (AUC 0.21 on new stances); camera 0.91; voxel 0.84. Start condition (hard rules reject < 25 % of good): 23.0 % at X = 95 %, 41.5 % at 90 %.
+- Optimizer: NOT started. Spec not found in the workspace; needs David's definition and the decisions above.

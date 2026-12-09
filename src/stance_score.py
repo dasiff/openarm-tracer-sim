@@ -7,15 +7,17 @@ Nothing calls it from the pipeline yet (section 19: NOT WIRED INTO THE ROBOT).
 Frames: world (metres, z up). A stance is the base's (x, y), its heading (radians, base x axis in the world) and the pedestal height.
 ArmModel offsets are in the base frame at pedestal 0 and are rotated by the heading.
 
-Terms (each one a cost, 0 when perfect; hard fails rule the stance out):
-  reach     asymmetric Gaussian per target, cost 1/score - 1 (soft); hard fail only beyond arm_max_reach_m (M507)
-  elbow     per target, the best of 12 elbow positions; clearance cost shape; hard fail below the margin
-  continuity  +1 when consecutive targets of one move have elbow stretches that neither overlap nor touch
-  approach  per world (object positions only): the middle of the largest clear range of approach angles; hard fail if none
-  load      held weight x horizontal shoulder-to-hand distance at the place targets / (planning mass x lever)
-  camera    fraction of 20 outline rays per object blocked by the resting arms, the torso, the neck and other objects; hard fail above max
-  base room hard: footprint clears the obstacles by the margin, and the path in is clear (given by the caller)
-  voxel     hard: every reach-map voxel within voxel_sigma_m of each target is reachable in the target's approach bin (M513; needs reach_maps)
+Score v2 (David 2026-12-09, decision row M519). Hard rules rule a stance out; the costs of the stances that pass are added with equal weights:
+  HARD  base room     footprint clears the obstacles by the margin, and the path in is clear (given by the caller)
+  HARD  approach      corridor clear for the pick and for the place (world_corridors; the hand half-width is the palm radius, M518)
+  HARD  elbow         per target, one of the 12 elbow positions clears the obstacles by the margin
+  HARD  voxel         every reach-map voxel within voxel_sigma_m (2 cm) of each pick and place target is reachable in its approach bin (M516; needs reach_maps)
+  HARD  max reach     every target within arm_max_reach_m (0.663 m, M515)
+  HARD  over-extension every target within overext_frac (X) of arm_max_reach_m (M517); no cost term for it
+  COST  camera        fraction of 20 outline rays per object blocked by the resting arms, the torso, the neck and other objects (no hard limit in v2)
+  COST  load          held weight x horizontal shoulder-to-hand distance at the place targets / (planning mass x lever)
+  total = camera + load. Diagnostic only (not in the total): the largest target distance as a share of max reach, the elbow clearance cost, the corridor clearance cost.
+  Removed in v2: the smooth reach score (M511 soft cost), the continuity term, the elbow and corridor clearance costs as costs.
 """
 
 from __future__ import annotations
@@ -169,12 +171,6 @@ def clearance_cost(clearance, margin, full):
     return (full - clearance) / (full - margin)
 
 
-def reach_score(distance, centre=C["reach_centre_m"], s_in=C["reach_sigma_in_m"], s_out=C["reach_sigma_out_m"]):
-    """The asymmetric Gaussian reach score (1 at the centre; M490)."""
-    s = s_in if distance < centre else s_out
-    return math.exp(-0.5 * ((distance - centre) / s) ** 2)
-
-
 def _rect_distance(c1, h1, c2, h2):
     d = np.maximum(np.abs(np.asarray(c1) - np.asarray(c2)) - (np.asarray(h1) + np.asarray(h2)), 0.0)
     return float(np.linalg.norm(d))
@@ -232,18 +228,20 @@ def _horizontal_dir(stance_xy, target_xy):
 
 # ---------- the terms ----------
 
-def reach_terms(shoulder, points, arm):
-    """Per-target reach scores and costs. The only hard reach limit is the measured maximum reach (M507); the score is a soft cost (M511, David 2026-12-09:
-    the 0.3 score floor is removed)."""
-    scores, costs, fail = [], [], None
+def reach_terms(shoulder, points, frac=None):
+    """Per-target distances from the shoulder, and the two hard reach rules of score v2 (no cost term; M515, M517): the max reach (arm_max_reach_m), and the
+    over-extension limit (frac x max reach; frac defaults to overext_frac). Returns (distances, first failing reason or None)."""
+    X = C["overext_frac"] if frac is None else frac
+    limit = C["arm_max_reach_m"]
+    dists, fail = [], None
     for name, pt in points:
         dist = float(np.linalg.norm(np.asarray(pt) - shoulder))
-        sc = reach_score(dist)
-        if dist > C["arm_max_reach_m"] and fail is None:
-            fail = f"reach: {name} is {dist:.3f} m from the shoulder, beyond the measured max reach {C['arm_max_reach_m']} m"
-        scores.append(sc)
-        costs.append(1.0 / sc - 1.0 if sc > 0 else math.inf)
-    return scores, costs, fail
+        dists.append(dist)
+        if fail is None and dist > limit:
+            fail = f"reach: {name} is {dist:.3f} m from the shoulder, beyond the measured max reach {limit} m"
+        elif fail is None and dist > X * limit:
+            fail = f"overext: {name} is {dist:.3f} m from the shoulder, beyond {100 * X:.0f} % of the max reach ({X * limit:.3f} m)"
+    return dists, fail
 
 
 def elbow_terms(shoulder, points, arm, obstacles, margin=C["arm_world_margin_m"], full=C["clearance_full_cost_m"]):
@@ -267,25 +265,6 @@ def elbow_terms(shoulder, points, arm, obstacles, margin=C["arm_world_margin_m"]
         cost += c
         masks.append(clr >= margin)
     return cost, masks, None
-
-
-def continuity_cost(masks):
-    """+1 for each consecutive pair of targets whose clear elbow stretches neither overlap nor touch (M492)."""
-    n = len(masks[0]) if masks else 0
-    fires = 0
-    for a, b in zip(masks[:-1], masks[1:]):
-        ok = False
-        for i in np.flatnonzero(a):
-            for j in np.flatnonzero(b):
-                k = abs(int(i) - int(j))
-                if min(k, n - k) <= 1:
-                    ok = True
-                    break
-            if ok:
-                break
-        if not ok:
-            fires += 1
-    return float(fires)
 
 
 def world_corridors(scene, margin=C["arm_world_margin_m"], sigma=C["sigma_m"], hand=C["hand_half_width_m"],
@@ -509,12 +488,13 @@ def voxel_terms(points, shoulder_w, stance, maps, k, sigma=C["voxel_sigma_m"]):
 
 
 def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_margin_m"], sigma=C["sigma_m"], corr=None, approach_required=True,
-                 reach_maps=None):
-    """All the terms of one stance (M498). Returns a dict: total (None if a hard fail), fails (list of reasons), terms (dict),
-    pedestal (the stance's), approach_angle_deg (the chosen approach, or None). corr: the world's corridors (world_corridors(scene)),
-    computed once per world by the caller; computed here if None."""
+                 reach_maps=None, overext_frac=None):
+    """All the terms of one stance under score v2 (M519). Returns a dict: total (camera + load; None if a hard fail), fails (the hard fails, as reasons),
+    terms (camera and load are the costs; the others are hard-rule values or diagnostics), pedestal, approach_angle_deg, approach_place_deg.
+    corr: the world's corridors (world_corridors(scene)), computed once per world by the caller; computed here if None. reach_maps: bin -> VoxelMap
+    (the voxel rule); None skips the voxel rule. overext_frac: the over-extension limit (default: overext_frac in the config)."""
     fails = []
-    terms = {"reach": None, "elbow": None, "continuity": None, "approach": None, "load": None, "camera": None}
+    terms = {"overext": None, "elbow": None, "approach": None, "voxel": None, "load": None, "camera": None}
     S = shoulder_world(stance, arm)
     # the approach direction for the pre-grasp and retreat: from the base toward the beaker (M489)
     d = _horizontal_dir((stance.x, stance.y), scene.beaker.centre[:2])
@@ -522,13 +502,13 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_marg
     pick_pts, place_pts = pts["pick"], pts["place"]
     all_pts = pick_pts + place_pts
 
-    scores, reach_costs, f = reach_terms(S, all_pts, arm)
+    dists, f = reach_terms(S, all_pts, overext_frac)              # hard: max reach and over-extension (M515, M517)
     if f:
         fails.append(f)
-    terms["reach"] = float(sum(reach_costs)) if math.isfinite(sum(reach_costs)) else None
+    terms["overext"] = float(max(dists) / C["arm_max_reach_m"]) if dists else None
 
     obstacles = [scene.bench, *scene.others]
-    elbow_cost, _mp, f1 = elbow_terms(S, pick_pts, arm, obstacles)
+    elbow_cost, _mp, f1 = elbow_terms(S, pick_pts, arm, obstacles)   # hard: elbow clearance (the cost is diagnostic only)
     elbow_cost2, _mq, f2 = elbow_terms(S, place_pts, arm, obstacles)
     if f1:
         fails.append(f1)
@@ -536,9 +516,8 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_marg
         fails.append(f2)
     if not (f1 or f2):
         terms["elbow"] = float(elbow_cost + elbow_cost2)
-        terms["continuity"] = continuity_cost(_mp) + continuity_cost(_mq)
 
-    corr = world_corridors(scene) if corr is None else corr
+    corr = world_corridors(scene) if corr is None else corr          # hard: the approach corridors (pick and place)
     angle_idx = {"pick": corr["pick_choice"], "place": corr["place_choice"]}
     approach_clr = {}
     for move in ("pick", "place"):
@@ -553,20 +532,17 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_marg
     elif not approach_required:
         terms["approach"] = 0.0
 
-    terms["load"] = load_cost(S, place_pts)
+    terms["load"] = load_cost(S, place_pts)                          # cost
 
-    terms_cam, shares = camera_terms(stance, arm, scene, sigma=sigma)
+    terms_cam, shares = camera_terms(stance, arm, scene, sigma=sigma)   # cost (no hard limit in v2)
     terms["camera"] = float(terms_cam)
     terms["camera_shares"] = shares
-    if terms_cam > C["camera_max_hidden"]:
-        fails.append(f"camera: {100 * terms_cam:.0f}% of the outline hidden (max {100 * C['camera_max_hidden']:.0f}%)")
 
-    rr = base_room(stance, arm, list(scene.others), base_margin_m, path_in_ok)   # the bench top is above the base; the legs are in the path-in check
+    rr = base_room(stance, arm, list(scene.others), base_margin_m, path_in_ok)   # hard: the bench top is above the base; the legs are in the path-in check
     if rr:
         fails.append(rr)
 
-    terms["voxel"] = None
-    if reach_maps is not None:                              # M513: the approach bin of each move (reach_maps: bin -> VoxelMap, all bins). The
+    if reach_maps is not None:                              # hard, M516: the approach bin of each move (reach_maps: bin -> VoxelMap, all bins). The
         # approach is the robot-side direction d that the pre-grasp and the retreat use (move_targets). The corridor's own angle is NOT used: it gave
         # 22 of 639 labelled good stances passing on the pick targets, against 522 with d (experiments/stance_score_followup2.py, bin_choice).
         kp = kq = approach_bin(d, stance.heading)
@@ -579,7 +555,7 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_marg
 
     total = None
     if not fails:
-        total = (terms["reach"] + terms["elbow"] + terms["continuity"] + terms["approach"] + terms["load"] + terms["camera"])
+        total = terms["camera"] + terms["load"]                 # M519: equal weights, the two costs
     return {"total": total, "fails": fails, "terms": terms, "pedestal": stance.pedestal,
             "approach_angle_deg": None if angle_idx["pick"] is None else float(corr["angles"][angle_idx["pick"]]),
             "approach_place_deg": None if angle_idx["place"] is None else float(corr["angles"][angle_idx["place"]])}
@@ -596,8 +572,9 @@ def best_pedestal(scene, arm, x, y, heading, path_in_ok=None, base_margin_m=C["b
 
 
 def search(scene, arm, base_spots, headings, ped_range=(0.0, 0.418), keep=None, path_in_ok=None, base_margin_m=C["base_margin_m"]):
-    """Full search (M500): base spots (x, y) x headings (radians) x the pedestal grid. Cheapest first by reach; the other terms on the best
-    `keep` (default 300). Returns the feasible results sorted by total, best first (dicts from score_stance, with x, y, heading)."""
+    """Full search (M500): base spots (x, y) x headings (radians) x the pedestal grid. Pre-filter (v2): the stances within the hard reach rules, ordered
+    by their largest target distance (the nearest to the shoulder first); the full score on the best `keep` (default 300). Returns the feasible results
+    sorted by total, best first (dicts from score_stance, with x, y, heading)."""
     keep = C["search_keep_best"] if keep is None else keep
     cheap = []
     for (x, y) in base_spots:
@@ -607,9 +584,9 @@ def search(scene, arm, base_spots, headings, ped_range=(0.0, 0.418), keep=None, 
                 S = shoulder_world(st, arm)
                 d = _horizontal_dir((x, y), scene.beaker.centre[:2])
                 pts = move_targets(scene, d)
-                sc, costs, f = reach_terms(S, pts["pick"] + pts["place"], arm)
+                dists, f = reach_terms(S, pts["pick"] + pts["place"])
                 if f is None:
-                    cheap.append((sum(costs), st))
+                    cheap.append((max(dists), st))
     cheap.sort(key=lambda t: t[0])
     out = []
     for _c, st in cheap[:keep]:

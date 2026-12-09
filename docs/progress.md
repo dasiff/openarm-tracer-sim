@@ -1238,3 +1238,6 @@ CAP 1 GB for the optimizer (light numpy job, ~0.3 GB RSS; 4 GB reservation waite
 17:48 exact check restarted to run pick and place on every stance (calc failures: view margin, not body/home/placed; M530 candidate). log data/logs/optimizer/exact_20261209_174849.log
 18:03 exact check (pre view rule) stopped on David's instruction; log renamed VOID_pre_view_rule_*; no exact.json was written
 18:15 M531 view rule in score v2 (hard); view model extracted and validated (view_model.json); tests 62 of 62. NEXT: search rerun on 55 layouts, grid rescore, compare, exact check.
+18:15 search+grid rerun with view rule (M531): data/logs/optimizer/search_view_20261209_181540.log data/logs/optimizer/grid_view_20261209_181540.log (tmux optsearch2, CAP_GB=1)
+18:53 search rerun 1 crashed at layout_086 (SVD, one-elite cov NaN); fixed refit; full search rerun data/logs/optimizer/search_view2_20261209_185337.log (tmux optsearch2)
+19:35 search with view rule DONE (52 of 55 stances; grid comparison 30 of 31; 21 of 22 grid-empty layouts still have a stance). Exact check started: data/logs/optimizer/exact_view_20261209_193526.log (tmux optexact2, CAP_GB=4)

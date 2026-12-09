@@ -1103,3 +1103,10 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - The existing sampler's reach limit (task_config BENCH_STANCE_CFG sampler_r_max_m 0.6654 m) is larger than the measured arm reach (about 0.54 m). Not resolved here; the reach score uses 19.3.
 - The hand radius 0.04 m is a placeholder (no config value exists for the hand's half-width).
 - Shoulder-to-pedestal slope taken as 1 (measured by kinematics: a 0.10 m pedestal move raises the shoulder 0.10 m).
+
+### 19.16 Implementation notes (2026-12-09; src/stance_score.py)
+- Load (19.7): the worst of the three place targets is used.
+- Camera (19.9): the worst of the two objects (beaker, hotplate) is used for both the cost and the hard fail. The arm capsules move with the pedestal.
+- Forearm capsule (19.4): ends at the wrist, 0.10 m before the grasp point (the hand is not an arm capsule). Without this the forearm reads as touching the bench at the grasp height.
+- Approach (19.6): the corridors depend only on the object positions, so the approach term is the same for every stance by construction. It can only hard-fail a whole world (no clear angle); it cannot separate stances. Reported in the weight study.
+- Pre-grasp and retreat stand off toward the robot (on the base side of the object).

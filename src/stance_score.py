@@ -1,0 +1,516 @@
+"""Heuristic stance score for the left arm: one beaker picked and placed on one hotplate, one stance (design_plan.md section 19;
+decision rows M487 to M501). PROVISIONAL numbers (src/task_config.py STANCE_SCORE_CFG).
+
+Standalone: this module reads no simulator and no data file. The caller gives the object boxes, the arm model and the stance.
+Nothing calls it from the pipeline yet (section 19: NOT WIRED INTO THE ROBOT).
+
+Frames: world (metres, z up). A stance is the base's (x, y), its heading (radians, base x axis in the world) and the pedestal height.
+ArmModel offsets are in the base frame at pedestal 0 and are rotated by the heading.
+
+Terms (each one a cost, 0 when perfect; hard fails rule the stance out):
+  reach     asymmetric Gaussian per target, cost 1/score - 1, hard fail below reach_min_score
+  elbow     per target, the best of 12 elbow positions; clearance cost shape; hard fail below the margin
+  continuity  +1 when consecutive targets of one move have elbow stretches that neither overlap nor touch
+  approach  per world (object positions only): the middle of the largest clear range of approach angles; hard fail if none
+  load      held weight x horizontal shoulder-to-hand distance at the place targets / (planning mass x lever)
+  camera    fraction of 20 outline rays per object blocked by the resting arms, the torso, the neck and other objects; hard fail above max
+  base room hard: footprint clears the obstacles by the margin, and the path in is clear (given by the caller)
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from src.task_config import STANCE_SCORE_CFG as C
+
+N_SEG_SAMPLES = 65            # points along each segment for the distance test (about 5 mm spacing on a 0.3 m arm segment)
+N_RAY_SAMPLES = 48            # points along each camera ray that are tested against the occluders
+
+
+@dataclass(frozen=True)
+class Box:
+    """An axis-aligned box in the world: centre and half sizes (metres)."""
+    name: str
+    centre: tuple
+    half: tuple
+
+
+@dataclass(frozen=True)
+class ArmModel:
+    """The left arm and the camera, as offsets from the base (the caller measures them; this module measures nothing).
+
+    shoulder_base: shoulder position in the base frame at pedestal 0 (x, y, z).
+    upper_len, fore_len: shoulder to elbow, elbow to grasp point (metres).
+    arm_radius: the arm capsules' radius (metres).
+    rest_segments: resting-pose arm capsules in the base frame, as ((p0, p1, radius), ...) (the camera's occluders).
+    cam_base: the torso camera's optical centre in the base frame at pedestal 0 (x, y, z); it rises with the pedestal.
+    base_half: the base footprint's half sizes (x, y) in the base frame.
+    """
+    shoulder_base: tuple
+    upper_len: float
+    fore_len: float
+    arm_radius: float
+    rest_segments: tuple
+    cam_base: tuple
+    base_half: tuple
+    pedestal_slope: float = 1.0
+    hand_len: float = 0.10       # m: the wrist sits this far before the grasp point; the forearm capsule ends at the wrist, not the hand (measured by kinematics)
+
+
+@dataclass(frozen=True)
+class Stance:
+    x: float
+    y: float
+    heading: float          # radians
+    pedestal: float         # metres
+
+
+@dataclass(frozen=True)
+class Scene:
+    """The world the stance is scored in. beaker and hotplate are the manipulated objects; bench is the bench top (its front edge is
+    part of the box); others are any other obstacles. hand_half and the grasp fraction are from the pipeline's pick settings."""
+    beaker: Box
+    hotplate: Box
+    bench: Box
+    others: tuple = ()
+    grasp_frac: float = 0.525     # the grasp height as a fraction of the beaker's height (PICK_PLACE_CFG grasp_height_frac)
+    standoff_m: float = 0.08      # the pre-grasp standoff (metres, horizontal)
+    lift_m: float = 0.10          # the lift and above heights (ABOVE_M)
+    held_kg: float = None         # the held weight; None uses the planning value
+
+
+# ---------- geometry ----------
+
+def _unit(v):
+    n = float(np.linalg.norm(v))
+    return v / n if n > 0 else v
+
+
+def box_distance(points, box):
+    """Distance from each point (N, 3) to the box (0 inside)."""
+    c = np.asarray(box.centre, float)
+    h = np.asarray(box.half, float)
+    d = np.abs(np.atleast_2d(points) - c) - h
+    return np.linalg.norm(np.maximum(d, 0.0), axis=1)
+
+
+def segment_box_distance(p0, p1, box, n=N_SEG_SAMPLES):
+    """The smallest distance from the segment p0-p1 to the box (metres, sampled along the segment)."""
+    t = np.linspace(0.0, 1.0, n)[:, None]
+    pts = np.asarray(p0, float) + t * (np.asarray(p1, float) - np.asarray(p0, float))
+    return float(box_distance(pts, box).min())
+
+
+def capsule_clearance(p0, p1, radius, boxes):
+    """The clearance from a capsule to the nearest box (metres; negative means touching or inside by the sampling)."""
+    if not boxes:
+        return math.inf
+    return min(segment_box_distance(p0, p1, b) for b in boxes) - radius
+
+
+def elbow_circle(shoulder, hand, upper, fore, n=12):
+    """The n elbow positions around the circle fixed by shoulder and hand (metres, (n, 3)); None when the hand is out of reach."""
+    s = np.asarray(shoulder, float)
+    h = np.asarray(hand, float)
+    axis = h - s
+    d = float(np.linalg.norm(axis))
+    if d > upper + fore or d < abs(upper - fore) or d == 0.0:
+        return None
+    u = axis / d
+    a = (upper * upper - fore * fore + d * d) / (2.0 * d)       # distance from the shoulder along the axis to the circle's plane
+    r = math.sqrt(max(upper * upper - a * a, 0.0))
+    ref = np.array([0.0, 0.0, 1.0]) if abs(u[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+    e1 = _unit(np.cross(u, ref))
+    e2 = np.cross(u, e1)
+    centre = s + a * u
+    ang = np.linspace(0.0, 2.0 * math.pi, n, endpoint=False)
+    return centre + r * (np.cos(ang)[:, None] * e1 + np.sin(ang)[:, None] * e2)
+
+
+def clearance_cost(clearance, margin, full):
+    """The clearance cost shape (M497): 0 at or above full, linear to 1 at the margin; None below the margin (hard fail)."""
+    if clearance < margin:
+        return None
+    if clearance >= full:
+        return 0.0
+    return (full - clearance) / (full - margin)
+
+
+def reach_score(distance, centre=C["reach_centre_m"], s_in=C["reach_sigma_in_m"], s_out=C["reach_sigma_out_m"]):
+    """The asymmetric Gaussian reach score (1 at the centre; M490)."""
+    s = s_in if distance < centre else s_out
+    return math.exp(-0.5 * ((distance - centre) / s) ** 2)
+
+
+def _rect_distance(c1, h1, c2, h2):
+    d = np.maximum(np.abs(np.asarray(c1) - np.asarray(c2)) - (np.asarray(h1) + np.asarray(h2)), 0.0)
+    return float(np.linalg.norm(d))
+
+
+# ---------- placement ----------
+
+def base_pose(stance):
+    """The base's rotation (2x2) and origin in the world."""
+    c, s = math.cos(stance.heading), math.sin(stance.heading)
+    return np.array([[c, -s], [s, c]]), np.array([stance.x, stance.y])
+
+
+def to_world_xy(stance, offset_xy):
+    R, o = base_pose(stance)
+    return o + R @ np.asarray(offset_xy, float)
+
+
+def shoulder_world(stance, arm):
+    sb = np.asarray(arm.shoulder_base, float)
+    xy = to_world_xy(stance, sb[:2])
+    return np.array([xy[0], xy[1], stance.pedestal * arm.pedestal_slope + sb[2]])
+
+
+def camera_world(stance, arm):
+    cb = np.asarray(arm.cam_base, float)
+    xy = to_world_xy(stance, cb[:2])
+    return np.array([xy[0], xy[1], stance.pedestal * arm.pedestal_slope + cb[2]])
+
+
+# ---------- targets (M489) ----------
+
+def move_targets(scene, approach_dir_xy):
+    """The hand points of the two moves (world). approach_dir_xy: unit horizontal direction from the object toward the base (the
+    pre-grasp and retreat stand off along it). Returns {"pick": [...], "place": [...]} with (name, point) pairs."""
+    b, p = scene.beaker, scene.hotplate
+    bot = b.centre[2] - b.half[2]
+    grasp = np.array([b.centre[0], b.centre[1], bot + scene.grasp_frac * 2 * b.half[2]])
+    d = np.asarray(approach_dir_xy, float)
+    pre = grasp - np.array([d[0], d[1], 0.0]) * scene.standoff_m          # on the robot's side of the beaker (d points from the base to it)
+    lift = grasp + np.array([0.0, 0.0, scene.lift_m])
+    plate_top = p.centre[2] + p.half[2]
+    # the beaker stands on the plate: its grasp point sits at the same fraction of its height as in the pick
+    setdown = np.array([p.centre[0], p.centre[1], plate_top + scene.grasp_frac * 2 * b.half[2]])
+    above = setdown + np.array([0.0, 0.0, scene.lift_m])
+    retreat = setdown - np.array([d[0], d[1], 0.0]) * scene.standoff_m + np.array([0.0, 0.0, scene.lift_m])   # back toward the robot, and up
+    return {"pick": [("pre_grasp", pre), ("grasp", grasp), ("lift", lift)],
+            "place": [("above", above), ("set_down", setdown), ("release_retreat", retreat)]}
+
+
+def _horizontal_dir(stance_xy, target_xy):
+    v = np.asarray(target_xy, float) - np.asarray(stance_xy, float)
+    return _unit(v) if np.linalg.norm(v) > 0 else np.array([1.0, 0.0])
+
+
+# ---------- the terms ----------
+
+def reach_terms(shoulder, points, arm):
+    """Per-target reach scores and costs; the hard fail is the lowest score below the floor."""
+    scores, costs, fail = [], [], None
+    for name, pt in points:
+        dist = float(np.linalg.norm(np.asarray(pt) - shoulder))
+        sc = reach_score(dist)
+        scores.append(sc)
+        costs.append(1.0 / sc - 1.0 if sc > 0 else math.inf)
+        if sc < C["reach_min_score"] and fail is None:
+            fail = f"reach: {name} scores {sc:.2f} (floor {C['reach_min_score']})"
+    return scores, costs, fail
+
+
+def elbow_terms(shoulder, points, arm, obstacles, margin=C["arm_world_margin_m"], full=C["clearance_full_cost_m"]):
+    """For each target: the best of the 12 elbow positions (clearance cost, the clear mask of the 12). Returns (cost_sum, masks, fail)."""
+    cost, masks = 0.0, []
+    for name, pt in points:
+        E = elbow_circle(shoulder, pt, arm.upper_len, arm.fore_len)
+        if E is None:
+            return None, None, f"elbow: {name} out of reach"
+        pt = np.asarray(pt, float)
+        clr = []
+        for e in E:
+            wrist = pt - arm.hand_len * _unit(pt - e)           # the forearm capsule ends at the wrist; the hand is not an arm capsule
+            clr.append(min(capsule_clearance(shoulder, e, arm.arm_radius, obstacles),
+                           capsule_clearance(e, wrist, arm.arm_radius, obstacles)))
+        clr = np.array(clr)
+        best = float(clr.max())
+        c = clearance_cost(best, margin, full)
+        if c is None:
+            return None, None, f"elbow: {name} best clearance {1000 * best:.1f} mm (margin {1000 * margin:.0f} mm)"
+        cost += c
+        masks.append(clr >= margin)
+    return cost, masks, None
+
+
+def continuity_cost(masks):
+    """+1 for each consecutive pair of targets whose clear elbow stretches neither overlap nor touch (M492)."""
+    n = len(masks[0]) if masks else 0
+    fires = 0
+    for a, b in zip(masks[:-1], masks[1:]):
+        ok = False
+        for i in np.flatnonzero(a):
+            for j in np.flatnonzero(b):
+                k = abs(int(i) - int(j))
+                if min(k, n - k) <= 1:
+                    ok = True
+                    break
+            if ok:
+                break
+        if not ok:
+            fires += 1
+    return float(fires)
+
+
+def world_corridors(scene, margin=C["arm_world_margin_m"], sigma=C["sigma_m"], hand=C["hand_half_width_m"],
+                    step=C["approach_step_deg"]):
+    """The approach corridors for the pick and the place (M493). Depends only on object positions, so it is computed once per world.
+
+    Returns: dict with "angles" (deg), "pick_clear" (bool per angle), "place_clear", "pick_clearance", "place_clearance" (metres
+    beyond the hand's widened radius), "pick_choice", "place_choice" (index of the middle of the largest clear range, or None).
+    """
+    angles = np.arange(0.0, 360.0, step)
+    b, p = scene.beaker, scene.hotplate
+    obstacles = [scene.bench, *scene.others]
+    d_pick = max(b.half[0], b.half[1]) + scene.standoff_m
+    d_place = d_pick
+    plate_top = p.centre[2] + p.half[2]
+    out = {"angles": angles}
+    for move in ("pick", "place"):
+        clr = np.zeros(len(angles))
+        for k, a in enumerate(np.radians(angles)):
+            u = np.array([math.cos(a), math.sin(a)])
+            if move == "pick":
+                g = np.array([b.centre[0], b.centre[1], b.centre[2] - b.half[2] + scene.grasp_frac * 2 * b.half[2]])
+                appr = g + np.array([u[0] * d_pick, u[1] * d_pick, 0.0])
+                lift = g + np.array([0.0, 0.0, scene.lift_m])
+                segs = [(appr, g), (g, lift)]
+                obs = obstacles + [p]                         # the beaker is the object being picked; the hotplate is an obstacle
+            else:
+                st = np.array([p.centre[0], p.centre[1], plate_top + scene.grasp_frac * 2 * b.half[2]])
+                appr = st + np.array([u[0] * d_place, u[1] * d_place, scene.lift_m])
+                up = st + np.array([0.0, 0.0, scene.lift_m])
+                segs = [(appr, st), (st, up)]
+                obs = obstacles                               # the beaker is held and the hotplate is the target surface
+            c = min(min(segment_box_distance(s0, s1, bx) for bx in obs) for (s0, s1) in segs)
+            clr[k] = c - (hand + sigma)
+        out[f"{move}_clearance"] = clr
+        out[f"{move}_clear"] = clr >= margin
+        out[f"{move}_choice"] = _middle_of_largest_clear_range(out[f"{move}_clear"])
+    return out
+
+
+def _middle_of_largest_clear_range(clear):
+    """The index of the middle angle of the largest circular run of True values; None if there is none."""
+    n = len(clear)
+    if not clear.any():
+        return None
+    if clear.all():
+        return 0
+    start = int(np.flatnonzero(~clear)[0])               # start the scan just after a blocked angle
+    runs, cur = [], []
+    for k in range(1, n + 1):
+        i = (start + k) % n
+        if clear[i]:
+            cur.append(i)
+        else:
+            if cur:
+                runs.append(cur)
+            cur = []
+    best = max(runs, key=len)
+    return best[len(best) // 2]
+
+
+def load_cost(shoulder, place_points, held_kg=None):
+    """Held weight x horizontal shoulder-to-hand distance at the place targets; the worst of them, over the reference (M494)."""
+    m = C["planning_held_kg"] if held_kg is None else float(held_kg)
+    worst = 0.0
+    for _name, pt in place_points:
+        horiz = float(np.linalg.norm(np.asarray(pt)[:2] - np.asarray(shoulder)[:2]))
+        worst = max(worst, m * horiz)
+    return worst / (C["planning_held_kg"] * C["load_ref_lever_m"])
+
+
+def ray_blocked(origin, targets, segments, boxes):
+    """For each target point, True when the segment origin-target passes through a capsule or a box (sampled)."""
+    t = np.linspace(0.0, 1.0, N_RAY_SAMPLES)[None, :, None]
+    pts = origin + t * (targets[:, None, :] - origin)           # (R, S, 3)
+    flat = pts.reshape(-1, 3)
+    hit = np.zeros(len(flat), bool)
+    for (p0, p1, r) in segments:
+        p0 = np.asarray(p0, float)
+        ab = np.asarray(p1, float) - p0
+        ab2 = float(ab @ ab) or 1e-12
+        s = np.clip(((flat - p0) @ ab) / ab2, 0.0, 1.0)
+        closest = p0 + s[:, None] * ab
+        hit |= np.linalg.norm(flat - closest, axis=1) <= r
+    for bx in boxes:
+        hit |= box_distance(flat, bx) <= 0.0
+    return hit.reshape(len(targets), N_RAY_SAMPLES).any(axis=1)
+
+
+def outline_points(box, n, sigma):
+    """n points evenly around the box's footprint outline (grown by sigma), at the box's mid height."""
+    hx, hy = box.half[0] + sigma, box.half[1] + sigma
+    per = 2 * (2 * hx + 2 * hy)
+    ss = np.linspace(0.0, per, n, endpoint=False)
+    pts = []
+    for s in ss:
+        if s < 2 * hx:
+            pts.append((-hx + s, -hy))
+        elif s < 2 * hx + 2 * hy:
+            pts.append((hx, -hy + (s - 2 * hx)))
+        elif s < 4 * hx + 2 * hy:
+            pts.append((hx - (s - 2 * hx - 2 * hy), hy))
+        else:
+            pts.append((-hx, hy - (s - 4 * hx - 2 * hy)))
+    pts = np.array(pts)
+    return np.column_stack([box.centre[0] + pts[:, 0], box.centre[1] + pts[:, 1], np.full(n, box.centre[2])])
+
+
+def camera_terms(stance, arm, scene, sigma=C["sigma_m"], n=C["camera_rays"]):
+    """Per object, the hidden share of the outline rays; returns (worst share, per-object dict)."""
+    cam = camera_world(stance, arm)
+    segs = []
+    for (p0, p1, r) in arm.rest_segments:
+        segs.append((to_world(stance, arm, p0), to_world(stance, arm, p1), r))
+    torso_others = [scene.bench, *scene.others]
+    shares = {}
+    for obj in (scene.beaker, scene.hotplate):
+        occ_boxes = [bx for bx in torso_others]
+        if obj is scene.beaker:
+            occ_boxes = occ_boxes + [scene.hotplate]
+        else:
+            occ_boxes = occ_boxes + [scene.beaker]
+        pts = outline_points(obj, n, sigma)
+        hit = ray_blocked(cam, pts, segs, occ_boxes)
+        shares[obj.name] = float(hit.mean())
+    return max(shares.values()), shares
+
+
+def to_world(stance, arm, base_point):
+    """A base-frame point (at pedestal 0) in the world, at this stance: the torso and the arms rise with the pedestal."""
+    p = np.asarray(base_point, float)
+    xy = to_world_xy(stance, p[:2])
+    return np.array([xy[0], xy[1], p[2] + stance.pedestal * arm.pedestal_slope])
+
+
+def base_room(stance, arm, obstacles, margin, path_in_ok=None):
+    """Hard pass/fail (M495): the base clears the obstacles (in plan) by the margin; path_in_ok from the caller (the path-in check).
+    Conservative: the footprint is taken as the circle through its corners, so the heading does not matter."""
+    if path_in_ok is False:
+        return "base room: the straight path in is blocked"
+    radius = math.hypot(arm.base_half[0], arm.base_half[1])
+    xy_c = np.array([stance.x, stance.y])
+    for bx in obstacles:
+        d_centre = _rect_distance(xy_c, np.zeros(2), bx.centre[:2], bx.half[:2])
+        if d_centre - radius < margin:
+            return f"base room: footprint within {1000 * margin:.0f} mm of {bx.name}"
+    return None
+
+
+# ---------- the score ----------
+
+def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=0.03, sigma=C["sigma_m"]):
+    """All the terms of one stance (M498). Returns a dict: total (None if a hard fail), fails (list of reasons), terms (dict),
+    pedestal (the stance's), approach_angle_deg (the chosen approach, or None)."""
+    fails = []
+    terms = {"reach": None, "elbow": None, "continuity": None, "approach": None, "load": None, "camera": None}
+    S = shoulder_world(stance, arm)
+    # the approach direction for the pre-grasp and retreat: from the base toward the beaker (M489)
+    d = _horizontal_dir((stance.x, stance.y), scene.beaker.centre[:2])
+    pts = move_targets(scene, d)
+    pick_pts, place_pts = pts["pick"], pts["place"]
+    all_pts = pick_pts + place_pts
+
+    scores, reach_costs, f = reach_terms(S, all_pts, arm)
+    if f:
+        fails.append(f)
+    terms["reach"] = float(sum(reach_costs)) if math.isfinite(sum(reach_costs)) else None
+
+    obstacles = [scene.bench, *scene.others]
+    elbow_cost, _mp, f1 = elbow_terms(S, pick_pts, arm, obstacles)
+    elbow_cost2, _mq, f2 = elbow_terms(S, place_pts, arm, obstacles)
+    if f1:
+        fails.append(f1)
+    if f2:
+        fails.append(f2)
+    if not (f1 or f2):
+        terms["elbow"] = float(elbow_cost + elbow_cost2)
+        terms["continuity"] = continuity_cost(_mp) + continuity_cost(_mq)
+
+    corr = world_corridors(scene)
+    angle_idx = {"pick": corr["pick_choice"], "place": corr["place_choice"]}
+    approach_clr = {}
+    for move in ("pick", "place"):
+        if angle_idx[move] is None:
+            fails.append(f"approach: no clear {move} angle")
+        else:
+            c = clearance_cost(float(corr[f"{move}_clearance"][angle_idx[move]]), C["arm_world_margin_m"], C["clearance_full_cost_m"])
+            approach_clr[move] = c
+    if len(approach_clr) == 2:
+        terms["approach"] = float(approach_clr["pick"] + approach_clr["place"])
+
+    terms["load"] = load_cost(S, place_pts)
+
+    terms_cam, shares = camera_terms(stance, arm, scene, sigma=sigma)
+    terms["camera"] = float(terms_cam)
+    terms["camera_shares"] = shares
+    if terms_cam > C["camera_max_hidden"]:
+        fails.append(f"camera: {100 * terms_cam:.0f}% of the outline hidden (max {100 * C['camera_max_hidden']:.0f}%)")
+
+    rr = base_room(stance, arm, obstacles, base_margin_m, path_in_ok)
+    if rr:
+        fails.append(rr)
+
+    total = None
+    if not fails:
+        total = (terms["reach"] + terms["elbow"] + terms["continuity"] + terms["approach"] + terms["load"] + terms["camera"])
+    return {"total": total, "fails": fails, "terms": terms, "pedestal": stance.pedestal,
+            "approach_angle_deg": None if angle_idx["pick"] is None else float(corr["angles"][angle_idx["pick"]]),
+            "approach_place_deg": None if angle_idx["place"] is None else float(corr["angles"][angle_idx["place"]])}
+
+
+def best_pedestal(scene, arm, x, y, heading, path_in_ok=None, base_margin_m=0.03, ped_range=(0.0, 0.418)):
+    """Pedestal is not a term (M499): try the 2 cm grid over the range; keep the feasible stance with the lowest total."""
+    best = None
+    for ped in np.arange(ped_range[0], ped_range[1] + 1e-9, C["pedestal_step_m"]):
+        r = score_stance(scene, arm, Stance(x, y, heading, float(ped)), path_in_ok, base_margin_m)
+        if r["total"] is not None and (best is None or r["total"] < best["total"]):
+            best = r
+    return best if best is not None else {"total": None, "fails": ["no pedestal height feasible"], "pedestal": None}
+
+
+def search(scene, arm, base_spots, headings, ped_range=(0.0, 0.418), keep=None, path_in_ok=None, base_margin_m=0.03):
+    """Full search (M500): base spots (x, y) x headings (radians) x the pedestal grid. Cheapest first by reach; the other terms on the best
+    `keep` (default 300). Returns the feasible results sorted by total, best first (dicts from score_stance, with x, y, heading)."""
+    keep = C["search_keep_best"] if keep is None else keep
+    cheap = []
+    for (x, y) in base_spots:
+        for h in headings:
+            for ped in np.arange(ped_range[0], ped_range[1] + 1e-9, C["pedestal_step_m"]):
+                st = Stance(float(x), float(y), float(h), float(ped))
+                S = shoulder_world(st, arm)
+                d = _horizontal_dir((x, y), scene.beaker.centre[:2])
+                pts = move_targets(scene, d)
+                sc, costs, f = reach_terms(S, pts["pick"] + pts["place"], arm)
+                if f is None:
+                    cheap.append((sum(costs), st))
+    cheap.sort(key=lambda t: t[0])
+    out = []
+    for _c, st in cheap[:keep]:
+        r = score_stance(scene, arm, st, path_in_ok, base_margin_m)
+        if r["total"] is not None:
+            out.append({**r, "x": st.x, "y": st.y, "heading": st.heading, "pedestal": st.pedestal})
+    out.sort(key=lambda r: r["total"])
+    return out
+
+
+def rescore_neighbourhood(scene, arm, stance, path_in_ok=None, base_margin_m=0.03):
+    """Re-score the stance and its neighbours (M500, while driving): +-10 cm in x and y, +-10 degrees heading, +-4 cm height."""
+    best = None
+    for dx in (-C["rescore_pos_m"], 0.0, C["rescore_pos_m"]):
+        for dy in (-C["rescore_pos_m"], 0.0, C["rescore_pos_m"]):
+            for dh in (-C["rescore_heading_deg"], 0.0, C["rescore_heading_deg"]):
+                for dz in (-C["rescore_height_m"], 0.0, C["rescore_height_m"]):
+                    st = Stance(stance.x + dx, stance.y + dy, stance.heading + math.radians(dh),
+                                max(0.0, min(0.418, stance.pedestal + dz)))
+                    r = score_stance(scene, arm, st, path_in_ok, base_margin_m)
+                    if r["total"] is not None and (best is None or r["total"] < best["total"]):
+                        best = {**r, "x": st.x, "y": st.y, "heading": st.heading, "pedestal": st.pedestal}
+    return best

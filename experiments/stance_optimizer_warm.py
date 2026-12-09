@@ -63,7 +63,7 @@ def warm_update(arm, maps, lj, old, shift, seed):
             feas.sort(key=lambda z: z[0])
             E = np.array([z[1] for z in feas[:k_el]])
             mu = E.mean(axis=0)
-            cov = np.cov(E.T).reshape(4, 4) + np.diag([5e-4 ** 2, 5e-4 ** 2, math.radians(0.05) ** 2, 5e-4 ** 2])
+            cov = (np.cov(E.T).reshape(4, 4) if len(E) >= 2 else np.zeros((4, 4))) + np.diag([5e-4 ** 2, 5e-4 ** 2, math.radians(0.05) ** 2, 5e-4 ** 2])   # one elite: floor only (as stance_optimizer.py)
     seconds = time.perf_counter() - t0
     if not cands:
         return None, seconds, old_total

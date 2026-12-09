@@ -38,10 +38,12 @@ import stance_score_v2 as V2  # noqa: E402  (load_maps only)
 from src import stance_score as S  # noqa: E402
 from src.task_config import BENCH_STANCE_CFG as B  # noqa: E402
 from src.task_config import OPTIMIZER_CFG as O  # noqa: E402
+from src import scratch_state  # noqa: E402
 import stance_calc as SC  # noqa: E402  (M532: the calc hard rules; the grid environment, the layout's world model only)
 
 GRIDDIR = Path(os.path.expanduser("~/runs/camera_study/neck/grid"))
 OUTDIR = ROOT / "data" / "stance_optimizer"
+PARTIAL = OUTDIR / "search_m532_partial.jsonl"
 MAPS = ROOT / "data" / "reach_map_ext"
 PED_LO, PED_HI = (float(v) for v in B["pedestal_range"])
 EDGE_M = float(B["sampler_margin_m"])
@@ -216,13 +218,30 @@ def stage_search(arm, maps, limit):
     lays = left_layouts()[:limit] if limit else left_layouts()
     res = []
     t0 = time.perf_counter()
+    # partial results, one line per finished layout: a restart skips them (the seeds are fixed, so a rerun gives the same numbers). The M532 run was
+    # killed by the OOM killer once after 5 layouts (2026-12-09); the scratch cache is cleared per layout, as in stance_optimizer_exact.py.
+    done = {}
+    if PARTIAL.exists():
+        for line in PARTIAL.read_text().splitlines():
+            if line.strip():
+                rr = json.loads(line)
+                done[rr["layout"]] = rr
     for lj in lays:
         idx = int(lj["layout"].split("_")[-1])
+        if lj["layout"] in done:
+            res.append(done[lj["layout"]])
+            print(lj["layout"], "from the partial file", flush=True)
+            continue
         env = SC.build(lj)
         r = search(lj, arm, maps, seed=int(O["seed_base"]) + idx, calc=SC.calc_rules(env))
         del env
+        scratch_state._HEAD_SCRATCH.clear()
         gc.collect()
         res.append(r)
+        with open(PARTIAL, "a") as fh:
+            fh.write(json.dumps(r) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
         b = r["best"]
         print(f"{r['layout']} rounds {r['rounds']} evals {r['evaluations']} feasible {r['feasible_total']} "
               + (f"best {b['total']:.4f} at ({b['x']:.3f},{b['y']:.3f}) h {b['heading_deg']:.1f} q {b['pedestal']:.3f}" if b else "no stance")
@@ -230,6 +249,7 @@ def stage_search(arm, maps, limit):
     out = {"settings": O, "region": {"edge_margin_m": EDGE_M, "reach_max_m": RMAX, "pedestal_range": [PED_LO, PED_HI], "front_edge_y_m": 0.8},
            "scope": "beaker_left layouts (left arm), M529", "maps": str(MAPS), "scenes": res, "total_seconds": round(time.perf_counter() - t0, 1)}
     write_atomic(OUTDIR / "search.json", out)
+    PARTIAL.unlink(missing_ok=True)
     print("wrote", OUTDIR / "search.json", f"{out['total_seconds']} s", flush=True)
 
 

@@ -11,6 +11,8 @@
 cd "$(dirname "$0")/.."
 source .venv/bin/activate
 export MUJOCO_GL=egl
+# Math-library threads pinned to 1 (decision M534): results must not depend on the machine's CPU count. An explicit value in the caller's environment wins (used only for the thread test); experiments/env_record.py records what was in force.
+export OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1} OMP_NUM_THREADS=${OMP_NUM_THREADS:-1} MKL_NUM_THREADS=${MKL_NUM_THREADS:-1}
 LOG=$1; shift
 { echo "=== free -h before ($(date +%T))"; free -h; echo "=== command: $*"; } > "$LOG"
 CAP_GB=${CAP_GB:-5}                        # memory cap for this job, GB. Default 5 (David, 2026-12-08; was 7.5 under M396). With the 8 GB budget one default job runs at a time; two at once need CAP_GB=4. A job that needs more sets CAP_GB; it then runs alone or with smaller jobs (the layout batch sets MemAvailable minus 0.7 GB, at most 5 GB)
@@ -82,7 +84,7 @@ done
 echo "=== admitted at $(date +%T) after $(( $(date +%s) - START )) s, cap ${CAP_GB} GB, slice sim.slice (budget ${BUDGET} GB, no swap)" >> "$LOG"
 
 exec 8>&-   # the job must not inherit the admission lock
-systemd-run --user --scope -q --slice=sim.slice -p MemoryMax=${CAP_GB}G -p MemorySwapMax=0 -p ManagedOOMPreference=omit /usr/bin/time -v "$@" >> "$LOG" 2>&1
+systemd-run --user --scope -q --slice=sim.slice -p MemoryMax=${CAP_GB}G -p MemorySwapMax=0 -p ManagedOOMPreference=omit env OPENBLAS_NUM_THREADS=$OPENBLAS_NUM_THREADS OMP_NUM_THREADS=$OMP_NUM_THREADS MKL_NUM_THREADS=$MKL_NUM_THREADS /usr/bin/time -v "$@" >> "$LOG" 2>&1
 RC=$?                                                  # the job's exit code (systemd-run --scope passes it through)
 echo "=== exit $RC at $(date +%T)" >> "$LOG"
 echo "=== free -h after"  >> "$LOG"; free -h >> "$LOG"

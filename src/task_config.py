@@ -956,17 +956,18 @@ LAYOUT30_CFG = {
 
 # Heuristic stance score (design_plan.md section 19; NOT WIRED into the robot). Every value PROVISIONAL until David reviews it.
 STANCE_SCORE_CFG = {
-    "base_margin_m": 0.03,           # m: base outline must clear other obstacles (in plan) by this; 0.03 is the value the weight study used, NOT SET BY M495 (M495 says "as in the path-in check", which is path_in_margin_m = 0.01 m, a stopping error, not a clearance); PROVISIONAL, ask David [M495]
+    "base_margin_m": 0.01,           # m: base outline must clear other obstacles (in plan) by this; 0.01 m, the same as the path-in check (David 2026-12-09) [M495, M504]
     "sigma_m": 0.0,                  # m: position uncertainty of each object; 0 for the weight study [M488]
     "reach_centre_m": 0.40,          # m: shoulder-to-target distance with the best reach score [M490, PROVISIONAL]
     "reach_sigma_in_m": 0.15,        # m: reach score's width inside the centre [M490, PROVISIONAL]
-    "reach_sigma_out_m": 0.15,       # m: reach score's width beyond the centre; 0.15 (amended by M502) puts the 0.3 floor at the measured arm limit of about 0.63 m [M490, M502, PROVISIONAL]
+    "reach_sigma_out_m": 0.10,       # m: reach score's width beyond the centre (M490 value; M502 with 0.15 was reverted by David 2026-12-09); the measured max reach is a hard limit instead (arm_max_reach_m) [M490, PROVISIONAL]
+    "arm_max_reach_m": 0.634,        # m: the left arm's measured maximum reach, shoulder to tool point (experiments/stance_score_arm_model.py); a target beyond it is a hard fail [M490 note, M507, David 2026-12-09]
     "reach_min_score": 0.3,          # score: a target scoring below this is a hard fail [M490, PROVISIONAL]
     "elbow_positions": 12,           # count: elbow positions on the circle, 30 degree steps [M491]
     "arm_world_margin_m": 0.01,      # m: the safety filter's arm-vs-world margin (src/safety_filter/config.py MARGINS arm_world_m) [M491]
     "clearance_full_cost_m": 0.03,   # m: clearance at or above this costs 0; 3 x the margin [M497]
     "approach_step_deg": 10.0,       # deg: approach angles around the object [M493]
-    "hand_half_width_m": 0.04,       # m: hand's half-width for the approach corridor; PLACEHOLDER, no config value exists yet [M493, PROVISIONAL]
+    "hand_half_width_m": 0.0842,     # m: hand's half-width about the approach line: the palm plate (hand_collision) at 84 mm each side, measured from the gripper model (experiments/stance_score_arm_model.py, hand_half_width_m in arm_model.json) [M493, M506]
     "planning_held_kg": 0.25,        # kg: held weight when not measured (the load term's reference) [M494]
     "load_ref_lever_m": 0.5,         # m: the load term's reference lever arm [M494]
     "camera_max_hidden": 0.40,       # fraction: hard fail above this share of the outline hidden [M496, PROVISIONAL]

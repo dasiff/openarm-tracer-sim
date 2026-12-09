@@ -23,7 +23,7 @@ from src.task_config import TASK_CFG, STANCE_SCORE_CFG  # noqa: E402
 
 OUT = ROOT / "data" / "stance_score" / "arm_model.json"
 HAND_LEN_M = None          # wrist to tool point: measured below (openarm_left_hand_tcp at the home pose)
-ARM_RADIUS_M = 0.05        # arm capsule radius, PLACEHOLDER (the safety filter's shapes are about this size)
+SHAPES = ROOT / "data" / "safety_filter" / "robot_shapes.json"   # the approved arm shapes (source of truth; not the rebuild output)
 
 
 def fk(m, q_left, q_right):
@@ -45,8 +45,46 @@ def fk(m, q_left, q_right):
     return out
 
 
+def approved_radii():
+    """The largest radius of the approved left-arm capsules of each segment (upper arm = segment "upper_arm", forearm = "forearm")."""
+    shapes = json.loads(SHAPES.read_text())["shapes"]
+    out = {}
+    for seg in ("upper_arm", "forearm"):
+        rs = [s["radius"] for s in shapes if s.get("arm") == "left" and s.get("kind") == "capsule" and s.get("segment") == seg]
+        out[seg] = max(rs)
+    return out
+
+
+def hand_half_width(m):
+    """The hand's half-width for the approach corridor (M493): the largest distance from the approach line through the pad centre to any
+    gripper collision vertex, with the fingers at both ends of their travel (the corridor must clear the hand in either finger state)."""
+    from src.gripper_geometry import gripper_frame, _geom_vertices_world
+    from src.robot_helpers import arm_ids
+    fr = gripper_frame(m, "left")
+    a, pc = fr["approach_axis"], fr["pad_center_in_tcp"]
+    fj = arm_ids(m, "left")["finger_jnt"]
+    tcp = m.body("openarm_left_hand_tcp").id
+    best = 0.0
+    for opening in (0.0, float(fr["finger_open_max"])):
+        d = mujoco.MjData(m)
+        for j in fj:
+            d.qpos[m.jnt_qposadr[j]] = opening
+        mujoco.mj_forward(m, d)
+        Rt, pt = d.xmat[tcp].reshape(3, 3), d.xpos[tcp]
+        for g in ("hand_collision", "left_finger_collision", "right_finger_collision"):
+            V = _geom_vertices_world(m, d, m.geom("openarm_left_" + g).id)
+            Vt = (V - pt) @ Rt                                  # tool point frame
+            rel = Vt - pc
+            along = rel @ a
+            radial = np.linalg.norm(rel - np.outer(along, a), axis=1)
+            best = max(best, float(radial.max()))
+    return best
+
+
 def main():
     m = load_robot_only_model()
+    radii = approved_radii()
+    hand_w = hand_half_width(m)
     G = robot_geometry(m)
     base_z = float(G["base_z"])
     zero = fk(m, [0.0] * 7, [0.0] * 7)
@@ -74,8 +112,7 @@ def main():
         mount = np.array([mount_base[0], sign * mount_base[1], mount_base[2]])
         e = pose[side][4]
         w = pose[side][6]
-        r = ARM_RADIUS_M
-        return [([*mount.tolist()], [*e.tolist()], r), ([*e.tolist()], [*w.tolist()], r)]
+        return [([*mount.tolist()], [*e.tolist()], radii["upper_arm"]), ([*e.tolist()], [*w.tolist()], radii["forearm"])]
 
     rest = []
     for side in ("left", "right"):
@@ -94,20 +131,22 @@ def main():
         "upper_len": upper,
         "fore_len": fore,
         "hand_len": hand_len,
-        "arm_radius": ARM_RADIUS_M,
+        "arm_radius_upper": radii["upper_arm"],
+        "arm_radius_fore": radii["forearm"],
+        "hand_half_width_m": hand_w,
         "rest_segments": rest,
         "cam_base": [float(zero["eagle"][0]), float(zero["eagle"][1]), float(zero["eagle"][2] + base_z)],
         "base_half": half,
         "notes": ["shoulder = link-0 mount (arm_kinematics.shoulder_origin)", "upper arm: mount to elbow at the zero pose; forearm: elbow to tool point at the home pose (approximation); hand_len: wrist to tool point at the home pose",
                   "rest segments at the home pose (TASK_CFG home_q_*), mount to elbow to wrist",
                   "eagle camera = eagle_cam_body origin (about 3 cm from the optical centre; PROVISIONAL)",
-                  "base_half = the footprint's half sizes (circle through the corners is used by the score)"],
+                  "base_half = the footprint's half sizes (circle through the corners is used by the score)", "arm radii = the largest approved left capsule radius per segment (data/safety_filter/robot_shapes.json)", "hand_half_width_m from the gripper collision geoms (src/gripper_geometry)"],
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     tmp = OUT.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     tmp.replace(OUT)
-    print(f"wrote {OUT}: upper {upper:.4f} fore {fore:.4f} shoulder {doc['shoulder_base']} cam {doc['cam_base']} base_half {half}")
+    print(f"wrote {OUT}: hand_half_width {hand_w:.4f} radii {radii} upper {upper:.4f} fore {fore:.4f} shoulder {doc['shoulder_base']} cam {doc['cam_base']} base_half {half}")
 
 
 if __name__ == "__main__":

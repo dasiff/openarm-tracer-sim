@@ -44,7 +44,7 @@ class ArmModel:
 
     shoulder_base: shoulder position in the base frame at pedestal 0 (x, y, z).
     upper_len, fore_len: shoulder to elbow, elbow to grasp point (metres).
-    arm_radius: the arm capsules' radius (metres).
+    arm_radius_upper, arm_radius_fore: the upper-arm and forearm capsules' radii (metres; the largest approved capsule per segment).
     rest_segments: resting-pose arm capsules in the base frame, as ((p0, p1, radius), ...) (the camera's occluders).
     cam_base: the torso camera's optical centre in the base frame at pedestal 0 (x, y, z); it rises with the pedestal.
     base_half: the base footprint's half sizes (x, y) in the base frame.
@@ -52,7 +52,8 @@ class ArmModel:
     shoulder_base: tuple
     upper_len: float
     fore_len: float
-    arm_radius: float
+    arm_radius_upper: float
+    arm_radius_fore: float
     rest_segments: tuple
     cam_base: tuple
     base_half: tuple
@@ -208,6 +209,8 @@ def reach_terms(shoulder, points, arm):
     for name, pt in points:
         dist = float(np.linalg.norm(np.asarray(pt) - shoulder))
         sc = reach_score(dist)
+        if dist > C["arm_max_reach_m"] and fail is None:
+            fail = f"reach: {name} is {dist:.3f} m from the shoulder, beyond the measured max reach {C['arm_max_reach_m']} m"
         scores.append(sc)
         costs.append(1.0 / sc - 1.0 if sc > 0 else math.inf)
         if sc < C["reach_min_score"] and fail is None:
@@ -226,8 +229,8 @@ def elbow_terms(shoulder, points, arm, obstacles, margin=C["arm_world_margin_m"]
         clr = []
         for e in E:
             wrist = pt - arm.hand_len * _unit(pt - e)           # the forearm capsule ends at the wrist; the hand is not an arm capsule
-            clr.append(min(capsule_clearance(shoulder, e, arm.arm_radius, obstacles),
-                           capsule_clearance(e, wrist, arm.arm_radius, obstacles)))
+            clr.append(min(capsule_clearance(shoulder, e, arm.arm_radius_upper, obstacles),
+                           capsule_clearance(e, wrist, arm.arm_radius_fore, obstacles)))
         clr = np.array(clr)
         best = float(clr.max())
         c = clearance_cost(best, margin, full)
@@ -419,7 +422,7 @@ def to_world_xy_many(stance, pts_base):
 
 # ---------- the score ----------
 
-def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_margin_m"], sigma=C["sigma_m"], corr=None):
+def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_margin_m"], sigma=C["sigma_m"], corr=None, approach_required=True):
     """All the terms of one stance (M498). Returns a dict: total (None if a hard fail), fails (list of reasons), terms (dict),
     pedestal (the stance's), approach_angle_deg (the chosen approach, or None). corr: the world's corridors (world_corridors(scene)),
     computed once per world by the caller; computed here if None."""
@@ -453,12 +456,15 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_marg
     approach_clr = {}
     for move in ("pick", "place"):
         if angle_idx[move] is None:
-            fails.append(f"approach: no clear {move} angle")
+            if approach_required:                  # False only for the analysis (2026-12-09): the corridor depends on the objects alone, so it is the same for every stance in a layout
+                fails.append(f"approach: no clear {move} angle")
         else:
             c = clearance_cost(float(corr[f"{move}_clearance"][angle_idx[move]]), C["arm_world_margin_m"], C["clearance_full_cost_m"])
             approach_clr[move] = c
     if len(approach_clr) == 2:
         terms["approach"] = float(approach_clr["pick"] + approach_clr["place"])
+    elif not approach_required:
+        terms["approach"] = 0.0
 
     terms["load"] = load_cost(S, place_pts)
 

@@ -47,7 +47,7 @@ FEATURES = ["reach", "elbow+continuity", "approach", "load", "camera"]
 def load_arm():
     d = json.loads(ARM_JSON.read_text())
     arm = S.ArmModel(shoulder_base=tuple(d["shoulder_base"]), upper_len=d["upper_len"], fore_len=d["fore_len"],
-                     arm_radius=d["arm_radius"], rest_segments=tuple((tuple(a), tuple(b), r) for a, b, r in d["rest_segments"]),
+                     arm_radius_upper=d["arm_radius_upper"], arm_radius_fore=d["arm_radius_fore"], rest_segments=tuple((tuple(a), tuple(b), r) for a, b, r in d["rest_segments"]),
                      cam_base=tuple(d["cam_base"]), base_half=tuple(d["base_half"]), pedestal_slope=d["lift_factor"],
                      hand_len=d["hand_len"])
     return arm

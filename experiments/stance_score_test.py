@@ -113,11 +113,12 @@ def test_outline():
 
 
 def scene_and_arm():
-    beaker = S.Box("beaker", (0.6, 0.0, 0.85), (0.035, 0.035, 0.05))
-    hotplate = S.Box("hotplate", (0.6, -0.3, 0.825), (0.08, 0.08, 0.025))
-    bench = S.Box("bench", (0.6, 0.0, 0.40), (0.15, 0.4, 0.40))   # a 0.3 m deep bench top, front edge at x = 0.45
+    # the bench front edge is at x = 0.45; the objects sit 0.35 m behind it (2026-12-09: bench top 0.96 m as in the pipeline; the beaker is 0.16 m above it so the 9.4 cm approach corridor clears the top)
+    beaker = S.Box("beaker", (0.8, 0.0, 1.12), (0.035, 0.035, 0.05))
+    hotplate = S.Box("hotplate", (0.8, -0.3, 0.985), (0.08, 0.08, 0.025))
+    bench = S.Box("bench", (0.8, 0.0, 0.48), (0.35, 0.4, 0.48))   # a 0.7 m deep bench, top at 0.96 m (the pipeline's bench top), front edge at x = 0.45
     scene = S.Scene(beaker=beaker, hotplate=hotplate, bench=bench, others=())
-    arm = S.ArmModel(shoulder_base=(0.0, 0.1535, 1.0028), upper_len=0.22, fore_len=0.32, arm_radius=0.05,
+    arm = S.ArmModel(shoulder_base=(0.0, 0.1535, 1.0028), upper_len=0.22, fore_len=0.32, arm_radius_upper=0.05, arm_radius_fore=0.05,
                      rest_segments=(), cam_base=(0.03, 0.10, 1.1), base_half=(0.2, 0.2))
     return scene, arm
 
@@ -137,13 +138,13 @@ def test_approach_corridors():
     scene, arm = scene_and_arm()
     corr = S.world_corridors(scene)
     check("approach: with the bench only, some pick angles are clear", corr["pick_choice"] is not None)
-    blocker = S.Box("blocker", (0.6 + 0.2, 0.0, 0.85), (0.05, 0.1, 0.1))     # in front of the beaker on the +x side
+    blocker = S.Box("blocker", (0.8 + 0.2, 0.0, 1.12), (0.05, 0.1, 0.1))     # in front of the beaker on the +x side
     scene2 = S.Scene(beaker=scene.beaker, hotplate=scene.hotplate, bench=scene.bench, others=(blocker,))
     corr2 = S.world_corridors(scene2)
     ang = corr2["angles"][corr2["pick_choice"]] if corr2["pick_choice"] is not None else None
     check("approach: a blocker on one side picks the middle of the clear range (opposite it)",
           ang is not None and abs(((ang - 180.0 + 180.0) % 360.0) - 180.0) <= 20.0, f"angle {ang}")
-    wall = S.Box("ring", (0.6, 0.0, 0.85), (0.25, 0.25, 0.1))           # covers the beaker's neighbourhood on every side
+    wall = S.Box("ring", (0.8, 0.0, 1.12), (0.25, 0.25, 0.1))           # covers the beaker's neighbourhood on every side
     scene3 = S.Scene(beaker=scene.beaker, hotplate=scene.hotplate, bench=scene.bench, others=(wall,))
     check("approach: no clear angle is a hard fail", S.world_corridors(scene3)["pick_choice"] is None)
 
@@ -153,7 +154,7 @@ def test_score_and_search():
     far = S.score_stance(scene, arm, S.Stance(-2.0, 0.0, 0.0, 0.1))
     check("score: a stance far from the objects is a hard fail", far["total"] is None and any("reach" in f for f in far["fails"]),
           "; ".join(far["fails"])[:120])
-    spots = [(x, y) for x in np.arange(-0.1, 0.141, 0.05) for y in np.arange(-0.4, 0.01, 0.05)]
+    spots = [(x, y) for x in np.arange(0.35, 0.501, 0.05) for y in np.arange(-0.4, 0.01, 0.05)]     # the beaker is at x = 0.8 (within the arm's reach band)
     res = S.search(scene, arm, spots, [math.radians(h) for h in (-20, -10, 0, 10, 20)], keep=60)
     check("search: returns feasible stances on a simple scene", len(res) > 0, f"{len(res)} feasible")
     if res:
@@ -165,8 +166,30 @@ def test_score_and_search():
     check("rescore: the neighbourhood returns a best stance or none", nb is None or nb["total"] is not None)
 
 
+def test_max_reach_and_approach_switch():
+    # the measured maximum reach is a hard fail (2026-12-09, David); the approach rule can be switched off for the analysis only
+    sh = np.zeros(3)
+    beyond = np.array([C["arm_max_reach_m"] + 0.02, 0.0, 0.0])
+    _s, _c, fail = S.reach_terms(sh, [("tool", beyond)], None)
+    check("max reach: a target beyond arm_max_reach_m is a hard fail", fail is not None and "measured max reach" in fail, fail or "")
+    within = np.array([C["arm_max_reach_m"] - 0.02, 0.0, 0.0])
+    _s, _c, fail2 = S.reach_terms(sh, [("tool", within)], None)
+    check("max reach: a target inside arm_max_reach_m has no max-reach fail", fail2 is None or "max reach" not in fail2, str(fail2))
+    scene, arm = scene_and_arm()
+    wall = S.Box("ring", (0.8, 0.0, 1.12), (0.25, 0.25, 0.1))           # no clear pick angle (as in test_approach_corridors)
+    scene3 = S.Scene(beaker=scene.beaker, hotplate=scene.hotplate, bench=scene.bench, others=(wall,))
+    st = S.Stance(0.35, -0.1, 0.0, 0.1)
+    on = S.score_stance(scene3, arm, st, path_in_ok=True, approach_required=True)
+    check("approach on: no clear pick angle is listed as a fail", any(f.startswith("approach: no clear") for f in on["fails"]),
+          "; ".join(on["fails"])[:160])
+    off = S.score_stance(scene3, arm, st, path_in_ok=True, approach_required=False)
+    check("approach off: no approach fail and the approach term is 0", not any("approach" in f for f in off["fails"])
+          and off["terms"]["approach"] == 0.0, f"fails {off['fails']} term {off['terms']['approach']}")
+
+
 def main():
     test_reach()
+    test_max_reach_and_approach_switch()
     test_elbow_circle()
     test_capsule_clearance()
     test_clearance_cost()

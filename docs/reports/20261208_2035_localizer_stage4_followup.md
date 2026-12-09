@@ -124,3 +124,30 @@ The stage 3 turn-error derivation (sigma_t = 1.8 deg / sqrt(pi/2): the 90 degree
 - Physics checks not run: the three staging drives, the manual baseline, and the picture. Cause: the VM rule (another simulation, the neck job, present at 20:28). Re-run with `bash experiments/localizer_physics_checks.sh <TAG>` once the VM is clear.
 - A2 (single seed) fails its 2 cm line after the cross-term fix (2.35 cm). The twenty-seed median is 2.61 cm and 4 of 20 seeds are under 2 cm and 1 degree. For David: whether the 2 cm and 1 degree line still stands with the corrected cross terms, and whether to look into the cause. This is a design question, not changed here.
 - The corrected cross terms are about 37 times (alpha4) and 20 times (alpha2) the old values. They follow from the stated targets; David to confirm the targets.
+
+
+## 6. Physics checks, run 2026-12-09 (overnight follow-up; supersedes section 5)
+
+Run through run_capped.sh, one at a time, on commit 87b2e9f (the stage 5 records; the filter code is the stage 4 fix: two-sided field NAV-5, scan timing NAV-6). Driver: experiments/localizer_staging_run.py, one run per odometry level. The drive is the scripted staging drive on the TRUE pose (NAV_CFG follow off), and the filter is a passive source. Its start is the TRUE start, read through the oracle (the stage 4 stand-in; stage 5 replaces it). Lidar noise on (2 cm). Run folders: data/logs/overnight_20261209/staging_none, staging_realistic, staging_harsh (summary.json, localizer_log.npz, meta.json with the seeds). Handoff at 46.5 s of sim time for all three levels (the drive is scripted, so the timing does not change with the odometry error). True distance driven 2.321 m.
+
+Numbers (one run per level; no threshold applied here; the scoring plan's parking line is under 2 cm and 1 degree):
+
+| level | parking error filter: along / across (cm), heading (deg) | parking position error (cm) | driving position error mean / worst (cm) | driving heading error mean / worst (deg) | honest share position / heading (target 95 %) | odometry-only parking: along / across (cm), heading (deg); position (cm) | loose-furniture beam share mean / worst | updates / resamples to handoff | scans to handoff |
+|---|---|---|---|---|---|---|---|---|---|
+| none | +0.09 / -0.18 / +0.028 | 0.20 | 1.25 / 5.18 | 0.42 / 3.10 | 100.0 % / 100.0 % | +0.30 / -0.04 / -0.00 ; 0.30 | 5.05 % / 11.54 % | 103 / 18 | 452 |
+| realistic | -2.24 / +0.03 / -0.038 | 2.24 | 0.92 / 6.15 | 0.36 / 3.81 | 100.0 % / 100.0 % | -0.39 / -30.10 / -7.55 ; 30.11 | 5.05 % / 11.54 % | 108 / 21 | 452 |
+| harsh | -0.04 / +0.35 / +0.048 | 0.36 | 0.83 / 5.42 | 0.40 / 3.87 | 97.6 % / 99.2 % | +10.19 / +11.94 / +3.04 ; 15.70 | 5.05 % / 11.54 % | 127 / 25 | 452 |
+
+Odometry-only parking uses the same run's odometry (no filter). Loose-furniture share: the fraction of the scan beams that hit furniture the map leaves out (mean and worst along the drive). It is the same at all three levels, which is consistent with it depending only on the true path (the path is the same at each level); not checked further in code.
+
+Reading:
+- Parking line (2 cm and 1 degree): none (0.20 cm, 0.03 degrees) and harsh (0.36 cm, 0.05 degrees) pass; realistic misses by 0.24 cm (2.24 cm, mostly along the drive, -2.24 cm; heading -0.04 degrees). One run per level, so this is not the 95 percent-of-runs test of the scoring plan.
+- Odometry alone: 0.30 cm (none), 30.1 cm (realistic), 15.7 cm (harsh). The filter reduces the parking error about 13 times at realistic (30.1 to 2.2 cm) and 44 times at harsh (15.7 to 0.4 cm); at none both are about 0.2 to 0.3 cm.
+- Honest uncertainty (target 95 percent): position and heading 100 / 100 percent (none, realistic), 97.6 / 99.2 percent (harsh; position is above the target).
+- Driving error mean and worst: position 1.25 / 5.18 cm (none), 0.92 / 6.15 cm (realistic), 0.83 / 5.42 cm (harsh); heading 0.42 / 3.10, 0.36 / 3.81, 0.40 / 3.87 degrees.
+
+Pictures (rendered 2026-12-09; the path picture's title text overlaps at the top right: cosmetic, not fixed):
+- docs/reports/20261209_localizer_path_realistic.png (realistic drive: true path, odometry path, filter path, 1-sigma ellipses, error against time).
+- docs/reports/20261209_localization_map_two_sided.png (the localization map at 1 cm cells, its two-sided distance grid, and the start mask; picture re-rendered with the two-sided field, the old 20261129 picture is kept).
+
+Manual baseline (byte-identical against the CURRENT reference, experiments/baselines/manual_reference_20261126_4d80d52.csv): NOT IDENTICAL. The candidate run (data/logs/overnight_20261209/manual_candidate.csv, run with CC_HEADLESS=1 through run_capped) differs from the reference from byte 15545 (line 56). experiments/cc_bench_compare.py (exit 0, prints the largest difference per column): largest joint differences right_joint1 31.53 degrees at 9.80 s, left_joint4 4.60 degrees at 7.20 s, right_joint4 4.96 degrees at 9.10 s; fingers up to 0.029 mm. The branch is 338 commits past 4d80d52 and src/control_loop.py has changed since (155 insertions, 69 deletions), so the difference is expected unless the change was not decided. Diagnostic: the same scenario at the reference's own commit 4d80d52, in a clean worktree (/home/vboxuser/scratch/ovn_base_4d80d52, .venv linked, submodules not initialised as on this branch), run 05:31 UTC through run_capped. RESULT: its output is byte-identical to the branch run (cmp: identical) and differs from the reference in the same place (byte 15545, line 56). So the reference does not reproduce at its own commit on this VM: the difference comes from the environment (the VM or its library versions since 2026-11-26), not from this branch's code. The cause is not found tonight; the reference is not regenerated (the baselines README says regeneration is deliberate, by David). The manual baseline check therefore does NOT pass on this VM, and it is not a regression of this branch relative to 4d80d52.

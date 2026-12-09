@@ -133,9 +133,13 @@ def search(lj, arm, maps, seed):
             rec_round.sort(key=lambda z: z[0])
             E = np.array([[z[1], z[2], z[3], z[4]] for z in rec_round[:k_el]])
             mu = E.mean(axis=0)
-            cov = np.cov(E.T).reshape(4, 4) + np.diag([5e-4 ** 2, 5e-4 ** 2, RAD(0.05) ** 2, 5e-4 ** 2])
+            floor = np.diag([5e-4 ** 2, 5e-4 ** 2, RAD(0.05) ** 2, 5e-4 ** 2])
+            # one elite has no spread (np.cov gives NaN): the floor alone (fixed 2026-12-09 after a crash in layout_086)
+            cov = (np.cov(E.T).reshape(4, 4) if len(E) >= 2 else np.zeros((4, 4))) + floor
         elif mu is not None:
-            cov = cov * 2.0                                    # no feasible draw this round: widen and try again
+            # no feasible draw this round: widen, capped at the start cloud's spread (xy 0.3 m, heading 45 deg, pedestal 0.1 m)
+            cap = np.diag([0.3 ** 2, 0.3 ** 2, RAD(45) ** 2, 0.1 ** 2])
+            cov = np.minimum(cov * 2.0, cap)
         else:
             mu = np.array(pts.mean(axis=0)) if len(pts) else mu
             cov = np.diag([0.05 ** 2, 0.05 ** 2, RAD(15) ** 2, 0.05 ** 2])

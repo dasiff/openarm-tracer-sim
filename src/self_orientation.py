@@ -11,33 +11,36 @@ What the robot code may read (the no-peeking rule, checked by experiments/four_d
     the running simulation is never read).
 The clear-circle check uses the raw lidar scan only: no map, no pose.
 
-Procedure (approved by David, 2026-11-25):
-  1. Global start: up to 5000 guesses spread uniformly over the start mask (solid occupancy), each with a uniform random heading.
-  2. Adaptive guess count: AMCL's KLD sampling at each resampling (the bound and the bins below).
+Procedure (approved by David, 2026-11-25; the global start and the full turn as decided by David, 2026-12-09, rows NAV-8 and NAV-9):
+  1. Global start: one scan with the robot standing still, the whole-map search over the start mask (NAV-8), then 250 guesses around each of the
+     20 best candidates (5000 in all).
+  2. Adaptive guess count: AMCL's KLD sampling, once located (the bound and the bins below). While lost the count stays at 5000.
   3. Clear circle: before any turn, no raw lidar return may lie inside the circle the robot sweeps when it turns in place (the home sweep
      radius from the model plus a margin). Not clear: stop, "no clear circle to turn in". Clear: turn 360 degrees in place at 15 degrees per
      second, arms at home. The filter updates every 3 degrees of turn, as in stage 4.
   4. Confidence: both hold for 10 scans in a row (about 1 s): the cluster test (95 percent of the guess weight within 5 cm and 2 degrees of the
      best guess) and the good-fit test (the scan predicted from the best guess, traced through the solid map, matches at least 80 percent of
-     the usable beams to within 10 cm). Then the state is "confident" and the estimate is handed over; the turn may stop early.
+     the usable beams to within 10 cm). Confidence is declared at that scan. The turn then CONTINUES to 360 degrees (the filter keeps updating),
+     and only then is the pose handed over (state "confident"). Confidence outside a turn (after a retry drive) hands over at once.
   5. Retry: not confident after a full turn: drive 0.5 m towards the most open direction of the raw scan, then turn again. Three tries in all;
      the guesses are kept between tries. After the third: stop, "could not find position", and the guesses are kept for replay.
   6. Lost again (tracking): good fit (best guess) below 80 percent for 10 scans in a row: stop, and start again from step 1.
 
-Navigation stage 5 fixes (NAV-8; both built, one setting SELF_ORIENTATION_SPECS global_start_fix; the default is set by the comparison):
+Navigation stage 5 (NAV-8, NAV-9):
+  * GLOBAL START = the whole-map search only. Before any guesses, one scan with the robot standing still scores every candidate pose on a grid
+    (0.10 m, 5 degrees) over the start mask at the 0.20 m tolerance; the 20 best candidates (at least 0.30 m or 15 degrees apart) each get 250
+    guesses. (The forgiving spread over the mask was deleted in NAV-9.)
   * LOST and LOCATED. While lost the hit tolerance is 0.20 m (AMCL's sigma_hit) and the guess count is kept at 5000 (no KLD shrinking). Located
     when 95 percent of the guess weight is within 25 cm and 10 degrees of the best guess; then the hit tolerance is 0.04 m, KLD shrinking is on,
     and the confidence test of step 4 decides. Back to lost when that share falls below 95 percent (the guess count is restored to 5000).
-  * "forgiving_while_lost": the 5000 guesses spread over the start mask, as in step 1.
-  * "whole_map_first": before any guesses, one scan with the robot standing still scores every candidate pose on a grid (0.10 m, 5 degrees) over
-    the start mask at the 0.20 m tolerance; the 20 best candidates (at least 0.30 m or 15 degrees apart) each get 250 guesses. Then the same
-    lost and located rules.
   * CREEP to clear space: when the clear circle fails, the robot creeps straight forward (no turning) at 0.15 m/s while the raw scan shows the
     footprint grown by 10 cm clear of every return through the next 0.10 m of travel (plus the 10 cm). Each scan re-checks the circle; the turn
     starts as soon as it is clear. Forward blocked, or 1.0 m without a clear circle: stop, "no clear space to turn".
   * Every drive while lost (the creep and the retry drive) runs at lost_drive_speed_mps (0.15 m/s).
   * Raw returns: a TOO_CLOSE beam (an object nearer than the lidar's minimum range, 0.15 m, from the mount) counts as points along its beam
     within that range of the mount. Such an object blocks the circle and the creep forward.
+  * Reported pose (NAV-9): the pose handed over is the filter's reported pose, the last update's estimate carried forward by the odometry.
+    A stop forces one filter update on the next scan (base_stop_dwell_s after moving), as in robot_specs LOCALIZER_SPECS.
 """
 
 import math
@@ -156,7 +159,7 @@ class SelfOrientationLocalizer(ParticleLocalizer):
             self._resample_kld()
 
     def whole_map_candidates(self, ranges, states):
-        """Scores every candidate pose over the start mask at one standing scan (the whole-map search, fix "whole_map_first"): positions on a grid
+        """Scores every candidate pose over the start mask at one standing scan (the whole-map search, NAV-8): positions on a grid
         of candidate_grid_m inside the mask, headings every candidate_heading_step_deg, the hit tolerance of the lost phase, the same sum-of-cubes
         score. Returns the picks (the best candidates, at least the separation apart), the number of poses scored, and the time and the peak
         traced memory (bytes) of the search. The chunks keep the memory small."""
@@ -522,12 +525,13 @@ class SelfOrientation:
         self.guess_snapshot = None      # (particles, weights) kept when the procedure gives up
         self.fit_log = []               # (time s, cluster share, good-fit share) at each scan once evaluated
         self.clear_nearest_m = None
-        self.fix = str(self.so["global_start_fix"])
-        if self.fix not in ("forgiving_while_lost", "whole_map_first"):
-            raise ValueError(f"global_start_fix must be forgiving_while_lost or whole_map_first, not {self.fix!r}")
         self.creep_done_m = 0.0         # reported forward distance of the creep (m)
         self.creep_first_nearest_m = None   # the nearest return when the creep began (m); None when no creep
-        self.search = None              # the whole-map search's numbers (fix whole_map_first): picks, time, peak memory
+        self.search = None              # the whole-map search's numbers: picks, time, peak memory
+        self.confirmed_turn_rad = None  # the reported turn when confidence was declared (NAV-9; None until then)
+        self.handover_time_s = None     # the time of the handover (end of the turn, or at once outside a turn) (NAV-9)
+        self.handover_estimate = None   # the reported pose handed over (NAV-9)
+        self.handover_turn_rad = None   # the reported turn of this try at the handover (NAV-9; at least 2 pi when the turn ran to the end)
 
     # ---- the commands the test (or the robot) follows
     def command(self):
@@ -579,7 +583,7 @@ class SelfOrientation:
         if self.state == "idle":
             if not scan_now:
                 return
-            if self.fix == "whole_map_first" and self.search is None:
+            if self.search is None:
                 self._whole_map_start()
             clear, nearest = clear_circle(self.lidar, self._latest_scan(), self.clear_radius_m)
             self.clear_nearest_m = nearest
@@ -599,7 +603,10 @@ class SelfOrientation:
         if self.state == "tracking" or self.state == "lost":
             return
         if self.state == "turn" and self.turn_done_rad >= TWO_PI:
-            self._end_try()
+            if self.confident_time_s is not None:
+                self._hand_over()           # confident during this turn: the turn is complete, hand over (NAV-9)
+            else:
+                self._end_try()
         elif self.state == "face" and self.face_done_rad >= abs(self.face_target_rad):
             self.driven_m = 0.0
             self.state = "drive"
@@ -631,11 +638,27 @@ class SelfOrientation:
             return
         located = self.loc.phase == "located"    # the confidence test counts only once located (navigation stage 5 fix, NAV-8)
         self.confirm_run = self.confirm_run + 1 if (cluster_ok and fit_ok and located) else 0
-        if self.confirm_run >= int(self.so["confirm_scans"]):
-            self.state = "confident"
-            self.status = "confident"
+        if self.confirm_run >= int(self.so["confirm_scans"]) and self.confident_time_s is None:
+            # Confidence is declared now (NAV-9). In a turn the turn goes on to 360 degrees first; outside one the pose is handed over now.
             self.confident_time_s = self.time_s
-            self.confident_estimate = pose
+            self.confident_estimate = self.reported_pose()
+            self.confirmed_turn_rad = self.turn_done_rad
+            if self.state == "turn":
+                self.status = "confirmed, turning on"    # the handover comes at 360 degrees (NAV-9)
+            else:
+                self._hand_over()
+
+    def reported_pose(self):
+        """The pose the robot reports now (NAV-9): the filter's reported pose (see the module docstring)."""
+        return self.loc.reported_pose()
+
+    def _hand_over(self):
+        """The handover: the state becomes confident and the reported pose is given away (NAV-9)."""
+        self.state = "confident"
+        self.status = "confident"
+        self.handover_time_s = self.time_s
+        self.handover_estimate = self.reported_pose()
+        self.handover_turn_rad = self.turn_done_rad
 
     def _begin_turn(self):
         """The clear circle holds: the first try's full turn starts now."""
@@ -644,7 +667,7 @@ class SelfOrientation:
         self.state = "turn"
 
     def _whole_map_start(self):
-        """Fix whole_map_first: one scan with the robot standing still, the candidate search over the start mask, then the seeded guesses."""
+        """The global start (NAV-8, the only one): one scan with the robot standing still, the candidate search over the start mask, then the seeded guesses."""
         picks, info = self.loc.whole_map_candidates(self.loc.scan_ranges, self.loc.scan_states)
         if len(picks) < int(self.so["candidate_count"]):
             info["candidates_found"] = len(picks)

@@ -216,6 +216,14 @@ class ParticleLocalizer:
         self.scan_is_new = False
         self.updates = 0
         self.resamples = 0
+        # NAV-9: the reported pose is the last update's estimate carried forward by the odometry motion since that update (AMCL's map-to-odom
+        # transform applied to the current odometry pose). The anchor is the estimate and the odometry pose it belongs to.
+        self.anchor_pose = None         # (x, y, heading): the estimate at the anchor
+        self.anchor_odometry = None     # (x, y, heading): the odometry pose the anchor estimate belongs to
+        self.is_moving = False          # the reported speed of the last tick is at or above the base stop limits (NAV-9)
+        self.still_s = 0.0              # s: how long the base has been stopped (reported speed below the limits)
+        self.moved_since_update = False  # a moving tick since the last update (the stop update needs one)
+        self.forced_updates = 0         # updates forced at a stop (NAV-9)
 
     def add_odometry(self, tick):
         """Takes one control tick of the odometry: its reported motion and its odometry pose. Sensor outputs only.
@@ -226,10 +234,45 @@ class ParticleLocalizer:
         pose = (float(tick.odometry_x_m), float(tick.odometry_y_m), float(tick.odometry_heading_rad))
         if self.odometry_at_last_update is None:
             self.odometry_at_last_update = pose  # the first tick sets the reference; no motion yet
+        if self.anchor_odometry is None:
+            est = self.estimate()
+            self.anchor_pose = (est["x_m"], est["y_m"], est["heading_rad"])
+            self.anchor_odometry = pose          # the initial guesses belong to the first odometry pose
+        dt = float(tick.time) - self.odometry_time if self.odometry_now is not None else 0.0
+        if dt > 0.0:
+            speed = abs(float(tick.reported_forward_m)) / dt
+            turn_rate = abs(float(tick.reported_turn_rad)) / dt
+            self.is_moving = speed >= float(self.specs["base_stop_linear_m_s"]) or turn_rate >= float(self.specs["base_stop_angular_rad_s"])
+            if self.is_moving:
+                self.still_s = 0.0
+                self.moved_since_update = True
+            else:
+                self.still_s += dt
         self.odometry_now = pose
         self.odometry_time = float(tick.time)
         self.travelled_m += abs(float(tick.reported_forward_m))
         self.turned_rad += abs(float(tick.reported_turn_rad))
+
+    def reported_pose(self):
+        """The pose the robot reports now (NAV-9): the last update's estimate carried forward by the odometry motion since that update, in the
+        robot's own frame (as AMCL's map-to-odom transform applied to the current odometry pose). Its uncertainty is the last update's.
+        Before any odometry it is the estimate of the start guesses.
+
+        Returns:
+            tuple: (x, y, heading) in metres and radians.
+        """
+        if self.anchor_pose is None or self.odometry_now is None:
+            est = self.estimate()
+            return est["x_m"], est["y_m"], est["heading_rad"]
+        ax, ay, ah = self.anchor_pose
+        ox, oy, oh = self.anchor_odometry
+        nx, ny, nh = self.odometry_now
+        dx, dy = nx - ox, ny - oy
+        c, s = math.cos(oh), math.sin(oh)
+        rx = c * dx + s * dy                     # the motion since the anchor, in the anchor's robot frame
+        ry = -s * dx + c * dy
+        return (ax + math.cos(ah) * rx - math.sin(ah) * ry, ay + math.sin(ah) * rx + math.cos(ah) * ry,
+                wrap_angle(ah + (nh - oh)))
 
     def add_scan(self, scan):
         """Takes a new lidar scan. Only its measured ranges and beam states are kept (the scan's truth fields are not read).
@@ -256,7 +299,9 @@ class ParticleLocalizer:
             return None
         moved = self.travelled_m >= float(self.specs["update_after_moved_m"])
         turned = self.turned_rad >= math.radians(float(self.specs["update_after_turned_deg"]))
-        if not (moved or turned):
+        # NAV-9: one update when the base comes to a stop (stopped for base_stop_dwell_s after moving since the last update), on the next scan
+        stop_due = (not self.is_moving) and self.still_s >= float(self.specs["base_stop_dwell_s"]) and self.moved_since_update
+        if not (moved or turned or stop_due):
             return None
         # NAV-6: the scan is scored at the pose it was taken at. Motion up to the scan, then scoring, then the motion from the scan to now.
         rot1, trans, rot2 = motion_split(self.odometry_at_last_update, self.scan_odometry)
@@ -278,6 +323,11 @@ class ParticleLocalizer:
                               cov_xx_m2=float(estimate["covariance"][0, 0]), cov_xy_m2=float(estimate["covariance"][0, 1]),
                               cov_yy_m2=float(estimate["covariance"][1, 1]))
         self.odometry_at_last_update = self.odometry_now
+        self.anchor_pose = (estimate["x_m"], estimate["y_m"], estimate["heading_rad"])   # the estimate belongs to the odometry pose now (NAV-9)
+        self.anchor_odometry = self.odometry_now
+        if stop_due and not (moved or turned):
+            self.forced_updates += 1
+        self.moved_since_update = False
         self.travelled_m = 0.0
         self.turned_rad = 0.0
         self.scan_is_new = False

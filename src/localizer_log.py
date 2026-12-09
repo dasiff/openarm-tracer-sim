@@ -1,6 +1,7 @@
 """Logging and summary of the particle filter in the staging drives (navigation stage 4). ORACLE: this module compares the filter with the true pose,
 for the logs, the picture and the report only. Nothing in the robot's control may read its output. The estimate is logged; it is not written into the
 world model (stage 6 drives on it).
+NAV-9: the logged estimate is the reported pose every tick (the last update carried forward by the odometry), not the last update's estimate.
 
 STAGE 4 TEST STAND-IN: the filter's start pose is the true start, read through the oracle at the first tick. Stage 5 (self-orientation) replaces it.
 
@@ -90,7 +91,8 @@ def make_localizer_monitor(model, data, odometry, lidar, maps, specs=None):
                                      record.position_spread_m, record.heading_spread_rad, record.cov_xx_m2, record.cov_xy_m2,
                                      record.cov_yy_m2, record.travelled_m, record.turned_rad, float(record.usable_beams),
                                      record.effective_particles, float(record.resampled)))
-        ex, ey, eh, ps, hs = state["est"]
+        ex, ey, eh = loc.reported_pose()                                # NAV-9: the reported pose this tick (last update carried forward by odometry)
+        _, _, _, ps, hs = state["est"]                                  # the spreads are the last update's
         state["rows"].append((t, tick.reported_forward_m, tick.reported_turn_rad, tick.odometry_x_m, tick.odometry_y_m,
                               tick.odometry_heading_rad, tx, ty, th, ex, ey, eh, ps, hs, scanned, loose_share, level_code))
 

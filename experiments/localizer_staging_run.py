@@ -4,7 +4,7 @@
 
 The staging of the beaker task runs as it does today (the scripted DRIVE on the true pose; NAV_CFG follow off). The filter is a PASSIVE source: it
 commands nothing. Its start is the true start, read through the oracle (the stage 4 stand-in; stage 5 replaces it). Lidar noise is on (the configured
-2 cm). The odometry error level is the argument; the lidar and odometry seeds and the filter's seed are drawn and saved.
+2 cm). The odometry error level is the argument; the lidar and odometry seeds and the filter's seed are drawn and saved (--lidar-seed, --odometry-seed, --filter-seed replay a saved run: NAV-9 before and after with the same noise).
 
 Writes, in --out: the episode files of run_episode; localizer_log.npz (every tick, and every update: the truth through the oracle, the odometry, the
 estimate, the spreads, the covariance, the loose-furniture share of the scan beams, ORACLE); map_state.npz (the map's occupancy grid and meta, for the
@@ -52,6 +52,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--level", required=True, choices=sorted(robot_specs.ODOMETRY_SPECS["levels"]), help="the odometry error level")
     ap.add_argument("--out", required=True, help="the run folder (created)")
+    ap.add_argument("--lidar-seed", type=int, default=None, help="replay: the lidar seed (default: drawn)")
+    ap.add_argument("--odometry-seed", type=int, default=None, help="replay: the odometry seed (default: drawn)")
+    ap.add_argument("--filter-seed", type=int, default=None, help="replay: the filter seed (default: drawn)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -61,14 +64,14 @@ def main():
     sim = load_task(cameras=True)
     task = make_task(None)
     maps, map_source, map_build_s = load_or_build_localization_map(sim.model, sim.data)
-    lidar = Lidar(sim.model, seed=None, noise=True)                       # the seed is drawn now and saved below
+    lidar = Lidar(sim.model, seed=args.lidar_seed, noise=True)                       # the seed is drawn now and saved below
     odometry_specs = dict(robot_specs.ODOMETRY_SPECS)
     odometry_specs["odometry_error_level"] = args.level
-    odometry = OdometrySensor(sim.model, seed=None, specs=odometry_specs)  # the seed is drawn now and saved below
+    odometry = OdometrySensor(sim.model, seed=args.odometry_seed, specs=odometry_specs)  # the seed is drawn now and saved below
     holder = {}
 
     def extra(model, data):
-        holder["monitor"] = make_localizer_monitor(model, data, odometry, lidar, maps)
+        holder["monitor"] = make_localizer_monitor(model, data, odometry, lidar, maps, filter_seed=args.filter_seed)
         return {"localizer": holder["monitor"]}
 
     summary = run_episode(task, sim.model, sim.data, out_dir=out, extra_sources=extra, stop_after_handoff_s=0.5)

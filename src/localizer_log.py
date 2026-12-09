@@ -43,7 +43,7 @@ def _beam_loose_share(scan, beams, loose):
     return float(np.mean(loose[np.asarray(scan.hit_geom)[idx]]))
 
 
-def make_localizer_monitor(model, data, odometry, lidar, maps, specs=None):
+def make_localizer_monitor(model, data, odometry, lidar, maps, specs=None, filter_seed=None):
     """Builds the logging source (see the module docstring).
 
     Args:
@@ -66,7 +66,7 @@ def make_localizer_monitor(model, data, odometry, lidar, maps, specs=None):
         if n == 0:
             x, y, h = oracle.base_pose(model, data)                  # ORACLE: the true start pose (the stage 4 stand-in)
             odometry.reset(x, y, h)
-            loc = ParticleLocalizer(lidar, maps, (x, y, h), specs=specs)
+            loc = ParticleLocalizer(lidar, maps, (x, y, h), seed=filter_seed, specs=specs)
             state["loc"] = loc
             state["beams"] = np.arange(0, lidar.specs["beam_count"], int(loc.specs["beam_stride"]))
             state["loose"] = oracle.loose_furniture_geom_mask(model)  # ORACLE: which geoms are loose furniture (labels only)

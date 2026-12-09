@@ -181,8 +181,14 @@ def main():
         base_pose_source.clear()
 
     handoff = summary.get("handoff_time")
-    gx, gy = TASK_CFG["staging_xy"]
-    gyaw = TASK_CFG["staging_yaw"]
+    # the goal is the stance the staging drove to: the pipeline's stance selection draws it (task["stance_selection"]); the test task's TASK_CFG stance otherwise
+    chosen = (task.get("stance_selection") or {}).get("chosen") if args.pipeline else None
+    if chosen:
+        gx, gy = chosen["xy"]
+        gyaw = chosen["yaw"]
+    else:
+        gx, gy = TASK_CFG["staging_xy"]
+        gyaw = TASK_CFG["staging_yaw"]
     truth = np.asarray(truth_rows, float) if truth_rows else np.zeros((0, 4))
     report = {"level": args.level, "seed": args.seed, "seeds": seeds, "outcome": summary["outcome"], "handoff_time_s": handoff,
               "map_source": map_source, "remembered_pose": [round(v, 4) for v in remembered],
@@ -256,7 +262,7 @@ def main():
         ok_check, diag = task["check_success"](sim.model, sim.data)
         report["pipeline"] = {"plan_finished": bool(orch.get("finished")), "success_check": bool(ok_check),
                               "success_diag": {k: v for k, v in diag.items() if k != "plan_finished"},
-                              "stance_search_dir": task.get("stance_search_dir")}
+                              "stance_search_dir": task.get("stance_search_dir"), "chosen_stance": chosen}
         write_json(out / "summary.json", report)
         ok = summary["outcome"] == "SUCCESS" and bool(ok_check)
     else:

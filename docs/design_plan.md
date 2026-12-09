@@ -1042,3 +1042,64 @@ Only the fake detector reads object truth from the simulator. Everything downstr
 - The reference object size behind the pixel values (18.2), and whether errors scale linearly with object size.
 - The shape of the miss rise between 50 and 400 px.
 - Whether the beaker and the other objects carry colour or marking identity in the sim, which the detector's labels need.
+
+## 19. Heuristic stance score [DECIDED 2026-12-08, NOT WIRED INTO THE ROBOT; numbers PROVISIONAL]
+
+Decision rows M487 to M501 (docs/mpvi_decisions.md). Builds on section 17 ("Stance selection with an approximate world model", DECIDED 2026-12-03, NOT BUILT): this section is the scoring rule that section 17 asks the stance search to use. It is the build spec for src/stance_score.py. Nothing calls the score yet: the pipeline, the stance search and every test are unchanged.
+
+Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a single stance (M487). Two-arm terms and grouping/repositioning are LATER.
+
+### 19.1 Uncertainty (M488)
+- Each object's position is uncertain by sigma (from the world model, section 18). Every term is evaluated at the worst point within sigma. For this study sigma = 0 unless stated.
+
+### 19.2 Targets per move (M489)
+- Pick: pre-grasp, grasp, lift. Place: above the hotplate, set-down (place), release/retreat. These are the pipeline's real pick and place path points (src/task_points.py: the grasp and set-down bands, ABOVE_M = 0.10 m above them, the lift point).
+
+### 19.3 Reach (M490)
+- Asymmetric Gaussian reach score per target, from the shoulder position (given base pose, heading and pedestal). Centre 0.40 m shoulder-to-target distance; sigma 0.15 m inside the centre, 0.10 m outside.
+- Cost = 1/score - 1. Hard fail if any target scores below 0.3.
+- Arm lengths measured by kinematics (not from the sampler): upper arm (shoulder to elbow) about 0.22 m; forearm plus hand (elbow to grasp point) about 0.32 m.
+
+### 19.4 Arm-body clearance: elbow and forearm (M491)
+- For each target, 12 elbow positions around the circle fixed by shoulder and hand (30 degree steps; joint limits ignored for now).
+- For each, the closest distance from the upper-arm and forearm capsules (the safety filter's arm shapes) to the bench top, the bench front edge and the other objects. Keep the best of the 12.
+- Margin: the safety filter's arm-vs-world margin, 0.01 m (config SF MARGINS arm_world_m). Hard fail if the best is below it.
+
+### 19.5 Elbow continuity (M492)
+- For consecutive targets of one move, the clear stretches of the circle must overlap or touch (one step apart counts as touching). If not, cost +1 (soft for now). Report how often it fires.
+
+### 19.6 Approach path (M493)
+- Approach angles every 10 degrees around the object. For each angle, the corridor swept by the hand and open fingers, along the approach and lift (pick) or descent and retreat (place), must clear the other objects and the bench front edge, with radius = hand half-width (0.04 m, PROVISIONAL) + sigma + margin (0.01 m).
+- Corridors depend only on object positions, so they are computed once per world update, not per stance.
+- Choose the MIDDLE of the largest clear range of angles. Hard fail if no angle is clear.
+
+### 19.7 Load (M494)
+- Held weight (measured when known, else the planning value 0.25 kg) times the horizontal distance from the shoulder to the hand, at the place targets. Cost = that product / (0.25 kg x 0.5 m).
+
+### 19.8 Base room (M495)
+- Hard pass/fail: the base outline clears legs, fixtures and loose furniture by the margin, and the straight path in is clear (the existing path-in geometry, src/stance_select.path_in_clear_at).
+
+### 19.9 Camera (M496)
+- From the torso camera at the neck's working pose (left lens, M466): 20 rays per object to points on its outline (outline widened by sigma). Fraction blocked by the arms in their resting pose (capsules), the torso, the neck and other objects. Cost = fraction hidden. Hard fail above 40%.
+
+### 19.10 Clearance cost shape (M497)
+- Elbow and approach: cost 0 when the clearance is 3 x the margin (3 cm) or more; rises linearly to 1 at the margin (1 cm); hard fail below the margin.
+
+### 19.11 Total and weights (M498)
+- Total = w_reach x reach + w_elbow x (elbow + continuity) + w_approach x approach + w_load x load + w_camera x camera. All weights 1 to start. Hard fails rule the stance out (score not computed).
+
+### 19.12 Pedestal (M499)
+- Not a term. For each base spot and heading, try pedestal heights on a 2 cm grid over the allowed range (0 to 0.418 m, robot_specs PEDESTAL_SPECS) and keep the best total.
+
+### 19.13 Search and re-score (M500)
+- Base spots every 5 cm over the stance sampler's region; headings toward the targets in 5 degree steps within the sampler's spread.
+- Cheapest first (reach), then the other terms on the best 300.
+- While driving (later): re-score the current stance and neighbours (+-10 cm, +-10 degrees, +-4 cm height). Full search only at start, on a new or moved object, or on a big score drop.
+
+### 19.14 Speed targets (M501)
+- Full search under 2 s; neighbourhood re-score under 0.1 s (measured on the default layout; see the report).
+
+### 19.15 Open
+- The existing sampler's reach limit (task_config BENCH_STANCE_CFG sampler_r_max_m 0.6654 m) is larger than the measured arm reach (about 0.54 m). Not resolved here; the reach score uses 19.3.
+- The hand radius 0.04 m is a placeholder (no config value exists for the hand's half-width).
+- Shoulder-to-pedestal slope taken as 1 (measured by kinematics: a 0.10 m pedestal move raises the shoulder 0.10 m).

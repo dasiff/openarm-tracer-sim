@@ -952,3 +952,31 @@ LAYOUT30_CFG = {
     "pause_check_s": 30,                 # s: how often the PAUSE file is checked while the runner waits (brief section 3) [M402]
     "layout_timeout_s": 1800,            # s: wall-clock limit for one layout's run, recorded as "timeout" (brief section 3) [M402]
 }
+
+
+# Heuristic stance score (design_plan.md section 19; NOT WIRED into the robot). Every value PROVISIONAL until David reviews it.
+STANCE_SCORE_CFG = {
+    "sigma_m": 0.0,                  # m: position uncertainty of each object; 0 for the weight study [M488]
+    "reach_centre_m": 0.40,          # m: shoulder-to-target distance with the best reach score [M490, PROVISIONAL]
+    "reach_sigma_in_m": 0.15,        # m: reach score's width inside the centre [M490, PROVISIONAL]
+    "reach_sigma_out_m": 0.10,       # m: reach score's width beyond the centre [M490, PROVISIONAL]
+    "reach_min_score": 0.3,          # score: a target scoring below this is a hard fail [M490, PROVISIONAL]
+    "elbow_positions": 12,           # count: elbow positions on the circle, 30 degree steps [M491]
+    "arm_world_margin_m": 0.01,      # m: the safety filter's arm-vs-world margin (src/safety_filter/config.py MARGINS arm_world_m) [M491]
+    "clearance_full_cost_m": 0.03,   # m: clearance at or above this costs 0; 3 x the margin [M497]
+    "approach_step_deg": 10.0,       # deg: approach angles around the object [M493]
+    "hand_half_width_m": 0.04,       # m: hand's half-width for the approach corridor; PLACEHOLDER, no config value exists yet [M493, PROVISIONAL]
+    "planning_held_kg": 0.25,        # kg: held weight when not measured (the load term's reference) [M494]
+    "load_ref_lever_m": 0.5,         # m: the load term's reference lever arm [M494]
+    "camera_max_hidden": 0.40,       # fraction: hard fail above this share of the outline hidden [M496, PROVISIONAL]
+    "camera_rays": 20,               # count: rays per object outline [M496]
+    "pedestal_step_m": 0.02,         # m: pedestal grid for the search [M499]
+    "search_base_step_m": 0.05,      # m: base spots every 5 cm [M500]
+    "search_heading_step_deg": 5.0,  # deg: headings in 5 degree steps [M500]
+    "search_keep_best": 300,         # count: the other terms are computed on the best 300 by reach [M500]
+    "rescore_pos_m": 0.10,           # m: neighbourhood re-score, +-10 cm [M500]
+    "rescore_heading_deg": 10.0,     # deg: neighbourhood re-score, +-10 degrees [M500]
+    "rescore_height_m": 0.04,        # m: neighbourhood re-score, +-4 cm height [M500]
+    "speed_full_search_s": 2.0,      # s: full search target [M501, PROVISIONAL]
+    "speed_rescore_s": 0.1,          # s: neighbourhood re-score target [M501, PROVISIONAL]
+}

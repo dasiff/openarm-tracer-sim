@@ -86,7 +86,7 @@ def main(run_dir, png):
     ax.set_aspect("equal")
     ax.set_xlabel("x, metres (world)")
     ax.set_ylabel("y, metres (world)")
-    ax.set_title(f"Top view over the localization map. Ellipses: 1-sigma position spread, every 0.5 m ({len(marks)} shown)", fontsize=9)
+    ax.set_title(f"Top view over the localization map\nEllipses: 1-sigma position spread, every 0.5 m ({len(marks)} shown)", fontsize=9)
     ax.legend(fontsize=7.5, loc="lower left")
 
     ax2.plot(t, 100 * fe_pos, color="royalblue", lw=1.4, label="filter position error (cm)")
@@ -101,9 +101,9 @@ def main(run_dir, png):
     ax2.legend(fontsize=8, loc="upper left")
     fe_h = math.degrees(float(fe_head[end]))
     oe_h = math.degrees(float(_errors(ox, oy, rows[:, col["odometry_heading_rad"]], tx, ty, th)[3][end]))
-    ax2.set_title(f"Final errors (end of run): filter {100 * fe_pos[end]:.2f} cm, {fe_h:+.2f} deg; "
+    ax2.set_title(f"Final errors (end of run): filter {100 * fe_pos[end]:.2f} cm, {fe_h:+.2f} deg;\n"
                   f"odometry {100 * oe_pos[end]:.2f} cm, {oe_h:+.2f} deg. Level {summary['level']}, filter seed {summary['filter_seed']}",
-                  fontsize=9)
+                  fontsize=9, loc="right")
     fig.tight_layout()
     tmp = str(png)[:-4] + ".tmp.png"
     fig.savefig(tmp)

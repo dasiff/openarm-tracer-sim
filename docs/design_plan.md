@@ -1056,20 +1056,21 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - Pick: pre-grasp, grasp, lift. Place: above the hotplate, set-down (place), release/retreat. These are the pipeline's real pick and place path points (src/task_points.py: the grasp and set-down bands, ABOVE_M = 0.10 m above them, the lift point).
 
 ### 19.3 Reach (M490)
-- Asymmetric Gaussian reach score per target, from the shoulder position (given base pose, heading and pedestal). Centre 0.40 m shoulder-to-target distance; sigma 0.15 m inside the centre, 0.15 m outside (M502 amends the outside width from 0.10 m).
-- Cost = 1/score - 1. Hard fail if any target scores below 0.3.
+- Asymmetric Gaussian reach score per target, from the shoulder position (given base pose, heading and pedestal). Centre 0.40 m shoulder-to-target distance; sigma 0.15 m inside the centre, 0.10 m outside (M502 reverted to 0.10 m by David 2026-12-09; the 0.15 m study value is in the follow-up report).
+- Cost = 1/score - 1. Hard fail if any target scores below 0.3, or is beyond the measured max reach 0.634 m (M507).
 - Arm lengths measured by kinematics (experiments/stance_score_arm_model.py, written to data/stance_score/arm_model.json; not from the sampler): upper arm (shoulder to elbow) 0.238 m; forearm (elbow to the tool point) 0.396 m; hand (wrist to the tool point) 0.198 m. Maximum reach about 0.634 m.
 
 ### 19.4 Arm-body clearance: elbow and forearm (M491)
 - For each target, 12 elbow positions around the circle fixed by shoulder and hand (30 degree steps; joint limits ignored for now).
 - For each, the closest distance from the upper-arm and forearm capsules (the safety filter's arm shapes) to the bench top, the bench front edge and the other objects. Keep the best of the 12.
 - Margin: the safety filter's arm-vs-world margin, 0.01 m (config SF MARGINS arm_world_m). Hard fail if the best is below it.
+- Capsule radii: upper arm 0.0561 m, forearm 0.0504 m, the largest radius in the approved safety-filter shapes (M505).
 
 ### 19.5 Elbow continuity (M492)
 - For consecutive targets of one move, the clear stretches of the circle must overlap or touch (one step apart counts as touching). If not, cost +1 (soft for now). Report how often it fires.
 
 ### 19.6 Approach path (M493)
-- Approach angles every 10 degrees around the object. For each angle, the corridor swept by the hand and open fingers, along the approach and lift (pick) or descent and retreat (place), must clear the other objects and the bench front edge, with radius = hand half-width (0.04 m, PROVISIONAL) + sigma + margin (0.01 m).
+- Approach angles every 10 degrees around the object. For each angle, the corridor swept by the hand and open fingers, along the approach and lift (pick) or descent and retreat (place), must clear the other objects and the bench front edge, with radius = hand half-width (0.0842 m, measured from the gripper model, M506) + sigma + margin (0.01 m). With this radius no layout has a clear pick corridor: the approach rule is switched off for the follow-up analysis only (M508, OPEN).
 - Corridors depend only on object positions, so they are computed once per world update, not per stance.
 - Choose the MIDDLE of the largest clear range of angles. Hard fail if no angle is clear.
 
@@ -1077,7 +1078,7 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - Held weight (measured when known, else the planning value 0.25 kg) times the horizontal distance from the shoulder to the hand, at the place targets. Cost = that product / (0.25 kg x 0.5 m).
 
 ### 19.8 Base room (M495)
-- Hard pass/fail: the base rectangle (at the stance's heading; half sizes 0.363 m x 0.305 m from the arm model) clears the other obstacles in plan by base_margin_m (0.03 m; the value is NOT set by M495, which says "as in the path-in check"; OPEN, M504). The bench is not an obstacle to the base (the base stands in front of it). The legs and the straight path in are checked by the existing path-in test (src/stance_select.path_in_clear_at, result passed in by the caller).
+- Hard pass/fail: the base rectangle (at the stance's heading; half sizes 0.363 m x 0.305 m from the arm model) clears the other obstacles in plan by base_margin_m (0.01 m, decided by David 2026-12-09, M504; M495 said "as in the path-in check"). The bench is not an obstacle to the base (the base stands in front of it). The legs and the straight path in are checked by the existing path-in test (src/stance_select.path_in_clear_at, result passed in by the caller).
 
 ### 19.9 Camera (M496)
 - From the torso camera at the neck's working pose (left lens, M466): 20 rays per object to points on its outline (outline widened by sigma). Fraction blocked by the arms in their resting pose (capsules), the torso, the neck and other objects. Cost = fraction hidden. Hard fail above 40%.
@@ -1101,7 +1102,7 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 
 ### 19.15 Open
 - The existing sampler's reach limit (task_config BENCH_STANCE_CFG sampler_r_max_m 0.6654 m) is larger than the measured maximum reach (about 0.634 m, 19.3). The sampler can propose stances the arm cannot reach. Not resolved here; decision needed. The reach score uses 19.3.
-- The hand radius 0.04 m is a placeholder (no config value exists for the hand's half-width).
+- The hand half-width is measured: 0.0842 m (M506). No placeholders remain in the clearance inputs.
 - Shoulder-to-pedestal slope taken as 1 (measured by kinematics: a 0.10 m pedestal move raises the shoulder 0.10 m).
 
 ### 19.16 Implementation notes (2026-12-09; src/stance_score.py)
@@ -1112,8 +1113,18 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - Pre-grasp and retreat stand off toward the robot (on the base side of the object).
 
 ### 19.17 Weight study result (2026-12-09; PROVISIONAL)
-- Full report: docs/reports/20261209_0330_stance_score_weights.md. Labelled set: 571 stances (466 good, 105 bad) in 35 layouts from the neck grid, exact IK for the label.
+- Full report: docs/reports/20261209_0330_stance_score_weights.md. Follow-up (same day, after David's decisions above): docs/reports/20261209_1331_stance_score_followup.md (section 19.18). M503 stays a placeholder: no weight conclusion. Labelled set: 571 stances (466 good, 105 bad) in 35 layouts from the neck grid, exact IK for the label.
 - Hard-fail rules are not learned; they rule out 55 good and 47 bad stances. Weights: all 1 (M503). Learned non-negative weights scored 80.6% top-choice success on held-out layouts against 87.1% for equal weights.
 - On the grid only reach, load and camera vary. Load's marginal separation runs against its learned sign (see the report). The elbow, continuity and approach terms are constant on these scenes and cannot be weighted from this data.
 - Robustness (equal weights): top choice good in 27 of 31 layouts at sigma 0 and 1 cm; 25 of 29 at 2 cm and 26 of 29 at 3 cm (two layouts have no stance that passes every corner at 2 and 3 cm and are dropped).
 - Timing (19.14): both targets missed (full search 11.5 s vs 2 s; re-score 1.7 s vs 0.1 s).
+
+### 19.18 Follow-up study (2026-12-09; report docs/reports/20261209_1331_stance_score_followup.md)
+- Set C: 898 labelled stances (571 set B + 327 new over 48 layouts). Asked about 450 new; 327 got (35 of 110 scenes have calc-pass stances). Calc-failing stances are BAD without exact IK (M509).
+- Good stances (set B, 466): the as-specified approach rule fails all of them (M508). Excluding approach, 306 fail (299 reach floor, 43 elbow, 8 camera, overlapping).
+- Sigma: 0.10 m (M502 reverted). At 0.15 m, 55 good stances fail instead of 306, but holes rise from 9 to 11 (the sigma setting is the only change behind last night's 11 holes).
+- Per-term AUC on the new set: camera 0.906, reach 0.477, elbow and continuity 0.500, ik candidate 0.491, load 0.316. Only camera is above 0.65, so no weight refit (E); weights stay a placeholder (M503).
+- Top choice: 13 of 28 layouts (46.4%), below random (53.0%) and the base rate (60.2%).
+- Candidate IK-margin rule: not adopted (M510). Holes: 9, none caught by it.
+- Open: approach corridor blocks every layout (M508); place check not run in labelling (about 38 s per stance); view-consistency mismatch on 5 records; sampler r_max still 0.6654 m (19.15).
+

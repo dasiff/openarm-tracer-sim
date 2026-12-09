@@ -42,6 +42,7 @@ from src.localizer_runtime import LocalizerRuntime, TRACKING  # noqa: E402
 from src.odometry import OdometrySensor, wrap_angle  # noqa: E402
 from src.task_beaker_hotplate import load_task, make_task  # noqa: E402
 from src.task_config import NAV_CFG, TASK_CFG  # noqa: E402
+from experiments.episode_test_sources import make_cheat_arm_stage  # noqa: E402
 
 KIDNAP_SIDEWAYS_M = 0.5        # m: to the robot's left, test only
 KIDNAP_TURN_DEG = 30.0         # degrees: test only
@@ -108,7 +109,8 @@ def main():
 
     seeds = {"lidar": args.seed + 1, "odometry": args.seed + 2, "filter": args.seed + 3, "remembered": args.seed + 4}
     sim = load_task(cameras=True)
-    task = make_task(args.arm_stage)
+    # the arm stage factory (test only): the cheat stage from the test helpers, or none (the staging only)
+    task = make_task((lambda m, d: make_cheat_arm_stage(m, d)) if args.arm_stage == "cheat" else None)
     maps, map_source, _ = load_or_build_localization_map(sim.model, sim.data)
     x0, y0 = TASK_CFG["spawn_xy"]                                        # the true start: the designed spawn (TASK_CFG); the first tick's truth is checked against it below
     h0 = TASK_CFG["spawn_yaw"]

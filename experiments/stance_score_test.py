@@ -23,12 +23,15 @@ def check(name, ok, detail=""):
     print(("PASS" if ok else "FAIL"), name, detail)
 
 
+FLOOR = 0.3   # the old score floor level, used only to place the test distances (the score is no longer a hard fail; M511)
+
+
 def test_reach():
     check("reach: centre scores 1 (cost 0)", abs(S.reach_score(C["reach_centre_m"]) - 1.0) < 1e-12)
-    floor_d_out = C["reach_centre_m"] + C["reach_sigma_out_m"] * math.sqrt(-2 * math.log(C["reach_min_score"]))
-    check("reach: beyond the centre the score hits the floor at sigma_out", abs(S.reach_score(floor_d_out) - C["reach_min_score"]) < 1e-9)
-    floor_d_in = C["reach_centre_m"] - C["reach_sigma_in_m"] * math.sqrt(-2 * math.log(C["reach_min_score"]))
-    check("reach: inside the centre the score hits the floor at sigma_in", abs(S.reach_score(floor_d_in) - C["reach_min_score"]) < 1e-9)
+    floor_d_out = C["reach_centre_m"] + C["reach_sigma_out_m"] * math.sqrt(-2 * math.log(FLOOR))
+    check("reach: beyond the centre the score hits the floor at sigma_out", abs(S.reach_score(floor_d_out) - FLOOR) < 1e-9)
+    floor_d_in = C["reach_centre_m"] - C["reach_sigma_in_m"] * math.sqrt(-2 * math.log(FLOOR))
+    check("reach: inside the centre the score hits the floor at sigma_in", abs(S.reach_score(floor_d_in) - FLOOR) < 1e-9)
     # each side uses its own width (the widths are equal after M502, so a "narrower" check would not test the asymmetry)
     out_ok = abs(S.reach_score(C["reach_centre_m"] + 0.1) - math.exp(-0.5 * (0.1 / C["reach_sigma_out_m"]) ** 2)) < 1e-12
     in_ok = abs(S.reach_score(C["reach_centre_m"] - 0.1) - math.exp(-0.5 * (0.1 / C["reach_sigma_in_m"]) ** 2)) < 1e-12
@@ -149,6 +152,50 @@ def test_approach_corridors():
     check("approach: no clear angle is a hard fail", S.world_corridors(scene3)["pick_choice"] is None)
 
 
+def test_reach_is_soft_and_voxel_and_corridor():
+    # M511: a low reach score is a cost, not a fail (only the measured max reach is a hard limit)
+    sh = np.zeros(3)
+    scores, costs, fail = S.reach_terms(sh, [("mid", np.array([0.6, 0.0, 0.0]))], None)
+    check("reach soft: a target at 0.6 m scores below 0.3 but is not a hard fail", fail is None and scores[0] < FLOOR and costs[0] > 0, f"score {scores[0]:.3f}")
+    # M513: approach bin of a motion direction (the torso forward axis is the base x axis, so it turns with the heading)
+    check("voxel bin: motion along +x at heading 0 is bin 0", S.approach_bin((1.0, 0.0), 0.0) == 0)
+    check("voxel bin: motion along +y at heading 0 is bin 3 (90 degrees)", S.approach_bin((0.0, 1.0), 0.0) == 3)
+    check("voxel bin: motion along -x is bin 6", S.approach_bin((-1.0, 0.0), 0.0) == 6)
+    check("voxel bin: at heading 90 degrees, world +y is the torso's forward (bin 0)", S.approach_bin((0.0, 1.0), math.pi / 2) == 0)
+    # a 0.5 m cube of reachable voxels, 5 mm, origin at 0 (voxel centres at (i + 0.5) x 5 mm)
+    reached = np.ones((100, 100, 100), bool)
+    vmap = S.VoxelMap(reached=reached, origin=(0.0, 0.0, 0.0), voxel=0.005)
+    p = np.array([0.2525, 0.2525, 0.2525])                       # the centre of voxel (50, 50, 50)
+    check("voxel: all reachable within 2 cm -> share 0", S.voxel_unreachable_share(p, vmap, 0.02) == 0.0)
+    bad = S.VoxelMap(reached=reached.copy(), origin=(0.0, 0.0, 0.0), voxel=0.005)
+    bad.reached[51, 50, 50] = False                              # 5 mm away: within 2 cm
+    check("voxel: one unreachable voxel within 2 cm fails (share > 0)", S.voxel_unreachable_share(p, bad, 0.02) > 0.0)
+    far = S.VoxelMap(reached=reached.copy(), origin=(0.0, 0.0, 0.0), voxel=0.005)
+    far.reached[55, 50, 50] = False                              # 2.5 cm away: outside 2 cm
+    check("voxel: an unreachable voxel 2.5 cm away does not fail a 2 cm check", S.voxel_unreachable_share(p, far, 0.02) == 0.0)
+    edge = S.voxel_unreachable_share(np.array([-0.01, 0.2525, 0.2525]), vmap, 0.02)
+    check("voxel: a target with voxels outside the map is not reachable", edge > 0.0, f"share {edge:.2f}")
+    maps = {k: vmap for k in range(12)}
+    shoulder_w = np.zeros(3)
+    st = S.Stance(0.0, 0.0, 0.0, 0.0)
+    worst, vf = S.voxel_terms([("grasp", np.array([0.2525, 0.2525, 0.2525]))], shoulder_w, st, maps, 0)
+    check("voxel: a reachable target has no voxel fail", vf is None and worst == 0.0)
+    worst2, vf2 = S.voxel_terms([("grasp", np.array([0.2525, 0.2525, 0.2525]))], shoulder_w, st, {0: bad}, 0)
+    check("voxel: the fail names the target and the bin", vf2 is not None and "grasp" in vf2 and "bin 0" in vf2, str(vf2))
+    # M512: the corridor widens sideways and upward by the hand half-width and sigma, but only needs the margin (10 mm) toward the bench top
+    bench = S.Box("bench", (0.8, 0.0, 0.48), (0.35, 0.4, 0.48))                          # top at 0.96 m
+    beaker = S.Box("beaker", (0.8, 0.0, 1.0095), (0.035, 0.035, 0.05))                  # grasp at 1.012 m: 5.2 cm above the bench top
+    hot = S.Box("hotplate", (0.8, -0.3, 0.985), (0.08, 0.08, 0.025))
+    sc = S.Scene(beaker=beaker, hotplate=hot, bench=bench, others=())
+    corr = S.world_corridors(sc)
+    check("corridor: a grasp 5.2 cm above the bench top is clear from some angles (the bench top needs only 10 mm)",
+          corr["pick_choice"] is not None, f"clear angles {int(corr['pick_clear'].sum())}")
+    shelf = S.Box("shelf", (0.8, 0.0, 1.012 + 0.05 + 0.02), (0.2, 0.2, 0.02))            # bottom 5 cm above the grasp: the lift is blocked
+    sc2 = S.Scene(beaker=beaker, hotplate=hot, bench=bench, others=(shelf,))
+    corr2 = S.world_corridors(sc2)
+    check("corridor: a shelf 5 cm above the grasp blocks the lift (sideways/upward needs hand + sigma + margin)", not corr2["pick_clear"].any())
+
+
 def test_score_and_search():
     scene, arm = scene_and_arm()
     far = S.score_stance(scene, arm, S.Stance(-2.0, 0.0, 0.0, 0.1))
@@ -190,6 +237,7 @@ def test_max_reach_and_approach_switch():
 def main():
     test_reach()
     test_max_reach_and_approach_switch()
+    test_reach_is_soft_and_voxel_and_corridor()
     test_elbow_circle()
     test_capsule_clearance()
     test_clearance_cost()

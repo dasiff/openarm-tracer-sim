@@ -81,10 +81,41 @@ def hand_half_width(m):
     return best
 
 
+def fingertip_span(m, opening):
+    """The distance between the two finger pads' inner faces (metres) with both fingers at `opening` (the slide joint value), measured along
+    the closing axis from the gripper model (src/gripper_geometry: the pad patch of each finger, its inner face along the closing axis)."""
+    from src.gripper_geometry import gripper_frame, _geom_vertices_world
+    from src.robot_helpers import arm_ids
+    fr = gripper_frame(m, "left")
+    tol = 0.001                                                    # the same pad patch tolerance as gripper_frame
+    fj = arm_ids(m, "left")["finger_jnt"]
+    d = mujoco.MjData(m)
+    for j in fj:
+        d.qpos[m.jnt_qposadr[j]] = opening
+    mujoco.mj_forward(m, d)
+    a1, a2 = d.xaxis[fj[0]].copy(), d.xaxis[fj[1]].copy()
+    e_c = (a2 - a1) / np.linalg.norm(a2 - a1)
+    faces = []
+    for j, inn in zip(fj, (-a1, -a2)):
+        body = int(m.jnt_bodyid[j])
+        geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] == body and (m.geom_contype[g] or m.geom_conaffinity[g])]
+        V = np.concatenate([_geom_vertices_world(m, d, g) for g in geoms])
+        proj = V @ inn
+        P = V[proj >= proj.max() - tol]
+        faces.append(float(np.mean(P @ e_c)))
+    return abs(faces[1] - faces[0]), fr
+
+
 def main():
     m = load_robot_only_model()
     radii = approved_radii()
     hand_w = hand_half_width(m)
+    # the corridor's hand half-width (M514, David 2026-12-09): half the open fingertip span from the gripper model
+    fmax = float(__import__("src.gripper_geometry", fromlist=["gripper_frame"]).gripper_frame(m, "left")["finger_open_max"])
+    span0, _ = fingertip_span(m, 0.0)
+    span_max, _ = fingertip_span(m, fmax)
+    print(f"fingertip span: opening 0 -> {span0:.5f} m, opening {fmax:.4f} -> {span_max:.5f} m; palm-plate radial {hand_w:.5f} m", flush=True)
+    hand_half = 0.5 * max(span0, span_max)                         # the open state is the wider one (the larger value)
     G = robot_geometry(m)
     base_z = float(G["base_z"])
     zero = fk(m, [0.0] * 7, [0.0] * 7)
@@ -133,7 +164,10 @@ def main():
         "hand_len": hand_len,
         "arm_radius_upper": radii["upper_arm"],
         "arm_radius_fore": radii["forearm"],
-        "hand_half_width_m": hand_w,
+        "hand_half_width_m": hand_half,
+        "hand_fingertip_span_open_m": span_max,
+        "hand_fingertip_span_closed_m": span0,
+        "palm_plate_radial_m": hand_w,
         "rest_segments": rest,
         "cam_base": [float(zero["eagle"][0]), float(zero["eagle"][1]), float(zero["eagle"][2] + base_z)],
         "base_half": half,
@@ -146,7 +180,7 @@ def main():
     tmp = OUT.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     tmp.replace(OUT)
-    print(f"wrote {OUT}: hand_half_width {hand_w:.4f} radii {radii} upper {upper:.4f} fore {fore:.4f} shoulder {doc['shoulder_base']} cam {doc['cam_base']} base_half {half}")
+    print(f"wrote {OUT}: hand_half_width {hand_half:.5f} radii {radii} upper {upper:.4f} fore {fore:.4f} shoulder {doc['shoulder_base']} cam {doc['cam_base']} base_half {half}")
 
 
 if __name__ == "__main__":

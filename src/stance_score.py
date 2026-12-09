@@ -8,13 +8,14 @@ Frames: world (metres, z up). A stance is the base's (x, y), its heading (radian
 ArmModel offsets are in the base frame at pedestal 0 and are rotated by the heading.
 
 Terms (each one a cost, 0 when perfect; hard fails rule the stance out):
-  reach     asymmetric Gaussian per target, cost 1/score - 1, hard fail below reach_min_score
+  reach     asymmetric Gaussian per target, cost 1/score - 1 (soft); hard fail only beyond arm_max_reach_m (M507)
   elbow     per target, the best of 12 elbow positions; clearance cost shape; hard fail below the margin
   continuity  +1 when consecutive targets of one move have elbow stretches that neither overlap nor touch
   approach  per world (object positions only): the middle of the largest clear range of approach angles; hard fail if none
   load      held weight x horizontal shoulder-to-hand distance at the place targets / (planning mass x lever)
   camera    fraction of 20 outline rays per object blocked by the resting arms, the torso, the neck and other objects; hard fail above max
   base room hard: footprint clears the obstacles by the margin, and the path in is clear (given by the caller)
+  voxel     hard: every reach-map voxel within voxel_sigma_m of each target is reachable in the target's approach bin (M513; needs reach_maps)
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from src.task_config import STANCE_SCORE_CFG as C
+from src.task_config import GRASP_MAP_CFG, STANCE_SCORE_CFG as C
 
 N_SEG_SAMPLES = 65            # points along each segment for the distance test (about 5 mm spacing on a 0.3 m arm segment)
 N_RAY_SAMPLES = 48            # points along each camera ray that are tested against the occluders
@@ -110,6 +111,34 @@ def capsule_clearance(p0, p1, radius, boxes):
     if not boxes:
         return math.inf
     return min(segment_box_distance(p0, p1, b) for b in boxes) - radius
+
+
+def inflated_signed_distance(points, box, side, up, down):
+    """Signed distance (metres, negative inside) from points (N, 3) to the box grown by `side` sideways (x and y), `up` above and `down` below
+    (the corridor's asymmetric widening, M512). Exact for the box: outside the rectangle the distance is to the nearest point of it."""
+    c = np.asarray(box.centre, float)
+    h = np.asarray(box.half, float)
+    lo = c - h - np.array([side, side, down])
+    hi = c + h + np.array([side, side, up])
+    m, e = 0.5 * (lo + hi), 0.5 * (hi - lo)
+    q = np.abs(np.atleast_2d(points) - m) - e
+    return np.linalg.norm(np.maximum(q, 0.0), axis=1) + np.minimum(q.max(axis=1), 0.0)
+
+
+def segment_inflated_distance(p0, p1, box, side, up, down, n=N_SEG_SAMPLES):
+    """The smallest signed distance from the segment p0-p1 to the asymmetrically grown box (metres; see inflated_signed_distance)."""
+    t = np.linspace(0.0, 1.0, n)[:, None]
+    pts = np.asarray(p0, float) + t * (np.asarray(p1, float) - np.asarray(p0, float))
+    return float(inflated_signed_distance(pts, box, side, up, down).min())
+
+
+@dataclass(frozen=True)
+class VoxelMap:
+    """One approach bin's reach map (M513). reached[i, j, k] is True where the voxel with index (i, j, k) is reachable; the voxel centre is
+    origin + (index + 0.5) * voxel, in the shoulder frame (x forward, y left, z up, metres). Read from data/reach_map by the caller."""
+    reached: np.ndarray
+    origin: tuple
+    voxel: float
 
 
 def elbow_circle(shoulder, hand, upper, fore, n=12):
@@ -204,7 +233,8 @@ def _horizontal_dir(stance_xy, target_xy):
 # ---------- the terms ----------
 
 def reach_terms(shoulder, points, arm):
-    """Per-target reach scores and costs; the hard fail is the lowest score below the floor."""
+    """Per-target reach scores and costs. The only hard reach limit is the measured maximum reach (M507); the score is a soft cost (M511, David 2026-12-09:
+    the 0.3 score floor is removed)."""
     scores, costs, fail = [], [], None
     for name, pt in points:
         dist = float(np.linalg.norm(np.asarray(pt) - shoulder))
@@ -213,8 +243,6 @@ def reach_terms(shoulder, points, arm):
             fail = f"reach: {name} is {dist:.3f} m from the shoulder, beyond the measured max reach {C['arm_max_reach_m']} m"
         scores.append(sc)
         costs.append(1.0 / sc - 1.0 if sc > 0 else math.inf)
-        if sc < C["reach_min_score"] and fail is None:
-            fail = f"reach: {name} scores {sc:.2f} (floor {C['reach_min_score']})"
     return scores, costs, fail
 
 
@@ -290,8 +318,14 @@ def world_corridors(scene, margin=C["arm_world_margin_m"], sigma=C["sigma_m"], h
                 up = st + np.array([0.0, 0.0, scene.lift_m])
                 segs = [(appr, st), (st, up)]
                 obs = obstacles                               # the beaker is held and the hotplate is the target surface
-            c = min(min(segment_box_distance(s0, s1, bx) for bx in obs) for (s0, s1) in segs)
-            clr[k] = c - (hand + sigma)
+            # M512 (David 2026-12-09): the hand's envelope extends sideways and upward from the path by the hand half-width and sigma, and nothing
+            # downward (the fingertips are the bottom of the path). So an obstacle beside or above the path must be clear by hand + sigma + margin,
+            # and an obstacle below the path (the bench top under the beaker) only by the margin (10 mm). The obstacle is therefore grown sideways
+            # and toward the path from below (its underside, by hand + sigma), and not at its top (0). The target object is not an obstacle: the
+            # pick obstacles are the bench, the others and the hotplate; the place obstacles are the bench and the others (the held beaker and the
+            # target hotplate are excluded).
+            c = min(min(segment_inflated_distance(s0, s1, bx, hand + sigma, 0.0, hand + sigma) for bx in obs) for (s0, s1) in segs)
+            clr[k] = c
         out[f"{move}_clearance"] = clr
         out[f"{move}_clear"] = clr >= margin
         out[f"{move}_choice"] = _middle_of_largest_clear_range(out[f"{move}_clear"])
@@ -422,7 +456,60 @@ def to_world_xy_many(stance, pts_base):
 
 # ---------- the score ----------
 
-def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_margin_m"], sigma=C["sigma_m"], corr=None, approach_required=True):
+def approach_bin(direction_xy, heading, n_bins=GRASP_MAP_CFG["n_bins"]):
+    """The approach bin (src/grasp_rules: bin k centred at k x 360/n_bins degrees from the torso's forward axis, towards the left) of a hand motion
+    direction (world, horizontal). The torso's forward axis is the base's x axis, so it turns with the stance heading (M513)."""
+    v = np.asarray(direction_xy, float)
+    c, s = math.cos(-heading), math.sin(-heading)
+    x, y = c * v[0] - s * v[1], s * v[0] + c * v[1]
+    ang = math.atan2(y, x) % (2.0 * math.pi)
+    return int(round(ang / (2.0 * math.pi / n_bins))) % n_bins
+
+
+def shoulder_frame(point, stance, shoulder_w):
+    """A world point in the shoulder frame (axes parallel to the torso's: x forward, y left, z up), for the stance's heading (M513)."""
+    d = np.asarray(point, float) - np.asarray(shoulder_w, float)
+    c, s = math.cos(-stance.heading), math.sin(-stance.heading)
+    return np.array([c * d[0] - s * d[1], s * d[0] + c * d[1], d[2]])
+
+
+def voxel_unreachable_share(p, vmap, sigma=C["voxel_sigma_m"]):
+    """The share of the voxels whose centres lie within sigma of p (shoulder frame) that the map does not mark reachable. A voxel outside the map
+    is not reachable. If no voxel centre is within sigma, the nearest one is used (M513)."""
+    origin = np.asarray(vmap.origin, float)
+    R = int(math.ceil(sigma / vmap.voxel)) + 1
+    base = np.floor((np.asarray(p, float) - origin) / vmap.voxel).astype(int)
+    off = np.arange(-R, R + 1)
+    I, J, K = np.meshgrid(off, off, off, indexing="ij")
+    idx = base + np.stack([I.ravel(), J.ravel(), K.ravel()], axis=1)
+    cen = origin + (idx + 0.5) * vmap.voxel
+    dist = np.linalg.norm(cen - np.asarray(p, float), axis=1)
+    near = dist <= sigma
+    if not near.any():
+        near = np.zeros(len(idx), bool)
+        near[int(np.argmin(dist))] = True
+    idx = idx[near]
+    inside = ((idx >= 0) & (idx < np.array(vmap.reached.shape))).all(axis=1)
+    ok = np.zeros(len(idx), bool)
+    ok[inside] = vmap.reached[tuple(idx[inside].T)]
+    return float(1.0 - ok.mean())
+
+
+def voxel_terms(points, shoulder_w, stance, maps, k, sigma=C["voxel_sigma_m"]):
+    """For each target: the unreachable share of its voxels in approach bin k. Returns (worst share, the first hard-fail reason or None). Hard fail
+    if any voxel within sigma of any target is unreachable (M513)."""
+    vmap = maps[k]
+    worst, fail = 0.0, None
+    for name, pt in points:
+        share = voxel_unreachable_share(shoulder_frame(pt, stance, shoulder_w), vmap, sigma)
+        worst = max(worst, share)
+        if share > 0.0 and fail is None:
+            fail = f"voxel reach: {name} has {100 * share:.0f}% of the voxels within {100 * sigma:.0f} cm unreachable in approach bin {k}"
+    return worst, fail
+
+
+def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_margin_m"], sigma=C["sigma_m"], corr=None, approach_required=True,
+                 reach_maps=None):
     """All the terms of one stance (M498). Returns a dict: total (None if a hard fail), fails (list of reasons), terms (dict),
     pedestal (the stance's), approach_angle_deg (the chosen approach, or None). corr: the world's corridors (world_corridors(scene)),
     computed once per world by the caller; computed here if None."""
@@ -477,6 +564,18 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_marg
     rr = base_room(stance, arm, list(scene.others), base_margin_m, path_in_ok)   # the bench top is above the base; the legs are in the path-in check
     if rr:
         fails.append(rr)
+
+    terms["voxel"] = None
+    if reach_maps is not None:                              # M513: the approach bin of each move (reach_maps: bin -> VoxelMap, all bins). The
+        # approach is the robot-side direction d that the pre-grasp and the retreat use (move_targets). The corridor's own angle is NOT used: it gave
+        # 22 of 639 labelled good stances passing on the pick targets, against 522 with d (experiments/stance_score_followup2.py, bin_choice).
+        kp = kq = approach_bin(d, stance.heading)
+        w1, f1 = voxel_terms(pick_pts, S, stance, reach_maps, kp)
+        w2, f2 = voxel_terms(place_pts, S, stance, reach_maps, kq)
+        terms["voxel"] = max(w1, w2)
+        for f in (f1, f2):
+            if f:
+                fails.append(f)
 
     total = None
     if not fails:

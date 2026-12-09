@@ -10,10 +10,12 @@ It never falls back to a retired file.
 Base position in mm, yaw and joints in degrees, pedestal in mm, fingers in mm. Rows are matched by index (both logs
 are written every 75 physics steps), and the row counts and sim times must agree.
 
-Environment first (decision M534): the baseline's environment record (<baseline>.environment.txt, written by
-experiments/env_record.py) is checked before the numbers. If it is missing or differs from this environment, the output
-says "environment changed, results not comparable" and lists what changed, and the exit code is 4 (the numbers are still
-printed, for information only). Exit codes otherwise: 0 = same environment and identical; 1 = same environment, numbers differ.
+Environment first (decision M534): the environment record of the run (<run>.environment.txt, written beside the run's CSV by
+cc_bench_scenarios.sh) is compared with the baseline's record (<baseline>.environment.txt, written by cc_bench_regen.sh) before
+the numbers. This compares the two runs' environments, not the environment of this comparison process. If either record is
+missing, or they differ, the output says "environment changed, results not comparable" (or "no environment record") and lists
+what changed, and the exit code is 4 (the numbers are still printed, for information only). Exit codes otherwise: 0 = same
+environment and byte-identical; 1 = same environment, numbers differ.
 """
 
 import csv
@@ -30,20 +32,28 @@ import env_record  # noqa: E402  (the environment record, next to this file)
 EXIT_SAME, EXIT_DIFFERS, EXIT_ENV_CHANGED = 0, 1, 4
 
 
-def environment_check(baseline_csv):
-    """Prints the environment verdict for a baseline; returns the list of changes (empty if the environment matches), or None if there is no record."""
-    record = os.path.splitext(baseline_csv)[0] + ".environment.txt"
-    if not os.path.isfile(record):
-        print(f"environment: no environment record next to the baseline ({record}): results not comparable")
+def _read_record(path):
+    with open(path) as f:
+        return env_record.parse_record(f.read())
+
+
+def environment_check(baseline_csv, new_csv):
+    """Compares the environment record of the new run (written beside it by cc_bench_scenarios.sh) with the baseline's record.
+    Prints the verdict; returns the list of changed items (empty = the environments match), or None if a record is missing."""
+    base_rec = os.path.splitext(baseline_csv)[0] + ".environment.txt"
+    run_rec = os.path.splitext(new_csv)[0] + ".environment.txt"
+    if not os.path.isfile(base_rec):
+        print(f"environment: no environment record for the baseline ({base_rec}): results not comparable")
         return None
-    with open(record) as f:
-        recorded = env_record.parse_record(f.read())
-    changes = env_record.diff(recorded, env_record.collect())
+    if not os.path.isfile(run_rec):
+        print(f"environment: no environment record for the run ({run_rec}): results not comparable")
+        return None
+    changes = env_record.diff(_read_record(base_rec), _read_record(run_rec))
     if changes:
-        print(f"environment changed, results not comparable. Changed since {record}:")
+        print(f"environment changed, results not comparable. Changed between the baseline ({base_rec}) and the run ({run_rec}):")
         print("\n".join(env_record.describe(changes)))
     else:
-        print(f"environment matches {record}")
+        print(f"environment matches the baseline record ({base_rec})")
     return changes
 
 
@@ -74,7 +84,7 @@ def current_baseline(scenario, index_path):
 
 
 def main(a_path, b_path):
-    changes = environment_check(a_path)
+    changes = environment_check(a_path, b_path)
     env_ok = changes is not None and not changes
     if not env_ok:
         print("  (the comparison below is for information only: results not comparable in this environment)")

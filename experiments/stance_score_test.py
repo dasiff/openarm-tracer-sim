@@ -288,6 +288,18 @@ def test_view_rule():
           rec["max_abs_margin_diff"] < 0.01 and rec["pass_fail_agree_share"] == 1.0, f"max {rec['max_abs_margin_diff']:.4f}, agree {rec['pass_fail_agree_share']}")
 
 
+def test_place_proxy_run():
+    """M533 (PROPOSED): the longest circular run of approach bins; a run of 12 when every bin passes; 0 when none does."""
+    check("circ run: none of 12", S._circ_run([False] * 12) == 0)
+    check("circ run: all of 12", S._circ_run([True] * 12) == 12)
+    f = [False] * 12
+    f[11], f[0], f[1] = True, True, True
+    check("circ run: wraps 11-0-1", S._circ_run(f) == 3)
+    f = [False] * 12
+    f[2], f[3], f[7], f[8], f[9] = True, True, True, True, True
+    check("circ run: longest of two runs", S._circ_run(f) == 3)
+
+
 def main():
     test_reach()
     test_max_reach_and_approach_switch()
@@ -306,6 +318,7 @@ def main():
     test_approach_corridors()
     test_score_and_search()
     test_view_rule()
+    test_place_proxy_run()
     n_ok = sum(ok for _, ok in RESULTS)
     print(f"{n_ok} of {len(RESULTS)} checks pass")
     failed = [n for n, ok in RESULTS if not ok]

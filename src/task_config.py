@@ -969,6 +969,8 @@ STANCE_SCORE_CFG = {
     "planning_held_kg": 0.25,        # kg: held weight when not measured (the load term's reference) [M494]
     "load_ref_lever_m": 0.5,         # m: the load term's reference lever arm [M494]
     "camera_max_hidden": 0.40,       # fraction: hard fail above this share of an object's outline hidden (David 2026-12-09, decision e: back in score v2) [M496, M524]
+    "place_proxy_margin_m": 0.02,    # m: the place proxy's voxel margin (every voxel within it reachable for every place target, in one approach bin) [M533 PROPOSED, experiments/place_proxy_study.py]
+    "place_proxy_min_run_bins": 1,   # count: the place proxy needs this many adjacent approach bins with every place target reachable (1 = any bin) [M533 PROPOSED]
     "camera_rays": 20,               # count: rays per object outline [M496]
     "pedestal_step_m": 0.02,         # m: pedestal grid for the search [M499]
     "search_base_step_m": 0.05,      # m: base spots every 5 cm [M500]
@@ -983,6 +985,7 @@ STANCE_SCORE_CFG = {
 
 # The stance optimizer (cross-entropy method on score v2). PROPOSED 2026-12-09 (M527, M528): David to decide. Values are the agent's proposal.
 OPTIMIZER_CFG = {
+    "calc_elite_n": 30,          # count: each round's best candidates (by score) that get the calc hard rules (M532, PROPOSED): the elite, 10 % of the cloud
     "cloud_size": 300,                 # count: stances drawn per round [M527 PROPOSED]
     "elite_frac": 0.10,                # the share of the cloud kept to refit the Gaussian (the best 10 %) [M527 PROPOSED]
     "max_rounds": 25,                  # count: the most rounds [M527 PROPOSED]

@@ -559,8 +559,36 @@ def voxel_terms(points, shoulder_w, stance, maps, k, sigma=C["voxel_sigma_m"]):
     return worst, fail
 
 
+def _circ_run(flags):
+    """The longest run of True on a circle of the bins (all True: the number of bins)."""
+    n = len(flags)
+    if n and all(flags):
+        return n
+    best = cur = 0
+    for i in range(2 * n):
+        if flags[i % n]:
+            cur += 1
+            best = max(best, min(cur, n))
+        else:
+            cur = 0
+    return best
+
+
+def place_proxy_terms(place_pts, stance, arm, maps, margin=C["place_proxy_margin_m"], min_run=C["place_proxy_min_run_bins"]):
+    """Hard rule (M533, PROPOSED): the place targets must be reachable with the margin (every voxel within it) in a run of at least min_run adjacent
+    approach bins. The place-window proxy chosen in experiments/place_proxy_study.py (run of bins with every place target reachable, 2 cm): it catches
+    27 of 28 rank-0 place failures and rejects 4 of 24 passes. Returns (longest run, fail reason or None)."""
+    sh = shoulder_world(stance, arm)
+    pts = [shoulder_frame(pt, stance, sh) for _name, pt in place_pts]
+    ok = [all(voxel_unreachable_share(p, maps[k], margin) == 0.0 for p in pts) for k in range(12)]
+    run = _circ_run(ok)
+    if run < min_run:
+        return run, f"place proxy: no approach bin has every place target reachable at {100 * margin:.0f} cm (longest run {run} bins, need {min_run})"
+    return run, None
+
+
 def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_margin_m"], sigma=C["sigma_m"], corr=None, approach_required=True,
-                 reach_maps=None, overext_frac=None, view_model=None):
+                 reach_maps=None, overext_frac=None, view_model=None, calc=None):
     """All the terms of one stance under score v2 (M519). Returns a dict: total (camera + load; None if a hard fail), fails (the hard fails, as reasons),
     terms (camera and load are the costs; the others are hard-rule values or diagnostics), pedestal, approach_angle_deg, approach_place_deg.
     corr: the world's corridors (world_corridors(scene)), computed once per world by the caller; computed here if None. reach_maps: bin -> VoxelMap
@@ -629,6 +657,14 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_marg
         terms["voxel"] = w1
         if f1:
             fails.append(f1)
+        run, fp = place_proxy_terms(place_pts, stance, arm, reach_maps)   # hard, M533 (PROPOSED): the place proxy
+        terms["place_proxy"] = run
+        if fp:
+            fails.append(fp)
+    if calc is not None:                                    # hard, M532: the pipeline's calculated checks (body, home, placed, eagle view with grippers, path-in)
+        cfails, cdetail = calc(stance)
+        terms["calc"] = cdetail
+        fails += cfails
 
     total = None
     if not fails:

@@ -20,6 +20,7 @@ Stages (run through experiments/run_capped.sh with the venv python, from the rep
 
 import argparse
 import csv
+import gc
 import json
 import math
 import os
@@ -37,6 +38,7 @@ import stance_score_v2 as V2  # noqa: E402  (load_maps only)
 from src import stance_score as S  # noqa: E402
 from src.task_config import BENCH_STANCE_CFG as B  # noqa: E402
 from src.task_config import OPTIMIZER_CFG as O  # noqa: E402
+import stance_calc as SC  # noqa: E402  (M532: the calc hard rules; the grid environment, the layout's world model only)
 
 GRIDDIR = Path(os.path.expanduser("~/runs/camera_study/neck/grid"))
 OUTDIR = ROOT / "data" / "stance_optimizer"
@@ -97,8 +99,10 @@ def gauss_cloud(reg, rng, mu, cov, n):
     return np.array(out), draws
 
 
-def search(lj, arm, maps, seed):
-    """The cross-entropy search for one layout. Returns the record (best, fallbacks, rounds, evaluations, time)."""
+def search(lj, arm, maps, seed, calc=None):
+    """The cross-entropy search for one layout. Returns the record (best, fallbacks, rounds, evaluations, time).
+    calc: the calculated checks as a hard rule (stance_calc.calc_rules; M532). Run on each round's elite (calc_elite_n best by score) and on the final
+    ranking (best and fallbacks), never on every draw. None: the score only."""
     t0 = time.perf_counter()
     scene = ST.scene_for(lj["beaker_xy"], lj["hotplate_xy"])
     corr = S.world_corridors(scene)
@@ -110,6 +114,7 @@ def search(lj, arm, maps, seed):
     cloud, draws0 = start_cloud(reg, rng, n)
     feasible = []                                              # (total, x, y, h, q, camera, load, ratio)
     rounds, n_eval, stop = [], 0, "max_rounds"
+    n_calc, calc_s = 0, 0.0                                    # M532: the calc hard rules run on the round's elite and on the final ranking only
     mu = cov = None
     for rnd in range(1, int(O["max_rounds"]) + 1):
         if rnd == 1:
@@ -129,9 +134,20 @@ def search(lj, arm, maps, seed):
                 rec = (float(r["total"]), float(v[0]), float(v[1]), float(v[2]), float(v[3]), float(t["camera"]), float(t["load"]), float(t["overext"]))
                 feasible.append(rec)
                 rec_round.append(rec)
-        if rec_round:
-            rec_round.sort(key=lambda z: z[0])
-            E = np.array([[z[1], z[2], z[3], z[4]] for z in rec_round[:k_el]])
+        rec_round.sort(key=lambda z: z[0])
+        elite = rec_round[:int(O["calc_elite_n"])]              # the round's best (score) candidates: the calc hard rules are run on these only (M532)
+        if calc is not None and elite:
+            t_c = time.perf_counter()
+            kept = []
+            for z in elite:
+                cf, _cd = calc(S.Stance(z[1], z[2], z[3], z[4]))
+                n_calc += 1
+                if not cf:
+                    kept.append(z)
+            calc_s += time.perf_counter() - t_c
+            elite = kept
+        if elite:
+            E = np.array([[z[1], z[2], z[3], z[4]] for z in elite])
             mu = E.mean(axis=0)
             floor = np.diag([5e-4 ** 2, 5e-4 ** 2, RAD(0.05) ** 2, 5e-4 ** 2])
             # one elite has no spread (np.cov gives NaN): the floor alone (fixed 2026-12-09 after a crash in layout_086)
@@ -147,19 +163,27 @@ def search(lj, arm, maps, seed):
         best_now = min(feasible)[0] if feasible else None
         rounds.append({"round": rnd, "drawn": int(len(pts)), "draws": int(draws), "feasible": len(rec_round),
                        "best_total": best_now, "sd_xy_m": [float(sd[0]), float(sd[1])], "sd_heading_deg": float(math.degrees(sd[2])),
-                       "sd_pedestal_m": float(sd[3]), "mu": None if mu is None else [float(v) for v in mu]})
+                       "sd_pedestal_m": float(sd[3]), "mu": None if mu is None else [float(v) for v in mu], "elite_after_calc": len(elite),
+                       "calc_calls_total": n_calc, "calc_seconds_total": round(calc_s, 2)})
         if mu is not None and sd[0] < xy_t and sd[1] < xy_t and sd[2] < h_t and sd[3] < q_t:
             stop = "spread below the stop limits"
             break
     fallbacks = []
+    t_f = time.perf_counter()
     if feasible:
         ranked = sorted(feasible, key=lambda z: z[0])
         for z in ranked:
             if all(math.hypot(z[1] - f[1], z[2] - f[2]) >= O["fallback_min_xy_m"]
                    or abs(math.degrees(math.remainder(z[3] - f[3], 2 * math.pi))) >= O["fallback_min_heading_deg"] for f in fallbacks):
+                if calc is not None:                                    # M532: the final ranking: best and fallbacks must pass the calc rules
+                    cf, _cd = calc(S.Stance(z[1], z[2], z[3], z[4]))
+                    n_calc += 1
+                    if cf:
+                        continue
                 fallbacks.append(z)
             if len(fallbacks) >= 1 + int(O["fallbacks"]):
                 break
+    calc_s += time.perf_counter() - t_f
     seconds = time.perf_counter() - t0
 
     def as_dict(z):
@@ -168,7 +192,7 @@ def search(lj, arm, maps, seed):
     return {"layout": lj["layout"], "side": lj["side"], "skipped": lj.get("skipped"), "beaker_xy": lj["beaker_xy"], "hotplate_xy": lj["hotplate_xy"],
             "best": as_dict(fallbacks[0]) if fallbacks else None, "fallbacks": [as_dict(z) for z in fallbacks[1:]],
             "stop_reason": stop, "rounds": len(rounds), "round_log": rounds, "evaluations": n_eval, "feasible_total": len(feasible),
-            "seed": seed, "seconds": round(seconds, 3)}
+            "seed": seed, "seconds": round(seconds, 3), "calc_calls": n_calc, "calc_seconds": round(calc_s, 2)}
 
 
 def write_atomic(path, obj):
@@ -194,12 +218,15 @@ def stage_search(arm, maps, limit):
     t0 = time.perf_counter()
     for lj in lays:
         idx = int(lj["layout"].split("_")[-1])
-        r = search(lj, arm, maps, seed=int(O["seed_base"]) + idx)
+        env = SC.build(lj)
+        r = search(lj, arm, maps, seed=int(O["seed_base"]) + idx, calc=SC.calc_rules(env))
+        del env
+        gc.collect()
         res.append(r)
         b = r["best"]
         print(f"{r['layout']} rounds {r['rounds']} evals {r['evaluations']} feasible {r['feasible_total']} "
               + (f"best {b['total']:.4f} at ({b['x']:.3f},{b['y']:.3f}) h {b['heading_deg']:.1f} q {b['pedestal']:.3f}" if b else "no stance")
-              + f"  {r['seconds']:.2f} s  stop: {r['stop_reason']}", flush=True)
+              + f"  {r['seconds']:.2f} s (calc {r['calc_calls']} calls, {r['calc_seconds']:.1f} s)  stop: {r['stop_reason']}", flush=True)
     out = {"settings": O, "region": {"edge_margin_m": EDGE_M, "reach_max_m": RMAX, "pedestal_range": [PED_LO, PED_HI], "front_edge_y_m": 0.8},
            "scope": "beaker_left layouts (left arm), M529", "maps": str(MAPS), "scenes": res, "total_seconds": round(time.perf_counter() - t0, 1)}
     write_atomic(OUTDIR / "search.json", out)

@@ -1,3 +1,5 @@
+> SUPERSEDED in part by docs/reports/20261209_1359_stance_score_followup2.md (corridor, reach floor, hand half-width, and the voxel term). Its numbers for the earlier geometry stand as a record.
+
 # Stance score follow-up study (2026-12-09)
 
 Branch camera-head. Nothing merged or pushed. Code: src/stance_score.py, src/task_config.py, experiments/stance_score_arm_model.py, experiments/stance_score_study.py, experiments/stance_score_test.py, experiments/stance_score_setc.py. Raw results: data/stance_score/setc_results.json (git-ignored). Labelled sets: data/stance_score/labelled_grid.csv (set B, 571 rows), data/stance_score/setc_labels/ (set C, 327 new records), setc_sample.csv.

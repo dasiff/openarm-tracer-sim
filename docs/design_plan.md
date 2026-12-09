@@ -1070,7 +1070,7 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - For consecutive targets of one move, the clear stretches of the circle must overlap or touch (one step apart counts as touching). If not, cost +1 (soft for now). Report how often it fires.
 
 ### 19.6 Approach path (M493)
-- Approach angles every 10 degrees around the object. For each angle, the corridor swept by the hand and open fingers, along the approach and lift (pick) or descent and retreat (place), must clear the other objects and the bench front edge, with radius = hand half-width (0.0842 m, measured from the gripper model, M506) + sigma + margin (0.01 m). With this radius no layout has a clear pick corridor: the approach rule is switched off for the follow-up analysis only (M508, OPEN).
+- Corridor (M512, David 2026-12-09): the target object is not an obstacle. Sideways and upward the hand envelope is hand half-width (0.04137 m, M514) + sigma, plus the margin 0.01 m; toward the bench top only the margin (10 mm, PROVISIONAL). With this geometry no layout is blocked (0 of 48). Approach rule on (M508).
 - Corridors depend only on object positions, so they are computed once per world update, not per stance.
 - Choose the MIDDLE of the largest clear range of angles. Hard fail if no angle is clear.
 
@@ -1102,7 +1102,7 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 
 ### 19.15 Open
 - The existing sampler's reach limit (task_config BENCH_STANCE_CFG sampler_r_max_m 0.6654 m) is larger than the measured maximum reach (about 0.634 m, 19.3). The sampler can propose stances the arm cannot reach. Not resolved here; decision needed. The reach score uses 19.3.
-- The hand half-width is measured: 0.0842 m (M506). No placeholders remain in the clearance inputs.
+- The corridor's hand half-width is half the open fingertip span: 0.04137 m (M514). The palm-plate radial distance (0.0842 m) is not used.
 - Shoulder-to-pedestal slope taken as 1 (measured by kinematics: a 0.10 m pedestal move raises the shoulder 0.10 m).
 
 ### 19.16 Implementation notes (2026-12-09; src/stance_score.py)
@@ -1127,4 +1127,13 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - Top choice: 13 of 28 layouts (46.4%), below random (53.0%) and the base rate (60.2%).
 - Candidate IK-margin rule: not adopted (M510). Holes: 9, none caught by it.
 - Open: approach corridor blocks every layout (M508); place check not run in labelling (about 38 s per stance); view-consistency mismatch on 5 records; sampler r_max still 0.6654 m (19.15).
+
+### 19.19 Follow-up 2 (2026-12-09; report docs/reports/20261209_1359_stance_score_followup2.md; supersedes 19.18 where they differ)
+- Corridor fixed (M512, M514): 0 of 48 layouts blocked (was 48 of 48); 0 good stances rejected. Approach rule on.
+- Reach: the 0.3 floor is removed (M511). The max reach (0.634 m) stays hard and rejects 49 IK-feasible grasps (reach up to 0.663 m); open.
+- Voxel reach term (M513), not adopted: bin = robot side d. Pick-only: AUC 0.836 (new, weighted); rejects 117 of 639 good; catches 207 of 259 bad, 8 of the 9 old holes. Place targets lie outside the reach maps (y < -0.12 m in the shoulder frame), so every good stance fails at "above": place is not usable until the maps cover the hotplate side.
+- Labels cover the pick only; load and place are not tested.
+- Per-term AUC (pick, new weighted): camera 0.906, voxel 0.836, reach 0.343 (wrong sign: good stances have higher reach cost), elbow and continuity 0.500, approach 0.500 (constant), ik candidate 0.491. Refit skipped (two terms above 0.65).
+- Top choice: (i) all pick terms 22 of 31 layouts (71%) against random 91%; (ii) camera + voxel + base room 31 of 31 (100%) against random 91%. The score does not clearly beat random picking on this set.
+- POSITION failures (107): best separator is distance fraction of max reach (AUC 0.733; 0.847 for grasp only); 89 of 107 sit at 0.9 to 1.1 of max reach.
 

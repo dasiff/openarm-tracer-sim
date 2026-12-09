@@ -7,14 +7,18 @@
 #   1. make a worktree of REV in a temporary folder (outside the repo); link in the venv and the robot mesh folder
 #   2. run the scenario twice there, through run_capped.sh (6 GB memory cap), one run at a time under the MuJoCo lock
 #   3. if the two runs are not byte-identical: stop, write nothing (the outputs are kept under /tmp for a look)
-#   4. write experiments/baselines/<scenario>_reference_<YYYYMMDD>_<shorthash>.csv (refuses to overwrite an existing file)
-#      and a README note beside it (commit, date, command, settings, rows and columns, SHA-256, run match)
+#   4. write experiments/baselines/<scenario>_reference_<YYYYMMDD>_<shorthash>.csv (refuses to overwrite an existing file),
+#      its environment record <same name>.environment.txt (experiments/env_record.py, written from the clean worktree
+#      with the thread pins in force; decision M534), and a README note beside it (commit, date, command, settings,
+#      rows and columns, SHA-256, run match)
 #   5. move the old CURRENT file to experiments/baselines/retired/ with git mv, and update INDEX.csv
 #      (old row RETIRED, new row CURRENT; a NO_CURRENT row for the scenario is replaced)
 #   6. remove the worktree
 # Nothing is committed. Review with git status and git diff --stat, then commit by explicit path.
 set -u
 cd "$(dirname "$0")/.."
+# Math-library threads pinned to 1 (decision M534), exported so the two runs and the environment record see the same values.
+export OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1} OMP_NUM_THREADS=${OMP_NUM_THREADS:-1} MKL_NUM_THREADS=${MKL_NUM_THREADS:-1}
 PY=.venv/bin/python
 DRY=0; REV=HEAD; SC=""
 while [ $# -gt 0 ]; do
@@ -35,6 +39,7 @@ ISO=$(date +%Y-%m-%d)
 NAME="${SC}_reference_${DATE}_${SHORT}"
 CSV="experiments/baselines/$NAME.csv"
 README="experiments/baselines/$NAME.README.txt"
+ENVF="experiments/baselines/$NAME.environment.txt"
 
 # The CURRENT file now (empty if the scenario is NO_CURRENT). Exit 2, 4 (no index, no row) stops the script: never guess.
 OLD=$($PY experiments/cc_bench_index.py current "$SC" 2>/dev/null); RC=$?
@@ -43,7 +48,7 @@ case $RC in
   3) OLD="" ;;
   *) echo "cc_bench_regen: cannot read experiments/baselines/INDEX.csv for '$SC' (exit $RC); stopping" >&2; exit 1 ;;
 esac
-for f in "$CSV" "$README"; do
+for f in "$CSV" "$README" "$ENVF"; do
   [ -e "$f" ] && { echo "cc_bench_regen: $f already exists; not overwriting. Use another commit or remove it by hand." >&2; exit 1; }
 done
 
@@ -53,10 +58,11 @@ if [ "$DRY" = 1 ]; then
   echo "  commit:          $FULL ($SHORT)"
   echo "  would create:    $CSV"
   echo "                   $README"
+  echo "                   $ENVF"
   if [ -n "$OLD" ]; then echo "  would retire:    experiments/baselines/$OLD (git mv to experiments/baselines/retired/, row RETIRED)"; else echo "  would retire:    nothing (the scenario is NO_CURRENT)"; fi
   echo "  would update:    experiments/baselines/INDEX.csv (new CURRENT row for $NAME.csv)"
   echo "  would do:        worktree of $SHORT in a temporary folder; link .venv and deps/OpenArm-Combined; run '$SC' twice via run_capped.sh under data/locks/mujoco.lock;"
-  echo "                   stop if the runs differ; remove the worktree. Nothing is committed."
+  echo "                   stop if the runs differ; write the environment record from the worktree; remove the worktree. Nothing is committed."
   exit 0
 fi
 
@@ -92,6 +98,8 @@ cmp -s "$OUT/run1.csv" "$OUT/run2.csv" || { echo "cc_bench_regen: the two runs D
 ROWS=$(wc -l < "$OUT/run1.csv"); COLS=$(head -1 "$OUT/run1.csv" | awk -F, '{print NF}')
 SHA=$(sha256sum "$OUT/run1.csv" | cut -d' ' -f1)
 cp "$OUT/run1.csv" "$CSV.tmp" && mv "$CSV.tmp" "$CSV"
+# The environment record, written by the script inside the clean worktree (so its commit is REV), in the same shell environment as the runs.
+"$PY" "$WT/experiments/env_record.py" write "$ENVF.tmp" >/dev/null && mv "$ENVF.tmp" "$ENVF" || { echo "cc_bench_regen: could not write the environment record $ENVF; the CSV is written, INDEX.csv is NOT updated (fix by hand)" >&2; exit 1; }
 {
   echo "Bench scenario baseline: $SC ($NAME.csv)"
   echo "================================================"
@@ -101,6 +109,7 @@ cp "$OUT/run1.csv" "$CSV.tmp" && mv "$CSV.tmp" "$CSV"
   echo "Settings (copied from experiments/cc_bench_scenarios.sh at $SHORT, case '$SC'):"
   awk -v s="$SC" '$0 ~ "^ " s "\\)" {p=1; print; next} p && /^ [a-z]+\)/ {p=0} p' "$WT/experiments/cc_bench_scenarios.sh"
   echo "Runs: 2 (byte-identical: yes)"
+  echo "Environment record: $NAME.environment.txt (threads OPENBLAS/OMP/MKL_NUM_THREADS=$OPENBLAS_NUM_THREADS/$OMP_NUM_THREADS/$MKL_NUM_THREADS; compare with experiments/cc_bench_compare.py)"
   echo "Size: $ROWS lines (one header and $((ROWS - 1)) data rows), $COLS columns"
   echo "SHA-256: $SHA"
 } > "$README.tmp" && mv "$README.tmp" "$README"

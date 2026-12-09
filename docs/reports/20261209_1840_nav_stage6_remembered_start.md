@@ -9,7 +9,8 @@ Written for: David (reviewer of the navigation module).
 - The localizer estimate can now drive the base pose in the world model (NAV_CFG base_pose_source = localizer). The default stays sim_truth_stand_in, so every existing pipeline output is unchanged by default.
 - The remembered start works: the robot turns from a stored pose (true start plus a seeded test error), stops at confidence, and drives on the estimate. A lost-again while driving stops the base, runs the full self-orientation, and resumes to the same target. Every occurrence is logged.
 - One real bug was found and fixed in this stage: the good-fit test scored each scan at a stale pose. This was the cause of the "could not find position" failures in the first physics runs.
-- Physics: realistic 10 of 10 and none 3 of 3 are inside the 2 cm / 1 deg parking line; harsh is 2 of 3 (seed 203 at 2.84 cm, not tuned). Pick-and-place passes for all localizer seeds. The kidnap recovers.
+- Physics: realistic 10 of 10 and none 3 of 3 are inside the 2 cm / 1 deg parking line; harsh is 2 of 3 (seed 203 at 2.84 cm, not tuned). The kidnap recovers.
+- CORRECTION (2026-12-09, David's item 5): the pick-and-place results written below for the localizer were made with the TEST cheat arm stage (the beaker is teleported onto the hotplate). They do NOT show that the arm works on the estimate. The real end-to-end run (the scripted MPVI pipeline, no cheat) is in the section "Pick-and-place: the scripted pipeline" added at the end of this report.
 - Two regression checks need attention: the manual scenario is not byte-identical to its reference (the same finding as stage 4), and the stage 5 studies (NAV-8, NAV-9) were measured before the fix and need a rerun.
 
 ## Commits (local, not pushed; branch navigation-localizer)

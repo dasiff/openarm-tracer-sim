@@ -391,24 +391,38 @@ def to_world(stance, arm, base_point):
 
 
 def base_room(stance, arm, obstacles, margin, path_in_ok=None):
-    """Hard pass/fail (M495): the base clears the obstacles (in plan) by the margin; path_in_ok from the caller (the path-in check).
-    Conservative: the footprint is taken as the circle through its corners, so the heading does not matter."""
+    """Hard pass/fail (M495): the base's rectangle, at the stance's heading, clears the obstacles (in plan) by the margin; path_in_ok
+    from the caller (the path-in check). The rectangle's perimeter is sampled (32 points per edge): distance to each box in plan."""
     if path_in_ok is False:
         return "base room: the straight path in is blocked"
-    radius = math.hypot(arm.base_half[0], arm.base_half[1])
-    xy_c = np.array([stance.x, stance.y])
+    hx, hy = arm.base_half
+    ts = np.linspace(0.0, 1.0, 33)[:-1]
+    edges = [((-hx, -hy), (hx, -hy)), ((hx, -hy), (hx, hy)), ((hx, hy), (-hx, hy)), ((-hx, hy), (-hx, -hy))]
+    per = []
+    for a, b in edges:
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        per.append(a + ts[:, None] * (b - a))
+    local = np.vstack(per)
+    world = to_world_xy_many(stance, local)
     for bx in obstacles:
-        d_centre = _rect_distance(xy_c, np.zeros(2), bx.centre[:2], bx.half[:2])
-        if d_centre - radius < margin:
+        dd = np.maximum(np.abs(world - np.asarray(bx.centre[:2])) - np.asarray(bx.half[:2]), 0.0)
+        if float(np.linalg.norm(dd, axis=1).min()) < margin:
             return f"base room: footprint within {1000 * margin:.0f} mm of {bx.name}"
     return None
 
 
+def to_world_xy_many(stance, pts_base):
+    """Base-frame (N, 2) points in the world (plan), at the stance."""
+    R, o = base_pose(stance)
+    return (np.asarray(pts_base, float) @ R.T) + o
+
+
 # ---------- the score ----------
 
-def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=0.03, sigma=C["sigma_m"]):
+def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_margin_m"], sigma=C["sigma_m"], corr=None):
     """All the terms of one stance (M498). Returns a dict: total (None if a hard fail), fails (list of reasons), terms (dict),
-    pedestal (the stance's), approach_angle_deg (the chosen approach, or None)."""
+    pedestal (the stance's), approach_angle_deg (the chosen approach, or None). corr: the world's corridors (world_corridors(scene)),
+    computed once per world by the caller; computed here if None."""
     fails = []
     terms = {"reach": None, "elbow": None, "continuity": None, "approach": None, "load": None, "camera": None}
     S = shoulder_world(stance, arm)
@@ -434,7 +448,7 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=0.03, sigma=
         terms["elbow"] = float(elbow_cost + elbow_cost2)
         terms["continuity"] = continuity_cost(_mp) + continuity_cost(_mq)
 
-    corr = world_corridors(scene)
+    corr = world_corridors(scene) if corr is None else corr
     angle_idx = {"pick": corr["pick_choice"], "place": corr["place_choice"]}
     approach_clr = {}
     for move in ("pick", "place"):
@@ -454,7 +468,7 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=0.03, sigma=
     if terms_cam > C["camera_max_hidden"]:
         fails.append(f"camera: {100 * terms_cam:.0f}% of the outline hidden (max {100 * C['camera_max_hidden']:.0f}%)")
 
-    rr = base_room(stance, arm, obstacles, base_margin_m, path_in_ok)
+    rr = base_room(stance, arm, list(scene.others), base_margin_m, path_in_ok)   # the bench top is above the base; the legs are in the path-in check
     if rr:
         fails.append(rr)
 
@@ -466,7 +480,7 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=0.03, sigma=
             "approach_place_deg": None if angle_idx["place"] is None else float(corr["angles"][angle_idx["place"]])}
 
 
-def best_pedestal(scene, arm, x, y, heading, path_in_ok=None, base_margin_m=0.03, ped_range=(0.0, 0.418)):
+def best_pedestal(scene, arm, x, y, heading, path_in_ok=None, base_margin_m=C["base_margin_m"], ped_range=(0.0, 0.418)):
     """Pedestal is not a term (M499): try the 2 cm grid over the range; keep the feasible stance with the lowest total."""
     best = None
     for ped in np.arange(ped_range[0], ped_range[1] + 1e-9, C["pedestal_step_m"]):
@@ -476,7 +490,7 @@ def best_pedestal(scene, arm, x, y, heading, path_in_ok=None, base_margin_m=0.03
     return best if best is not None else {"total": None, "fails": ["no pedestal height feasible"], "pedestal": None}
 
 
-def search(scene, arm, base_spots, headings, ped_range=(0.0, 0.418), keep=None, path_in_ok=None, base_margin_m=0.03):
+def search(scene, arm, base_spots, headings, ped_range=(0.0, 0.418), keep=None, path_in_ok=None, base_margin_m=C["base_margin_m"]):
     """Full search (M500): base spots (x, y) x headings (radians) x the pedestal grid. Cheapest first by reach; the other terms on the best
     `keep` (default 300). Returns the feasible results sorted by total, best first (dicts from score_stance, with x, y, heading)."""
     keep = C["search_keep_best"] if keep is None else keep
@@ -501,7 +515,7 @@ def search(scene, arm, base_spots, headings, ped_range=(0.0, 0.418), keep=None, 
     return out
 
 
-def rescore_neighbourhood(scene, arm, stance, path_in_ok=None, base_margin_m=0.03):
+def rescore_neighbourhood(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_margin_m"]):
     """Re-score the stance and its neighbours (M500, while driving): +-10 cm in x and y, +-10 degrees heading, +-4 cm height."""
     best = None
     for dx in (-C["rescore_pos_m"], 0.0, C["rescore_pos_m"]):

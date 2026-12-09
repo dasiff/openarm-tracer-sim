@@ -956,10 +956,11 @@ LAYOUT30_CFG = {
 
 # Heuristic stance score (design_plan.md section 19; NOT WIRED into the robot). Every value PROVISIONAL until David reviews it.
 STANCE_SCORE_CFG = {
+    "base_margin_m": 0.03,           # m: base outline must clear other obstacles (in plan) by this; 0.03 is the value the weight study used, NOT SET BY M495 (M495 says "as in the path-in check", which is path_in_margin_m = 0.01 m, a stopping error, not a clearance); PROVISIONAL, ask David [M495]
     "sigma_m": 0.0,                  # m: position uncertainty of each object; 0 for the weight study [M488]
     "reach_centre_m": 0.40,          # m: shoulder-to-target distance with the best reach score [M490, PROVISIONAL]
     "reach_sigma_in_m": 0.15,        # m: reach score's width inside the centre [M490, PROVISIONAL]
-    "reach_sigma_out_m": 0.10,       # m: reach score's width beyond the centre [M490, PROVISIONAL]
+    "reach_sigma_out_m": 0.15,       # m: reach score's width beyond the centre; 0.15 (amended by M502) puts the 0.3 floor at the measured arm limit of about 0.63 m [M490, M502, PROVISIONAL]
     "reach_min_score": 0.3,          # score: a target scoring below this is a hard fail [M490, PROVISIONAL]
     "elbow_positions": 12,           # count: elbow positions on the circle, 30 degree steps [M491]
     "arm_world_margin_m": 0.01,      # m: the safety filter's arm-vs-world margin (src/safety_filter/config.py MARGINS arm_world_m) [M491]

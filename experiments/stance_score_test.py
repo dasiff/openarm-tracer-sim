@@ -29,8 +29,10 @@ def test_reach():
     check("reach: beyond the centre the score hits the floor at sigma_out", abs(S.reach_score(floor_d_out) - C["reach_min_score"]) < 1e-9)
     floor_d_in = C["reach_centre_m"] - C["reach_sigma_in_m"] * math.sqrt(-2 * math.log(C["reach_min_score"]))
     check("reach: inside the centre the score hits the floor at sigma_in", abs(S.reach_score(floor_d_in) - C["reach_min_score"]) < 1e-9)
-    check("reach: the outside tail is narrower than the inside tail",
-          S.reach_score(C["reach_centre_m"] + 0.1) < S.reach_score(C["reach_centre_m"] - 0.1))
+    # each side uses its own width (the widths are equal after M502, so a "narrower" check would not test the asymmetry)
+    out_ok = abs(S.reach_score(C["reach_centre_m"] + 0.1) - math.exp(-0.5 * (0.1 / C["reach_sigma_out_m"]) ** 2)) < 1e-12
+    in_ok = abs(S.reach_score(C["reach_centre_m"] - 0.1) - math.exp(-0.5 * (0.1 / C["reach_sigma_in_m"]) ** 2)) < 1e-12
+    check("reach: each side uses its own sigma (outside sigma_out, inside sigma_in)", out_ok and in_ok)
     sh = np.zeros(3)
     scores, costs, fail = S.reach_terms(sh, [("far", np.array([0.9, 0.0, 0.0]))], None)
     check("reach: a target far away is a hard fail", fail is not None and "far" in fail, fail or "")

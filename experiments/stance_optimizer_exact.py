@@ -1,5 +1,5 @@
 """Exact check of the optimizer's stances (2026-12-09; M527/M529). For each beaker_left layout: the optimizer's best stance (rank 0), and its first fallback
-(rank 1) only if rank 0 fails.
+(rank 1) only if rank 0 fails (calc, pick or place).
 
 Per stance, the same calculated checks as the grid (body, home, placed beaker, view, path-in; grid_neck.run) and the two exact checks of the full check
 (src/full_check.py FullCheck.check): only="ik" (the pick points) and only="place" (the place window). Pass rates are reported for pick and place separately.
@@ -70,7 +70,7 @@ def check_one(env, lj, rec, idx, rank):
     st = G.stance_of(env, rec["x"], rec["y"], math.radians(rec["heading_deg"]), rec["pedestal"])
     t0 = time.perf_counter()
     calc = calc_checks(env, st)
-    ex = exact(env, st, idx, rank) if calc["calc_pass"] else None
+    ex = exact(env, st, idx, rank)                      # run on every stance: pick and place are reported apart from the calc checks
     return {"rank": rank, "x": rec["x"], "y": rec["y"], "heading_deg": rec["heading_deg"], "pedestal": rec["pedestal"], "optimizer_total": rec["total"],
             "calc": calc, "exact_run": ex is not None, "pick_ik_ok": None if ex is None else ex["ik"]["ok"],
             "pick_failed": None if ex is None else ex["ik"]["failed"], "place_ok": None if ex is None else ex["place"]["ok"],

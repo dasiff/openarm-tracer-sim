@@ -308,8 +308,8 @@ SELF_ORIENTATION_SPECS = {
     "look_alike_bin_m": 0.3,              # m: the bin size used to report separate clusters of guesses during the turn (a report only; no decision uses it). [row NAV-7]
     "look_alike_min_share": 0.05,         # no unit: a cluster counts as separate when it holds this share of the guess weight (a report only). [row NAV-7]
     # ---- navigation stage 5 fixes (NAV-8; both built, the default is set after the comparison; David confirms)
-    "global_start_fix": "forgiving_while_lost",  # which fix runs: "forgiving_while_lost" (wide hit tolerance and no KLD while lost) or "whole_map_first" (a
-                                          # whole-map search before the guesses, then the same lost rule). Choice of value: the comparison in the NAV-8 report. [row NAV-8]
+    "global_start_fix": "whole_map_first",  # which fix runs: "forgiving_while_lost" (wide hit tolerance and no KLD while lost) or "whole_map_first" (a
+                                          # whole-map search before the guesses, then the same lost rule). Default = the better fix in the NAV-8 study (17 of 20 realistic starts vs 2 of 20; zero false confidence in both). DAVID TO CONFIRM the default. [row NAV-8]
     "lost_hit_sd_m": 0.20,                # m: the hit standard deviation while LOST (AMCL's own default sigma_hit, 0.2 m, nav2_amcl amcl_node.cpp). Tracking keeps the stage 4
                                           # 0.04 m. Every other scoring term is unchanged. [row NAV-8]
     "located_share": 0.95,                # no unit: LOST -> LOCATED when this share of the guess weight is within the two limits below of the best guess. [row NAV-8]

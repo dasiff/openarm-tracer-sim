@@ -40,6 +40,9 @@ ROUTES = {k: "script" for k in ("base", "pedestal", "arms.left", "arms.right", "
 RESULTS = []
 
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def check(name, ok, detail=""):
     RESULTS.append(bool(ok))
     print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f"   ({detail})" if detail else ""), flush=True)

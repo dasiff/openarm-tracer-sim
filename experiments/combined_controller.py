@@ -158,6 +158,12 @@ CONTROL_GROUPS = [
 # Performance / test settings
 # ===================================================================
 
+# NAV-11: the manual and teleop bench scenarios (experiments/cc_bench_scenarios.sh) run this file and their reference
+# (experiments/baselines/manual_reference_20261209_cc26e17.csv) is on the TRUE base pose. Do not remove this pin: without it the
+# config default ("localizer") would apply, which changes the numbers.
+from src import base_pose_source as _base_pose_source
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def _perf_settings():
     """Viewer / camera performance settings, overridable with CC_* env vars.
 

@@ -61,6 +61,9 @@ DT = 1.0 / 150              # the tick length, s
 OLD_DT = 0.016              # the old tick length, s
 
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def n(old_ticks):
     """The same instant as `old_ticks` old ticks, in 150 Hz ticks."""
     return int(round(old_ticks * K))

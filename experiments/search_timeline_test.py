@@ -16,6 +16,9 @@ MOVED = ROOT / "data/demo_record/rerun_moved_20261113_001429"
 FAILS = []
 
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def check(name, ok, detail=""):
     if not ok:
         FAILS.append(name)

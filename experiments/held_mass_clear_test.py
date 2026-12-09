@@ -19,6 +19,9 @@ from src.task_beaker_hotplate import load_task  # noqa: E402
 ok = True
 
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def check(name, cond, detail=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (f"  [{detail}]" if detail and not cond else ""))

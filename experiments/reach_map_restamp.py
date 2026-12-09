@@ -34,6 +34,9 @@ REASON = ("the SO-101 neck was removed from the model and the eagle camera's box
           "so without it they are safe and slightly conservative; accepted, not rebuilt (David 2026-10-22, A3, M160)")
 
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def main(args):
     sim = load_task(cameras=False)
     m = sim.model

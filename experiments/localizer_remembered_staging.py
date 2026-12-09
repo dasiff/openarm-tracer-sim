@@ -160,6 +160,8 @@ def main():
                                    truth=lambda: oracle.base_pose(sim.model, sim.data)[:3])
         base_pose_source.set_setting("localizer")
         base_pose_source.register(runtime)
+    else:
+        base_pose_source.set_setting("sim_truth_stand_in")      # --sim-truth: the stand-in, pinned (NAV-11), not the config default
     kidnap = {"done": False}
     truth_rows = []
 

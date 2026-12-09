@@ -19,6 +19,9 @@ import mpvi_pipeline_test as T  # noqa: E402
 from src import stance_failure_log as sfl
 from src.task_config import NAV_CFG  # noqa: E402
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 if __name__ == "__main__":
     import json
     print("run header (M281, generator state at the start of this run):", json.dumps(sfl.jsonable(sfl.run_header(11))), flush=True)

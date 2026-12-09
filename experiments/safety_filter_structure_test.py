@@ -31,6 +31,9 @@ FORBIDDEN_CALLS = ("from_xml_path", "from_xml_string", "from_xml")
 FAILS = []
 
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def check(name, cond, detail=""):
     print(f"  {'ok  ' if cond else 'FAIL'} {name} {detail}")
     if not cond:

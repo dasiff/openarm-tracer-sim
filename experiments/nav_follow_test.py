@@ -30,6 +30,9 @@ SPAWN = (TASK_CFG["spawn_xy"][0], TASK_CFG["spawn_xy"][1], TASK_CFG["spawn_yaw"]
 APPROACH = (TASK_CFG["staging_xy"][0], TASK_CFG["staging_xy"][1] + TASK_CFG["staging_approach_back_m"], TASK_CFG["staging_yaw"])
 
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def wrap(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
 

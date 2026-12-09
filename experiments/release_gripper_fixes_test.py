@@ -28,6 +28,9 @@ ok = True
 counts = {"pass": 0, "fail": 0}
 
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def check(name, cond):
     global ok
     print(("PASS " if cond else "FAIL ") + name)

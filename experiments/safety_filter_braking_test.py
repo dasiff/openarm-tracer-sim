@@ -15,6 +15,9 @@ from src.safety_filter.braking_math import stopping_distance  # noqa: E402
 fails = []
 
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def check(name, ok, info=""):
     print(("PASS " if ok else "FAIL ") + name + (f"  {info}" if info and not ok else ""))
     if not ok:

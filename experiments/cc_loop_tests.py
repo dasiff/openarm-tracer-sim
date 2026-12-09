@@ -38,6 +38,9 @@ TICK_HZ = 150.0         # the command tick (5 physics steps)
 K = 2.4                 # ticks per old (62.5 Hz) tick: the scripts below were written in old ticks
 
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def n(old_ticks):
     """The same instant as `old_ticks` old ticks, in ticks of the current rate."""
     return int(round(old_ticks * K))

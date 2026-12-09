@@ -25,5 +25,8 @@ AUTO_RIGHT_ARM = {
     "actuators": [f"right_joint{i}_ctrl" for i in range(1, 8)],
 }
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 if __name__ == "__main__":
     run(scene=DEFAULT_SCENE, spawn_pos=DEFAULT_SPAWN, groups=CONTROL_GROUPS + [AUTO_RIGHT_ARM], policy=WavingPolicy())

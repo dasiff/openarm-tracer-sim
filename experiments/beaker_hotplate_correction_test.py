@@ -47,6 +47,9 @@ CASES = [
 ]
 
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def main():
     sim = load_task(cameras=True)
     model, data = sim.model, sim.data

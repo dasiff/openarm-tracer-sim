@@ -36,6 +36,9 @@ from src.task_config import TASK_CFG, SUCCESS_CFG  # noqa: E402
 from src.task_beaker_hotplate import load_task, spawn_and_settle, bench_top_z, check_success  # noqa: E402
 
 
+from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
+_base_pose_source.set_setting("sim_truth_stand_in")
+
 def main():
     sim = load_task(cameras=False)
     model, data = sim.model, sim.data

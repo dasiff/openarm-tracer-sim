@@ -1,0 +1,114 @@
+"""Writes data/stance_score/arm_model.json: the left arm, the resting arms, the eagle camera and the base footprint for the stance score
+(src/stance_score.py), read from the robot model by kinematics only (no physics). Conventions as the stance sampler uses them:
+the shoulder is the link-0 mount (src/arm_kinematics.shoulder_origin, through src/stance_finder.robot_geometry); the pedestal
+rises the torso one to one (lift_factor).
+
+The score module reads only this file. Run through experiments/run_capped.sh (about 2 GB peak).
+"""
+
+import json
+import sys
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from src import robot_specs  # noqa: E402
+from src.safety_filter.robot_model import load_robot_only_model  # noqa: E402
+from src.stance_finder import robot_geometry  # noqa: E402
+from src.task_config import TASK_CFG, STANCE_SCORE_CFG  # noqa: E402
+
+OUT = ROOT / "data" / "stance_score" / "arm_model.json"
+HAND_LEN_M = None          # wrist to tool point: measured below (openarm_left_hand_tcp at the home pose)
+ARM_RADIUS_M = 0.05        # arm capsule radius, PLACEHOLDER (the safety filter's shapes are about this size)
+
+
+def fk(m, q_left, q_right):
+    """Joint anchors (base-relative, pedestal at 0) of the arms at the given joint vectors."""
+    d = mujoco.MjData(m)
+    for jn in robot_specs.PEDESTAL_SPECS["joints"]:
+        d.qpos[m.joint(jn).qposadr[0]] = 0.0
+    for side, q in (("left", q_left), ("right", q_right)):
+        for j in range(7):
+            d.qpos[m.joint(f"openarm_{side}_joint{j + 1}").qposadr[0]] = q[j]
+    mujoco.mj_forward(m, d)
+    base = d.xpos[m.body("base_link").id].copy()
+    out = {}
+    for side in ("left", "right"):
+        out[side] = {2: d.xanchor[m.joint(f"openarm_{side}_joint2").id] - base,
+                     4: d.xanchor[m.joint(f"openarm_{side}_joint4").id] - base,
+                     6: d.xanchor[m.joint(f"openarm_{side}_joint6").id] - base}
+    out["eagle"] = d.xpos[m.body("eagle_cam_body").id] - base
+    return out
+
+
+def main():
+    m = load_robot_only_model()
+    G = robot_geometry(m)
+    base_z = float(G["base_z"])
+    zero = fk(m, [0.0] * 7, [0.0] * 7)
+    home = fk(m, TASK_CFG["home_q_left"], TASK_CFG["home_q_right"])
+    sh_t = G["shoulder"]["left"]                                     # torso frame, the link-0 mount
+    mount_base = np.array([sh_t[0], sh_t[1], G["torso_z0"] + sh_t[2]])   # base-relative (the torso frame's origin is the base origin in x, y)
+    elbow0 = zero["left"][4]
+    wrist0 = zero["left"][6]
+    upper = float(np.linalg.norm(elbow0 - mount_base))
+    # the tool point (openarm_left_hand_tcp, where the grasp is) at the home pose: its distance from the wrist and from the elbow
+    d = mujoco.MjData(m)
+    for jn in robot_specs.PEDESTAL_SPECS["joints"]:
+        d.qpos[m.joint(jn).qposadr[0]] = 0.0
+    for j, v in enumerate(TASK_CFG["home_q_left"]):
+        d.qpos[m.joint(f"openarm_left_joint{j + 1}").qposadr[0]] = v
+    mujoco.mj_forward(m, d)
+    tcp = d.xpos[m.body("openarm_left_hand_tcp").id] - d.xpos[m.body("base_link").id]
+    hand_len = float(np.linalg.norm(tcp - home["left"][6]))
+    fore = float(np.linalg.norm(tcp - home["left"][4]))            # elbow to tool point, at the home pose (the forearm bends with the wrist; approximation)
+    footprint = G["footprint"]
+    half = [float(np.abs(footprint[:, 0]).max()), float(np.abs(footprint[:, 1]).max())]
+
+    def seg_list(pose, side):
+        sign = 1.0 if side == "left" else -1.0                       # the right mount is mirrored in y
+        mount = np.array([mount_base[0], sign * mount_base[1], mount_base[2]])
+        e = pose[side][4]
+        w = pose[side][6]
+        r = ARM_RADIUS_M
+        return [([*mount.tolist()], [*e.tolist()], r), ([*e.tolist()], [*w.tolist()], r)]
+
+    rest = []
+    for side in ("left", "right"):
+        for p0, p1, r in seg_list(home, side):
+            rest.append([[p0[0], p0[1], p0[2] + base_z], [p1[0], p1[1], p1[2] + base_z], r])
+
+    doc = {
+        "schema": 1,
+        "written_by": "experiments/stance_score_arm_model.py",
+        "robot_model": "src/safety_filter/robot_model.load_robot_only_model",
+        "frame": "base frame at pedestal 0; z is height above the floor (base_z added)",
+        "base_z": base_z,
+        "torso_z0": float(G["torso_z0"]),
+        "lift_factor": float(G["lift_factor"]),
+        "shoulder_base": [float(mount_base[0]), float(mount_base[1]), float(mount_base[2] + base_z)],
+        "upper_len": upper,
+        "fore_len": fore,
+        "hand_len": hand_len,
+        "arm_radius": ARM_RADIUS_M,
+        "rest_segments": rest,
+        "cam_base": [float(zero["eagle"][0]), float(zero["eagle"][1]), float(zero["eagle"][2] + base_z)],
+        "base_half": half,
+        "notes": ["shoulder = link-0 mount (arm_kinematics.shoulder_origin)", "upper arm: mount to elbow at the zero pose; forearm: elbow to tool point at the home pose (approximation); hand_len: wrist to tool point at the home pose",
+                  "rest segments at the home pose (TASK_CFG home_q_*), mount to elbow to wrist",
+                  "eagle camera = eagle_cam_body origin (about 3 cm from the optical centre; PROVISIONAL)",
+                  "base_half = the footprint's half sizes (circle through the corners is used by the score)"],
+    }
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    tmp = OUT.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(OUT)
+    print(f"wrote {OUT}: upper {upper:.4f} fore {fore:.4f} shoulder {doc['shoulder_base']} cam {doc['cam_base']} base_half {half}")
+
+
+if __name__ == "__main__":
+    main()

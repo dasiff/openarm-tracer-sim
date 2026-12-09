@@ -1045,7 +1045,7 @@ Only the fake detector reads object truth from the simulator. Everything downstr
 
 ## 19. Heuristic stance score [DECIDED 2026-12-08, NOT WIRED INTO THE ROBOT; numbers PROVISIONAL]
 
-Decision rows M487 to M501 (docs/mpvi_decisions.md). Builds on section 17 ("Stance selection with an approximate world model", DECIDED 2026-12-03, NOT BUILT): this section is the scoring rule that section 17 asks the stance search to use. It is the build spec for src/stance_score.py. Nothing calls the score yet: the pipeline, the stance search and every test are unchanged.
+Decision rows M487 to M504 (docs/mpvi_decisions.md). Builds on section 17 ("Stance selection with an approximate world model", DECIDED 2026-12-03, NOT BUILT): this section is the scoring rule that section 17 asks the stance search to use. It is the build spec for src/stance_score.py. Nothing calls the score yet: the pipeline, the stance search and every test are unchanged.
 
 Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a single stance (M487). Two-arm terms and grouping/repositioning are LATER.
 
@@ -1056,9 +1056,9 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - Pick: pre-grasp, grasp, lift. Place: above the hotplate, set-down (place), release/retreat. These are the pipeline's real pick and place path points (src/task_points.py: the grasp and set-down bands, ABOVE_M = 0.10 m above them, the lift point).
 
 ### 19.3 Reach (M490)
-- Asymmetric Gaussian reach score per target, from the shoulder position (given base pose, heading and pedestal). Centre 0.40 m shoulder-to-target distance; sigma 0.15 m inside the centre, 0.10 m outside.
+- Asymmetric Gaussian reach score per target, from the shoulder position (given base pose, heading and pedestal). Centre 0.40 m shoulder-to-target distance; sigma 0.15 m inside the centre, 0.15 m outside (M502 amends the outside width from 0.10 m).
 - Cost = 1/score - 1. Hard fail if any target scores below 0.3.
-- Arm lengths measured by kinematics (not from the sampler): upper arm (shoulder to elbow) about 0.22 m; forearm plus hand (elbow to grasp point) about 0.32 m.
+- Arm lengths measured by kinematics (experiments/stance_score_arm_model.py, written to data/stance_score/arm_model.json; not from the sampler): upper arm (shoulder to elbow) 0.238 m; forearm (elbow to the tool point) 0.396 m; hand (wrist to the tool point) 0.198 m. Maximum reach about 0.634 m.
 
 ### 19.4 Arm-body clearance: elbow and forearm (M491)
 - For each target, 12 elbow positions around the circle fixed by shoulder and hand (30 degree steps; joint limits ignored for now).
@@ -1077,7 +1077,7 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - Held weight (measured when known, else the planning value 0.25 kg) times the horizontal distance from the shoulder to the hand, at the place targets. Cost = that product / (0.25 kg x 0.5 m).
 
 ### 19.8 Base room (M495)
-- Hard pass/fail: the base outline clears legs, fixtures and loose furniture by the margin, and the straight path in is clear (the existing path-in geometry, src/stance_select.path_in_clear_at).
+- Hard pass/fail: the base rectangle (at the stance's heading; half sizes 0.363 m x 0.305 m from the arm model) clears the other obstacles in plan by base_margin_m (0.03 m; the value is NOT set by M495, which says "as in the path-in check"; OPEN, M504). The bench is not an obstacle to the base (the base stands in front of it). The legs and the straight path in are checked by the existing path-in test (src/stance_select.path_in_clear_at, result passed in by the caller).
 
 ### 19.9 Camera (M496)
 - From the torso camera at the neck's working pose (left lens, M466): 20 rays per object to points on its outline (outline widened by sigma). Fraction blocked by the arms in their resting pose (capsules), the torso, the neck and other objects. Cost = fraction hidden. Hard fail above 40%.
@@ -1097,10 +1097,10 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - While driving (later): re-score the current stance and neighbours (+-10 cm, +-10 degrees, +-4 cm height). Full search only at start, on a new or moved object, or on a big score drop.
 
 ### 19.14 Speed targets (M501)
-- Full search under 2 s; neighbourhood re-score under 0.1 s (measured on the default layout; see the report).
+- Full search under 2 s; neighbourhood re-score under 0.1 s (PROVISIONAL). Measured on the default layout (10 runs, 2026-12-09): full search 11.47 s mean, 13.40 s max; re-score 1.73 s mean, 1.93 s max. BOTH TARGETS MISSED; a speed pass is needed before the score can drive. See docs/reports/20261209_0330_stance_score_weights.md.
 
 ### 19.15 Open
-- The existing sampler's reach limit (task_config BENCH_STANCE_CFG sampler_r_max_m 0.6654 m) is larger than the measured arm reach (about 0.54 m). Not resolved here; the reach score uses 19.3.
+- The existing sampler's reach limit (task_config BENCH_STANCE_CFG sampler_r_max_m 0.6654 m) is larger than the measured maximum reach (about 0.634 m, 19.3). The sampler can propose stances the arm cannot reach. Not resolved here; decision needed. The reach score uses 19.3.
 - The hand radius 0.04 m is a placeholder (no config value exists for the hand's half-width).
 - Shoulder-to-pedestal slope taken as 1 (measured by kinematics: a 0.10 m pedestal move raises the shoulder 0.10 m).
 
@@ -1110,3 +1110,10 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - Forearm capsule (19.4): ends at the wrist, 0.10 m before the grasp point (the hand is not an arm capsule). Without this the forearm reads as touching the bench at the grasp height.
 - Approach (19.6): the corridors depend only on the object positions, so the approach term is the same for every stance by construction. It can only hard-fail a whole world (no clear angle); it cannot separate stances. Reported in the weight study.
 - Pre-grasp and retreat stand off toward the robot (on the base side of the object).
+
+### 19.17 Weight study result (2026-12-09; PROVISIONAL)
+- Full report: docs/reports/20261209_0330_stance_score_weights.md. Labelled set: 571 stances (466 good, 105 bad) in 35 layouts from the neck grid, exact IK for the label.
+- Hard-fail rules are not learned; they rule out 55 good and 47 bad stances. Weights: all 1 (M503). Learned non-negative weights scored 80.6% top-choice success on held-out layouts against 87.1% for equal weights.
+- On the grid only reach, load and camera vary. Load's marginal separation runs against its learned sign (see the report). The elbow, continuity and approach terms are constant on these scenes and cannot be weighted from this data.
+- Robustness (equal weights): top choice good in 27 of 31 layouts at sigma 0 and 1 cm; 25 of 29 at 2 cm and 26 of 29 at 3 cm (two layouts have no stance that passes every corner at 2 and 3 cm and are dropped).
+- Timing (19.14): both targets missed (full search 11.5 s vs 2 s; re-score 1.7 s vs 0.1 s).

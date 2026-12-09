@@ -23,9 +23,26 @@ Procedure (approved by David, 2026-11-25):
   5. Retry: not confident after a full turn: drive 0.5 m towards the most open direction of the raw scan, then turn again. Three tries in all;
      the guesses are kept between tries. After the third: stop, "could not find position", and the guesses are kept for replay.
   6. Lost again (tracking): good fit (best guess) below 80 percent for 10 scans in a row: stop, and start again from step 1.
+
+Navigation stage 5 fixes (NAV-8; both built, one setting SELF_ORIENTATION_SPECS global_start_fix; the default is set by the comparison):
+  * LOST and LOCATED. While lost the hit tolerance is 0.20 m (AMCL's sigma_hit) and the guess count is kept at 5000 (no KLD shrinking). Located
+    when 95 percent of the guess weight is within 25 cm and 10 degrees of the best guess; then the hit tolerance is 0.04 m, KLD shrinking is on,
+    and the confidence test of step 4 decides. Back to lost when that share falls below 95 percent (the guess count is restored to 5000).
+  * "forgiving_while_lost": the 5000 guesses spread over the start mask, as in step 1.
+  * "whole_map_first": before any guesses, one scan with the robot standing still scores every candidate pose on a grid (0.10 m, 5 degrees) over
+    the start mask at the 0.20 m tolerance; the 20 best candidates (at least 0.30 m or 15 degrees apart) each get 250 guesses. Then the same
+    lost and located rules.
+  * CREEP to clear space: when the clear circle fails, the robot creeps straight forward (no turning) at 0.15 m/s while the raw scan shows the
+    footprint grown by 10 cm clear of every return through the next 0.10 m of travel (plus the 10 cm). Each scan re-checks the circle; the turn
+    starts as soon as it is clear. Forward blocked, or 1.0 m without a clear circle: stop, "no clear space to turn".
+  * Every drive while lost (the creep and the retry drive) runs at lost_drive_speed_mps (0.15 m/s).
+  * Raw returns: a TOO_CLOSE beam (an object nearer than the lidar's minimum range, 0.15 m, from the mount) counts as points along its beam
+    within that range of the mount. Such an object blocks the circle and the creep forward.
 """
 
 import math
+import time
+import tracemalloc
 from statistics import NormalDist
 from types import SimpleNamespace
 
@@ -35,10 +52,10 @@ import numpy as np
 from src import robot_specs
 from src.localization_map import CHASSIS_GEOM, base_rest_height, predict_ranges, robot_body_ids
 from src.localizer import ParticleLocalizer
-from src.lidar import RANGE
+from src.lidar import RANGE, TOO_CLOSE
 from src.odometry import wrap_angle
 from src.robot_helpers import arm_ids
-from src.task_config import NAV_CFG, TASK_CFG
+from src.task_config import TASK_CFG
 
 SO = robot_specs.SELF_ORIENTATION_SPECS
 TWO_PI = 2.0 * math.pi
@@ -80,7 +97,9 @@ def histogram_bins(particles, specs=None):
 
 
 class SelfOrientationLocalizer(ParticleLocalizer):
-    """The stage 4 filter with a global start over the start mask and KLD resampling (the guess count changes at each resampling)."""
+    """The stage 4 filter with a global start over the start mask. While LOST (the default): the wide hit tolerance, and the guess count kept
+    at start_guess_count (no KLD shrinking). While LOCATED: the stage 4 tolerance and KLD resampling (the guess count changes at each
+    resampling). The switch between them follows the spread of the guesses (navigation stage 5 fix, NAV-8)."""
 
     def __init__(self, lidar, maps, seed=None, specs=None, alphas=None, so_specs=None):
         """Spreads the start guesses over the start mask. The filter's own settings are the stage 4 ones (LOCALIZER_SPECS, unchanged)."""
@@ -88,7 +107,120 @@ class SelfOrientationLocalizer(ParticleLocalizer):
         self.so = dict(SO if so_specs is None else so_specs)
         self.start_mask = np.asarray(maps["start_mask"], bool)
         self.kld_resamples_counts = []   # the guess count after each KLD resampling (for the report)
+        self.phase = "lost"              # "lost" or "located" (navigation stage 5 fix, NAV-8)
+        self.phase_log = []              # (update number, new phase, share within the located limits) at each switch
         self.spread_global(int(self.so["start_guess_count"]))
+
+    def _correct(self):
+        """The correction with the hit tolerance of the phase: lost_hit_sd_m while lost, the stage 4 hit_sd_m when located."""
+        sigma = float(self.so["lost_hit_sd_m"]) if self.phase == "lost" else float(self.specs["hit_sd_m"])
+        return self._correct_with_sigma(sigma)
+
+    def maybe_update(self):
+        """The stage 4 update, then the lost and located test on the new guesses (the switch takes effect at the next update)."""
+        record = super().maybe_update()
+        if record is not None:
+            self._update_phase()
+        return record
+
+    def _update_phase(self):
+        """LOST -> LOCATED when 95 percent of the weight is within the located limits of the best guess; LOCATED -> LOST when it is not."""
+        est = self.estimate()
+        share = cluster_share(self.particles, self.weights, (est["x_m"], est["y_m"], est["heading_rad"]),
+                              float(self.so["located_position_m"]), float(self.so["located_heading_deg"]))
+        need = float(self.so["located_share"])
+        if self.phase == "lost" and share >= need:
+            self.phase = "located"
+            self.phase_log.append((self.updates, "located", round(share, 4)))
+        elif self.phase == "located" and share < need:
+            self.phase = "lost"
+            self._draw_systematic(int(self.so["start_guess_count"]))   # back to the full guess count while lost
+            self.phase_log.append((self.updates, "lost", round(share, 4)))
+
+    def _draw_systematic(self, n):
+        """Systematic (low-variance) resampling to n guesses from the weighted set (the same guesses may be drawn more than once)."""
+        positions = (self.rng.random() + np.arange(n)) / n
+        cumulative = np.cumsum(self.weights)
+        cumulative[-1] = 1.0
+        chosen = np.searchsorted(cumulative, positions)
+        self.particles = self.particles[chosen].copy()
+        self.weights = np.full(n, 1.0 / n)
+        self.count = n
+        self.resamples += 1
+
+    def _resample(self):
+        """LOST: systematic resampling to start_guess_count guesses. LOCATED: AMCL's KLD sampling."""
+        if self.phase == "lost":
+            self._draw_systematic(int(self.so["start_guess_count"]))
+        else:
+            self._resample_kld()
+
+    def whole_map_candidates(self, ranges, states):
+        """Scores every candidate pose over the start mask at one standing scan (the whole-map search, fix "whole_map_first"): positions on a grid
+        of candidate_grid_m inside the mask, headings every candidate_heading_step_deg, the hit tolerance of the lost phase, the same sum-of-cubes
+        score. Returns the picks (the best candidates, at least the separation apart), the number of poses scored, and the time and the peak
+        traced memory (bytes) of the search. The chunks keep the memory small."""
+        t0 = time.perf_counter()
+        was_tracing = tracemalloc.is_tracing()
+        if not was_tracing:
+            tracemalloc.start()
+        tracemalloc.reset_peak()
+        step = float(self.so["candidate_grid_m"])
+        cell = self.cell_m
+        x_origin, y_origin = self.grid_x0, self.grid_y0
+        xs = np.arange(math.ceil(x_origin / step), math.floor((x_origin + self.grid_nx * cell) / step) + 1) * step
+        ys = np.arange(math.ceil(y_origin / step), math.floor((y_origin + self.grid_ny * cell) / step) + 1) * step
+        gx, gy = np.meshgrid(xs, ys)
+        ix = np.floor((gx - x_origin) / cell).astype(int)
+        iy = np.floor((gy - y_origin) / cell).astype(int)
+        inside = (ix >= 0) & (ix < self.grid_nx) & (iy >= 0) & (iy < self.grid_ny)
+        keep = np.zeros(gx.shape, bool)
+        keep[inside] = self.start_mask[iy[inside], ix[inside]]
+        px, py = gx[keep], gy[keep]
+        headings = np.arange(-math.pi, math.pi, math.radians(float(self.so["candidate_heading_step_deg"])))
+        idx = self.beam_index
+        ok = np.asarray(states)[idx] == RANGE
+        r = np.asarray(ranges, float)[idx][ok]
+        a = self.beam_angles[idx][ok]
+        sigma = float(self.so["lost_hit_sd_m"])
+        per_chunk = max(1, int(self.so["candidate_chunk_poses"]) // headings.size)
+        scores, xs_out, ys_out, hs_out = [], [], [], []
+        for start in range(0, px.size, per_chunk):
+            cx, cy = px[start:start + per_chunk], py[start:start + per_chunk]
+            x = np.repeat(cx, headings.size)
+            y = np.repeat(cy, headings.size)
+            h = np.tile(headings, cx.size)
+            scores.append(self.pose_scores(x, y, h, r, a, sigma))
+            xs_out.append(x)
+            ys_out.append(y)
+            hs_out.append(h)
+        scores = np.concatenate(scores) if scores else np.zeros(0)
+        all_x = np.concatenate(xs_out) if xs_out else np.zeros(0)
+        all_y = np.concatenate(ys_out) if ys_out else np.zeros(0)
+        all_h = np.concatenate(hs_out) if hs_out else np.zeros(0)
+        picks = pick_separated(all_x, all_y, all_h, scores, int(self.so["candidate_count"]),
+                               float(self.so["candidate_min_separation_m"]), float(self.so["candidate_min_separation_deg"]))
+        elapsed = time.perf_counter() - t0
+        _, peak = tracemalloc.get_traced_memory()
+        if not was_tracing:
+            tracemalloc.stop()
+        return picks, {"poses_scored": int(scores.size), "positions": int(px.size), "headings": int(headings.size),
+                       "time_s": elapsed, "peak_bytes": int(peak)}
+
+    def spread_candidates(self, picks):
+        """Seeds candidate_guesses_each guesses around each pick (normal spread in position and heading), uniform weights."""
+        each = int(self.so["candidate_guesses_each"])
+        base = np.repeat(np.arange(len(picks)), each)
+        cx = np.array([p[0] for p in picks])[base]
+        cy = np.array([p[1] for p in picks])[base]
+        ch = np.array([p[2] for p in picks])[base]
+        n = base.size
+        x = cx + self.rng.normal(0.0, float(self.so["candidate_spread_m"]), n)
+        y = cy + self.rng.normal(0.0, float(self.so["candidate_spread_m"]), n)
+        h = np.mod(ch + self.rng.normal(0.0, math.radians(float(self.so["candidate_spread_deg"])), n) + math.pi, TWO_PI) - math.pi
+        self.particles = np.stack([x, y, h], axis=1)
+        self.weights = np.full(n, 1.0 / n)
+        self.count = n
 
     def spread_global(self, count):
         """Replaces the guesses with `count` guesses spread uniformly over the start mask (each cell equally likely; a random point in it), with uniform random headings."""
@@ -103,7 +235,7 @@ class SelfOrientationLocalizer(ParticleLocalizer):
         self.weights = np.full(count, 1.0 / count)
         self.count = count
 
-    def _resample(self):
+    def _resample_kld(self):
         """AMCL's KLD sampling: draw guesses from the weighted set one at a time; stop once the count reaches the bound for the number of bins
         occupied so far (never below the minimum, never above the maximum)."""
         cumulative = np.cumsum(self.weights)
@@ -196,11 +328,24 @@ def base_half_length_m(model):
 
 
 def raw_return_points(lidar, scan):
-    """The raw lidar returns in the base frame (metres), from the mount and the beam angles. Only RANGE beams. No map, no pose."""
-    ok = np.asarray(scan.states) == RANGE
+    """The raw lidar points in the base frame (metres), from the mount and the beam angles, with no map and no pose. Each RANGE beam gives its
+    return. Each TOO_CLOSE beam (an object nearer than the lidar's minimum range) gives three points along its beam from the mount, at 0, half
+    and all of the minimum range: the object lies somewhere in that stretch, and these points catch it in the circle and in the creep strip
+    (navigation stage 5 fix, NAV-8)."""
+    states = np.asarray(scan.states)
+    ok = states == RANGE
     r = np.asarray(scan.ranges, float)[ok]
     a = np.asarray(lidar.beam_angles, float)[ok]
-    return np.stack([lidar.mount[0] + r * np.cos(a), lidar.mount[1] + r * np.sin(a)], axis=1)
+    mount_x, mount_y = float(lidar.mount[0]), float(lidar.mount[1])
+    pts = np.stack([mount_x + r * np.cos(a), mount_y + r * np.sin(a)], axis=1)
+    near_a = np.asarray(lidar.beam_angles, float)[states == TOO_CLOSE]
+    if near_a.size:
+        min_range = float(lidar.specs["min_range_m"])
+        samples = np.array([0.0, 0.5, 1.0]) * min_range          # the object lies within min_range of the mount along its beam
+        sx = mount_x + np.outer(samples, np.cos(near_a))
+        sy = mount_y + np.outer(samples, np.sin(near_a))
+        pts = np.vstack([pts, np.stack([sx.ravel(), sy.ravel()], axis=1)])
+    return pts
 
 
 def clear_circle(lidar, scan, radius_m):
@@ -210,6 +355,17 @@ def clear_circle(lidar, scan, radius_m):
         return True, float("inf")
     nearest = float(np.min(np.hypot(pts[:, 0], pts[:, 1])))
     return nearest > radius_m, nearest
+
+
+def forward_clear(lidar, scan, half_width_m, half_length_m, step_m, clearance_m):
+    """True when no raw return lies in the strip the footprint grown by clearance_m sweeps through the next step_m of forward travel: forward of
+    the footprint's front by at most step_m plus clearance_m, and sideways within the half-width plus clearance_m. Raw scan only."""
+    pts = raw_return_points(lidar, scan)
+    if pts.size == 0:
+        return True
+    width = half_width_m + clearance_m
+    reach = half_length_m + step_m + clearance_m
+    return not bool(np.any((pts[:, 0] > half_length_m) & (pts[:, 0] <= reach) & (np.abs(pts[:, 1]) <= width)))
 
 
 def open_direction(lidar, scan, half_width_m, half_length_m, drive_m, margin_m, max_range_m):
@@ -232,7 +388,8 @@ def open_direction(lidar, scan, half_width_m, half_length_m, drive_m, margin_m, 
         blocked = np.any((s >= 0.0) & (s <= length) & (np.abs(t) <= width), axis=1)
     else:
         blocked = np.zeros(angles.size, bool)
-    reach = np.where(states == RANGE, ranges, max_range_m)
+    min_range = float(lidar.specs["min_range_m"])
+    reach = np.where(states == RANGE, ranges, np.where(states == TOO_CLOSE, min_range, max_range_m))
     candidates = np.flatnonzero(~blocked)
     if candidates.size == 0:
         return None, None, None
@@ -307,11 +464,31 @@ def clusters(particles, weights, bin_m=0.3, min_share=0.05):
     return sorted(out, reverse=True)
 
 
+def pick_separated(x, y, h, scores, count, min_sep_m, min_sep_deg):
+    """The `count` best poses by score, each at least min_sep_m apart in position OR min_sep_deg apart in heading from every pose already kept
+    (a pose closer than both is skipped). Returns a list of (x, y, h, score), best first."""
+    order = np.argsort(-scores, kind="stable")
+    picks = []
+    for k in order:
+        if len(picks) >= count:
+            break
+        xk, yk, hk = float(x[k]), float(y[k]), float(h[k])
+        clash = False
+        for px_, py_, ph_, _ in picks:
+            if math.hypot(xk - px_, yk - py_) < min_sep_m and abs(wrap_angle(hk - ph_)) < math.radians(min_sep_deg):
+                clash = True
+                break
+        if not clash:
+            picks.append((xk, yk, hk, float(scores[k])))
+    return picks
+
+
 class SelfOrientation:
     """The procedure: feed it each tick's odometry (on_tick) and each scan (on_scan), call after_tick every tick, and follow command().
 
-    States: idle (no scan yet), turn, face (turn to the open direction), drive (the 0.5 m retry drive), confident (stop, handed over),
-    stopped (with a reason), tracking (after the handover, watching for lost again) and lost (the tracking rule fired: start again).
+    States: idle (no scan yet), creep (forward to clear space when the circle is not clear; navigation stage 5 fix), turn, face (turn to the
+    open direction), drive (the 0.5 m retry drive), confident (stop, handed over), stopped (with a reason), tracking (after the handover,
+    watching for lost again) and lost (the tracking rule fired: start again).
     """
 
     def __init__(self, lidar, maps, model, seed=None, specs=None, alphas=None, so_specs=None):
@@ -345,6 +522,12 @@ class SelfOrientation:
         self.guess_snapshot = None      # (particles, weights) kept when the procedure gives up
         self.fit_log = []               # (time s, cluster share, good-fit share) at each scan once evaluated
         self.clear_nearest_m = None
+        self.fix = str(self.so["global_start_fix"])
+        if self.fix not in ("forgiving_while_lost", "whole_map_first"):
+            raise ValueError(f"global_start_fix must be forgiving_while_lost or whole_map_first, not {self.fix!r}")
+        self.creep_done_m = 0.0         # reported forward distance of the creep (m)
+        self.creep_first_nearest_m = None   # the nearest return when the creep began (m); None when no creep
+        self.search = None              # the whole-map search's numbers (fix whole_map_first): picks, time, peak memory
 
     # ---- the commands the test (or the robot) follows
     def command(self):
@@ -354,8 +537,8 @@ class SelfOrientation:
             return ("turn", rate)
         if self.state == "face":
             return ("turn", rate if self.face_target_rad >= 0.0 else -rate)
-        if self.state == "drive":
-            return ("drive", float(NAV_CFG["desired_linear_vel"]))
+        if self.state in ("drive", "creep"):
+            return ("drive", float(self.so["lost_drive_speed_mps"]))
         if self.state == "tracking":
             return ("follow", 0.0)
         return ("stop", 0.0)
@@ -374,6 +557,8 @@ class SelfOrientation:
                 self.face_done_rad += turn
         elif self.state == "drive":
             self.driven_m += forward
+        elif self.state == "creep":
+            self.creep_done_m += forward
 
     def on_scan(self, scan):
         """A new lidar scan (taken at the tick of the last on_tick)."""
@@ -394,14 +579,20 @@ class SelfOrientation:
         if self.state == "idle":
             if not scan_now:
                 return
+            if self.fix == "whole_map_first" and self.search is None:
+                self._whole_map_start()
             clear, nearest = clear_circle(self.lidar, self._latest_scan(), self.clear_radius_m)
             self.clear_nearest_m = nearest
-            if not clear:
-                self._stop("no clear circle to turn in")
+            if clear:
+                self._begin_turn()
                 return
-            self.tries = 1
-            self.turn_done_rad = 0.0
-            self.state = "turn"
+            self.creep_first_nearest_m = nearest
+            self.state = "creep"
+            self._creep_tests()
+            return
+        if self.state == "creep":
+            if scan_now:
+                self._creep_tests()
             return
         if scan_now and self.state in ("idle", "turn", "face", "drive", "tracking"):
             self._scan_tests()
@@ -438,12 +629,43 @@ class SelfOrientation:
                 self.state = "lost"
                 self.status = "lost again"
             return
-        self.confirm_run = self.confirm_run + 1 if (cluster_ok and fit_ok) else 0
+        located = self.loc.phase == "located"    # the confidence test counts only once located (navigation stage 5 fix, NAV-8)
+        self.confirm_run = self.confirm_run + 1 if (cluster_ok and fit_ok and located) else 0
         if self.confirm_run >= int(self.so["confirm_scans"]):
             self.state = "confident"
             self.status = "confident"
             self.confident_time_s = self.time_s
             self.confident_estimate = pose
+
+    def _begin_turn(self):
+        """The clear circle holds: the first try's full turn starts now."""
+        self.tries = 1
+        self.turn_done_rad = 0.0
+        self.state = "turn"
+
+    def _whole_map_start(self):
+        """Fix whole_map_first: one scan with the robot standing still, the candidate search over the start mask, then the seeded guesses."""
+        picks, info = self.loc.whole_map_candidates(self.loc.scan_ranges, self.loc.scan_states)
+        if len(picks) < int(self.so["candidate_count"]):
+            info["candidates_found"] = len(picks)
+        self.loc.spread_candidates(picks)
+        info["picks"] = [(round(x, 3), round(y, 3), round(math.degrees(h), 1), round(s, 1)) for x, y, h, s in picks]
+        self.search = info
+
+    def _creep_tests(self):
+        """Each scan while creeping: the clear circle holds -> the turn starts; forward blocked, or the creep limit reached -> stop;
+        otherwise creep on (the drive command is unchanged)."""
+        clear, nearest = clear_circle(self.lidar, self._latest_scan(), self.clear_radius_m)
+        self.clear_nearest_m = nearest
+        if clear:
+            self._begin_turn()
+            return
+        if self.creep_done_m >= float(self.so["creep_max_m"]):
+            self._stop("no clear space to turn")
+            return
+        if not forward_clear(self.lidar, self._latest_scan(), self.half_width_m, self.half_length_m,
+                             float(self.so["creep_step_m"]), float(self.so["creep_clearance_m"])):
+            self._stop("no clear space to turn")
 
     def start_tracking(self):
         """After the handover: keep watching the good fit (the lost-again rule). The filter keeps updating on the motion."""

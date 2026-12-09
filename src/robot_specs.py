@@ -287,7 +287,7 @@ LOCALIZATION_MAP_SPECS = {
 SELF_ORIENTATION_SPECS = {
     "start_guess_count": 5000,            # count: guesses spread over the start mask at the start (a random point in a free cell, a random heading). The most guesses the filter ever holds. [row NAV-7]
     "kld_min_guesses": 500,               # count: the fewest guesses after a resampling (AMCL's min_particles). [row NAV-7]
-    "kld_max_guesses": 5000,              # count: the most guesses after a resampling (AMCL's max_particles; the start count). [row NAV-7]
+    "kld_max_guesses": 2000,              # count: the most guesses after a KLD resampling (nav2_amcl's max_particles default, checked in NAV-8; was 5000 in NAV-7). The start count and the lost-while-searching count stay at start_guess_count. [row NAV-8]
     "kld_pf_err": 0.05,                   # no unit: AMCL's pf_err, the error bound of the KLD sample count (nav2_amcl default). [row NAV-7]
     "kld_pf_z": 0.99,                     # no unit: AMCL's pf_z, the confidence of the KLD bound (a normal quantile; AMCL default 0.99, as the brief states). [row NAV-7]
     "kld_bin_x_m": 0.5,                   # m: the width of one KLD histogram bin in x (Beluga's ROS 2 AMCL reference default; not checked against the nav2_amcl source file). [row NAV-7]
@@ -307,6 +307,27 @@ SELF_ORIENTATION_SPECS = {
     "open_check_margin_m": 0.10,          # m: the clearance added to the footprint's half-width (sideways) and to the drive's far end, for the open-direction check. [row NAV-7]
     "look_alike_bin_m": 0.3,              # m: the bin size used to report separate clusters of guesses during the turn (a report only; no decision uses it). [row NAV-7]
     "look_alike_min_share": 0.05,         # no unit: a cluster counts as separate when it holds this share of the guess weight (a report only). [row NAV-7]
+    # ---- navigation stage 5 fixes (NAV-8; both built, the default is set after the comparison; David confirms)
+    "global_start_fix": "forgiving_while_lost",  # which fix runs: "forgiving_while_lost" (wide hit tolerance and no KLD while lost) or "whole_map_first" (a
+                                          # whole-map search before the guesses, then the same lost rule). Choice of value: the comparison in the NAV-8 report. [row NAV-8]
+    "lost_hit_sd_m": 0.20,                # m: the hit standard deviation while LOST (AMCL's own default sigma_hit, 0.2 m, nav2_amcl amcl_node.cpp). Tracking keeps the stage 4
+                                          # 0.04 m. Every other scoring term is unchanged. [row NAV-8]
+    "located_share": 0.95,                # no unit: LOST -> LOCATED when this share of the guess weight is within the two limits below of the best guess. [row NAV-8]
+    "located_position_m": 0.25,           # m: the located test's position limit about the best guess. [row NAV-8]
+    "located_heading_deg": 10.0,          # degrees: the located test's heading limit about the best guess. [row NAV-8]
+    "candidate_grid_m": 0.10,             # m: the whole-map search's grid of candidate positions (every 0.10 m, inside the start mask). [row NAV-8]
+    "candidate_heading_step_deg": 5.0,    # degrees: the whole-map search's heading step (every 5 degrees). [row NAV-8]
+    "candidate_chunk_poses": 20000,       # count: candidate poses scored at a time (keeps the search's memory well under 1 GB). [row NAV-8]
+    "candidate_count": 20,                # count: how many best candidates seed the guesses. [row NAV-8]
+    "candidate_min_separation_m": 0.30,   # m: two kept candidates must differ by at least this in position, or by candidate_min_separation_deg in heading. [row NAV-8]
+    "candidate_min_separation_deg": 15.0, # degrees: see candidate_min_separation_m. [row NAV-8]
+    "candidate_guesses_each": 250,        # count: guesses seeded around each candidate (20 times 250 is the 5000 guesses). [row NAV-8]
+    "candidate_spread_m": 0.05,           # m: standard deviation of the guesses' position around their candidate. [row NAV-8]
+    "candidate_spread_deg": 2.5,          # degrees: standard deviation of the guesses' heading around their candidate. [row NAV-8]
+    "lost_drive_speed_mps": 0.15,         # m/s: every drive while lost, the creep to clear space and the retry drive (David, 2026-12-08). Was NAV_CFG's 0.3 m/s in NAV-7. [row NAV-8]
+    "creep_step_m": 0.10,                 # m: the creep checks the next 0.10 m of forward travel (the footprint grown by creep_clearance_m, swept forward). [row NAV-8]
+    "creep_clearance_m": 0.10,            # m: the margin around the footprint for the creep check (sideways and at the front). [row NAV-8]
+    "creep_max_m": 1.0,                   # m: the most the robot creeps forward to find a clear circle; beyond it, stop "no clear space to turn". [row NAV-8]
 }
 
 # All camera poses are PLACEHOLDERS until mounting info arrives.

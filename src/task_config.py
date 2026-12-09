@@ -980,3 +980,20 @@ STANCE_SCORE_CFG = {
     "speed_full_search_s": 2.0,      # s: full search target [M501, PROVISIONAL]
     "speed_rescore_s": 0.1,          # s: neighbourhood re-score target [M501, PROVISIONAL]
 }
+
+# The stance optimizer (cross-entropy method on score v2). PROPOSED 2026-12-09 (M527, M528): David to decide. Values are the agent's proposal.
+OPTIMIZER_CFG = {
+    "cloud_size": 300,                 # count: stances drawn per round [M527 PROPOSED]
+    "elite_frac": 0.10,                # the share of the cloud kept to refit the Gaussian (the best 10 %) [M527 PROPOSED]
+    "max_rounds": 25,                  # count: the most rounds [M527 PROPOSED]
+    "stop_sd_xy_m": 0.002,             # m: stop when the spread of x and of y is below this [M527 PROPOSED]
+    "stop_sd_heading_deg": 0.5,        # deg: stop when the heading spread is below this [M527 PROPOSED]
+    "stop_sd_pedestal_m": 0.005,       # m: stop when the pedestal spread is below this [M527 PROPOSED]
+    "heading_init_sigma_deg": 15.0,    # deg: the sampler's heading spread for the start cloud (= sampler_heading_sigma_deg, M301) [M527 PROPOSED]
+    "fallbacks": 5,                    # count: the ranked distinct stances kept after the best [M527 PROPOSED]
+    "fallback_min_xy_m": 0.02,         # m: a fallback is distinct from the others if its base is this far away, or its heading differs by fallback_min_heading_deg [M527 PROPOSED]
+    "fallback_min_heading_deg": 5.0,   # deg: see fallback_min_xy_m [M527 PROPOSED]
+    "region_y_span_m": 0.9,            # m: the start cloud draws base y from the edge margin up to this far out in front [M528 PROPOSED]
+    "time_target_s": 2.0,              # s: the full search target (speed_full_search_s, M501) [M501 PROVISIONAL]
+    "seed_base": 1,                    # the seed of a layout's search is seed_base + layout index (reproducible) [M527 PROPOSED]
+}

@@ -244,6 +244,23 @@ def reach_terms(shoulder, points, frac=None):
     return dists, fail
 
 
+def capsule_clearances(P0, P1, radius, boxes):
+    """capsule_clearance for M capsules at once (P0, P1: (M, 3)); the same sampling and the same minimum, so the same numbers, in one array."""
+    P0 = np.asarray(P0, float)
+    P1 = np.asarray(P1, float)
+    if not boxes:
+        return np.full(len(P0), math.inf)
+    t = np.linspace(0.0, 1.0, N_SEG_SAMPLES)[None, :, None]
+    pts = P0[:, None, :] + t * (P1 - P0)[:, None, :]              # (M, samples, 3)
+    best = np.full(len(P0), math.inf)
+    for b in boxes:
+        c = np.asarray(b.centre, float)
+        h = np.asarray(b.half, float)
+        d = np.maximum(np.abs(pts - c) - h, 0.0)
+        best = np.minimum(best, np.linalg.norm(d, axis=2).min(axis=1))
+    return best - radius
+
+
 def elbow_terms(shoulder, points, arm, obstacles, margin=C["arm_world_margin_m"], full=C["clearance_full_cost_m"]):
     """For each target: the best of the 12 elbow positions (clearance cost, the clear mask of the 12). Returns (cost_sum, masks, fail)."""
     cost, masks = 0.0, []
@@ -252,12 +269,12 @@ def elbow_terms(shoulder, points, arm, obstacles, margin=C["arm_world_margin_m"]
         if E is None:
             return None, None, f"elbow: {name} out of reach"
         pt = np.asarray(pt, float)
-        clr = []
-        for e in E:
-            wrist = pt - arm.hand_len * _unit(pt - e)           # the forearm capsule ends at the wrist; the hand is not an arm capsule
-            clr.append(min(capsule_clearance(shoulder, e, arm.arm_radius_upper, obstacles),
-                           capsule_clearance(e, wrist, arm.arm_radius_fore, obstacles)))
-        clr = np.array(clr)
+        E = np.asarray(E, float)
+        # the forearm capsule ends at the wrist; the hand is not an arm capsule
+        wrist = np.array([pt - arm.hand_len * _unit(pt - e) for e in E])
+        upper = capsule_clearances(np.repeat(np.asarray(shoulder, float)[None, :], len(E), axis=0), E, arm.arm_radius_upper, obstacles)
+        fore = capsule_clearances(E, wrist, arm.arm_radius_fore, obstacles)
+        clr = np.minimum(upper, fore)
         best = float(clr.max())
         c = clearance_cost(best, margin, full)
         if c is None:

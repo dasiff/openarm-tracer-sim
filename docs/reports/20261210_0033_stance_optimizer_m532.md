@@ -34,7 +34,7 @@ Written for: David (design decisions on M532 and M533, both PROPOSED). Nothing i
 
 - Layouts with a stance: 31. Without: 24 (21 lost against the view-rule search, 3 had none before).
 - Median best score: 0.868 (view-rule search: 0.816 on 52 layouts).
-- Stop reasons: spread below the limits in about half; max_rounds (25) in the rest.
+- Stop reasons: max_rounds (25) in 32 layouts, spread below the limits in 22, no draw inside the region in 1 (layout_108).
 - Layouts lost (no stance now): 014, 016, 018, 020, 036, 038, 040, 042, 058, 060, 062, 064, 078, 080, 082, 084, 086, 096, 098, 100, 102.
 - Search time: 10,016 s wall (9,899 s search; env builds and writes the rest).
 

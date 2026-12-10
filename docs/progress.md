@@ -1,3 +1,9 @@
+CURRENT 2026-12-10 17:10 UTC (NAV-12: localizer in normal runs, no silent fallback). Commits: 20b1d40 (wiring, builder, stance belief, base_control docs), bd04221 (88 pins, 18 path fixes), then the records commit.
+  Checks queue: tmux session nav12_checks running data/nav12/queue_nav12_checks.sh; progress file data/logs/nav12/queue_nav12_checks.out (queue start 17:10:12 UTC). Done so far: four_doors_guard_test exit 0.
+  Queued: localizer_test, localization_map_test, self_orientation_test (run_capped 4 GB); pipeline_pick_place_run.py seeds 1, 2, 3 (data/nav12/pipeline_seed{1,2,3}); manual scenario pinned to sim truth, cmp with experiments/baselines/manual_reference_20261210_5629014.csv (data/nav12/manual/manual_truth.csv).
+  Not done yet: full suite (after the checks), origin/main update (fast-forward navigation-localizer:main only after the suite passes), design-plan and decision row checks after results.
+  Open for David: stance search runs on the remembered start, before the turn (decision NAV-12 (c)).
+
 DONE 2026-12-08 (shared simulator budget: sim.slice, run_capped admission, M443; merged into this branch via run-capped-exit-code; not pushed).
 
 

@@ -1,0 +1,153 @@
+cpu.count_affinity: 8
+cpu.count_online: 8
+cpu.lscpu.Address sizes: 39 bits physical, 48 bits virtual
+cpu.lscpu.Architecture: x86_64
+cpu.lscpu.BogoMIPS: 5222.40
+cpu.lscpu.Byte Order: Little Endian
+cpu.lscpu.CPU family: 6
+cpu.lscpu.CPU op-mode(s): 32-bit, 64-bit
+cpu.lscpu.CPU(s): 8
+cpu.lscpu.Core(s) per socket: 8
+cpu.lscpu.Flags: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch fsgsbase bmi1 avx2 bmi2 invpcid rdseed adx clflushopt sha_ni arat md_clear flush_l1d arch_capabilities
+cpu.lscpu.Hypervisor vendor: KVM
+cpu.lscpu.L1d cache: 384 KiB (8 instances)
+cpu.lscpu.L1i cache: 256 KiB (8 instances)
+cpu.lscpu.L2 cache: 10 MiB (8 instances)
+cpu.lscpu.L3 cache: 96 MiB (8 instances)
+cpu.lscpu.Model: 154
+cpu.lscpu.Model name: 12th Gen Intel(R) Core(TM) i7-1255U
+cpu.lscpu.NUMA node(s): 1
+cpu.lscpu.NUMA node0 CPU(s): 0-7
+cpu.lscpu.On-line CPU(s) list: 0-7
+cpu.lscpu.Socket(s): 1
+cpu.lscpu.Stepping: 4
+cpu.lscpu.Thread(s) per core: 1
+cpu.lscpu.Vendor ID: GenuineIntel
+cpu.lscpu.Virtualization type: full
+cpu.lscpu.Vulnerability Gather data sampling: Not affected
+cpu.lscpu.Vulnerability Ghostwrite: Not affected
+cpu.lscpu.Vulnerability Indirect target selection: Mitigation; Aligned branch/return thunks
+cpu.lscpu.Vulnerability Itlb multihit: Not affected
+cpu.lscpu.Vulnerability L1tf: Not affected
+cpu.lscpu.Vulnerability Mds: Not affected
+cpu.lscpu.Vulnerability Meltdown: Not affected
+cpu.lscpu.Vulnerability Mmio stale data: Not affected
+cpu.lscpu.Vulnerability Old microcode: Not affected
+cpu.lscpu.Vulnerability Reg file data sampling: Mitigation; Clear Register File
+cpu.lscpu.Vulnerability Retbleed: Not affected
+cpu.lscpu.Vulnerability Spec rstack overflow: Not affected
+cpu.lscpu.Vulnerability Spec store bypass: Vulnerable
+cpu.lscpu.Vulnerability Spectre v1: Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+cpu.lscpu.Vulnerability Spectre v2: Mitigation; Retpolines; STIBP disabled; RSB filling; PBRSB-eIBRS Not affected; BHI SW loop, KVM SW loop
+cpu.lscpu.Vulnerability Srbds: Not affected
+cpu.lscpu.Vulnerability Tsa: Not affected
+cpu.lscpu.Vulnerability Tsx async abort: Not affected
+cpu.lscpu.Vulnerability Vmscape: Not affected
+env.MUJOCO_GL: egl
+info.commit: 562901409d9d15ab2b4842e0dc8b88bd5113b168
+info.date: 2026-12-10
+libc.glibc: glibc 2.43
+libc.package_libc6: 2.43-2ubuntu2.8
+mujoco.version: 3.13.0
+numpy.config.blas.detection method: pkgconfig
+numpy.config.blas.found: True
+numpy.config.blas.include directory: /opt/_internal/cpython-3.12.7/lib/python3.12/site-packages/scipy_openblas64/include
+numpy.config.blas.lib directory: /opt/_internal/cpython-3.12.7/lib/python3.12/site-packages/scipy_openblas64/lib
+numpy.config.blas.name: scipy-openblas
+numpy.config.blas.openblas configuration: OpenBLAS 0.3.29  USE64BITINT DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64
+numpy.config.blas.pc file directory: /project/.openblas
+numpy.config.blas.version: 0.3.29
+numpy.config.compilers.c++.commands: c++
+numpy.config.compilers.c++.linker: ld.bfd
+numpy.config.compilers.c++.name: gcc
+numpy.config.compilers.c++.version: 10.2.1
+numpy.config.compilers.c.commands: cc
+numpy.config.compilers.c.linker: ld.bfd
+numpy.config.compilers.c.name: gcc
+numpy.config.compilers.c.version: 10.2.1
+numpy.config.compilers.cython.commands: cython
+numpy.config.compilers.cython.linker: cython
+numpy.config.compilers.cython.name: cython
+numpy.config.compilers.cython.version: 3.1.0
+numpy.config.lapack.detection method: pkgconfig
+numpy.config.lapack.found: True
+numpy.config.lapack.include directory: /opt/_internal/cpython-3.12.7/lib/python3.12/site-packages/scipy_openblas64/include
+numpy.config.lapack.lib directory: /opt/_internal/cpython-3.12.7/lib/python3.12/site-packages/scipy_openblas64/lib
+numpy.config.lapack.name: scipy-openblas
+numpy.config.lapack.openblas configuration: OpenBLAS 0.3.29  USE64BITINT DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64
+numpy.config.lapack.pc file directory: /project/.openblas
+numpy.config.lapack.version: 0.3.29
+numpy.version: 2.2.6
+os.kernel: 7.0.0-44-generic
+os.machine: x86_64
+os.release: Ubuntu 26.04.1 LTS
+pip.-e: -e git+https://github.com/Euler-Rodrigues-Lab/XRT_devices.git@f364006ea81d6ae4de7c75c5be089266f9773efc#egg=xrt_devices&subdirectory=../../../external/XRT_devices
+pip.PyOpenGL: 3.1.10
+pip.Pygments: 2.21.0
+pip.absl-py: 2.5.0
+pip.annotated-types: 0.8.0
+pip.anyio: 4.15.1
+pip.certifi: 2026.7.22
+pip.cffi: 2.1.1
+pip.charset-normalizer: 3.5.2
+pip.contourpy: 1.4.0
+pip.count: 67
+pip.cryptography: 50.0.2
+pip.cycler: 0.12.1
+pip.daqp: 0.10.3
+pip.distro: 1.9.0
+pip.et_xmlfile: 2.0.0
+pip.etils: 1.13.0
+pip.flatbuffers: 25.12.19
+pip.fonttools: 4.66.0
+pip.fsspec: 2026.7.0
+pip.geo_kin: geo_kin @ file:///home/vboxuser/licenses/robot-danger-lab/geo_kin-0.1.0-cp310-abi3-manylinux_2_35_x86_64.whl
+pip.glfw: 2.10.2
+pip.google-auth: 2.62.0
+pip.google-genai: 2.31.0
+pip.h11: 0.16.0
+pip.h5py: 3.16.0
+pip.httpcore: 1.0.9
+pip.httpx: 0.28.1
+pip.idna: 3.20
+pip.imageio-ffmpeg: 0.6.0
+pip.importlib_resources: 7.1.0
+pip.iniconfig: 2.3.0
+pip.kiwisolver: 1.5.1
+pip.llvmlite: 0.50.0
+pip.matplotlib: 3.11.2
+pip.mediapipe: 0.10.35
+pip.mink: 1.3.0
+pip.mujoco: 3.13.0
+pip.numba: 0.68.1
+pip.numpy: 2.2.6
+pip.opencv-contrib-python: 4.14.0.94
+pip.openpyxl: 3.1.5
+pip.packaging: 26.3
+pip.pandas: 3.0.6
+pip.pillow: 12.3.0
+pip.pluggy: 1.6.0
+pip.pyasn1: 0.6.4
+pip.pyasn1_modules: 0.4.2
+pip.pycparser: 3.0
+pip.pydantic: 2.14.1
+pip.pydantic_core: 2.50.1
+pip.pyparsing: 3.3.3
+pip.pytest: 9.1.1
+pip.python-dateutil: 2.9.0.post0
+pip.qpsolvers: 4.13.0
+pip.requests: 2.34.2
+pip.scipy: 1.15.3
+pip.six: 1.17.0
+pip.sniffio: 1.3.1
+pip.sounddevice: 0.5.6
+pip.tenacity: 9.1.4
+pip.typing-inspection: 0.4.4
+pip.typing_extensions: 4.16.0
+pip.urllib3: 2.8.0
+pip.websockets: 16.1.1
+pip.zipp: 4.1.0
+python.version: 3.12.14
+threads.MKL_NUM_THREADS: 1
+threads.OMP_NUM_THREADS: 1
+threads.OPENBLAS_NUM_THREADS: 1

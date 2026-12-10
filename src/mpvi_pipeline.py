@@ -32,7 +32,7 @@ def make_pipeline_task(plan=BEAKER_ON_HOTPLATE_PLAN, task_cfg=TASK_CFG, staging_
                        run_dir=None, stance_seed=None):
     """Packages the pipeline as a task for the generic episode runner.
 
-        stance_seed (int or None): the stance sampler's seed (2026-11-30, logging and reproduction only). None: the clock, as before.
+        stance_seed (int or None): the stance sampler's seed (2026-11-30, logging and reproduction only). None: the clock, as before. It is also the run's localizer seed (NAV-12).
 
     Args:
         plan (dict): The plan in the paper's segment format. Defaults to the hand-written beaker-on-hotplate plan.
@@ -105,7 +105,8 @@ def make_pipeline_task(plan=BEAKER_ON_HOTPLATE_PLAN, task_cfg=TASK_CFG, staging_
         finished = bool(built and built["orchestrator"]["state"]["finished"])
         return ok and finished, {**diag, "plan_finished": finished}
 
-    task.update(make_policy=make_policy, check_success=check_success, pipeline=built, stance_search_dir=(stance_report.get("sampler") or {}).get("stance_search_dir"))
+    task.update(make_policy=make_policy, check_success=check_success, pipeline=built, stance_search_dir=(stance_report.get("sampler") or {}).get("stance_search_dir"),
+                localizer_seed=stance_seed)     # NAV-12: the run's localizer seed (None: the default seed, src/localizer_setup.py)
     # the loop's settings this pipeline needs (read by experiments/demo_video.py): the sag layer's posture targets (M262), for every source
     loop_cfg = {"sag_home_q": {arm_: task_cfg[f"home_q_{arm_}"] for arm_ in ("left", "right")}}
     if manipulation == "mock":

@@ -435,6 +435,13 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
     logger = StanceSearchLogger(run_dir=run_dir)
     rec = None                                                # the sampler's record (set below); the finally block reads its seed (M319)
     from src.world_model import make_sim_world_model
+    from src import base_pose_source
+    from src.localizer_setup import RememberedBelief, remembered_start, seeds_for
+    # NAV-12: the stance is chosen BEFORE the staging turn, so while the search runs the robot's base pose is its belief: the remembered start
+    # (the turn has not happened). The staging's own localizer takes over in the episode. Restored in the finally block below.
+    belief_previous = base_pose_source.registered()
+    if base_pose_source.setting() == base_pose_source.LOCALIZER:
+        base_pose_source.register(RememberedBelief(fc.model, remembered_start(seeds_for(seed_s)["remembered"])))
     dry_world = make_sim_world_model(fc.model, fc.scene_data, task_cfg)     # WORLD MODEL for the trial run: the beaker and the plate from the check's own scene (STAND-IN: sim truth until perception)
     try:
         segs = tagged["segments"]
@@ -627,6 +634,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         out.update(ok=True)
         return out
     finally:
+        base_pose_source.register(belief_previous)            # NAV-12: the belief is for the search only
         fc.__dict__.pop("_solve_stance", None)                # the check's own method again
         logger.set_seeds((rec or {}).get("seed"), FULLCHECK_CFG["seed_pin"])      # M319: the seeds, so that the search can be reproduced
         logger.save()                                         # the three files, also when the search stops early or raises (M313)

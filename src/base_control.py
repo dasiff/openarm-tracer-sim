@@ -7,7 +7,8 @@ NOTE in experiments/combined_controller.py), so the free joint's velocity is wri
 from the Twist.
 
     base_dof = find_base_dof(model)
-    vx, vy, wz = twist_to_world_velocity(base_yaw(data), lin, ang)    # once per command update
+    vx, vy, wz = twist_to_world_velocity(heading, lin, ang)           # once per command update; heading = the world model's base yaw
+                                                                      # (src/control_loop.py: base_now().yaw), never the simulator's true heading (NAV-12)
     apply_base_velocity(data, base_dof, vx, vy, wz)                   # before every mj_step
 """
 
@@ -36,8 +37,8 @@ def find_base_dof(model):
 def base_yaw(data):
     """Computes the heading of the base from the free joint's orientation quaternion.
 
-    For displays and logs only: the runtime gets the heading from the world model's base pose (src/world_model.robot_base_pose).
-    STAND-IN: exact sim truth until perception/localizer exists.
+    The SIMULATOR'S TRUE heading, for displays, replays, logs and test seams only (NAV-12). The drive never uses it: the control loop takes the
+    heading from the world model's base pose (the localizer's estimate when base_pose_source is "localizer"; src/control_loop.py).
 
     Args:
         data (mujoco.MjData): Simulation state. The base free joint must be the first joint of the model.

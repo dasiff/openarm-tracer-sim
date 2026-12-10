@@ -38,6 +38,8 @@ from src.gripper_geometry import gripper_frame  # noqa: E402
 from src.mink_arm import MinkArm  # noqa: E402
 from src.robot_helpers import arm_ids  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 PHASES = ("PICK: OVER", "PICK: DOWN", "PLACE: OVER", "PLACE: DOWN", "PICK: IN")      # the first four are the extended phases of the request; PICK: IN is measured to see why a height fails there
 REACH_PHASES = PHASES[:4]

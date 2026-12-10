@@ -24,6 +24,8 @@ from src.localization_map import load_or_build_localization_map, predict_ranges 
 from src.odometry import wrap_angle  # noqa: E402
 from src.self_orientation import (SelfOrientationLocalizer, clear_circle, cluster_share, good_fit_share,  # noqa: E402
                                   home_sweep_radius_m, kld_guess_count, open_direction)
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 SO = robot_specs.SELF_ORIENTATION_SPECS
 RESULTS = []

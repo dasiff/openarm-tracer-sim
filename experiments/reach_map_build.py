@@ -42,6 +42,8 @@ from src.reach_map import (Grid, cubes_from_voxels, fill_small_pockets, flood_fi
 from src.task_beaker_hotplate import home_targets, load_task  # noqa: E402
 from src.task_config import STAGING_CFG, TASK_CFG  # noqa: E402
 from reach_map_pilot import farthest_points  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 T0 = time.time()
 

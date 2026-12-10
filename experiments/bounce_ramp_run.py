@@ -24,7 +24,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-ROOT = "/home/vboxuser/projects/openarm-tracer-sim"
+ROOT = str(Path(__file__).resolve().parent.parent)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, ROOT + "/experiments")
 
@@ -32,6 +32,8 @@ import src.episode_runner as er                 # noqa: E402
 import src.gravity_ff as gff                    # noqa: E402
 import src.held_mass_ramp as hmr                # noqa: E402
 import demo_video as dv                         # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 G = 9.81
 out = Path(sys.argv[1])

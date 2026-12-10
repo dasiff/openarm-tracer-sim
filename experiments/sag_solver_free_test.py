@@ -26,6 +26,8 @@ from src.robot_helpers import arm_ids  # noqa: E402
 from src.sag_layer import SagLayer  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import MINK_CFG, SAG_LAYER_CFG, TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 if SAG_LAYER_CFG["rule"] != "measure":   # SF-139 (2026-11-26): this test checks the measure rule's estimate (layer.est) and its time constant; not applicable to "nudge"
     print("SKIP (measure rule only): this test checks layer.est and measure_T_s, which only the measure rule uses; the nudge rule keeps its correction in layer.C and has no time constant T. Exit 0 here means not applicable, not a pass.", flush=True)

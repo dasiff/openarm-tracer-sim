@@ -9,6 +9,7 @@ Item numbers follow the brief. Acronyms: IN, CLOSE, UP, CHECK, NAV, OVER, DOWN, 
 at the grasp (H_ref); full = the trim value latched on the first tick of the ramp-in (H_full); e = measured pad z minus reference pad z; dir = ramp direction.
 """
 
+from pathlib import Path
 import glob
 import re
 import sys
@@ -17,7 +18,7 @@ import mujoco
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, "/home/vboxuser/projects/openarm-tracer-sim")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.run_record import load_recording  # noqa: E402
 from src.replay import build_model  # noqa: E402
 from src.task_config import PICK_PLACE_CFG, TASK_CFG, SUCCESS_CFG  # noqa: E402

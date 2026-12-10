@@ -18,6 +18,8 @@ from src.control_loop import _headless_context  # noqa: E402
 from src.task_beaker_hotplate import bench_top_z, load_task  # noqa: E402
 from src.task_config import SEARCH_DISPLAY_CFG as SD  # noqa: E402
 from src.viewer_composite import CompositeRenderer  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 task = {**MOVED, "scene": CAT_CFG["scene"]}
 sim = load_task(task, cameras=True)

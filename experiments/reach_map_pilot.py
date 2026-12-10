@@ -37,6 +37,8 @@ from src.reach_map import Grid, cubes_from_voxels, enclosed_unreached, flood_fil
 from src.task_beaker_hotplate import bench_top_z, home_targets, load_task  # noqa: E402
 from src.gripper_geometry import grasp_cfg  # noqa: E402
 from src.task_config import BEAKER_CFG, TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 T0 = time.time()
 

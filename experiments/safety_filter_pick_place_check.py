@@ -47,6 +47,8 @@ from src.safety_filter.geometry import capsule_box, capsule_capsule  # noqa: E40
 from src.safety_filter.world import LabMapSource, catalog_object  # noqa: E402
 from src.safety_filter.touch import as_placed, gap_between  # noqa: E402
 from src.safety_filter.shapes import PlacedShape  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 SHAPES = ROOT / "data" / "safety_filter" / "robot_shapes.json"
 LAB_MAP = ROOT / "data" / "safety_filter" / "lab_map.json"

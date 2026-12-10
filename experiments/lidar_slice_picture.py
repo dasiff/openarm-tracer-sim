@@ -30,6 +30,8 @@ from src.lidar import Lidar, RANGE, SELF_BLOCKED, TOO_CLOSE  # noqa: E402
 from src.localization_map import inside_primitive  # noqa: E402  (the one exact containment test, shared with the localization map)
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 GRID_M = 0.03  # m: the spacing of the grid on which the slice is computed
 EDGE_X = -6.5  # m: a start point outside the room's walls (the walls are at x = -6)

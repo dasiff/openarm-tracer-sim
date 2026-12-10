@@ -21,6 +21,8 @@ import numpy as np  # noqa: E402
 
 import src.replay as replay_mod  # noqa: E402
 from src.gripper_geometry import gripper_frame  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 
 def main(a):

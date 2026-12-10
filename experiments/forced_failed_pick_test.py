@@ -32,6 +32,8 @@ from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.robot_helpers import arm_ids  # noqa: E402
 from src.robot_sensors import joint_angle  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 FAR_XYZ = (0.3, 0.3, 0.035)                 # the beaker's new place: the floor, out of the arm's reach from the bench stance (test only)
 PICK, PLACE = 1, 2                          # the plan's segment indices (0 is the navigation to the bench)

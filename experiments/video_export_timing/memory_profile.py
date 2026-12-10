@@ -8,6 +8,8 @@ For the question whether two renderer processes would fit beside each other unde
 import os
 import sys
 from pathlib import Path
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))

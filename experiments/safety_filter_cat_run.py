@@ -26,6 +26,8 @@ from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.mpvi_planner import make_llm_planner  # noqa: E402
 from src.task_beaker_hotplate import bench_top_z, load_task  # noqa: E402
 from src.task_config import LLM_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 CAT_TASK = {**MOVED, "scene": CAT_CFG["scene"]}     # the moved layout on the scene that has the cat's visual geoms (nothing else differs)
 

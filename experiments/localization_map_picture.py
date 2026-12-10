@@ -28,6 +28,8 @@ sys.path.insert(0, str(ROOT / "experiments"))
 import lidar_test as lt  # noqa: E402
 from src.localization_map import FREE, OCCUPIED, OUTSIDE, load_or_build_localization_map  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 DISPLAY_CAP_M = 3.0  # m: the distance panel shows distances up to this (the stored grid is not capped)
 

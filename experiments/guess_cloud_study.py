@@ -29,6 +29,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import self_orientation_check as soc  # noqa: E402
 from src.localization_map import OCCUPIED, base_rest_height, load_or_build_localization_map  # noqa: E402
 from src.self_orientation import SelfOrientation, clusters, cluster_share, good_fit_share  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 STARTS = ((14, "realistic"), (25, "harsh"))   # (index in the study, level), as in the saved study JSON
 SNAPSHOTS = []                                   # filled while a start runs

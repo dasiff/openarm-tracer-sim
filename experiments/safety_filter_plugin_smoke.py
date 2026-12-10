@@ -67,6 +67,8 @@ z = np.load(ROOT / "data" / "safety_filter" / "plugin_runs" / f"{RUN}.npz")
 print("ticks recorded:", len(z["t"]), " statuses:", dict(Counter(z["status"].tolist())), " reasons:", dict(Counter(z["reason"][z["reason"] != ""].tolist())))
 st0 = state_seen["s"]
 from dataclasses import replace  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 bshape = as_placed(box["obj"])
 
 

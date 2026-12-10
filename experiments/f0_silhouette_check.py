@@ -13,6 +13,8 @@ from src.stance_checks import OcclusionMeter, StanceChecks
 from src.stance_finder import robot_geometry
 from src.task_beaker_hotplate import load_task
 from src.task_config import TASK_CFG
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 if __name__ == "__main__":
     sim = load_task()

@@ -37,6 +37,8 @@ from src.odometry import OdometrySensor, wrap_angle  # noqa: E402
 from src.self_orientation import (SelfOrientation, base_half_length_m, clear_circle, forward_clear,  # noqa: E402
                                   home_sweep_radius_m)
 from src.task_config import TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 TICK_S = LT.TICK_S
 SCAN_TICKS = 5                 # a scan every 5 control ticks: 10 Hz at the 0.02 s tick

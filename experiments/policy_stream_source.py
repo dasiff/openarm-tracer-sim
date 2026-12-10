@@ -19,6 +19,8 @@
 import numpy as np
 
 from src.task_config import TASK_CFG
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 HOME_Q = np.asarray(TASK_CFG["home_q_left"], float)   # the hover pose the setup moves to (above the bench)
 SETUP_PEAK = 0.4           # rad/s, the setup move's peak joint speed (below the bridge's 0.5 rad/s limit)

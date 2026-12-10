@@ -34,6 +34,8 @@ from src.edge_sampling import _edge_test  # noqa: E402  (the sampler's own edge 
 from src.nav_footprint import obstacles_from_model  # noqa: E402
 from src.task_config import BEAKER_CFG, LAYOUT30_CFG  # noqa: E402
 from src.usable_edges import base_length, furniture_tops, usable_segments  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 ARM = "left"
 

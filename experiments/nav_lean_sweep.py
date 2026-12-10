@@ -30,6 +30,8 @@ from src import staging_source  # noqa: E402
 from src.episode_runner import run_episode  # noqa: E402
 from src.task_beaker_hotplate import load_task, make_task  # noqa: E402
 from src.task_config import STAGING_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 REST_S, TAIL_S = 2.0, 1.5
 

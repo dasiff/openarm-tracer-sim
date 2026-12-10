@@ -15,6 +15,8 @@ import mujoco
 
 import src.full_check as FC
 from src.task_config import TASK_CFG
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 BENCH_TOP_Z = 0.96      # m: the bench top height the tests use (as the old selection tests did)
 

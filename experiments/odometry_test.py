@@ -26,6 +26,8 @@ import numpy as np  # noqa: E402
 
 from src import robot_specs  # noqa: E402
 from src.odometry import OdometrySensor, wrap_angle  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 RATE_HZ = 150.0      # the command tick (src/control_loop.py source_hz)
 SPEED_M_S = 1.0      # the base speed of the synthetic straights

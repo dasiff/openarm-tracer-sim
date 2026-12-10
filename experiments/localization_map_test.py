@@ -36,6 +36,8 @@ from src.lidar import Lidar, RANGE  # noqa: E402
 from src.localization_map import (FREE, OCCUPIED, cell_of, endpoint_distances, fixed_geoms,  # noqa: E402
                                   load_or_build_localization_map, loose_furniture_bodies, predict_ranges)
 from src.task_config import TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 RESULTS = []
 TEST_CACHE = ROOT / "data" / "logs" / "localization_map_test_cache"

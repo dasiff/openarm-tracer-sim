@@ -49,6 +49,8 @@ from src.localization_map import OCCUPIED, base_rest_height, load_or_build_local
 from src.localizer import ParticleLocalizer, believed_alphas  # noqa: E402
 from src.odometry import OdometrySensor, wrap_angle  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 SCAN_PERIOD_TICKS = 5          # a scan every 5 control ticks: 0.1 s at the 0.02 s tick, 10 Hz
 LONG_LEGS = [("forward", 1.0)] + [item for _ in range(7) for item in (("turn", math.pi / 2), ("forward", 1.0))]   # 8 m in total

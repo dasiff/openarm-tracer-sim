@@ -18,7 +18,7 @@ import mujoco
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-ROOT = "/home/vboxuser/projects/openarm-tracer-sim"
+ROOT = str(Path(__file__).resolve().parent.parent)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, ROOT + "/experiments")
 
@@ -27,6 +27,8 @@ from src.mink_arm import MinkArm                 # noqa: E402
 from src.run_record import STATE_SPEC            # noqa: E402
 from src.task_beaker_hotplate import load_task   # noqa: E402
 from src.task_config import MINK_CFG             # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 MAX_STEPS = 5000
 

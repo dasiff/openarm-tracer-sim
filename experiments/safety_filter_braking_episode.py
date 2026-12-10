@@ -35,6 +35,8 @@ from src.safety_filter.world import WorldObject  # noqa: E402
 from src.task_beaker_hotplate import load_task, plate_top_z_world  # noqa: E402
 from src.world_model import make_sim_world_model  # noqa: E402
 from src.task_config import LLM_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 SAMPLER_SEED = 3244244957              # the stance search's sampler seed of the quick run brk_quick (found a stance in about a minute); pinned so every run starts from the same stance
 FULLCHECK_SEED = 1794842858736540400   # the full check's seed of that run (config FULLCHECK_CFG seed_pin)

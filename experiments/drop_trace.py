@@ -31,6 +31,8 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 OLD_COLUMNS = ["t", "tick", "status", "current", "grip_cmd", "fing_j1", "fing_j2", "F_fingers_N", "F_beaker_total_N",
                "beaker_x", "beaker_y", "beaker_z", "beaker_tilt_deg", "arm_err_max_rad"]

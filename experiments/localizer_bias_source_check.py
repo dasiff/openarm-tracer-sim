@@ -44,6 +44,8 @@ from src.localization_map import FREE, OCCUPIED, base_rest_height, endpoint_dist
 from src.localizer import ParticleLocalizer  # noqa: E402
 from src.odometry import OdometrySensor, wrap_angle  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 GRID_STEP_M = 0.002                       # m: the candidate grid's step in x and y (2 mm)
 GRID_HALF_M = 0.05                        # m: the grid runs from -5 cm to +5 cm

@@ -31,6 +31,7 @@ import mujoco
 
 from src import robot_specs
 from src.eagle_view import view_margins
+from src.head import posed_data
 from src.robot_helpers import arm_ids
 from src.task_beaker_hotplate import view_points, home_targets, yaw_to_quat
 from src.task_config import OCCLUSION_RAY_CFG, STAGING_CFG, STANCE_REQUIREMENTS, TASK_CFG
@@ -112,7 +113,7 @@ class OcclusionMeter:
 
     def _count(self, key, data):
         r = self._renderer(key)
-        r.update_scene(data, camera=self.camera)
+        r.update_scene(posed_data(self.model, data), camera=self.camera)       # the camera at the head's encoder readings (src/head.py)
         seg = r.render()
         ids, types_ = seg[:, :, 0], seg[:, :, 1]
         is_geom = types_ == int(mujoco.mjtObj.mjOBJ_GEOM)

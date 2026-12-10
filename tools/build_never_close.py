@@ -82,6 +82,16 @@ def merge(shapes_path=SHAPES_FILE, dc_path=DC_FILE):
         seen.add(key)
         pairs.append({"a": a, "b": b, "source": "stage2"})
         n2 += 1
+    n3 = 0
+    for a, b in cfg.NEVER_CLOSE_ADDED:               # decided pairs (M464): named in config, checked against the shapes file
+        if a not in ids or b not in ids:
+            raise SystemExit(f"cfg.NEVER_CLOSE_ADDED names a shape that is not in the shapes file: {a} vs {b}")
+        key = frozenset((a, b))
+        if key in seen:
+            raise SystemExit(f"cfg.NEVER_CLOSE_ADDED names a pair that is already on the list: {a} vs {b}")
+        seen.add(key)
+        pairs.append({"a": a, "b": b, "source": "decided"})
+        n3 += 1
     missing = removed - found
     if missing:                                # a stale config entry must not pass silently
         raise SystemExit("cfg.NEVER_CLOSE_REMOVED names pairs that are not on the never-close list: "
@@ -93,7 +103,7 @@ def merge(shapes_path=SHAPES_FILE, dc_path=DC_FILE):
         "fingerprint": never_close_fingerprint(fp, pairs),
         "sources": {"stage1": {"file": Path(SWEEP_FILE).name, "sha256": sha256_file(SWEEP_FILE)},
                     "stage2": {"file": dc_path.name, "sha256": sha256_file(dc_path)}},
-        "counts": {"stage1": n1, "stage2": n2, "removed": len(found), "total": len(pairs)},
+        "counts": {"stage1": n1, "stage2": n2, "decided": n3, "removed": len(found), "total": len(pairs)},
         "removed": sorted(sorted(k) for k in found),
         "pairs": pairs,
     }
@@ -102,14 +112,70 @@ def merge(shapes_path=SHAPES_FILE, dc_path=DC_FILE):
     json.loads(tmp.read_text(encoding="utf-8"))
     os.replace(tmp, shapes_path)
     print(f"merged never-close list written to {shapes_path.relative_to(ROOT)} (never_close_pairs): Stage 1 {n1}, Stage 2 {n2}, "
-          f"total {len(pairs)}" + (f"; {n_both} Stage 2 pairs were already on the Stage 1 list" if n_both else ""))
+          f"decided {n3}, total {len(pairs)}" + (f"; {n_both} Stage 2 pairs were already on the Stage 1 list" if n_both else ""))
     print(f"stamp {doc['never_close_pairs']['fingerprint'][:16]}... over the model fingerprint {fp[:12]}... and the merged entries")
     return doc["never_close_pairs"]["counts"]
+
+
+def restamp(shapes_path=SHAPES_FILE):
+    """Re-stamps the merged list for the current robot model WITHOUT re-running the sweep (the M455 route, row M464): the existing
+    stage 1 and stage 2 pairs are kept, checked to name no shape that changed with the neck, and the decided pairs of cfg.NEVER_CLOSE_ADDED
+    are added. Used because the sweep file (data/safety_filter/never_close_sweep.json) is for an older robot model. Writes atomically."""
+    shapes_path = Path(shapes_path)
+    doc = json.loads(shapes_path.read_text(encoding="utf-8"))
+    fp = robot_fingerprint(load_robot_only_model())
+    if doc["fingerprint"] != fp:
+        raise SystemExit("stale: the shapes file was built for another robot model; rebuild it with tools/build_filter_shapes.py")
+    ids = {s["id"] for s in doc["shapes"]}
+    neck = {"head_bracket_plate", "head_pan_servo", "head_tilt_bracket", "eagle_cam_body_box"}
+    merged = doc["never_close_pairs"]
+    # The decided pairs are not kept from the old list: they are re-added from cfg.NEVER_CLOSE_ADDED below (so a changed config
+    # is picked up, and a decided pair that names a neck shape does not block the restamp). Only stage 1 and stage 2 pairs are checked.
+    prior = [p for p in merged["pairs"] if p.get("source") != "decided"]
+    kept = [p for p in prior if p["a"] in ids and p["b"] in ids]
+    if len(kept) != len(prior):
+        raise SystemExit("restamp refused: a listed pair names a shape that is not in the shapes file")
+    hit = [p for p in kept if (p["a"] in neck or p["b"] in neck)]
+    if hit:
+        raise SystemExit(f"restamp refused: {len(hit)} listed pairs name a neck shape; run the sweep instead")
+    pairs, seen = [dict(p) for p in kept], {frozenset((p["a"], p["b"])) for p in kept}
+    n3 = 0
+    for a, b in cfg.NEVER_CLOSE_ADDED:
+        if a not in ids or b not in ids:
+            raise SystemExit(f"cfg.NEVER_CLOSE_ADDED names a shape that is not in the shapes file: {a} vs {b}")
+        if frozenset((a, b)) in seen:
+            raise SystemExit(f"cfg.NEVER_CLOSE_ADDED names a pair that is already on the list: {a} vs {b}")
+        seen.add(frozenset((a, b)))
+        pairs.append({"a": a, "b": b, "source": "decided"})
+        n3 += 1
+    counts = dict(merged["counts"])
+    counts["decided"] = n3
+    counts["total"] = len(pairs)
+    merged = dict(merged)
+    merged["pairs"], merged["counts"], merged["model_fingerprint"] = pairs, counts, fp
+    merged["fingerprint"] = never_close_fingerprint(fp, pairs)
+    merged["note"] = (merged.get("note", "") + " Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; "
+                      "the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED.").strip()
+    doc = dict(doc)
+    doc["never_close_pairs"] = merged
+    nc = dict(doc["never_close"])
+    nc["fingerprint"] = fp
+    doc["never_close"] = nc
+    tmp = shapes_path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    json.loads(tmp.read_text(encoding="utf-8"))
+    os.replace(tmp, shapes_path)
+    print(f"restamped never-close list: kept {len(kept)} (stage 1 {counts.get('stage1')}, stage 2 {counts.get('stage2')}), decided {n3}, total {len(pairs)}")
+    return counts
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--shapes", default=str(SHAPES_FILE))
     ap.add_argument("--dc", default=str(DC_FILE))
+    ap.add_argument("--restamp", action="store_true", help="re-stamp the existing list and add the decided pairs, without the sweep (row M464)")
     a = ap.parse_args()
-    merge(a.shapes, a.dc)
+    if a.restamp:
+        restamp(a.shapes)
+    else:
+        merge(a.shapes, a.dc)

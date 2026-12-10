@@ -3,12 +3,13 @@
   "robot_model": "models/robot/combined_robot.xml",
   "robot_model_includes": [
     "battery (src/battery.py)",
-    "eagle camera body (src/cameras.py)"
+    "eagle camera body and the head bracket, pan and tilt links (src/head.py)"
   ],
-  "fingerprint": "781198f99c7e46e8e1f9c90414e4407575cb53a1b92e89d0530e162c02ecb75c",
+  "fingerprint": "f4ec055fbb67934e9de41fddfdc40797fca2439c9c90c68f1d908cc39e1b3cc0",
   "build": {
-    "tool": "tools/build_filter_shapes.py",
-    "config": "src/safety_filter/config.py SHAPE_BUILD"
+    "tool": "tools/build_filter_shapes.py (neck shapes); arm shapes kept verbatim from the M464 file",
+    "config": "src/safety_filter/config.py SHAPE_BUILD",
+    "note": "camera-head CAD neck (row M465): arm and common shapes kept verbatim; the five neck boxes from assets/neck/neck_cad.json"
   },
   "link_fit": {
     "left": {
@@ -1361,34 +1362,6 @@
       "segment": "body"
     },
     {
-      "id": "eagle_cam_body",
-      "arm": "common",
-      "part": "eagle_cam_body",
-      "kind": "box",
-      "frame": "eagle_cam_body",
-      "center_local": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "quat_local": [
-        1.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "half": [
-        0.015,
-        0.045,
-        0.0125
-      ],
-      "geoms": [
-        "eagle_cam_body_box"
-      ],
-      "note": "box geom, exact",
-      "segment": "body"
-    },
-    {
       "id": "battery",
       "arm": "common",
       "part": "battery",
@@ -1415,11 +1388,167 @@
       ],
       "note": "box geom, exact",
       "segment": "body"
+    },
+    {
+      "id": "head_bracket_plate",
+      "arm": "common",
+      "part": "head_bracket",
+      "kind": "box",
+      "frame": "head_bracket",
+      "center_local": [
+        -0.007500000000000001,
+        -7.901447777046781e-18,
+        0.012999999999999996
+      ],
+      "quat_local": [
+        0.5,
+        0.5000000000000001,
+        0.5,
+        -0.5
+      ],
+      "half": [
+        0.013,
+        0.0195,
+        0.0365625
+      ],
+      "geoms": [
+        "head_bracket_plate"
+      ],
+      "note": "min-volume box of the CAD solids of this group (tools/neck_cad.py, row M465)",
+      "segment": "body"
+    },
+    {
+      "id": "head_pan_servo",
+      "arm": "common",
+      "part": "head_bracket",
+      "kind": "box",
+      "frame": "head_bracket",
+      "center_local": [
+        -0.0075,
+        -7.105427357601002e-18,
+        0.0145
+      ],
+      "quat_local": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "half": [
+        0.01,
+        0.0115,
+        0.017
+      ],
+      "geoms": [
+        "pan_servo_case_top",
+        "pan_servo_cap",
+        "pan_servo_case_base",
+        "pan_servo_pin",
+        "pan_servo_lug_a",
+        "pan_servo_lug_b"
+      ],
+      "note": "min-volume box of the CAD solids of this group (tools/neck_cad.py, row M465)",
+      "segment": "body"
+    },
+    {
+      "id": "head_pan_part",
+      "arm": "common",
+      "part": "head_pan",
+      "kind": "box",
+      "frame": "head_pan",
+      "center_local": [
+        -3.375112943277486e-17,
+        -5.7048634573584385e-18,
+        0.04469999778405348
+      ],
+      "quat_local": [
+        0.006523191404310416,
+        -1.1712307252809173e-15,
+        3.825714614650027e-17,
+        0.9999787237606123
+      ],
+      "half": [
+        0.01,
+        0.014300000001579998,
+        0.021300002215946485
+      ],
+      "geoms": [
+        "pan_horn",
+        "pan_side_frame",
+        "tilt_servo_case",
+        "tilt_servo_cap",
+        "tilt_servo_base",
+        "tilt_servo_led_cap",
+        "tilt_servo_lug_a",
+        "tilt_servo_lug_b"
+      ],
+      "note": "min-volume box of the CAD solids of this group (tools/neck_cad.py, row M465)",
+      "segment": "body"
+    },
+    {
+      "id": "head_tilt_bracket",
+      "arm": "common",
+      "part": "head_tilt",
+      "kind": "box",
+      "frame": "head_tilt",
+      "center_local": [
+        0.002012285648930556,
+        -8.808258788574176e-08,
+        0.00670452880218688
+      ],
+      "quat_local": [
+        0.42207006123055246,
+        -0.4220452276753826,
+        0.5673427762794152,
+        0.5673243017999825
+      ],
+      "half": [
+        0.015000000000000109,
+        0.016350000000000017,
+        0.03267492791218186
+      ],
+      "geoms": [
+        "camera_mount",
+        "head_tilt_bracket",
+        "tilt_horn",
+        "idle_horn",
+        "idle_cap"
+      ],
+      "note": "min-volume box of the CAD solids of this group (tools/neck_cad.py, row M465)",
+      "segment": "body"
+    },
+    {
+      "id": "eagle_cam_body_box",
+      "arm": "common",
+      "part": "eagle_cam_body",
+      "kind": "box",
+      "frame": "eagle_cam_body",
+      "center_local": [
+        -0.014490756720702984,
+        -0.06036597145851658,
+        -0.00032789531022405795
+      ],
+      "quat_local": [
+        -0.4987250784982048,
+        -0.4987104775781454,
+        0.5012925876776522,
+        -0.5012652961957181
+      ],
+      "half": [
+        0.015900000000000202,
+        0.018350000000000036,
+        0.08170000000000005
+      ],
+      "geoms": [
+        "eagle_cam_body_box"
+      ],
+      "note": "min-volume box of the CAD solids of this group (tools/neck_cad.py, row M465)",
+      "segment": "body"
     }
   ],
   "never_close": {
     "rule": "SF-23",
-    "fingerprint": "781198f99c7e46e8e1f9c90414e4407575cb53a1b92e89d0530e162c02ecb75c",
+    "fingerprint": "f4ec055fbb67934e9de41fddfdc40797fca2439c9c90c68f1d908cc39e1b3cc0",
     "pairs": [
       {
         "a": "left_link1_1",
@@ -2429,63 +2558,6 @@
         "min_gap_m": 0.06399972265075976,
         "min_pose": {
           "left_joint1": 1.396263
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "left_link1_1",
-        "b": "eagle_cam_body",
-        "variables": [
-          "left_joint1"
-        ],
-        "steps": {
-          "left_joint1": 0.5
-        },
-        "step_units": {
-          "left_joint1": "deg"
-        },
-        "bound_m": 0.0002611186070518141,
-        "min_gap_m": 0.15166182410847392,
-        "min_pose": {
-          "left_joint1": -2.5394545576630905
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "left_link1_2",
-        "b": "eagle_cam_body",
-        "variables": [
-          "left_joint1"
-        ],
-        "steps": {
-          "left_joint1": 0.5
-        },
-        "step_units": {
-          "left_joint1": "deg"
-        },
-        "bound_m": 0.0002611186070518141,
-        "min_gap_m": 0.15166182410847392,
-        "min_pose": {
-          "left_joint1": -2.5394545576630905
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "left_link1_3",
-        "b": "eagle_cam_body",
-        "variables": [
-          "left_joint1"
-        ],
-        "steps": {
-          "left_joint1": 0.5
-        },
-        "step_units": {
-          "left_joint1": "deg"
-        },
-        "bound_m": 0.0002611186070518141,
-        "min_gap_m": 0.15166182410847392,
-        "min_pose": {
-          "left_joint1": -2.5394545576630905
         },
         "margin_m": 0.03
       },
@@ -2926,29 +2998,6 @@
       },
       {
         "a": "left_link2",
-        "b": "eagle_cam_body",
-        "variables": [
-          "left_joint1",
-          "left_joint2"
-        ],
-        "steps": {
-          "left_joint1": 1.0,
-          "left_joint2": 1.0
-        },
-        "step_units": {
-          "left_joint1": "deg",
-          "left_joint2": "deg"
-        },
-        "bound_m": 0.0017308595464852552,
-        "min_gap_m": 0.13905548997257922,
-        "min_pose": {
-          "left_joint1": -3.490659,
-          "left_joint2": 0.1745326732
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "left_link2",
         "b": "battery",
         "variables": [
           "left_joint1",
@@ -3354,17 +3403,6 @@
       },
       {
         "a": "left_shoulder_mount",
-        "b": "eagle_cam_body",
-        "variables": [],
-        "steps": {},
-        "step_units": {},
-        "bound_m": 0.0,
-        "min_gap_m": 0.12707551874150888,
-        "min_pose": {},
-        "margin_m": 0.03
-      },
-      {
-        "a": "left_shoulder_mount",
         "b": "battery",
         "variables": [
           "pedestal"
@@ -4045,63 +4083,6 @@
         "min_gap_m": 0.06399972264834743,
         "min_pose": {
           "right_joint1": -1.396263
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "right_link1_1",
-        "b": "eagle_cam_body",
-        "variables": [
-          "right_joint1"
-        ],
-        "steps": {
-          "right_joint1": 0.5
-        },
-        "step_units": {
-          "right_joint1": "deg"
-        },
-        "bound_m": 0.0002611186070518141,
-        "min_gap_m": 0.15166182411121806,
-        "min_pose": {
-          "right_joint1": 2.539454463247213
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "right_link1_2",
-        "b": "eagle_cam_body",
-        "variables": [
-          "right_joint1"
-        ],
-        "steps": {
-          "right_joint1": 0.5
-        },
-        "step_units": {
-          "right_joint1": "deg"
-        },
-        "bound_m": 0.0002611186070518141,
-        "min_gap_m": 0.15166182411121806,
-        "min_pose": {
-          "right_joint1": 2.539454463247213
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "right_link1_3",
-        "b": "eagle_cam_body",
-        "variables": [
-          "right_joint1"
-        ],
-        "steps": {
-          "right_joint1": 0.5
-        },
-        "step_units": {
-          "right_joint1": "deg"
-        },
-        "bound_m": 0.0002611186070518141,
-        "min_gap_m": 0.15166182411121806,
-        "min_pose": {
-          "right_joint1": 2.539454463247213
         },
         "margin_m": 0.03
       },
@@ -4438,29 +4419,6 @@
       },
       {
         "a": "right_link2",
-        "b": "eagle_cam_body",
-        "variables": [
-          "right_joint1",
-          "right_joint2"
-        ],
-        "steps": {
-          "right_joint1": 1.0,
-          "right_joint2": 1.0
-        },
-        "step_units": {
-          "right_joint1": "deg",
-          "right_joint2": "deg"
-        },
-        "bound_m": 0.0017308595464852559,
-        "min_gap_m": 0.13905548997257905,
-        "min_pose": {
-          "right_joint1": 3.490659,
-          "right_joint2": -0.1745326732
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "right_link2",
         "b": "battery",
         "variables": [
           "pedestal",
@@ -4678,17 +4636,6 @@
       },
       {
         "a": "right_shoulder_mount",
-        "b": "eagle_cam_body",
-        "variables": [],
-        "steps": {},
-        "step_units": {},
-        "bound_m": 0.0,
-        "min_gap_m": 0.12707551874150888,
-        "min_pose": {},
-        "margin_m": 0.03
-      },
-      {
-        "a": "right_shoulder_mount",
         "b": "battery",
         "variables": [
           "pedestal"
@@ -4709,12 +4656,12 @@
     ],
     "swept": 153,
     "not_swept": 512,
-    "note": "listed only if min real gap - step-size bound >= margin + 1 cm (hand-hand 2 cm, other 4 cm); tools/never_close_sweep.py"
+    "note": "camera-head (2026-12-07, bracket route and head layout M450-M451): committed pairs kept and re-stamped; pairs with a head or camera-body shape are dropped (0; approved by David 2026-12-07)."
   },
   "never_close_pairs": {
     "rule": "SF-23 (stage1, sweep) + SF-27 (stage2, divide and conquer); merge DNC-4",
-    "model_fingerprint": "781198f99c7e46e8e1f9c90414e4407575cb53a1b92e89d0530e162c02ecb75c",
-    "fingerprint": "d1a21b1e7550db52a0541d995c9121d632d8978a1c91bf6508bd69ede9a0ea1a",
+    "model_fingerprint": "f4ec055fbb67934e9de41fddfdc40797fca2439c9c90c68f1d908cc39e1b3cc0",
+    "fingerprint": "f29c4abbeabd779e2107d1c89cf3b7c0e666a286a6bcb505bb427d3bd1bf9cb5",
     "sources": {
       "stage1": {
         "file": "never_close_sweep.json",
@@ -4729,7 +4676,8 @@
       "stage1": 147,
       "stage2": 219,
       "removed": 0,
-      "total": 366
+      "total": 377,
+      "decided": 22
     },
     "removed": [],
     "pairs": [
@@ -4960,21 +4908,6 @@
       },
       {
         "a": "left_link1_1",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
         "b": "battery",
         "source": "stage1"
       },
@@ -5056,11 +4989,6 @@
       {
         "a": "left_link2",
         "b": "torso",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link2",
-        "b": "eagle_cam_body",
         "source": "stage1"
       },
       {
@@ -5160,11 +5088,6 @@
       },
       {
         "a": "left_shoulder_mount",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "left_shoulder_mount",
         "b": "battery",
         "source": "stage1"
       },
@@ -5320,21 +5243,6 @@
       },
       {
         "a": "right_link1_1",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "right_link1_2",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "right_link1_3",
-        "b": "eagle_cam_body",
-        "source": "stage1"
-      },
-      {
-        "a": "right_link1_1",
         "b": "battery",
         "source": "stage1"
       },
@@ -5396,11 +5304,6 @@
       {
         "a": "right_link2",
         "b": "torso",
-        "source": "stage1"
-      },
-      {
-        "a": "right_link2",
-        "b": "eagle_cam_body",
         "source": "stage1"
       },
       {
@@ -5456,11 +5359,6 @@
       {
         "a": "right_shoulder_mount",
         "b": "pedestal_top",
-        "source": "stage1"
-      },
-      {
-        "a": "right_shoulder_mount",
-        "b": "eagle_cam_body",
         "source": "stage1"
       },
       {
@@ -5640,11 +5538,6 @@
       },
       {
         "a": "left_link3_2",
-        "b": "eagle_cam_body",
-        "source": "stage2"
-      },
-      {
-        "a": "left_link3_2",
         "b": "battery",
         "source": "stage2"
       },
@@ -6562,7 +6455,119 @@
         "a": "right_finger_left",
         "b": "base_left_rear_link_geom",
         "source": "stage2"
+      },
+      {
+        "a": "head_bracket_plate",
+        "b": "left_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "head_bracket_plate",
+        "b": "right_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "head_bracket_plate",
+        "b": "head_pan_servo",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_servo",
+        "b": "left_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_servo",
+        "b": "right_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "head_bracket_plate",
+        "b": "head_pan_part",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_servo",
+        "b": "head_pan_part",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_part",
+        "b": "head_tilt_bracket",
+        "source": "decided"
+      },
+      {
+        "a": "head_tilt_bracket",
+        "b": "eagle_cam_body_box",
+        "source": "decided"
+      },
+      {
+        "a": "eagle_cam_body_box",
+        "b": "head_bracket_plate",
+        "source": "decided"
+      },
+      {
+        "a": "head_tilt_bracket",
+        "b": "head_bracket_plate",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_part",
+        "b": "torso",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_part",
+        "b": "left_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_part",
+        "b": "right_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "eagle_cam_body_box",
+        "b": "left_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "eagle_cam_body_box",
+        "b": "right_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "eagle_cam_body_box",
+        "b": "torso",
+        "source": "decided"
+      },
+      {
+        "a": "head_tilt_bracket",
+        "b": "left_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "head_tilt_bracket",
+        "b": "right_shoulder_mount",
+        "source": "decided"
+      },
+      {
+        "a": "head_tilt_bracket",
+        "b": "torso",
+        "source": "decided"
+      },
+      {
+        "a": "head_bracket_plate",
+        "b": "torso",
+        "source": "decided"
+      },
+      {
+        "a": "head_pan_servo",
+        "b": "torso",
+        "source": "decided"
       }
-    ]
-  }
+    ],
+    "note": "camera-head (2026-12-07): pairs kept, re-stamped to the new model fingerprint (see never_close note). Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED."
+  },
+  "shapes_fingerprint": "d2d2d018bd5dc2d8a7d00bdbbb85bd71b98533aee14c4811da14808589a0cca4"
 }

@@ -39,6 +39,7 @@ import cv2  # noqa: E402
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 
+from src.head import camera_state                 # the camera from the head's encoder readings through the model (camera-head task)
 from src import robot_specs  # noqa: E402
 from src.cameras import CameraRig  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
@@ -59,7 +60,7 @@ def tilted(spec, deg, name):
 def coverage(model, data, cam_name, nx=160, ny=120):
     cam = model.camera(cam_name)
     spec = next(c for c in all_specs if c["name"] == cam_name)
-    pos, R = data.cam_xpos[cam.id].copy(), data.cam_xmat[cam.id].reshape(3, 3)
+    pos, R = camera_state(model, data)
     th = math.tan(math.radians(spec["fovy"]) / 2)
     aspect = spec["resolution"][0] / spec["resolution"][1]
     u, v = np.meshgrid(np.linspace(-1, 1, nx), np.linspace(-1, 1, ny))
@@ -131,7 +132,7 @@ def main():
           f"look_at (pos + [cos45, 0, -sin45]) = [{eagle_spec['pos'][0] + math.cos(math.radians(45)):.4f}, 0.0, "
           f"{top + d_fwd - b0.xpos[2] - math.sin(math.radians(45)):.4f}]")
     print(f"HANDOFF pose ({args.tag}): base {TASK_CFG['staging_xy']}, pedestal {TASK_CFG['pedestal_q']}, {TASK_CFG['arm']} arm ready; "
-          f"eagle z {data.cam_xpos[model.camera('eagle_cam').id][2]:.3f} m")
+          f"eagle z {camera_state(model, data)[0][2]:.3f} m")
     print(f"{'camera':16s} {'hotplate top %':>15s} {'beaker %':>10s}   bboxes (x0,y0,x1,y1 px of 640x480)")
     for c in ["eagle_cam"] + [f"eagle_tilt{t:g}" for t in args.tilts]:
         r = coverage(model, data, c)

@@ -594,6 +594,8 @@ Not replaced, on purpose: the demo generator and the reachability map use true o
   - [Resolved 2026-11-26 by M340 and M342: the build stages are listed at the top of this section; the PENDING text below is kept as history.] Exact position of this build in the build order: PENDING, David to decide. The module is built before VLA training (M339, 2026-11-25); §13 and §9 say so, and the old "after VLA" text is marked superseded. M340: built first, before the repositioning run and the multiple-task work.
 ## 14. Eagle camera specification [REWRITTEN 2026-10-22, David, M153: FIXED CAMERA, NO NECK]
 
+See 14.5 (2026-12-07): the camera is no longer fixed to the torso's mount; it sits on a bracket with a pan-tilt head (still no neck).
+
 One place for everything that defines what the eagle camera shows, because its image is a policy input (§7.1, base_0_rgb) and the policy only works if the real robot produces the same view by the same rule. Code that step 2 removed (commit 8cd06f5, M167; this list is history): the neck entries of `src/robot_specs.py` (`NECK_SPECS`, `NECK_AUTO_SPECS`; `ORBBEC_*` stays for the wrist cameras), `src/neck.py`, `src/neck_source.py`, `src/neck_framing.py` (`FRAMING_CFG`), and the neck spread and framing slack limits in `STANCE_REQUIREMENTS` (`src/task_config.py`). `src/stance_checks.py` keeps `OcclusionMeter` for the fixed view.
 
 ### 14.1 The camera and the rule (fixed camera)
@@ -656,6 +658,38 @@ The policy is trained on simulated eagle images, so the real robot must reproduc
 1. **The real camera and mount:** the real camera's field of view, resolution and rate, its fixed mount position and angle on the torso, and its mass; then `CAMERA_SPECS` is edited to match and the data is regenerated (§11).
 2. **The same view rule:** the "inside the fixed view" test of 14.1 with the same 10 % margin and occlusion limits, re-checked with the real camera for the stance and home pose requirements.
 3. **Teleop recorded with the camera fixed:** real demonstrations (§7.1, OpenArm leader to follower) are recorded with the real fixed camera at the same pedestal height rule, so the eagle images of the real data come from the same viewpoint as the simulated ones; there is no neck to log or to move.
+
+### 14.5 Torso camera on a pan-tilt neck [DECIDED 2026-12-07 (David's geometry); BUILT 2026-12-08 in sim; PROVISIONAL until the hardware team confirms; NOT merged]
+
+Replaces the fixed mount of 14.1 (M166) and the placeholder bracket and head (M436 to M455, superseded and kept in the log). Values in robot_specs.HEAD_CFG and EAGLE_HFOV_DEG; rows M456 to M462. The numbers are David's, taken as given (the team's STEP file is not on the VM).
+
+- **Geometry from the team's CAD [M465, M466, 2026-12-08]:** the neck is built from assets/neck/OstrichArm.STEP (tools/neck_cad.py; record assets/neck/neck_cad.json): one convex collision geom per CAD solid (21), one visual mesh per body, CAD masses. The boxes of M456 to M459 are superseded (kept in the log). The camera's optical centre is the LEFT lens, 60 mm toward the robot's left (M466, PROVISIONAL). Tilt subassembly yaw -0.745 deg (M465). Differences from the CAD are in docs/reports/20261208_1935_cad_neck.md (none over 1 mm or 0.5 deg; the camera pitch is 16.71 deg in the CAD, 17 deg in the built model). Materials and the camera mass are assumptions (see Needs a decision).
+- **Neck:** a fixed mounting plate on the torso top; a pan joint (vertical axis) on the plate; a tilt joint (horizontal axis, 56.5 mm above the pan axis) on the pan part. The camera is on the tilt part, so pan and tilt both move it.
+- **Placement [M457]:** the neck frame's origin (bottom of the plate) at (0.018, 0, 0.759) m in the torso frame (openarm_body_link0: x forward, y left, z up). x puts the plate's front edge flush with the torso top's front edge (the furthest forward the plate allows); z is the top of the shoulder mounts (0.759 m; the torso top is 0.758 m), because the plate overhangs the torso top over the shoulder mounts.
+- **Camera [M456]:** lens front centre (28.5, 0, 88) mm in the neck frame at tilt zero; the optical centre is 3 mm behind it along the lens axis, (25.6, 0, 88.9) mm. The camera looks 17 deg below level at tilt zero.
+- **Field of view and image [M460]:** 100 deg horizontal (David), 67.67 deg vertical (16:9), 640 x 360 px.
+- **Working pose [M457, M463]:** pan 0, tilt 50 deg below level (the old camera's pitch). The tilt joint reads 33 deg at this pose (joint = below level - 17; the 17 is internal).
+- **Ranges [M457, M461, M463]:** pan -90 to +90 deg. Tilt 0 to 82 deg BELOW LEVEL (commands, config and reports; the joint is -17 to +65, positive = down): 0 is camera level, and "65 deg down" is read as the joint's reading (65 + 17 = 82 below level). The plate clears the tilt parts over this range (6.1 mm at the ends).
+- **Boxes and masses [M458, M459] (superseded by the CAD, M465):** from David's ranges (forward, left, up, mm, neck frame at tilt zero): plate 0.040 kg (fixed); pan part 0.025 kg; tilt bracket and camera mount 0.014 kg; camera box 0.25 kg (the camera mass is a PLACEHOLDER; David gave none). Total 0.329 kg.
+- **Motors [M458]:** two position servos, speed limit 60 deg/s (minimum-jerk moves). Gains kept from the placeholder head (kp 1000, kv 2, force 3 N m) and not checked against the neck's masses.
+- **Readings:** joint angles from 4096-count encoders (0.088 deg per count), noise 0 by default. The head's encoders are read through the sensors door (src/robot_sensors.py, M452); the camera pose is computed from the readings through the robot model (scratch door, src/scratch_state.py). Robot code never reads the simulator's camera.
+- **Never-close pairs [M464]:** the plate against each shoulder mount (the plate is fixed to the torso top, the mounts are torso-fixed) and the tilt bracket against the pan servo (parent and child, wrapped) are on the never-close list (source "decided", config NEVER_CLOSE_ADDED). No box is resized. The list is re-stamped without the sweep (the sweep file is for an older model; tools/build_never_close.py --restamp).
+- **Information only [M464]:** neck parts against moving arm links (link1 and beyond, the hand) are reported in the filter test and the episode monitor, not checked. Episode (default layout, debug run with faulthandler): links beyond the base stay at least 59 mm from the neck; the filter's capsule approximation gives 16.6 mm (left link1 against the plate) at the working pose.
+- **Check results (2026-12-08):** head test PASS (12 checks, now in degrees below level: ranges, home pose held, camera pose from readings within 0.034 mm and 0.047 deg, speed limit, mass, the tilt-part frame, the axes at 17, 0 and 50 deg below level, the plate clearance); four doors guard PASS; home pose test PASS (34 of 34); camera-head filter test: a and b PASS; c FAIL (the right arm's shoulder mount stops 21.6 mm from the pan servo, against 27 mm); d FAIL (the first stop is the right arm against the torso); the default episode monitor PASS on its debug run (min 28.69 mm, the pan part against the left shoulder base, under the 30 mm rule but not a decided pair).
+- **Pictures (docs/reports/camera_head_images/):** at the working pose the neck is 32 px of the 640 x 360 image (0.01 %: the plate and the pan part); at tilt zero 104 px (the camera box face 60 px); at tilt 65 deg down 0 px.
+- **Lens against the old camera [M456]:** at the working pose the new lens is at (0.0571, 0, 0.8287) m in the torso frame, against the old camera's (0.03996, 0, 0.89363) m: 17 mm further forward and 65 mm lower. In the world at the default pedestal (torso origin at z 0.9428 m): (0.0571, 0, 1.7715) m against (0.04, 0, 1.8364) m.
+- **In use:** the control loop holds the head at the working pose. Nothing commands it yet. Look-around is LATER.
+
+Needs a decision (David) [rows M458, M459, M461]:
+- DECIDED (M464): the plate against the shoulder mounts is a never-close pair; the plate is not resized (the CAD meshes replace the boxes). DECIDED (M467, David 2026-12-08): the pan servo CASE against each shoulder mount is a never-close pair (the case never moves relative to the plate); the horn and the pan part stay checked. Still open: the pan part (horn) against the right shoulder mount at 21.8 mm (filter test c, 30 mm margin) and the pan part against the left shoulder base at 28.7 mm (episode).
+- The camera box's front face (33.8 mm) is 5.3 mm ahead of the lens front (28.5 mm). The box is in the view at small tilts (60 px at tilt zero) and not at the working pose.
+- The tilt bracket (up 48.5 mm) sits 17 to 22 mm inside the pan servo's top (up 66 mm) at every tilt. The sim does not check parent and child parts, so only the filter sees it.
+- The pan servo's bottom (23.4 mm) is 2.6 mm below the plate's top (26 mm).
+- The arms at home: the neck's moving parts come within 21.6 mm of an arm shape at the working pose (the rule is 30 mm), and within -9.8 mm (the camera box against the left upper arm) at pan 20 to 50 deg with tilt 40 to 65 deg. Full home sweep: docs/reports/ (neck report).
+- The tilt reading: "65 deg down" read as the joint (82 deg below level, built; M463). If it means the camera's own pitch, the range is 0 to 65 below level.
+- APPROVED as PROVISIONAL (M469, David 2026-12-08): materials (plate aluminium, printed parts PLA), the tilt range 0 to 82 deg below level, the placeholder camera mass (0.25 kg) and servo gains. The left-lens optical centre (M466) is confirmed. Filter test d (right_link5_1 vs torso, KONG_PUSH) is pre-existing and listed, not fixed on this branch (M469).
+
+Not built: look-around (a later task); real servos; the neck's clearance while it moves (the filter places the neck at the working pose only); the default-layout episode, the full check on both trees and the grid check are in the progress log with their results.
 
 ## 15. Held-object handoffs and carry transitions [DECIDED 2026-11-01, David]
 
@@ -954,3 +988,170 @@ If an object's position is uncertain by sigma: the comfortable middle of the she
 2. Per-metre distance cost in the reposition cost (17.6).
 3. Whether the world model gets a noise setting (true position plus random error, with its size reported), for testing this before perception exists.
 4. Per-object carrying cost (17.6).
+
+## 18. Perception stand-in: fake object detector, 3D locator and world-model fusion [DECIDED 2026-12-08, NOT BUILT; all numbers PROVISIONAL starting values for David to review before the build]
+
+Decision rows M472 to M485 (docs/mpvi_decisions.md). Plain-language summary below; the rows hold the decision text. Builds on section 17 (the stance score reads the world model this section fills).
+
+### 18.1 Purpose (M472)
+
+Today the world model is filled from the simulator's true object positions. From now on it is filled by a perception chain that behaves like the real one, so the real neural network can be swapped in later without changing anything else:
+
+camera image -> object detector (fake now, neural network later) -> 3D locator -> world model -> stance score, checks, everything else.
+
+Uncertainty enters in the detector, where a real network's errors come from. It is not added as random noise to the final 3D positions.
+
+### 18.2 Fake detector (M473, M474, M475, M476, M477)
+
+The only module allowed to read the simulator's true object state. It is labelled PERCEPTION STAND-IN in the code and in the logs.
+
+- **Input:** the torso camera's image (left lens, M466) and the camera pose from the neck's angle readings.
+- **Output:** a list of detections. Each has a label (for example "beaker"), an identity from colour or marking when the object carries one (for example "blue beaker"), a box in the image, and a confidence.
+- **What it sees:** only what is visible in the image. The box is drawn around the object's visible pixels from the simulator's object mask. Hiding by the arm, the torso or other objects, and cut-off at the image edge, move the box naturally.
+- **Errors.** The sizes are in pixels for a reference object and scale with the object's size in the image (see Needs a decision):
+  - a steady offset per object, 3 px, which stays the same while the viewpoint stays similar; it is drawn again when the viewing direction changes by more than 10 deg or the camera moves more than 0.3 m;
+  - a per-frame wobble, 2 px;
+  - extra error for clear glass, times 1.5 (the beaker);
+  - motion-blur error that grows with camera speed, 1 px per 0.1 m/s.
+- **Misses:** a visible object of more than 400 px is always detected; below 50 px it is never detected; between the two the chance rises smoothly. (The shape of the rise is open; see Needs a decision.)
+- **False alarms:** the setting exists, default 0, so none for now.
+- **Rate and delay:** about 5 detections per second, each delayed 0.15 s, as a running network would be. The random numbers are seeded, so a run repeats exactly.
+
+### 18.3 3D locator (M478)
+
+Real code, kept when the real detector arrives. It turns an image box into a position: it traces the ray from the camera through the centre of the box down to the known surface the object stands on (the bench top, from the pre-made map). This avoids stereo depth, which fails on clear glass. Distance and viewing angle turn pixel errors into position errors automatically; nothing is added by hand.
+
+Objects not on a known surface are LATER (they need stereo depth).
+
+### 18.4 World-model fusion (M479, M480, M481, M482, M483)
+
+- **Per object:** a best estimate of position and an uncertainty. Each new sighting narrows both.
+- **Same viewpoint counts once.** Sightings from nearly the same viewpoint are one piece of evidence. The uncertainty never falls below the steady-offset floor (3 px, as in 18.2) until the object has been seen from a genuinely different angle (the same thresholds: 10 deg, 0.3 m). This prevents false confidence.
+- **Matching.** Each object claims only the sightings inside its own uncertainty zone, 3 standard deviations. Each sighting goes to its best fit. A sighting that no object claims becomes a "maybe new object"; it is confirmed after 3 sightings.
+- **"Moved" needs two things.** (a) The old spot is seen empty: the spot is in view and not hidden, and nothing is detected there for 5 expected sightings in a row. (b) An unclaimed sighting of the same kind is seen somewhere else. Until both hold, both possibilities are kept and the object is flagged as uncertain. No stance that depends on it is committed.
+- **Objects the robot moves.** A held object follows the gripper, from the arm's kinematics. A placed object starts at the hand's release position. Neither needs the detector to explain the move.
+- **Not yet seen.** An object not yet seen is not in the world model.
+
+### 18.5 No-peeking rule (M484)
+
+Only the fake detector reads object truth from the simulator. Everything downstream reads the world model. Success checks stay oracle reads (they read the truth, as now), because they judge the result, not the robot's knowledge.
+
+### 18.6 Uses downstream (M485)
+
+- The stance score (section 17) uses each object's estimate and its uncertainty.
+- The commit decision (section 17.7) uses the uncertainty.
+- OPEN: the neck's job while the arm approaches. Proposed: look at the least certain object, preferring a new viewing angle, then return to the working pose at the commit point.
+
+### 18.7 Open items and needs a decision
+
+- The commit rule: how uncertain is too uncertain to commit (section 17.7 still has its own numbers).
+- The neck's approach behaviour (18.6).
+- Real error values, once the real network can be measured; these starting values are placeholders.
+- Objects not on a known surface (stereo depth; LATER).
+- False-alarm handling (setting exists, default 0).
+- The reference object size behind the pixel values (18.2), and whether errors scale linearly with object size.
+- The shape of the miss rise between 50 and 400 px.
+- Whether the beaker and the other objects carry colour or marking identity in the sim, which the detector's labels need.
+
+## 19. Heuristic stance score [DECIDED 2026-12-08, NOT WIRED INTO THE ROBOT; numbers PROVISIONAL]
+
+Decision rows M487 to M504 (docs/mpvi_decisions.md). Builds on section 17 ("Stance selection with an approximate world model", DECIDED 2026-12-03, NOT BUILT): this section is the scoring rule that section 17 asks the stance search to use. It is the build spec for src/stance_score.py. Nothing calls the score yet: the pipeline, the stance search and every test are unchanged.
+
+Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a single stance (M487). Two-arm terms and grouping/repositioning are LATER.
+
+### 19.1 Uncertainty (M488)
+- Each object's position is uncertain by sigma (from the world model, section 18). Every term is evaluated at the worst point within sigma. For this study sigma = 0 unless stated.
+
+### 19.2 Targets per move (M489)
+- Pick: pre-grasp, grasp, lift. Place: above the hotplate, set-down (place), release/retreat. These are the pipeline's real pick and place path points (src/task_points.py: the grasp and set-down bands, ABOVE_M = 0.10 m above them, the lift point).
+
+### 19.3 Reach (M490)
+- Asymmetric Gaussian reach score per target, from the shoulder position (given base pose, heading and pedestal). Centre 0.40 m shoulder-to-target distance; sigma 0.15 m inside the centre, 0.10 m outside (M502 reverted to 0.10 m by David 2026-12-09; the 0.15 m study value is in the follow-up report).
+- Cost = 1/score - 1. Hard fail if any target scores below 0.3, or is beyond the measured max reach 0.634 m (M507).
+- Arm lengths measured by kinematics (experiments/stance_score_arm_model.py, written to data/stance_score/arm_model.json; not from the sampler): upper arm (shoulder to elbow) 0.238 m; forearm (elbow to the tool point) 0.396 m; hand (wrist to the tool point) 0.198 m. Maximum reach about 0.634 m.
+
+### 19.4 Arm-body clearance: elbow and forearm (M491)
+- For each target, 12 elbow positions around the circle fixed by shoulder and hand (30 degree steps; joint limits ignored for now).
+- For each, the closest distance from the upper-arm and forearm capsules (the safety filter's arm shapes) to the bench top, the bench front edge and the other objects. Keep the best of the 12.
+- Margin: the safety filter's arm-vs-world margin, 0.01 m (config SF MARGINS arm_world_m). Hard fail if the best is below it.
+- Capsule radii: upper arm 0.0561 m, forearm 0.0504 m, the largest radius in the approved safety-filter shapes (M505).
+
+### 19.5 Elbow continuity (M492)
+- For consecutive targets of one move, the clear stretches of the circle must overlap or touch (one step apart counts as touching). If not, cost +1 (soft for now). Report how often it fires.
+
+### 19.6 Approach path (M493)
+- Corridor (M512, David 2026-12-09): the target object is not an obstacle. Sideways and upward the hand envelope is hand half-width (0.04137 m, M514) + sigma, plus the margin 0.01 m; toward the bench top only the margin (10 mm, PROVISIONAL). With this geometry no layout is blocked (0 of 48). Approach rule on (M508).
+- Corridors depend only on object positions, so they are computed once per world update, not per stance.
+- Choose the MIDDLE of the largest clear range of angles. Hard fail if no angle is clear.
+
+### 19.7 Load (M494)
+- Held weight (measured when known, else the planning value 0.25 kg) times the horizontal distance from the shoulder to the hand, at the place targets. Cost = that product / (0.25 kg x 0.5 m).
+
+### 19.8 Base room (M495)
+- Hard pass/fail: the base rectangle (at the stance's heading; half sizes 0.363 m x 0.305 m from the arm model) clears the other obstacles in plan by base_margin_m (0.01 m, decided by David 2026-12-09, M504; M495 said "as in the path-in check"). The bench is not an obstacle to the base (the base stands in front of it). The legs and the straight path in are checked by the existing path-in test (src/stance_select.path_in_clear_at, result passed in by the caller).
+
+### 19.9 Camera (M496)
+- From the torso camera at the neck's working pose (left lens, M466): 20 rays per object to points on its outline (outline widened by sigma). Fraction blocked by the arms in their resting pose (capsules), the torso, the neck and other objects. Cost = fraction hidden. Hard fail above 40%.
+
+### 19.10 Clearance cost shape (M497)
+- Elbow and approach: cost 0 when the clearance is 3 x the margin (3 cm) or more; rises linearly to 1 at the margin (1 cm); hard fail below the margin.
+
+### 19.11 Total and weights (M498)
+- Total = w_reach x reach + w_elbow x (elbow + continuity) + w_approach x approach + w_load x load + w_camera x camera. All weights 1 to start. Hard fails rule the stance out (score not computed).
+
+### 19.12 Pedestal (M499)
+- Not a term. For each base spot and heading, try pedestal heights on a 2 cm grid over the allowed range (0 to 0.418 m, robot_specs PEDESTAL_SPECS) and keep the best total.
+
+### 19.13 Search and re-score (M500)
+- Base spots every 5 cm over the stance sampler's region; headings toward the targets in 5 degree steps within the sampler's spread.
+- Cheapest first (reach), then the other terms on the best 300.
+- While driving (later): re-score the current stance and neighbours (+-10 cm, +-10 degrees, +-4 cm height). Full search only at start, on a new or moved object, or on a big score drop.
+
+### 19.14 Speed targets (M501)
+- Full search under 2 s; neighbourhood re-score under 0.1 s (PROVISIONAL). Measured on the default layout (10 runs, 2026-12-09): full search 11.47 s mean, 13.40 s max; re-score 1.73 s mean, 1.93 s max. BOTH TARGETS MISSED; a speed pass is needed before the score can drive. See docs/reports/20261209_0330_stance_score_weights.md.
+
+### 19.15 Open
+- The existing sampler's reach limit (task_config BENCH_STANCE_CFG sampler_r_max_m 0.6654 m) is larger than the measured maximum reach (about 0.634 m, 19.3). The sampler can propose stances the arm cannot reach. Not resolved here; decision needed. The reach score uses 19.3.
+- The corridor's hand half-width is half the open fingertip span: 0.04137 m (M514). The palm-plate radial distance (0.0842 m) is not used.
+- Shoulder-to-pedestal slope taken as 1 (measured by kinematics: a 0.10 m pedestal move raises the shoulder 0.10 m).
+
+### 19.16 Implementation notes (2026-12-09; src/stance_score.py)
+- Load (19.7): the worst of the three place targets is used.
+- Camera (19.9): the worst of the two objects (beaker, hotplate) is used for both the cost and the hard fail. The arm capsules move with the pedestal.
+- Forearm capsule (19.4): ends at the wrist, 0.10 m before the grasp point (the hand is not an arm capsule). Without this the forearm reads as touching the bench at the grasp height.
+- Approach (19.6): the corridors depend only on the object positions, so the approach term is the same for every stance by construction. It can only hard-fail a whole world (no clear angle); it cannot separate stances. Reported in the weight study.
+- Pre-grasp and retreat stand off toward the robot (on the base side of the object).
+
+### 19.17 Weight study result (2026-12-09; PROVISIONAL)
+- Full report: docs/reports/20261209_0330_stance_score_weights.md. Follow-up (same day, after David's decisions above): docs/reports/20261209_1331_stance_score_followup.md (section 19.18). M503 stays a placeholder: no weight conclusion. Labelled set: 571 stances (466 good, 105 bad) in 35 layouts from the neck grid, exact IK for the label.
+- Hard-fail rules are not learned; they rule out 55 good and 47 bad stances. Weights: all 1 (M503). Learned non-negative weights scored 80.6% top-choice success on held-out layouts against 87.1% for equal weights.
+- On the grid only reach, load and camera vary. Load's marginal separation runs against its learned sign (see the report). The elbow, continuity and approach terms are constant on these scenes and cannot be weighted from this data.
+- Robustness (equal weights): top choice good in 27 of 31 layouts at sigma 0 and 1 cm; 25 of 29 at 2 cm and 26 of 29 at 3 cm (two layouts have no stance that passes every corner at 2 and 3 cm and are dropped).
+- Timing (19.14): both targets missed (full search 11.5 s vs 2 s; re-score 1.7 s vs 0.1 s).
+
+### 19.18 Follow-up study (2026-12-09; report docs/reports/20261209_1331_stance_score_followup.md)
+- Set C: 898 labelled stances (571 set B + 327 new over 48 layouts). Asked about 450 new; 327 got (35 of 110 scenes have calc-pass stances). Calc-failing stances are BAD without exact IK (M509).
+- Good stances (set B, 466): the as-specified approach rule fails all of them (M508). Excluding approach, 306 fail (299 reach floor, 43 elbow, 8 camera, overlapping).
+- Sigma: 0.10 m (M502 reverted). At 0.15 m, 55 good stances fail instead of 306, but holes rise from 9 to 11 (the sigma setting is the only change behind last night's 11 holes).
+- Per-term AUC on the new set: camera 0.906, reach 0.477, elbow and continuity 0.500, ik candidate 0.491, load 0.316. Only camera is above 0.65, so no weight refit (E); weights stay a placeholder (M503).
+- Top choice: 13 of 28 layouts (46.4%), below random (53.0%) and the base rate (60.2%).
+- Candidate IK-margin rule: not adopted (M510). Holes: 9, none caught by it.
+- Open: approach corridor blocks every layout (M508); place check not run in labelling (about 38 s per stance); view-consistency mismatch on 5 records; sampler r_max still 0.6654 m (19.15).
+
+### 19.19 Follow-up 2 (2026-12-09; report docs/reports/20261209_1359_stance_score_followup2.md; supersedes 19.18 where they differ)
+- Corridor fixed (M512, M514): 0 of 48 layouts blocked (was 48 of 48); 0 good stances rejected. Approach rule on.
+- Reach: the 0.3 floor is removed (M511). The max reach (0.634 m) stays hard and rejects 49 IK-feasible grasps (reach up to 0.663 m); open.
+- Voxel reach term (M513), not adopted: bin = robot side d. Pick-only: AUC 0.836 (new, weighted); rejects 117 of 639 good; catches 207 of 259 bad, 8 of the 9 old holes. Place targets lie outside the reach maps (y < -0.12 m in the shoulder frame), so every good stance fails at "above": place is not usable until the maps cover the hotplate side.
+- Labels cover the pick only; load and place are not tested.
+- Per-term AUC (pick, new weighted): camera 0.906, voxel 0.836, reach 0.343 (wrong sign: good stances have higher reach cost), elbow and continuity 0.500, approach 0.500 (constant), ik candidate 0.491. Refit skipped (two terms above 0.65).
+- Top choice: (i) all pick terms 22 of 31 layouts (71%) against random 91%; (ii) camera + voxel + base room 31 of 31 (100%) against random 91%. The score does not clearly beat random picking on this set.
+- POSITION failures (107): best separator is distance fraction of max reach (AUC 0.733; 0.847 for grasp only); 89 of 107 sit at 0.9 to 1.1 of max reach.
+
+
+### 19.20 Score v2 and extended maps (2026-12-09; report docs/reports/20261209_1625_stance_score_v2.md; supersedes 19.19 where they differ)
+- Hard rules: base room, approach corridor (pick and place, hand half-width = palm radius 0.08422 m, M518), elbow (pick and place), voxel 2 cm (pick and place, M516), max reach 0.663 m (M515), over-extension X (M517, value NOT decided).
+- Costs with equal weights: camera and load. Smooth reach score, continuity and the clearance costs are out of the total (M519).
+- Extended maps data/reach_map_ext (M520): built, no new reachable voxel; not a voxel-for-voxel match with the November maps (code and model changed since; data/reach_map does not reproduce with the current code).
+- X study: no value in {85, 90, 95} % leaves no grid scene without a stance under the decided voxel rule. Cause: the place targets at 'above', 'set_down', 'release_retreat' have no reachable voxel in the level-grasp maps (M516 finding). Open for David.
+- D rerun on set C (pick targets, X = 95 % provisional): the over-extension ratio does not separate good from bad (AUC 0.21 on new stances); camera 0.91; voxel 0.84. Start condition (hard rules reject < 25 % of good): 23.0 % at X = 95 %, 41.5 % at 90 %.
+- Optimizer: NOT started. Spec not found in the workspace; needs David's definition and the decisions above.

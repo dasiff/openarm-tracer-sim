@@ -16,6 +16,7 @@ listed in the report as not recorded; only the recorded items count toward near_
 """
 import argparse
 import csv
+import os
 import json
 import re
 import statistics
@@ -95,7 +96,7 @@ def search_counts(cands):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--runs", default=str(Path(CFG["runs_dir"]).expanduser()))
+    ap.add_argument("--runs", default=str(Path(os.environ.get("LAYOUT30_RUNS_DIR", CFG["runs_dir"])).expanduser()))
     ap.add_argument("--report", default=None)
     args = ap.parse_args()
     RUNS = Path(args.runs)

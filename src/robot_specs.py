@@ -14,8 +14,8 @@ Contents and readers:
     BASE_CONTACT_SPECS: the six low-friction floor contact spheres of the base, added by src/base_contacts.py.
     BATTERY_SPECS: the battery pack (Anker SOLIX C800) strapped to the Tracer deck, a box with mass and collisions, added by
         src/battery.py. PLACEHOLDER: the mount is unconfirmed.
-    EAGLE_BODY_SPECS, EAGLE_MOUNT, EAGLE_FOVY_DEG, EAGLE_RESOLUTION: the eagle camera, fixed to the torso (no neck, M153): its body and collision box (Orbbec Gemini 335 stand-in, M158),
-        its placeholder mount from the search (M166) and the colour sensor's optics; added by src/cameras.add_eagle_body.
+    EAGLE_BODY_SPECS, HEAD_CFG, EAGLE_FOVY_DEG, EAGLE_RESOLUTION: the eagle camera, fixed to the torso (no neck, M153): its body and collision box (Orbbec Gemini 335 stand-in, M158),
+        the colour sensor's optics; added by src/cameras.add_eagle_body on the tilt link of the head (HEAD_CFG, row M436).
     ARM_ACTUATOR_SPECS: per-joint motor, armature, gains and torque limits of the arms, the finger actuator gains and the gravity
         compensation bodies, read by src/arm_actuators.py and legacy/controller.py. The gains are PLACEHOLDERS.
     FACE_CFG: the visual-only face on the eagle camera's body (src/face.py).
@@ -190,23 +190,45 @@ ORBBEC_FOVY_DEG = 58.0  # [row M100]
 
 # The eagle camera (David, 2026-10-22, M153, M158): fixed to the torso, no neck. STAND-IN: the Orbbec Gemini 335, values from Orbbec's page
 # https://www.orbbec.com/products/stereo-vision-camera/gemini-335/ (read 2026-10-22): colour field of view H 86 x V 55 degrees (16:9), body W x H x D 90 x 25 x 30 mm, weight 97 g.
-EAGLE_FOVY_DEG = 55.0   # vertical colour field of view, degrees [row M158]
+EAGLE_HFOV_DEG = 100.0            # horizontal colour field of view, degrees (David, 2026-12-08; replaces the 55 degree vertical of the Orbbec stand-in) [row M460]
+EAGLE_FOVY_DEG = 67.67            # vertical field of view, degrees: 2 atan(tan(50 deg) x 360/640), the 100 degree horizontal at 16:9 [row M460]
 EAGLE_RESOLUTION = (640, 360)   # (width, height): 640 px wide at the colour sensor's 16:9 aspect [row M158]
 EAGLE_BODY_SPECS = {
-    "name": "eagle_cam_body",          # the body fixed to the torso that carries the camera, its collision box and the head [row M158]
-    "size": (0.015, 0.045, 0.0125),    # m: half sizes of the collision box along the body's x (forward: depth 30 mm), y (sideways: width 90 mm) and z (up: height 25 mm) [row M158]
-    "mass": 0.097,                     # kg: 97 g [row M158]
+    "name": "eagle_cam_body",          # the body on the neck's tilt link that carries the camera; its origin is the optical centre (src/head.py) [row M456]
 }
-# PLACEHOLDER mount until the hardware team decides (David, 2026-10-22, M161): chosen by the search of experiments/camera_mount_search.py (design plan 14.1). The pose of the body's centre in the torso link's
-# frame (x forward, y left, z up; the torso link's axes are parallel to the base's) and its tilt: pitch_deg is how far the optical axis points below the horizontal; facing straight forward, no roll.
-EAGLE_MOUNT = {
-    "parent": "openarm_body_link0",    # the torso link (it rides with the pedestal) [row M161]
-    # Chosen 2026-10-22 by experiments/camera_mount_search.py (280 candidates, 35 pass everything): the camera body's centre is 4 cm in front of where the old neck stood, 13 cm above the torso top
-    # (0.773 m up in that frame) and the camera looks 50 degrees below the horizontal, straight forward, no roll. Smallest margin of the hands, the beaker and the hotplate: 24.3 % of the image
-    # (10 % needed); the beaker 0 % hidden, the hotplate 5.6 % (20 % allowed); the camera box more than 50 mm from everything. The height is the top of the search range (+12 cm; each
-    # 4 cm more would gain about 2 % of margin). A placeholder, in plain words: "a small camera on a short mast on top of the torso, looking down at the bench".
-    "pos": (0.03, 0.0, 0.9055),        # m: where the camera body's centre is, in the torso link's frame (x forward, y left, z up) [row M166 PENDING David: placeholder from the search]
-    "pitch_deg": 50.0,                 # degrees below the horizontal [row M166 PENDING David: placeholder from the search]
+
+# THE TORSO CAMERA ON A PAN-TILT NECK (David's geometry, 2026-12-07; built 2026-12-08, row M456). PROVISIONAL: sim only until the hardware team confirms.
+# It replaces the placeholder bracket and head of rows M436 to M455 (superseded). The neck: a fixed mounting plate on the torso top, a pan joint (vertical axis)
+# on the plate, and a tilt joint (horizontal axis, 56.5 mm above the pan axis) on the pan part. The camera sits on the tilt part, so pan and tilt both move it.
+# Frames: the neck frame has its origin at the bottom of the mounting plate, x forward, y left, z up, parallel to the torso frame (openarm_body_link0).
+# David's box and lens numbers are in mm, in the neck frame with the tilt at zero, as (forward, left, up) ranges; src/head.py converts them.
+HEAD_CFG = {
+    "parent": "openarm_body_link0",    # the torso link the mounting plate sits on [row M456]
+    "base_pos_m": (0.018, 0.0, 0.759),  # m: the neck frame's origin (bottom of the plate) in the torso frame. x 0.018 m: the plate's front edge is flush with the torso top's front edge (x 0.030 m), the furthest forward the plate allows. z 0.759 m: the top of the shoulder mounts (0.759 m), 1 mm above the torso top (0.758 m), because the plate overhangs the torso top over the shoulder mounts. [row M457]
+    "tilt_axis_height_m": 0.0565,      # m: the tilt axis is this far above the pan axis: 56.5 mm, David's number. [row M456]
+    "lens_front_mm": (28.5, 0.0, 88.0),  # mm: the lens front's centre in the neck frame at tilt zero (forward, left, up), David's number. [row M456]
+    "optical_setback_mm": 3.0,         # mm: the optical centre lies this far behind the lens front, along the lens axis (David: about 3 mm). [row M456]
+    "camera_pitch_deg": 17.0,          # deg: the camera looks this far below level when the tilt joint reads zero (David). Internal: the tilt joint angle = degrees below level - 17 (src/head.py tilt_joint_from_below_level). [row M463]
+    "pan_range_deg": (-90.0, 90.0),    # deg: pan limits, David's: -90 to +90. 0 = straight forward; positive turns the camera left. [row M457]
+    "tilt_below_level_range_deg": (0.0, 82.0),  # deg BELOW LEVEL: tilt limits, the camera's optical axis. 0 = level (David: "at least level"). 82 = David's "65 deg down" read as the tilt joint's angle (65 + 17). Replaces the joint range -17..65 of row M461. [row M463]
+    "home_pan_deg": 0.0,               # deg: the working pan: straight forward. [row M457]
+    "home_tilt_below_level_deg": 50.0,  # deg BELOW LEVEL: the working tilt (David: 50). The joint reads 33 at this pose. [row M463]
+    "speed_limit_deg_s": 60.0,         # deg/s: the highest speed of a head move, both joints (a minimum-jerk move with this peak). David's 60 deg/s. [row M458]
+    "servo_kp": 1000.0,                # N m per rad: the position servo's stiffness. Kept from the placeholder head; not yet checked against the neck's masses. PROVISIONAL. [row M458]
+    "servo_kv": 2.0,                   # N m s per rad: the servo's damping; kept from the placeholder head. PROVISIONAL. [row M458]
+    "servo_force_limit_nm": 3.0,       # N m: the most torque each servo can give; kept from the placeholder head. PROVISIONAL. [row M458]
+    "encoder_counts_per_turn": 4096,   # counts: the joint sensor's resolution, 4096 per full turn (about 0.088 degrees per count). The robot code reads joints only through this. David's number. [row M458]
+    "encoder_noise_deg": 0.0,          # deg: standard deviation of Gaussian noise on each joint reading. 0 = no noise (the default). [row M458]
+    # The neck's real geometry is the team's CAD (assets/neck/OstrichArm.STEP, 2026-12-08, row M465). tools/neck_cad.py reads it and writes
+    # assets/neck/neck_cad.json (solids, masses, filter boxes, check table), the visual meshes assets/neck/head_*.stl and one convex hull per
+    # solid in assets/neck/collision/. src/head.py builds the neck from that record. The boxes that stood here (rows M458, M459) are replaced.
+    "neck_cad_file": "assets/neck/neck_cad.json",  # the CAD record written by tools/neck_cad.py [row M465]
+    # The tilt subassembly (tilt axis, tilt parts, camera) is turned about up by this angle relative to the pan frame, in the CAD (the tilt axis
+    # and the camera axis both show it: -0.745 deg; the difference from 0 is over the 0.5 deg check, so the CAD wins). Degrees, positive = left turn. [row M465]
+    "tilt_subassembly_yaw_deg": -0.745,
+    # The camera's optical centre is moved from the lens midpoint to the LEFT lens: this far toward the robot's left, along the tilt frame's
+    # left axis, same field of view and direction. The stereo depth image aligns with the left lens and the VLA gets the left image. [row M466; PROVISIONAL]
+    "camera_left_offset_mm": 60.0,
 }
 
 # The simulated lidar (navigation stage 1; design plan 13.1). David confirmed on 2026-11-25 that the robot has a lidar (row M336); its model, mount, 2D or 3D,
@@ -334,19 +356,19 @@ SELF_ORIENTATION_SPECS = {
 }
 
 # All camera poses are PLACEHOLDERS until mounting info arrives.
-# - The eagle cam is confirmed robot mounted, fixed (no neck); its mount is EAGLE_MOUNT (placeholder).
+# - The eagle cam is on the neck's tilt link (HEAD_CFG, row M456; PROVISIONAL).
 # - pos / look_at / up are in the parent body's frame.
 # - The hand frame has the gripper along +Z (TCP at 0.08) and fingers along Y,
 #   so the wrist cam sits off to +X and set back so the fingertips are in view.
 CAMERA_SPECS = [  # the three policy cameras (eagle, left and right wrist): mounts, look-at points and up vectors in the parent body's frame, placeholders until the mounts are known [row M100]
     {
         "name": "eagle_cam",
-        # The eagle camera is FIXED to the torso (design plan 14, M153): the colour sensor of the Orbbec Gemini 335 stand-in (M158) on the front face of its body (EAGLE_BODY_SPECS,
-        # fixed to openarm_body_link0 at EAGLE_MOUNT). pos / look_at / up are in the camera body's frame (x forward, y left, z up): 0.5 mm in front of the body's front face, looking straight
-        # forward, level. The colour field of view is 86 x 55 degrees (16:9): 55 degrees vertical, rendered 640 x 360.
+        # The eagle camera is on the neck's tilt link (HEAD_CFG, row M456; PROVISIONAL): the colour sensor's optical centre is its body's origin
+        # (head.py). pos / look_at / up are in the camera body's frame (x forward, y left, z up): the body is pitched 17 deg below the tilt link's level,
+        # so the camera looks 17 deg below level at tilt zero. Colour field of view 100 x 67.67 degrees (16:9), rendered 640 x 360 (row M460).
         "parent": "eagle_cam_body",
-        "pos": [EAGLE_BODY_SPECS["size"][0] + 0.0005, 0.0, 0.0],
-        "look_at": [EAGLE_BODY_SPECS["size"][0] + 1.0005, 0.0, 0.0],
+        "pos": [0.0, 0.0, 0.0],        # m: the camera sits at its body's origin, the optical centre [row M456]
+        "look_at": [1.0, 0.0, 0.0],    # the camera looks along the body's +x (forward) [row M456]
         "up": [0.0, 0.0, 1.0],
         "fovy": EAGLE_FOVY_DEG,
         "resolution": EAGLE_RESOLUTION,

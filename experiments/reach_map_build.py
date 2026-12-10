@@ -89,6 +89,8 @@ def main(args):
         if args.quick_samples:
             C = {**C, "quick_samples": args.quick_samples}
         stamp_cfg = {k: v for k, v in C.items() if k != "quick_samples"}
+        if args.ext_y_min is not None:                           # extended grid (2026-12-09): the grid's low y edge is pushed down to this shoulder-frame value
+            stamp_cfg["ext_y_min"] = args.ext_y_min
         # The bench is OFF in the maps by default (David, Nov 5-6, option A). Bench collision is handled at stance selection time by the
         # world-model collision checker at the actual pedestal height, so baking a bench at one pedestal height into the map is redundant
         # and forced rebuilds whenever the pedestal changed. The pedestal command is therefore not in the staleness stamp at all.
@@ -135,7 +137,10 @@ def main(args):
                 log(f"{side} bin {k}: only {len(Pk)} level poses in the quick sample, bin skipped")
                 continue
             eq = outer_bound(Pk)
-            g = Grid(Pk.min(axis=0) - C["hull_margin"] - C["grid_margin"], Pk.max(axis=0) + C["hull_margin"] + C["grid_margin"], C)
+            g_lo = Pk.min(axis=0) - C["hull_margin"] - C["grid_margin"]
+            if args.ext_y_min is not None:                       # the extended map: the grid reaches down to ext_y_min (voxels outside the outer bound stay unreached)
+                g_lo[1] = min(g_lo[1], args.ext_y_min)
+            g = Grid(g_lo, Pk.max(axis=0) + C["hull_margin"] + C["grid_margin"], C)
             sel = farthest_points(Pk, C["n_seeds"], 0)
             p_home, _ = batch_fk(chain, home_q[None], pad)
             s_idx, s_in = g.index_of(np.vstack([Pk[sel], (p_home[0] - sh)[None]]))
@@ -186,4 +191,5 @@ if __name__ == "__main__":
     ap.add_argument("--bins", nargs="*", type=int, default=list(range(12)))
     ap.add_argument("--quick-samples", type=int, default=None, help="override GRASP_MAP_CFG quick_samples (smoke tests)")
     ap.add_argument("--validation-samples", type=int, default=20_000_000)
+    ap.add_argument("--ext-y-min", type=float, default=None, help="extended maps: the grid's low shoulder-frame y edge is pushed down to this value (m); default off = the old maps")
     main(ap.parse_args())

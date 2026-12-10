@@ -957,3 +957,59 @@ LAYOUT30_CFG = {
     "pause_check_s": 30,                 # s: how often the PAUSE file is checked while the runner waits (brief section 3) [M402]
     "layout_timeout_s": 1800,            # s: wall-clock limit for one layout's run, recorded as "timeout" (brief section 3) [M402]
 }
+
+
+# Heuristic stance score (design_plan.md section 19; NOT WIRED into the robot). Every value PROVISIONAL until David reviews it.
+STANCE_SCORE_CFG = {
+    "base_margin_m": 0.01,           # m: base outline must clear other obstacles (in plan) by this; 0.01 m, the same as the path-in check (David 2026-12-09) [M495, M504]
+    "sigma_m": 0.0,                  # m: position uncertainty of each object; 0 for the weight study [M488]
+    "arm_max_reach_m": 0.663,        # m: the left arm's max reach = the farthest grasp the exact IK reached in the labelled data (David 2026-12-09; was 0.634 m, the arm model's value). A target beyond it is a hard fail. PROVISIONAL [M515]
+    "overext_frac": 0.95,            # fraction of arm_max_reach_m: a pick or place target beyond this share of the max reach is a hard fail (over-extension, a backstop: the voxel rule does the real work; David 2026-12-09, decision a). [M517, M522]
+    "voxel_sigma_m": 0.02,           # m: every reach-map voxel within this of a PICK target must be reachable in the pick's approach bin, or the stance is a hard fail (David 2026-12-09; default 2 cm; pick targets only for now, decision c) [M513, M516, M523]
+    "elbow_positions": 12,           # count: elbow positions on the circle, 30 degree steps [M491]
+    "arm_world_margin_m": 0.01,      # m: the safety filter's arm-vs-world margin (src/safety_filter/config.py MARGINS arm_world_m). Also the corridor's clearance to the bench top below the path (10 mm, PROVISIONAL) [M491, M512]
+    "clearance_full_cost_m": 0.03,   # m: clearance at or above this costs 0; 3 x the margin [M497]
+    "approach_step_deg": 10.0,       # deg: approach angles around the object [M493]
+    "hand_half_width_m": 0.08422,    # m: the corridor's hand half-width = the LARGER of half the open fingertip span (0.04137 m) and the palm plate's radial reach (0.08422 m, arm_model.json palm_plate_radial_m), so the corridor covers the palm (David 2026-12-09). [M493, M514, M518]
+    "planning_held_kg": 0.25,        # kg: held weight when not measured (the load term's reference) [M494]
+    "load_ref_lever_m": 0.5,         # m: the load term's reference lever arm [M494]
+    "camera_max_hidden": 0.40,       # fraction: hard fail above this share of an object's outline hidden (David 2026-12-09, decision e: back in score v2) [M496, M524]
+    "place_proxy_margin_m": 0.02,    # m: the place proxy's voxel margin (every voxel within it reachable for every place target, in one approach bin) [M533 PROPOSED, experiments/place_proxy_study.py]
+    "place_proxy_min_run_bins": 1,   # count: the place proxy needs this many adjacent approach bins with every place target reachable (1 = any bin) [M533 PROPOSED]
+    "camera_rays": 20,               # count: rays per object outline [M496]
+    "pedestal_step_m": 0.02,         # m: pedestal grid for the search [M499]
+    "search_base_step_m": 0.05,      # m: base spots every 5 cm [M500]
+    "search_heading_step_deg": 5.0,  # deg: headings in 5 degree steps [M500]
+    "search_keep_best": 300,         # count: the full score is computed on the best 300 stances, ordered by their largest target distance (v2 pre-filter, M519; was by reach score, M500) [M500, M519]
+    "rescore_pos_m": 0.10,           # m: neighbourhood re-score, +-10 cm [M500]
+    "rescore_heading_deg": 10.0,     # deg: neighbourhood re-score, +-10 degrees [M500]
+    "rescore_height_m": 0.04,        # m: neighbourhood re-score, +-4 cm height [M500]
+    "speed_full_search_s": 2.0,      # s: full search target [M501, PROVISIONAL]
+    "speed_rescore_s": 0.1,          # s: neighbourhood re-score target [M501, PROVISIONAL]
+}
+
+# The stance optimizer (cross-entropy method on score v2). PROPOSED 2026-12-09 (M527, M528): David to decide. Values are the agent's proposal.
+STANCE_TWIN_CFG = {                      # the cheap batched twins of the calc rules (src/stance_twins.py; M535, PROPOSED 2026-12-10)
+    "voxel_m": 0.015,                    # m: the distance fields' voxel (nearest-voxel lookup); 1.5 cm: the twins' error is set by validation (speed: the field build)
+    "surface_spacing_m": 0.01,           # m: the robot's and the fixtures' surface samples, about this far apart (the gaps are in the validation error)
+    "bounds_lo": [-1.1, -0.1, 0.0],      # m: the world field's box (x, y, z); covers the stance region and the robot's reach
+    "bounds_hi": [1.1, 2.1, 1.6],        # m: the same, upper corner
+    "tighten_m": {"body": 0.0070, "home": 0.00516, "placed": 0.00684, "view": 0.0},   # m (view: margin fraction): added to the real thresholds so no twin passes a stance the real rule fails. Set from experiments/stance_twins_validate.py on 5,500 stances (data/stance_optimizer/twin_validation.json): violations 67 / 28 / 4 untightened, 0 tightened; over-strict after tightening 7.9 % / 3.9 % / 1.3 % (body / home / placed). View and path: 0 violations, 0 over-strict. M535
+}
+
+OPTIMIZER_CFG = {
+    "final_calc_cap": 400,       # count: the real calc calls the final ranking may make per layout (the walk down the ranking; M532/M535); the record says if the cap was reached
+    "cloud_size": 300,                 # count: stances drawn per round [M527 PROPOSED]
+    "elite_frac": 0.10,                # the share of the cloud kept to refit the Gaussian (the best 10 %) [M527 PROPOSED]
+    "max_rounds": 25,                  # count: the most rounds [M527 PROPOSED]
+    "stop_sd_xy_m": 0.002,             # m: stop when the spread of x and of y is below this [M527 PROPOSED]
+    "stop_sd_heading_deg": 0.5,        # deg: stop when the heading spread is below this [M527 PROPOSED]
+    "stop_sd_pedestal_m": 0.005,       # m: stop when the pedestal spread is below this [M527 PROPOSED]
+    "heading_init_sigma_deg": 15.0,    # deg: the sampler's heading spread for the start cloud (= sampler_heading_sigma_deg, M301) [M527 PROPOSED]
+    "fallbacks": 5,                    # count: the ranked distinct stances kept after the best [M527 PROPOSED]
+    "fallback_min_xy_m": 0.02,         # m: a fallback is distinct from the others if its base is this far away, or its heading differs by fallback_min_heading_deg [M527 PROPOSED]
+    "fallback_min_heading_deg": 5.0,   # deg: see fallback_min_xy_m [M527 PROPOSED]
+    "region_y_span_m": 0.9,            # m: the start cloud draws base y from the edge margin up to this far out in front [M528 PROPOSED]
+    "time_target_s": 2.0,              # s: the full search target (speed_full_search_s, M501) [M501 PROVISIONAL]
+    "seed_base": 1,                    # the seed of a layout's search is seed_base + layout index (reproducible) [M527 PROPOSED]
+}

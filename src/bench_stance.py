@@ -33,6 +33,7 @@ from pathlib import Path
 import numpy as np
 from scipy import ndimage
 
+from src.head import camera_state, posed_data
 from src.reach_map import load_map
 from src.task_config import BENCH_STANCE_CFG, PICK_PLACE_CFG, STANCE_CFG, STANCE_REQUIREMENTS
 
@@ -84,8 +85,9 @@ def camera_poses(model, qs, camera="eagle_cam", chk=None, ref_stance=None, cache
         mujoco.mj_kinematics(model, d)
         mujoco.mj_camlight(model, d)
         Rb, pb = d.xmat[root].reshape(3, 3), d.xpos[root]
-        pos.append(Rb.T @ (d.cam_xpos[c] - pb))
-        R.append(Rb.T @ d.cam_xmat[c].reshape(3, 3))
+        cp, cR = camera_state(model, d)                 # the camera from the head's readings (the head at its working pose), through the model
+        pos.append(Rb.T @ (cp - pb))
+        R.append(Rb.T @ cR)
     W, H = [float(v) for v in model.cam_resolution[c]]
     out = {"qs": [float(q) for q in qs], "pos": np.array(pos), "R": np.array(R), "W": W, "H": H, "fovy": float(model.cam_fovy[c])}
     if chk is not None:
@@ -196,7 +198,7 @@ def robot_silhouettes(model, chk, qs, stance_xy_yaw, camera="eagle_cam", cache_d
         try:
             for i, q in enumerate(qs):
                 chk.place((*stance_xy_yaw, q))
-                r.update_scene(chk.d, camera=camera)
+                r.update_scene(posed_data(mod, chk.d), camera=camera)        # the camera at the head's readings (src/head.py)
                 seg = r.render()
                 gid = np.where(seg[:, :, 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[:, :, 0], -1)
                 out[i] |= (gid >= 0) & keep[np.clip(gid, 0, model.ngeom - 1)]

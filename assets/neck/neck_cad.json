@@ -1,0 +1,515 @@
+{
+ "schema": 1,
+ "source": {
+  "file": "assets/neck/OstrichArm.STEP",
+  "md5": "81917c8b6167f8cad95ebe3bd80f9f95",
+  "units": "mm in the file; robot frame forward = z, left = x, up = y"
+ },
+ "tool": "tools/neck_cad.py",
+ "neck_origin_cad_mm": [
+  -9.5,
+  -10.0,
+  -3.0
+ ],
+ "tilt_axis_neck_mm": [
+  0.0,
+  0.0,
+  56.5
+ ],
+ "tilt_subassembly_yaw_deg": -0.745,
+ "camera": {
+  "pitch_deg": 17.0,
+  "left_offset_mm": 60.0,
+  "setback_mm": 3.0,
+  "optical_in_tilt_frame_m": [
+   0.024848536322395802,
+   0.060365494554216276,
+   0.03237711511416821
+  ],
+  "optical_in_neck_m": [
+   0.02563132825276813,
+   0.06003730258880214,
+   0.08887711511416821
+  ]
+ },
+ "densities_g_cm3": {
+  "aluminium": 2.7,
+  "printed_pla": 1.24
+ },
+ "servo_mass_kg": 0.023,
+ "camera_mass_kg": 0.25,
+ "solids": [
+  {
+   "solid": 0,
+   "label": "pan_servo_case_top",
+   "body": "head_bracket",
+   "volume_cm3": 9.5461,
+   "mass_kg": 0.015186,
+   "material": "servo",
+   "hull_file": "assets/neck/collision/pan_servo_case_top.stl"
+  },
+  {
+   "solid": 1,
+   "label": "pan_servo_cap",
+   "body": "head_bracket",
+   "volume_cm3": 2.0715,
+   "mass_kg": 0.003295,
+   "material": "servo",
+   "hull_file": "assets/neck/collision/pan_servo_cap.stl"
+  },
+  {
+   "solid": 2,
+   "label": "pan_servo_case_base",
+   "body": "head_bracket",
+   "volume_cm3": 2.5949,
+   "mass_kg": 0.004128,
+   "material": "servo",
+   "hull_file": "assets/neck/collision/pan_servo_case_base.stl"
+  },
+  {
+   "solid": 3,
+   "label": "pan_horn",
+   "body": "head_pan",
+   "volume_cm3": 0.5771,
+   "mass_kg": 0.000716,
+   "material": "printed_pla",
+   "hull_file": "assets/neck/collision/pan_horn.stl"
+  },
+  {
+   "solid": 4,
+   "label": "pan_servo_pin",
+   "body": "head_bracket",
+   "volume_cm3": 0.0316,
+   "mass_kg": 5e-05,
+   "material": "servo",
+   "hull_file": "assets/neck/collision/pan_servo_pin.stl"
+  },
+  {
+   "solid": 5,
+   "label": "pan_servo_lug_a",
+   "body": "head_bracket",
+   "volume_cm3": 0.107,
+   "mass_kg": 0.00017,
+   "material": "servo",
+   "hull_file": "assets/neck/collision/pan_servo_lug_a.stl"
+  },
+  {
+   "solid": 6,
+   "label": "pan_servo_lug_b",
+   "body": "head_bracket",
+   "volume_cm3": 0.107,
+   "mass_kg": 0.00017,
+   "material": "servo",
+   "hull_file": "assets/neck/collision/pan_servo_lug_b.stl"
+  },
+  {
+   "solid": 7,
+   "label": "camera_mount",
+   "body": "head_tilt",
+   "volume_cm3": 2.5268,
+   "mass_kg": 0.003133,
+   "material": "printed_pla",
+   "hull_file": "assets/neck/collision/camera_mount.stl"
+  },
+  {
+   "solid": 8,
+   "label": "tilt_servo_case",
+   "body": "head_pan",
+   "volume_cm3": 9.5461,
+   "mass_kg": 0.015186,
+   "material": "servo",
+   "hull_file": "assets/neck/collision/tilt_servo_case.stl"
+  },
+  {
+   "solid": 9,
+   "label": "tilt_servo_cap",
+   "body": "head_pan",
+   "volume_cm3": 2.0715,
+   "mass_kg": 0.003295,
+   "material": "servo",
+   "hull_file": "assets/neck/collision/tilt_servo_cap.stl"
+  },
+  {
+   "solid": 10,
+   "label": "tilt_servo_base",
+   "body": "head_pan",
+   "volume_cm3": 2.5949,
+   "mass_kg": 0.004128,
+   "material": "servo",
+   "hull_file": "assets/neck/collision/tilt_servo_base.stl"
+  },
+  {
+   "solid": 11,
+   "label": "tilt_horn",
+   "body": "head_tilt",
+   "volume_cm3": 0.5771,
+   "mass_kg": 0.000716,
+   "material": "printed_pla",
+   "hull_file": "assets/neck/collision/tilt_horn.stl"
+  },
+  {
+   "solid": 12,
+   "label": "tilt_servo_led_cap",
+   "body": "head_pan",
+   "volume_cm3": 0.0316,
+   "mass_kg": 5e-05,
+   "material": "servo",
+   "hull_file": "assets/neck/collision/tilt_servo_led_cap.stl"
+  },
+  {
+   "solid": 13,
+   "label": "idle_horn",
+   "body": "head_tilt",
+   "volume_cm3": 0.4647,
+   "mass_kg": 0.000576,
+   "material": "printed_pla",
+   "hull_file": "assets/neck/collision/idle_horn.stl"
+  },
+  {
+   "solid": 14,
+   "label": "idle_cap",
+   "body": "head_tilt",
+   "volume_cm3": 0.0654,
+   "mass_kg": 8.1e-05,
+   "material": "printed_pla",
+   "hull_file": "assets/neck/collision/idle_cap.stl"
+  },
+  {
+   "solid": 15,
+   "label": "tilt_servo_lug_a",
+   "body": "head_pan",
+   "volume_cm3": 0.107,
+   "mass_kg": 0.00017,
+   "material": "servo",
+   "hull_file": "assets/neck/collision/tilt_servo_lug_a.stl"
+  },
+  {
+   "solid": 16,
+   "label": "tilt_servo_lug_b",
+   "body": "head_pan",
+   "volume_cm3": 0.107,
+   "mass_kg": 0.00017,
+   "material": "servo",
+   "hull_file": "assets/neck/collision/tilt_servo_lug_b.stl"
+  },
+  {
+   "solid": 17,
+   "label": "pan_side_frame",
+   "body": "head_pan",
+   "volume_cm3": 1.2085,
+   "mass_kg": 0.001499,
+   "material": "printed_pla",
+   "hull_file": "assets/neck/collision/pan_side_frame.stl"
+  },
+  {
+   "solid": 18,
+   "label": "head_tilt_bracket",
+   "body": "head_tilt",
+   "volume_cm3": 9.1085,
+   "mass_kg": 0.011295,
+   "material": "printed_pla",
+   "hull_file": "assets/neck/collision/head_tilt_bracket.stl"
+  },
+  {
+   "solid": 19,
+   "label": "eagle_cam_body_box",
+   "body": "eagle_cam_body",
+   "volume_cm3": 187.2115,
+   "mass_kg": 0.25,
+   "material": "camera",
+   "hull_file": "assets/neck/collision/eagle_cam_body_box.stl"
+  },
+  {
+   "solid": 20,
+   "label": "head_bracket_plate",
+   "body": "head_bracket",
+   "volume_cm3": 14.1553,
+   "mass_kg": 0.038219,
+   "material": "aluminium",
+   "hull_file": "assets/neck/collision/head_bracket_plate.stl"
+  }
+ ],
+ "visual": {
+  "head_bracket": {
+   "file": "assets/neck/head_fixed.stl",
+   "bytes": 616584,
+   "triangles": 12330,
+   "deflection_mm": 0.1
+  },
+  "head_pan": {
+   "file": "assets/neck/head_pan.stl",
+   "bytes": 683384,
+   "triangles": 13666,
+   "deflection_mm": 0.1
+  },
+  "head_tilt": {
+   "file": "assets/neck/head_tilt.stl",
+   "bytes": 962684,
+   "triangles": 19252,
+   "deflection_mm": 0.1
+  },
+  "eagle_cam_body": {
+   "file": "assets/neck/head_camera.stl",
+   "bytes": 182084,
+   "triangles": 3640,
+   "deflection_mm": 0.1
+  }
+ },
+ "filter_boxes": {
+  "head_bracket_plate": {
+   "body": "head_bracket",
+   "solids": [
+    "head_bracket_plate"
+   ],
+   "centre_m": [
+    -0.007500000000000001,
+    -7.901447777046781e-18,
+    0.012999999999999996
+   ],
+   "quat_wxyz": [
+    0.5,
+    0.5000000000000001,
+    0.5,
+    -0.5
+   ],
+   "half_m": [
+    0.013,
+    0.0195,
+    0.0365625
+   ]
+  },
+  "head_pan_servo": {
+   "body": "head_bracket",
+   "solids": [
+    "pan_servo_case_top",
+    "pan_servo_cap",
+    "pan_servo_case_base",
+    "pan_servo_pin",
+    "pan_servo_lug_a",
+    "pan_servo_lug_b"
+   ],
+   "centre_m": [
+    -0.0075,
+    -7.105427357601002e-18,
+    0.0145
+   ],
+   "quat_wxyz": [
+    0.5,
+    0.5,
+    0.5,
+    0.5
+   ],
+   "half_m": [
+    0.01,
+    0.0115,
+    0.017
+   ]
+  },
+  "head_pan_part": {
+   "body": "head_pan",
+   "solids": [
+    "pan_horn",
+    "pan_side_frame",
+    "tilt_servo_case",
+    "tilt_servo_cap",
+    "tilt_servo_base",
+    "tilt_servo_led_cap",
+    "tilt_servo_lug_a",
+    "tilt_servo_lug_b"
+   ],
+   "centre_m": [
+    -3.375112943277486e-17,
+    -5.7048634573584385e-18,
+    0.04469999778405348
+   ],
+   "quat_wxyz": [
+    0.006523191404310416,
+    -1.1712307252809173e-15,
+    3.825714614650027e-17,
+    0.9999787237606123
+   ],
+   "half_m": [
+    0.01,
+    0.014300000001579998,
+    0.021300002215946485
+   ]
+  },
+  "head_tilt_bracket": {
+   "body": "head_tilt",
+   "solids": [
+    "camera_mount",
+    "head_tilt_bracket",
+    "tilt_horn",
+    "idle_horn",
+    "idle_cap"
+   ],
+   "centre_m": [
+    0.002012285648930556,
+    -8.808258788574176e-08,
+    0.00670452880218688
+   ],
+   "quat_wxyz": [
+    0.42207006123055246,
+    -0.4220452276753826,
+    0.5673427762794152,
+    0.5673243017999825
+   ],
+   "half_m": [
+    0.015000000000000109,
+    0.016350000000000017,
+    0.03267492791218186
+   ]
+  },
+  "eagle_cam_body_box": {
+   "body": "eagle_cam_body",
+   "solids": [
+    "eagle_cam_body_box"
+   ],
+   "centre_m": [
+    -0.014490756720702984,
+    -0.06036597145851658,
+    -0.00032789531022405795
+   ],
+   "quat_wxyz": [
+    -0.4987250784982048,
+    -0.4987104775781454,
+    0.5012925876776522,
+    -0.5012652961957181
+   ],
+   "half_m": [
+    0.015900000000000202,
+    0.018350000000000036,
+    0.08170000000000005
+   ]
+  }
+ },
+ "masses_kg": {
+  "head_bracket": 0.061218,
+  "head_pan": 0.025214,
+  "head_tilt": 0.015801,
+  "eagle_cam_body": 0.25
+ },
+ "check": {
+  "plate_extents_cad": {
+   "fwd": [
+    -27.0,
+    12.0
+   ],
+   "left": [
+    -36.56250000000001,
+    36.56249999999999
+   ],
+   "up": [
+    -2.6645352591003757e-15,
+    25.999999999999996
+   ]
+  },
+  "plate_built": {
+   "fwd": [
+    -27.0,
+    12.0
+   ],
+   "left": [
+    -36.6,
+    36.6
+   ],
+   "up": [
+    0.0,
+    26.0
+   ]
+  },
+  "pan_part_extents_cad": {
+   "fwd": [
+    -10.183099043230321,
+    10.183099043230316
+   ],
+   "left": [
+    -14.426634843314062,
+    14.426634843314048
+   ],
+   "up": [
+    23.399995568107,
+    65.99999999999994
+   ]
+  },
+  "tilt_bracket_extents_cad": {
+   "fwd": [
+    -10.737777118652886,
+    21.948128760166885
+   ],
+   "left": [
+    -32.751739147143894,
+    32.60547527230895
+   ],
+   "up": [
+    48.49999999999954,
+    82.02398536232613
+   ]
+  },
+  "camera_extents_cad": {
+   "fwd": [
+    -12.055486054997772,
+    33.84381052747702
+   ],
+   "left": [
+    -82.10786143998261,
+    81.82358447299453
+   ],
+   "up": [
+    72.54382835117484,
+    113.05664067821985
+   ]
+  },
+  "camera_built": {
+   "fwd": [
+    -12.1,
+    33.8
+   ],
+   "left": [
+    -82.1,
+    81.8
+   ],
+   "up": [
+    72.5,
+    113.1
+   ]
+  },
+  "tilt_axis_cad_neck_mm": {
+   "fwd": 0.0,
+   "up": 56.5
+  },
+  "tilt_axis_yaw_deg_cad": -0.7448031783150642,
+  "lens_midpoint_built_mm": [
+   28.5,
+   0.0,
+   88.0
+  ],
+  "camera_pitch_deg_built": 17.0,
+  "lens_spacing_cad_mm": 119.99,
+  "lens_cad": {
+   "left_front_neck_mm": [
+    28.293167851560213,
+    59.635959616720434,
+    87.81264079435745
+   ],
+   "right_front_neck_mm": [
+    26.727635223881087,
+    -60.35382789701626,
+    87.81264079435749
+   ],
+   "midpoint_front_neck_mm": [
+    27.51040153772065,
+    -0.3589341401479125,
+    87.81264079435746
+   ],
+   "spacing_mm": 119.9897875137367,
+   "axis_cad": [
+    0.9577083170882431,
+    -0.012495426896473814,
+    -0.28746937869394057
+   ]
+  },
+  "camera_pitch_deg_cad": 16.706511915018496,
+  "camera_yaw_deg_cad": -0.7475079742398675
+ }
+}

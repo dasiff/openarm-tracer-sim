@@ -18,7 +18,7 @@ Shapes (both arms separately, never mirrored):
   pedestal    boxes: the pedestal base and the pedestal top (box geoms, exact);
   torso       one vertical capsule around the torso mesh (the torso body frame, z up);
   eagle cam   box (exact, the eagle camera's body); battery box (exact).
-  Head and face: visual only, not included.
+  head        the neck: five boxes, the minimum-volume box of each rigid group of CAD solids (plate, pan servo, pan part, tilt part, camera; row M465).
 
 Upper arm and forearm radii: the links move relative to their segment, so the radius is the maximum over
 the joint-limit corners of the joints involved (upper arm: joints 1-3; forearm: joints 4-6) plus random
@@ -44,6 +44,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.safety_filter.config import SHAPE_BUILD  # noqa: E402
 from src.safety_filter.robot_model import ROBOT_XML, load_robot_only_model, robot_fingerprint  # noqa: E402
+from src.safety_filter.shapes import shapes_fingerprint  # noqa: E402
 
 DEFAULT_OUT = ROOT / "data" / "safety_filter" / "robot_shapes.json"
 SIDES = ("left", "right")
@@ -318,8 +319,8 @@ def build_common(m, d, shapes):
                                    SHAPE_BUILD["fit_steps"])
     shapes.append(capsule_entry("torso", "common", "torso", "openarm_body_link0", A, B, r,
                                 ["openarm_body_link0_collision"], note="vertical capsule around the torso mesh"))
-    # Eagle camera body and battery: exact boxes of their own bodies.
-    for body_name in ("eagle_cam_body", "battery"):
+    # Battery: an exact box of its own body. (The eagle camera's box is in the head section below.)
+    for body_name in ("battery",):
         gids = [g for g in range(m.ngeom) if m.geom_bodyid[g] == body_by_name(m, body_name)
                 and m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX]
         if len(gids) != 1:
@@ -328,6 +329,19 @@ def build_common(m, d, shapes):
         name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g)
         shapes.append(box_entry(body_name, "common", body_name, body_name, m.geom_pos[g], m.geom_quat[g],
                                 m.geom_size[g], [name], note="box geom, exact"))
+
+
+    # The neck (camera-head task, row M465): five common boxes, the minimum-volume box of each rigid group of CAD solids in its body's frame
+    # (tools/neck_cad.py writes them to assets/neck/neck_cad.json; src/head.py builds the same bodies). They are common robot shapes, so the
+    # arms keep the robot-robot margin from them (touch.py). The head joints are not in the filter's state: the shapes sit at the working pose.
+    from src.head import neck_cad
+    from src.robot_specs import HEAD_CFG
+    rec = neck_cad(HEAD_CFG)
+    for sid, fb in rec["filter_boxes"].items():
+        body = fb["body"]
+        part = "head_bracket" if body == "head_bracket" else body
+        shapes.append(box_entry(sid, "common", part, body, fb["centre_m"], fb["quat_wxyz"], fb["half_m"], list(fb["solids"]),
+                                note="min-volume box of the CAD solids of this group (tools/neck_cad.py, row M465)"))
 
 
 SWEEP_FILE = ROOT / "data" / "safety_filter" / "never_close_sweep.json"
@@ -387,12 +401,13 @@ def build(out_path, counts=None, cache=None):
     doc = {
         "schema": 2,
         "robot_model": str(ROBOT_XML.relative_to(ROOT)),
-        "robot_model_includes": ["battery (src/battery.py)", "eagle camera body (src/cameras.py)"],
+        "robot_model_includes": ["battery (src/battery.py)", "eagle camera body and the head bracket, pan and tilt links (src/head.py)"],
         "fingerprint": fp,
         "build": {"tool": "tools/build_filter_shapes.py", "config": "src/safety_filter/config.py SHAPE_BUILD"},
         "link_fit": report,
         "shapes": shapes,
         "never_close": never_close,
+        "shapes_fingerprint": shapes_fingerprint(fp, shapes),   # covers the capsule values (added 2026-12-09)
     }
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -407,7 +422,23 @@ def main():
     ap.add_argument("--out", default=str(DEFAULT_OUT))
     ap.add_argument("--merge-never-close", action="store_true",
                     help="keep the shapes of the existing file and only replace its never-close list from the sweep file (SF-23)")
+    ap.add_argument("--restamp-shapes", action="store_true",
+                    help="keep every shape of the existing file and only write its shapes_fingerprint (2026-12-09); "
+                         "refuses if the file's model fingerprint is not the compiled model's")
     args = ap.parse_args()
+    if args.restamp_shapes:
+        path = Path(args.out)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        fp = robot_fingerprint(load_robot_only_model())
+        if doc["fingerprint"] != fp:
+            raise SystemExit("refused: the file was built for another robot model")
+        old = doc.get("shapes_fingerprint", "(none)")
+        doc["shapes_fingerprint"] = shapes_fingerprint(fp, doc["shapes"])
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+        print(f"restamped {path}: {len(doc['shapes'])} shapes unchanged; shapes_fingerprint {old[:16]} -> {doc['shapes_fingerprint'][:16]}")
+        return
     if args.merge_never_close:
         path = Path(args.out)
         doc = json.loads(path.read_text(encoding="utf-8"))

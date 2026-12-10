@@ -106,6 +106,7 @@ from src import episode_start                                    # SIMULATOR TOO
 from src.world_model import BaseTruthSource, WorldModel          # door 2: the base pose comes from the world model (STAND-IN: sim truth until the localizer exists)
 from src.scratch_state import SensedKinematics, robot_joint_addresses   # the robot's kinematics from sensed joints and the world model's base (scratch copy)
 from src.cameras import CameraRig
+from src.head import HeadController, PAN_ACT, TILT_ACT     # the torso camera's pan and tilt servos (bracket and head, PROVISIONAL)
 from src.commands import validate_command
 from src.run_record import RunRecorder
 from src.held_load_valid import HeldLoadValidity                    # M362 (2026-12-01): the record flag, from the measured joint angles smoothed over 0.1 s (recording only)
@@ -390,7 +391,10 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         return a
 
     wheel_ids = [aid("left_motor"), aid("right_motor")]
-    claimed = set(wheel_ids) | set(cfg["claimed_ids"])
+    # The torso camera's pan and tilt servos (src/head.py): claimed by the head controller, which holds them at the working pose unless commanded.
+    head = HeadController()
+    head_act_ids = [aid(PAN_ACT), aid(TILT_ACT)]
+    claimed = set(wheel_ids) | set(cfg["claimed_ids"]) | set(head_act_ids)
     # Unclaimed actuators hold their settled position so the robot
     # doesn't collapse.  This is not "auto" — it's just gravity
     # compensation for joints nobody is actively controlling.
@@ -514,6 +518,9 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         frac = np.clip((ramp_k[None, :] + steps_axis) / ramp_len[None, :], 0.0, 1.0)
         block = np.where(frac >= 1.0, hold_qpos_targets[None, :], ramp_from[None, :] + (hold_qpos_targets - ramp_from)[None, :] * frac)
         block = np.where(is_pos[None, :], block, 0.0)
+        for k in range(block.shape[0]):                      # the head's servos: one setpoint step per physics step (speed-limited, src/head.py)
+            head.advance(robot_specs.SIMULATION_TIMESTEP)
+            block[k, head_act_ids] = head.servo_ctrl()
         for k in range(block.shape[0]):                      # M269: the elbow guard clamps each physics step's arm targets (measured pose at the tick's start)
             safe = elbow_guard.clamp(sense_kin().qpos, {s: block[k, arm_act[s]] for s in sides}, block[k, ped_aid])
             for s in sides:

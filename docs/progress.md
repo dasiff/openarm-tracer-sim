@@ -1264,3 +1264,7 @@ CORRECTION NEEDED: docs/reports/20261209_1840_nav_stage6_remembered_start.md say
 - 2026-12-10 00:16 M532 search finished (10,016 s; calc 5,916 s = 60 % of search time). 31 of 55 layouts with a stance (view-rule search: 52).
 - 2026-12-10 00:17 exact check finished (log exact_m532_20261210_001703.log, 891 s): 31 of 31 rank-0 pass calc, pick and place; no rank-1 needed. Calc is by construction (same function as the hard rule), so pick and place are the independent results.
 - Report: docs/reports/20261210_0033_stance_optimizer_m532.md. Decisions for David: M532 (calc hard rules, time cost), M533 (place proxy P1, in-sample only). Not rerun: grid comparison, warm start.
+- 2026-12-10 09:12 twin run finished (report docs/reports/20261210_0912_stance_twins_search.md). Search with twins on every draw: 29 of 55 layouts with a stance (10,711 s; median 215 s per layout vs 2 s target). Exact on the 29: calc 29/29, pick 28/29 (layout_050 passes at rank 1), place 29/29.
+- Twin validation 5,500 stances: untightened violations body 67, home 28, placed 4; tightened to zero in-sample (M535 PROPOSED). Fresh-set check not run.
+- Missed-stance check on 26 no-stance layouts: exists for layout_012 (score walk); layout_078 passes via the grid calc-pass route only. Compare and warm rerun done (warm median 3.9 s).
+- Open: decision on M535 tightening and body surface points for speed; search misses layout_012.

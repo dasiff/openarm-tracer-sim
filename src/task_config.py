@@ -984,8 +984,16 @@ STANCE_SCORE_CFG = {
 }
 
 # The stance optimizer (cross-entropy method on score v2). PROPOSED 2026-12-09 (M527, M528): David to decide. Values are the agent's proposal.
+STANCE_TWIN_CFG = {                      # the cheap batched twins of the calc rules (src/stance_twins.py; M535, PROPOSED 2026-12-10)
+    "voxel_m": 0.015,                    # m: the distance fields' voxel (nearest-voxel lookup); 1.5 cm: the twins' error is set by validation (speed: the field build)
+    "surface_spacing_m": 0.01,           # m: the robot's and the fixtures' surface samples, about this far apart (the gaps are in the validation error)
+    "bounds_lo": [-1.1, -0.1, 0.0],      # m: the world field's box (x, y, z); covers the stance region and the robot's reach
+    "bounds_hi": [1.1, 2.1, 1.6],        # m: the same, upper corner
+    "tighten_m": {"body": 0.0070, "home": 0.00516, "placed": 0.00684, "view": 0.0},   # m (view: margin fraction): added to the real thresholds so no twin passes a stance the real rule fails. Set from experiments/stance_twins_validate.py on 5,500 stances (data/stance_optimizer/twin_validation.json): violations 67 / 28 / 4 untightened, 0 tightened; over-strict after tightening 7.9 % / 3.9 % / 1.3 % (body / home / placed). View and path: 0 violations, 0 over-strict. M535
+}
+
 OPTIMIZER_CFG = {
-    "calc_elite_n": 30,          # count: each round's best candidates (by score) that get the calc hard rules (M532, PROPOSED): the elite, 10 % of the cloud
+    "final_calc_cap": 400,       # count: the real calc calls the final ranking may make per layout (the walk down the ranking; M532/M535); the record says if the cap was reached
     "cloud_size": 300,                 # count: stances drawn per round [M527 PROPOSED]
     "elite_frac": 0.10,                # the share of the cloud kept to refit the Gaussian (the best 10 %) [M527 PROPOSED]
     "max_rounds": 25,                  # count: the most rounds [M527 PROPOSED]

@@ -1,0 +1,15 @@
+Bench scenario baseline: manual (manual_reference_20261210_5629014.csv)
+================================================
+Made from commit: 562901409d9d15ab2b4842e0dc8b88bd5113b168 (5629014), from a clean worktree (uncommitted edits cannot leak in)
+Date: 2026-12-10
+Command: bash experiments/cc_bench_regen.sh manual (steps 1-4 done by data/nav11/make_manual_reference.sh; step 5 by hand so the old CURRENT file stays in place) (inside it: bash experiments/run_capped.sh <log> env CC_HEADLESS=1 bash experiments/cc_bench_scenarios.sh manual <csv>)
+Settings (copied from experiments/cc_bench_scenarios.sh at 5629014, case 'manual'):
+ manual) export CC_BENCH_FRAMES=1248
+   export CC_BENCH_KEYS="12-108:UP,108-228:SPACE,240-336:LEFT,336-456:SPACE,480-624:PAGE_DOWN,648-792:PAGE_UP,816-888:3,936-1008:E,1032-1128:A,1152-1188:8,1200-1248:I"
+   .venv/bin/python experiments/combined_controller.py $CC_EXTRA_ARGS ;;
+Runs: 2 (byte-identical: yes; environment records identical)
+Environment record: manual_reference_20261210_5629014.environment.txt (threads OPENBLAS/OMP/MKL_NUM_THREADS=1/1/1; compare with experiments/cc_bench_compare.py)
+Size: 85 lines (one header and 84 data rows), 23 columns
+SHA-256: 632a03251f4409dd2fac45365f0b400d20bc1e33029f87f3cf35d42a5c0a3983
+Sim truth: combined_controller.py pins base_pose_source sim_truth_stand_in explicitly (NAV-11). This reference is on the TRUE base pose, made on the navigation branch (navigation-localizer).
+Why a new reference: the CURRENT reference manual_reference_20261209_cc26e17.csv was made from camera-head code, which differs from this branch's code (about 2,600 lines in src/); on this branch it does not reproduce (see docs/progress.md, 2026-12-10). It is kept in place and marked NOT_VALID_FOR_MAIN in INDEX.csv.

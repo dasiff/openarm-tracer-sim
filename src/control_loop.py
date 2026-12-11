@@ -99,7 +99,7 @@ from src import held_mass_ramp as hmr
 from src import robot_specs
 from src.bridge_override import force_to_target
 from src.bridge_clamp import buffer_limits, clamp_to_buffer      # SF-122 stage 1: the bridge's joint-buffer clamp
-from src.base_control import apply_base_velocity, find_base_dof, twist_to_world_velocity
+from src.base_control import apply_base_velocity, find_base_dof, simulated_drive_velocity
 from src import robot_sensors as rs                              # the four-doors rule, door 1: the robot's own sensors (joints, efforts, clock)
 from src import command_channel                                  # the one command channel: targets and base velocity (task aa62 Part 3)
 from src import episode_start                                    # SIMULATOR TOOLS: the episode's spawn and rest writes (task aa62 Part 3)
@@ -1324,8 +1324,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         bridge_update(frame)
         BRIDGE_TIME.append(time.perf_counter() - _tb)
 
-        # Project forward velocity into world frame using robot yaw
-        base_vx, base_vy, base_wz = twist_to_world_velocity(base_now().yaw, *st["twist"])
+        # The robot's body twist, moved along the TRUE heading by the simulator side (N1, NAV-13; was the world model's heading)
+        base_vx, base_vy, base_wz = simulated_drive_velocity(data, *st["twist"])
 
         # --- Step physics with velocity drive ---
         t_p0 = pc()

@@ -20,7 +20,8 @@ What counts as a read of simulator state (AST, so comments and strings do not co
 EXCEPTIONS (one place): KNOWN_OPEN below lists, per module, how many reads are still open and why. The count must match exactly: a new read
 fails the test, and so does a removed read (lower the number then). The aim is zero; each entry says what it is and what replaces it.
 STAND-IN CALLS (navigation plan step 1, docs/reports/20261211_1304_navigation_nopeeking_plan.md): base_yaw, robot_base_pose, make_sim_world_model and
-SimGroundTruthSource return the simulator's true state (the true heading, the true base pose, the exact world model). scan_standin_all() finds every
+SimGroundTruthSource return the simulator's true state (the true heading, the true base pose, the exact world model). simulated_drive_velocity (the
+drive actuator stand-in, N1) projects the robot's body twist with the true heading; it is a stand-in call too. scan_standin_all() finds every
 call of them in src/ (an alias from `from X import NAME as ALIAS` counts as NAME). The modules that define them (STANDIN_HOME) are skipped.
 KNOWN_STANDIN lists every other call site per module, with its exact count and a label; a new call, a changed count or a removed call fails the
 test, the same way as KNOWN_OPEN. The labels say what each call is and which navigation step fixes it. This step only records them: no behaviour change.
@@ -185,7 +186,7 @@ LABELS = {
 
 
 # STAND-IN helpers (navigation plan step 1): calls of these read simulator truth. Each call site is listed in KNOWN_STANDIN with its count and label.
-STANDIN_CALLS = {"base_yaw", "robot_base_pose", "make_sim_world_model", "SimGroundTruthSource"}
+STANDIN_CALLS = {"base_yaw", "robot_base_pose", "make_sim_world_model", "SimGroundTruthSource", "simulated_drive_velocity"}
 # Modules that DEFINE the helpers or ARE the stand-in: skipped by the scan (a call inside them is not a call site).
 STANDIN_HOME = {
     'src/world_model.py': "defines robot_base_pose, SimGroundTruthSource, make_sim_world_model (door 2, the stand-in itself)",
@@ -197,6 +198,7 @@ KNOWN_STANDIN = {
     'src/full_check.py': {'SimGroundTruthSource': (1, 'OPEN', "stance side: the full check's world model over its own scene copy (Dec 8 handoff)")},
     'src/mpvi_modules.py': {'make_sim_world_model': (1, 'WORLD MODEL STAND-IN FILL', 'objects and base from sim truth until perception (stage 7) and the localizer path; decided stand-in (called as _make, re-exported)')},
     'src/mpvi_pipeline.py': {'make_sim_world_model': (1, 'WORLD MODEL STAND-IN FILL', 'objects and base from sim truth until perception (stage 7) and the localizer path; decided stand-in')},
+    'src/control_loop.py': {'simulated_drive_velocity': (1, 'SIMULATOR TOOLS', 'nav plan D1 / N1 (NAV-13): the drive actuator stand-in moves the simulated base along its TRUE heading; the robot gives only the body twist')},
     'src/replay.py': {'base_yaw': (1, 'SIMULATOR TOOLS', 'nav plan T1: viewer/replay HUD shows the true heading for people to watch')},
     'src/safety_filter_plugin.py': {'make_sim_world_model': (1, 'WORLD MODEL STAND-IN FILL', 'objects and base from sim truth until perception (stage 7) and the localizer path; decided stand-in')},
     'src/staging_source.py': {'make_sim_world_model': (1, 'OPEN', 'nav plan D2/D3/D4: staging clearance watch, lean check and planner grid read the sim-truth world model (loose furniture, tilt); fix in nav no-peeking steps 3-6')},
@@ -398,7 +400,7 @@ def main(argv):
             label = entry[1] if entry else 'UNLISTED'
             standin_labels[label] = standin_labels.get(label, 0) + len(lines)
     n_standin = sum(len(l) for n in standin.values() for l in n.values())
-    print(f"  INFO  stand-in helper calls (base_yaw, robot_base_pose, make_sim_world_model, SimGroundTruthSource): {n_standin} call(s) in "
+    print(f"  INFO  stand-in helper calls (base_yaw, robot_base_pose, make_sim_world_model, SimGroundTruthSource, simulated_drive_velocity): {n_standin} call(s) in "
           f"{len(standin)} module(s), labelled: " + ', '.join(f'{k} {v}' for k, v in sorted(standin_labels.items())))
     for rel, by_name in sorted(standin.items()):
         listed = KNOWN_STANDIN.get(rel, {})

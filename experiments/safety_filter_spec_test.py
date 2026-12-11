@@ -139,10 +139,13 @@ def joint_limits(res):
     return restore
 
 
-def hold_case(label, code, apply):
-    """Forced failure: the scenario must hold still (output equal to last) with the given reason code."""
+def hold_case(label, code, apply, shoulder_still=False):
+    """Forced failure: the scenario must hold still (output equal to last) with the given reason code.
+    shoulder_still: raw reaches the same hand target with left joint 1 held (fx.left_hand_at_y_shoulder_still; M546)."""
     res = fx.new_resolver()
     last, raw = hand_hand_scenario(res)
+    if shoulder_still:
+        raw = fx.left_hand_at_y_shoulder_still(res, 0.026, last)
     restore = apply(res)
     try:
         out, st = res.step(raw, last, RobotState())
@@ -211,8 +214,11 @@ def sec_forced_holds():
     hold_case("ACCURACY", "ACCURACY", set_resolver(accuracy_pos_m=0.0))
     # stop_m -1 makes every active pair short; the braking shrink keeps the candidate pairs to the old cutoffs (as in
     # safety_filter_kong_style_test.py), so the shape re-check is the reason and not shortening to zero
+    # SHAPE_RECHECK case moved (M546): the hand target is unchanged (left hand y 0.034 -> 0.026, hand-hand gap 15.1 -> 7.1 mm), but raw is reached with left joint 1 held still
+    # (fixtures.left_hand_at_y_shoulder_still): the old raw turned joint 1 by -0.014 rad, which closed the shoulder's link1_3 on the neck by 0.3 to 0.4 mm,
+    # and with every pair forced short that gave SHORTEN_ZERO instead of the shape re-check (David 2026-12-11: neck always on, the case moves)
     hold_case("SHAPE_RECHECK", "SHAPE_RECHECK", compose(set_resolver(stop_m=-1.0),
-                                                       set_in(cfg.BRAKING, hand_speed_cap_m_s=0.01, accel_limit_m_s2=0.05)))
+                                                       set_in(cfg.BRAKING, hand_speed_cap_m_s=0.01, accel_limit_m_s2=0.05)), shoulder_still=True)
 
 
 def sec_arms():

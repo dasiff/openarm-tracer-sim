@@ -48,6 +48,7 @@ run safety_filter_resolver_test python experiments/safety_filter_resolver_test.p
 run safety_filter_spec_test python experiments/safety_filter_spec_test.py
 run safety_filter_kong_style_test python experiments/safety_filter_kong_style_test.py
 run safety_filter_sequential_push_test python experiments/safety_filter_sequential_push_test.py
+run safety_filter_neck_margin_test python experiments/safety_filter_neck_margin_test.py
 if [ -z "$LIST_ONLY" ]; then
 # known failing tests (experiments/known_failing.txt): reported on their own lines, the failure is not hidden
 while IFS='|' read -r kname kreason; do

@@ -44,5 +44,39 @@ Started 23:01 EST (04:01 UTC). Hard stop 07:00 EST (12:00 UTC).
 ## Step 3 full suite (running)
 - tmux ovn_suite: `bash experiments/run_tests.sh ovn_main3b3bf20`, start ~04:15 UTC; summary data/logs/suite_ovn_main3b3bf20_summary.txt; driver output data/logs/ovn_suite_driver.out.
 
+- 05:46 UTC: command_bridge_test waited 8 min for admission (cap 6 GB + 1 GB headroom needs MemAvailable 7.0 GB; VM had 6.90-6.96 GB with VS Code / codegraph / two Claude processes). Not started; wrapper stopped (suite records exit 143). To rerun alone after the suite: same cap 6, SIM_ADMIT_HEADROOM_GB=0.5.
+
+- Suite done 07:10 UTC (SUITE_EXIT 0): 71 exit 0. Non-zero: reach_map_restamp 1 (KNOWN, M539); safety_filter_resolver 1, kong_style 1 (SHAPE_RECHECK = known case f(1));
+  OOM-killed at the 4 GB cap (journal 'oom-kill', exit 143): full_check, nav_pipeline_follow, mpvi_pipeline, safety_filter_spec, safety_filter_sequential_push; command_bridge not admitted (143).
+- RERUN at 6 GB (alone, headroom 0.5): tmux ovn_rerun6, data/logs/ovn_rerun6.sh, summary data/logs/suite_ovn_main3b3bf20_rerun6_summary.txt (start ~07:14 UTC).
+
+- RERUN6 done 07:34 UTC: full_check 0 (32/32, peak 4.48 GB), mpvi_pipeline 0 (14/14, 4.25 GB), command_bridge 0 (21/21, 5.92 GB);
+  nav_pipeline_follow 1 (5/14; PLAN_FAILED at 44.37 s, base left the route = KNOWN f(2); test pins sim truth, NAV-12 localizer not exercised; peak 4.15 GB);
+  safety_filter_spec 1 (forced SHAPE_RECHECK = KNOWN f(1)), sequential_push 1 (hand_vs_box_link7, hand_link7_vs_box_converges = KNOWN f(1)); both peak ~2.6 GB RSS but were OOM-killed at 4 GB in the suite (cgroup counts more than one process's RSS).
+- STEP 3 RESULT: no NEW failure. Table data: scratchpad step3_table.txt (to go into the final report).
+
+## Step 4 (in progress, worktree ../openarm-tracer-sim-speedup, branch suite-speedup; data/ = symlinks to main's entries, own data/logs; deps hard-link copies)
+- 71f21cf: two-lane runner experiments/run_tests_lanes.sh REFTAG [TAG] + experiments/suite_lanes.py (Haiku-written, reviewed); run_tests.sh LIST_ONLY mode.
+  Big (ref peak > 3 GB / unknown / arm_collision, cc_loop, command_bridge) alone; small in two lanes; estimate on 84fdef2 times: 9859 s serial -> 8905 s.
+- Rejected tonight: lazy camera rendering (render order changes pixels: search_display_isolation_test notes the first render differs) -> Needs a decision only.
+- Profile (cProfile, cc_mode_tests D, worktree): staging_source.clearances.nearest (Python pair loop with a norm per pair) ~45 s cum of 307 s; world_model _loose_entry
+  loops all geoms per loose body each refresh ~24 s; numba compile ~45 s only because the worktree's cache was cold (main's cache is warm).
+- ba036ef planner 6 GB caps; c5b39c8 hot-path edits (cc_mode D output identical, filter recording 37 arrays byte-identical).
+- PROOF RUN: tmux ovn_lanes in the worktree, `bash experiments/run_tests_lanes.sh ovn_main3b3bf20 lanes_speedup ovn_main3b3bf20_rerun6` (start ~07:46 UTC),
+  summary ../openarm-tracer-sim-speedup/data/logs/suite_lanes_speedup_summary.txt. Compare pass/fail and times against ovn_main3b3bf20 (+rerun6).
+- (done) exact-equivalent edits (Haiku) to nearest (vectorised bound + 1e-9 three-way rule) and _loose_entry (per-body geom list); planner gets 6 GB alone caps from the rerun peaks.
+- (old) Next: profile one staging episode after the suite to find repeated work in the big tests.
+
+- PROOF RUN DONE (07:45-10:03 UTC, LANES_EXIT 0): TOTAL wall 8279 s (alone phase 7388 s, lanes phase 891 s) vs serial suite 10740 s wall
+  (04:11-07:10) + 6 GB reruns. Sum of test times 9112 s vs 11412 s. Pass/fail same as Step 3 for 78 of 80; two changed:
+  - four_doors_guard_test FAIL: my c5b39c8 nearest() edit shifted lines above the audited LABELS lines and added two read sites. Fixed in d3e7de2
+    (same reads, as row copies; no line shift above the labels): guard PASS without touching its tables; cc_mode D output identical again.
+  - stance_select_pipeline_test exit 143: cgroup OOM at the planner's 4 GB alone cap (ref peak 3.83 GB). Not caused by the lanes (it ran alone).
+    c45ee70: alone tests whose sized cap (peak x 1.25 + 0.5) exceeds 4 GB get 6 GB. Rerun at 6 GB: see below.
+  - Output (difflib, volatile lines dropped): identical except wall-time-throttled status lines, a libEGL warning interleave, timings/RSS, and the face
+    notice (worktree had no git-ignored assets/private; now symlinked; the face is visual only, group 5, no mass/collision; lidar model hash differs for it).
+  - full_check "6 cm in front of it" gave ['ik'] instead of []: this flips on main too (02:54 [] vs 03:37 ['ik'] today), pre-existing nondeterminism; check passes.
+- d3e7de2 and c45ee70 are small fixes I wrote directly (not Haiku) because of the 07:00 deadline.
+
 ## Next
-- Step 4 planning/coding (no tests) in worktree ../openarm-tracer-sim-speedup, branch suite-speedup, while the suite runs.
+- (old) Step 4 planning/coding (no tests) in worktree ../openarm-tracer-sim-speedup, branch suite-speedup, while the suite runs.

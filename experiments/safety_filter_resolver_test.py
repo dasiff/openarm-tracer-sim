@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from safety_filter_resolver_fixtures import (DT, HOME, MIRROR, hand_hand_gap, ik, left_hand_at_y, new_resolver,  # noqa: E402
+from safety_filter_resolver_fixtures import (DT, HOME, MIRROR, hand_hand_gap, ik, left_hand_at_y, left_hand_at_y_shoulder_still, new_resolver,  # noqa: E402
                                               solver, state_of)
 
 from src.safety_filter import config as cfg  # noqa: E402
@@ -147,8 +147,12 @@ def main():
         forced["BRANCH_GUARD"] = res.step(raw_hh, last_hh, BASE)
     # stop_m -1 makes every active pair short. The braking shrink keeps the candidate pairs to the old cutoffs (the same
     # forcing as safety_filter_kong_style_test.py), so the shape re-check is the reason, not shortening to zero
+    # SHAPE_RECHECK case moved (M546): the hand target is unchanged (left hand y 0.034 -> 0.026, hand-hand gap 15.1 -> 7.1 mm), but raw is reached with left joint 1 held still
+    # (fixtures.left_hand_at_y_shoulder_still): the old raw turned joint 1 by -0.014 rad, which closed the shoulder's link1_3 on the neck by 0.3 to 0.4 mm,
+    # and with every pair forced short that gave SHORTEN_ZERO instead of the shape re-check (David 2026-12-11: neck always on, the case moves)
+    raw_sr = left_hand_at_y_shoulder_still(res, 0.026, last_hh)
     with patched(cfg.RESOLVER, stop_m=-1.0), patched(cfg.BRAKING, hand_speed_cap_m_s=0.01, accel_limit_m_s2=0.05):
-        forced["SHAPE_RECHECK"] = res.step(raw_hh, last_hh, BASE)
+        forced["SHAPE_RECHECK"] = res.step(raw_sr, last_hh, BASE)
     saved = kin.limits["left"].copy()
     kin.limits["left"] = np.tile([[-1e-3, 1e-3]], (7, 1))
     try:

@@ -17,7 +17,7 @@ from unittest import mock
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from safety_filter_resolver_fixtures import HOME, MIRROR, hand_hand_gap, ik, left_hand_at_y, new_resolver, state_of  # noqa: E402
+from safety_filter_resolver_fixtures import HOME, MIRROR, hand_hand_gap, ik, left_hand_at_y, left_hand_at_y_shoulder_still, new_resolver, state_of  # noqa: E402
 
 from src.safety_filter import config as cfg  # noqa: E402
 from src.safety_filter import kong_style as K  # noqa: E402
@@ -389,8 +389,11 @@ def sec_forced_checks():
     _shrink.__enter__()
     with patched(cfg.__dict__, BRANCH_GUARD_RAD=1e-9):
         forced["BRANCH_GUARD"] = new_resolver().step(raw, last, BASE)
+    # SHAPE_RECHECK case moved (M546): the hand target is unchanged (left hand y 0.034 -> 0.026, hand-hand gap 15.1 -> 7.1 mm), but raw is reached with left joint 1 held still
+    # (fixtures.left_hand_at_y_shoulder_still): the old raw turned joint 1 by -0.014 rad, which closed the shoulder's link1_3 on the neck by 0.3 to 0.4 mm,
+    # and with every pair forced short that gave SHORTEN_ZERO instead of the shape re-check (David 2026-12-11: neck always on, the case moves)
     with patched(cfg.RESOLVER, stop_m=-1.0):
-        forced["SHAPE_RECHECK"] = new_resolver().step(raw, last, BASE)
+        forced["SHAPE_RECHECK"] = new_resolver().step(left_hand_at_y_shoulder_still(new_resolver(), 0.026, last), last, BASE)
     r = new_resolver()
     r.kin.limits["left"] = np.tile([[-1e-3, 1e-3]], (7, 1))
     forced["JOINT_LIMITS"] = r.step(raw, last, BASE)

@@ -21,8 +21,14 @@ study's fixture bench). Inputs: data/stance_score/arm_model.json, data/reach_map
 
 Outputs, written atomically (tmp file, then os.replace): <out>/rows.csv (one row per stance) and <out>/summary.json.
 
-    nice -n 19 python experiments/stance_score_vs_exact.py --runs <run folder> --out <folder>
+    nice -n 19 python experiments/stance_score_vs_exact.py --runs <run folder> --out <folder> [--maps <folder>] [--calc]
     python experiments/stance_score_vs_exact.py --selftest      (synthetic rows, no scene, no scoring)
+
+--calc (2026-12-11): the M532 calc hard rules are added (src/stance_calc.py calc_rules on the layout's environment, stance_calc.build). The calc
+rules only reject, so they run only on the rows whose no-calc score passes; every other row keeps its no-calc result. The environment is built per
+layout, the scratch cache is cleared after each layout, and each finished layout is written to <out>/partial/layout_NN.json, so a restart skips it.
+The calc environment is the camera-study world (its loader removes the loose bodies, see the report), not the Dec 3 episode's world.
+--maps: the reach maps for the voxel rule (default data/reach_map_ext; the Dec 3 search used data/reach_map).
 """
 
 import argparse
@@ -40,7 +46,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REACH_MAPS = ROOT / "data" / "reach_map_ext"
 ROW_FIELDS = ["source", "layout", "stance_id", "label", "base_x", "base_y", "heading_deg", "pedestal_m", "path_in_ok",
               "score_total", "score_pass", "hard_rules", "score_fails", "camera", "load", "overext", "elbow", "approach", "voxel", "place_proxy", "view",
-              "exact_result", "exact_check", "exact_reason_norm", "exact_reason", "search_status", "class", "record"]
+              "exact_result", "exact_check", "exact_reason_norm", "exact_reason", "search_status", "class", "record",
+              "calc_applied", "calc_reject_rule"]
 CLASSES = ("agree-pass", "agree-fail", "score-pass/exact-fail", "score-reject/exact-pass")
 NOT_RUN = "exact-not-run"
 ERROR = "score-error"
@@ -119,7 +126,7 @@ def make_row(item, score_res=None, score_error=None):
     """One output row from a stance item (source, layout, pose, path_in_ok, exact outcome) and its score (or the error)."""
     exact, check, reason = item["exact"]
     row = {k: "" for k in ROW_FIELDS}
-    row.update(source=item["source"], layout=item["layout"], stance_id=item["stance_id"], label=item.get("label", ""),
+    row.update(calc_applied=False, source=item["source"], layout=item["layout"], stance_id=item["stance_id"], label=item.get("label", ""),
                base_x=fmt(item["x"]), base_y=fmt(item["y"]), heading_deg=fmt(item["heading_deg"]), pedestal_m=fmt(item["ped"]),
                path_in_ok="" if item["path_in_ok"] is None else item["path_in_ok"], exact_result=exact, exact_check=check or "",
                exact_reason_norm=norm_reason(reason) if exact == "fail" else "", exact_reason=reason if exact == "fail" else "",
@@ -135,6 +142,60 @@ def make_row(item, score_res=None, score_error=None):
                view=fmt(t.get("view")))
     row["class"] = classify(score_res["total"] is not None, exact)
     return row
+
+
+def merge_calc(row, cfails):
+    """Applies the calc hook's result to one row whose no-calc score passed (in place). cfails: the hook's fail texts, [] when every calc rule passed.
+    The calc rules only reject: score_stance adds the calc fails to the fails (M532), so a calc reject makes the total None and the class is recomputed."""
+    row["calc_applied"] = True
+    if not cfails:
+        row["calc_reject_rule"] = ""
+        return row
+    names = rule_names(cfails)
+    prior = [x for x in row["hard_rules"].split(";") if x]
+    row.update(score_total="", score_pass=False, hard_rules=";".join(dict.fromkeys(prior + names)),
+               score_fails=" | ".join(x for x in [row["score_fails"], *cfails] if x), calc_reject_rule=";".join(names))
+    row["class"] = classify(False, row["exact_result"])
+    return row
+
+
+def build_rows(items, score_of, calc_of=None):
+    """One layout's rows. score_of(item) -> the no-calc score result (a raise makes a score-error row). calc_of(item) -> the calc hook's fail texts,
+    called only for an item whose no-calc score passes (None: no calc mode). A raise in calc_of makes a score-error row."""
+    rows = []
+    for it in items:
+        try:
+            res = score_of(it)
+        except Exception as e:  # one bad stance must not stop the run; it is counted as score-error
+            rows.append(make_row(it, score_error=f"{type(e).__name__}: {e}"[:200]))
+            continue
+        row = make_row(it, score_res=res)
+        if calc_of is not None and res["total"] is not None:
+            try:
+                merge_calc(row, calc_of(it))
+            except Exception as e:
+                row["score_fails"] = f"ERROR calc {type(e).__name__}: {e}"[:200]
+                row["calc_reject_rule"] = "error"
+                row["class"] = ERROR
+        rows.append(row)
+    return rows
+
+
+def write_partial(path, layout, maps, calc, rows):
+    """One finished layout's rows (atomic). The header keeps the maps and the mode, so a restart cannot mix runs."""
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(path, json.dumps({"layout": layout, "maps": str(maps), "calc": bool(calc), "rows": rows}, default=str))
+
+
+def read_partial(path, layout, maps, calc):
+    """The rows of a finished layout, or None when it has no partial file. A partial file of another map set or mode stops the run."""
+    if not path.exists():
+        return None
+    d = json.loads(path.read_text())
+    if d["layout"] != layout or d["maps"] != str(maps) or d["calc"] != bool(calc):
+        raise SystemExit(f"{path} was written for layout {d['layout']}, maps {d['maps']}, calc {d['calc']}; this run has layout {layout}, maps {maps}, "
+                         f"calc {bool(calc)}. Use another --out folder or delete the partial folder.")
+    return d["rows"]
 
 
 def summarise(rows, meta):
@@ -248,14 +309,22 @@ def layout_items(lay_dir, idx):
     return items, skipped, dup
 
 
-def run(runs, out):
+def run(runs, out, maps_dir, calc_mode):
+    import gc
     sys.path.insert(0, str(ROOT))
     sys.path.insert(0, str(ROOT / "experiments"))
-    from src import stance_score as S
+    from src import stance_score as S   # the score's own package is imported before stance_calc (whose loader puts the main project first on sys.path)
     import stance_score_study as ST
     arm = ST.load_arm()
-    maps = load_maps(REACH_MAPS)
-    rows, notes = [], {"layouts_scored": 0, "layouts_without_layout_xy": [], "draws_without_pose": 0, "probe_repeats_of_a_draw": 0}
+    maps = load_maps(maps_dir)
+    SC = scratch_state = None
+    if calc_mode:
+        import stance_calc as SC            # the calc environment: the camera-study world (study_world changes the working directory)
+        from src import scratch_state
+    partial_dir = out / "partial"
+    rows = []
+    notes = {"layouts_scored": 0, "layouts_from_partial": 0, "layouts_without_layout_xy": [], "draws_without_pose": 0,
+             "probe_repeats_of_a_draw": 0, "calc_env_builds": 0}
     for lay_dir in sorted(runs.glob("layout_*")):
         idx = int(lay_dir.name.split("_")[1])
         res_file = lay_dir / "result.json"
@@ -263,23 +332,46 @@ def run(runs, out):
         if not lxy:
             notes["layouts_without_layout_xy"].append(idx)
             continue
+        pfile = partial_dir / f"layout_{idx:02d}.json"
+        done = read_partial(pfile, idx, maps_dir, calc_mode)
+        if done is not None:
+            rows.extend(done)
+            notes["layouts_from_partial"] += 1
+            print(f"layout {idx}: from the partial file", flush=True)
+            continue
         scene = ST.scene_for(lxy["beaker"], lxy["hotplate"])
         corr = S.world_corridors(scene)
         items, skipped, dup = layout_items(lay_dir, idx)
         notes["draws_without_pose"] += skipped
         notes["probe_repeats_of_a_draw"] += dup
         notes["layouts_scored"] += 1
-        for it in items:
+        env = {}
+
+        def score_of(it):
             st = S.Stance(float(it["x"]), float(it["y"]), math.radians(float(it["heading_deg"])), float(it["ped"]))
-            try:
-                sc = S.score_stance(scene, arm, st, path_in_ok=it["path_in_ok"], corr=corr, approach_required=True, reach_maps=maps)
-                rows.append(make_row(it, score_res=sc))
-            except Exception as e:  # one bad stance must not stop the run; it is counted as score-error
-                rows.append(make_row(it, score_error=f"{type(e).__name__}: {e}"[:200]))
-        print(f"layout {idx}: {len(items)} stances", flush=True)
-    meta = {"runs": str(runs), "out": str(out), "reach_maps": str(REACH_MAPS), "arm_model": str(ROOT / "data" / "stance_score" / "arm_model.json"),
-            "calc_rules_included": False,
-            "scope": "score_stance with calc=None (M532 calc rules need the MuJoCo environment, not loaded); path_in from the record",
+            return S.score_stance(scene, arm, st, path_in_ok=it["path_in_ok"], corr=corr, approach_required=True, reach_maps=maps)
+
+        def calc_of(it):
+            if "hook" not in env:                      # built on the first row that needs it (most layouts have none)
+                env["env"] = SC.build({"beaker_xy": lxy["beaker"], "hotplate_xy": lxy["hotplate"]})
+                env["hook"] = SC.calc_rules(env["env"])
+                notes["calc_env_builds"] += 1
+            cfails, _detail = env["hook"](S.Stance(float(it["x"]), float(it["y"]), math.radians(float(it["heading_deg"])), float(it["ped"])))
+            return cfails
+
+        layout_rows = build_rows(items, score_of, calc_of if calc_mode else None)
+        if env:                                        # the scratch cache and the environment are released per layout (the optimizer's OOM fix)
+            env.clear()
+            scratch_state._HEAD_SCRATCH.clear()
+            gc.collect()
+        write_partial(pfile, idx, maps_dir, calc_mode, layout_rows)
+        rows.extend(layout_rows)
+        print(f"layout {idx}: {len(items)} stances, calc on {sum(1 for r in layout_rows if r['calc_applied'])}", flush=True)
+    meta = {"runs": str(runs), "out": str(out), "reach_maps": str(maps_dir), "arm_model": str(ROOT / "data" / "stance_score" / "arm_model.json"),
+            "calc_rules_included": bool(calc_mode),
+            "scope": ("score_stance with the calc hook (M532) on the rows whose no-calc score passes; path_in from the record" if calc_mode else
+                      "score_stance with calc=None (M532 calc rules need the MuJoCo environment, not loaded); path_in from the record"),
+            "calc_applied_rows": sum(1 for r in rows if r["calc_applied"] is True), "calc_rejected_rows": sum(1 for r in rows if r["calc_reject_rule"]),
             **notes}
     summary = summarise(rows, meta)
     out.mkdir(parents=True, exist_ok=True)
@@ -378,6 +470,66 @@ def selftest():
     check("group: score-reject/exact-pass by the hard rule set", len(rj) == 2 and {g["cause"] for g in rj} == {"rules: overext + reach", "rules: reach"},
           str([g["cause"] for g in rj]))
 
+    # --calc merge (fake calc hook; no scene): the calc rules only reject, and the class is recomputed
+    calc_items = [
+        (item("search", 6, ("fail", "full_check", "x")), score(0.5)),     # calc body rejects: exact fail -> agree-fail
+        (item("search", 6, ("pass", None, "")), score(0.5)),              # calc passes: stays agree-pass
+        (item("search", 6, ("pass", None, "")), score(0.5)),              # calc view rejects an exact pass: score-reject/exact-pass
+        (item("search", 6, ("fail", "body", "y")), score(None, ["reach: far"])),   # no-calc reject: the calc hook is not called
+    ]
+    hook_calls = []
+    calc_answer = {id(calc_items[0][0]): ["calc body: touches a at 1 mm"],
+                   id(calc_items[2][0]): ["calc view: an object corner is 3.0 % from the image edge"]}
+
+    def fake_calc(it):
+        hook_calls.append(id(it))
+        return calc_answer.get(id(it), [])
+
+    # the no-calc result for each item (the same objects), then the calc pass over the items
+    def score_of(it):
+        return next(s for i, s in calc_items if i is it)
+
+    crows = build_rows([i for i, _s in calc_items], score_of, fake_calc)
+    check("calc: the hook runs only on rows whose no-calc score passes", len(hook_calls) == 3, str(hook_calls))
+    check("calc: a body reject turns an exact fail into agree-fail",
+          crows[0]["class"] == "agree-fail" and crows[0]["calc_reject_rule"] == "calc body" and crows[0]["score_pass"] is False
+          and crows[0]["calc_applied"] is True and crows[0]["hard_rules"] == "calc body", str({k: crows[0][k] for k in ("class", "hard_rules", "calc_reject_rule")}))
+    check("calc: a pass stays agree-pass with calc_applied and no reject rule",
+          crows[1]["class"] == "agree-pass" and crows[1]["calc_applied"] is True and crows[1]["calc_reject_rule"] == "")
+    check("calc: a view reject on an exact pass is a score-reject/exact-pass (the rule is named)",
+          crows[2]["class"] == "score-reject/exact-pass" and crows[2]["calc_reject_rule"] == "calc view", crows[2]["class"])
+    check("calc: a no-calc reject keeps its result and calc_applied is False",
+          crows[3]["class"] == "agree-fail" and crows[3]["calc_applied"] is False and crows[3]["hard_rules"] == "reach")
+    csum = summarise(crows, {"test": True})
+    check("calc: the cause of a calc reject is its rule", {g["cause"] for g in csum["disagreement_groups"]["score-reject/exact-pass"]} == {"rules: calc view"})
+
+    def failing_calc(it):
+        raise RuntimeError("env gone")
+
+    erow = build_rows([item("search", 7, ("fail", "full_check", "x"))], lambda it: score(0.4), failing_calc)[0]
+    check("calc: a raise in the hook is a score-error row, not a stop", erow["class"] == ERROR and erow["calc_reject_rule"] == "error")
+
+    # partial files: a finished layout is kept, and a restart with other maps or mode stops
+    with tempfile.TemporaryDirectory(dir=str(ROOT / "data")) as td:
+        pdir = Path(td) / "partial"
+        pfile = pdir / "layout_07.json"
+        check("partial: a missing file reads as None", read_partial(pfile, 7, "maps_a", True) is None)
+        write_partial(pfile, 7, "maps_a", True, crows)
+        back = read_partial(pfile, 7, "maps_a", True)
+        check("partial: the rows come back as written", back == crows and not any(p.name.endswith(".tmp") for p in pdir.iterdir()))
+        stopped = False
+        try:
+            read_partial(pfile, 7, "maps_b", True)
+        except SystemExit:
+            stopped = True
+        check("partial: other maps stop the run", stopped)
+        stopped = False
+        try:
+            read_partial(pfile, 7, "maps_a", False)
+        except SystemExit:
+            stopped = True
+        check("partial: the no-calc mode does not read a calc file", stopped)
+
     # atomic write: files appear complete and no .tmp is left
     with tempfile.TemporaryDirectory(dir=str(ROOT / "data")) as td:
         d = Path(td)
@@ -395,16 +547,22 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--runs", help="the 30-layout run folder (layout_NN/ inside)")
     ap.add_argument("--out", help="output folder (rows.csv, summary.json)")
+    ap.add_argument("--maps", default=str(REACH_MAPS), help="reach maps folder for the voxel rule (default data/reach_map_ext; the Dec 3 search used data/reach_map)")
+    ap.add_argument("--calc", action="store_true", help="add the M532 calc hard rules (loads the camera-study world; needs a scene: run through run_capped)")
     ap.add_argument("--selftest", action="store_true", help="synthetic rows; no scene, no scoring")
     a = ap.parse_args()
     if a.selftest:
         sys.exit(selftest())
     if not a.runs or not a.out:
         ap.error("--runs and --out are needed (or --selftest)")
-    runs = Path(a.runs).expanduser()
+    # absolute paths: the calc loader changes the working directory (study_world.py), so a relative path would then point elsewhere
+    runs = Path(a.runs).expanduser().resolve()
     if not runs.is_dir():
         ap.error(f"no run folder {runs}")
-    run(runs, Path(a.out).expanduser())
+    maps_dir = Path(a.maps).expanduser().resolve()
+    if not (maps_dir / "left_bin0.npz").exists():
+        ap.error(f"no reach maps in {maps_dir}")
+    run(runs, Path(a.out).expanduser().resolve(), maps_dir, a.calc)
 
 
 if __name__ == "__main__":

@@ -37,4 +37,12 @@ Started 23:01 EST (04:01 UTC). Hard stop 07:00 EST (12:00 UTC).
 - Last full suite (84fdef2) took 166 min. Biggest: cc_mode_tests 2296 s, landing_cue 1257, beaker_hotplate_correction 1127, stance_select_pipeline 757,
   mpvi_pipeline 753, gripper_force 668, home_pose 528, grasp_lift 492, pour_scene 320, nav_pipeline_follow 308, nav_follow_sim 258.
 
+## Step 2 merge (done 04:13 UTC)
+- Merge commit 3b3bf20 (main + origin/main b30b52d). One conflict, docs/mpvi_decisions.md: both kept, no renumber; NAV-12 row placed after NAV-11.
+- run_tests.sh auto-merge: origin's lock removal + our known-failing lines. Checked: changed .py compile; four_doors_guard_test, safety_filter_structure_test pass.
+
+## Step 3 full suite (running)
+- tmux ovn_suite: `bash experiments/run_tests.sh ovn_main3b3bf20`, start ~04:15 UTC; summary data/logs/suite_ovn_main3b3bf20_summary.txt; driver output data/logs/ovn_suite_driver.out.
+
 ## Next
+- Step 4 planning/coding (no tests) in worktree ../openarm-tracer-sim-speedup, branch suite-speedup, while the suite runs.

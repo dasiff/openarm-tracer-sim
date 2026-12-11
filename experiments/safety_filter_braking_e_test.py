@@ -225,7 +225,10 @@ for _pid in ("left_link1_2", "left_link1_3"):       # Phase G fix 1 (David): bot
     check(f"Phase G fix 1: {_pid} vs torso is not in the pair table", (_pid, "torso") not in _tab.key_index)
 _still = frozenset(("left_link1_1", "torso"))
 check("Phase G fix 1: the other torso pairs stay on the list (left link 1 joint 1 vs torso exempt)", _still in never_close_pairs())
-check("Phase G fix 1: the list holds 366 pairs (the Phase D list, restored)", len(never_close_pairs()) == 366, f"{len(never_close_pairs())}")
+# 366 = the Phase D list (Phase G fix 1). On camera-head the list is 377 (David, 2026-12-10, item 4): 22 neck pairs added as decided (M464 head bracket vs
+# shoulder mounts, M465 CAD parts, M467 pan servo case, M470 neck parts vs fixed robot parts, M471 bolted parts) and 11 old eagle_cam_body pairs gone
+# (the camera now sits on the head as eagle_cam_body_box, so the torso-mounted body no longer exists): 366 - 11 + 22 = 377.
+check("Phase G fix 1 + camera-head neck (M464, M465, M467, M470, M471): the list holds 377 pairs (366 - 11 old camera body + 22 neck)", len(never_close_pairs()) == 377, f"{len(never_close_pairs())}")
 
 print(f"{len(fails)} failing check(s)" if fails else "ALL PASS")
 sys.exit(1 if fails else 0)

@@ -73,10 +73,6 @@ from src.task_beaker_hotplate import arm_ids, home_targets, wrap
 from src.task_config import NAV_CFG, STAGING_CFG, TASK_CFG
 from src.world_model import make_sim_world_model
 
-# metres: the vectorised pruning bound (nearest, in clearances) can differ from the scalar one only by rounding (about 1e-15 m), so a pair within
-# this distance of the best so far is decided by the original scalar test, and the result is the same as before. Implementation detail, not a decided value.
-PRUNE_EPS = 1e-9
-
 
 def _slew(cur, target, up, down, dt):
     """Moves a speed one step toward its target with separate acceleration and deceleration limits.
@@ -560,21 +556,25 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         """
         d_ = scene_now() if d_ is None else d_
 
+        # metres: the vectorised pruning bound below can differ from the scalar one only by rounding (about 1e-15 m), so a pair within this distance
+        # of the best so far is decided by the original scalar test, and the result is the same as before. Implementation detail, not a decided value.
+        PRUNE_EPS = 1e-9
+
         def nearest(A):
             best = look
             if not A or not world_geoms:
                 return best
-            P = d_.geom_xpos
-            rb = model.geom_rbound
+            Pa, Pw = d_.geom_xpos[A], d_.geom_xpos[world_geoms]       # copies of the same rows the original loop read one pair at a time
+            ra, rw = model.geom_rbound[A], model.geom_rbound[world_geoms]
             # the pruning bound of every pair at once (centre distance minus both bounding radii), in the same order as the loops below
-            lb = (np.linalg.norm(P[A][:, None, :] - P[world_geoms][None, :, :], axis=2) - rb[A][:, None] - rb[world_geoms][None, :]).tolist()
+            lb = (np.linalg.norm(Pa[:, None, :] - Pw[None, :, :], axis=2) - ra[:, None] - rw[None, :]).tolist()
             for i, a in enumerate(A):
                 row = lb[i]
                 for j, b in enumerate(world_geoms):
                     v = row[j]
                     if v > best + PRUNE_EPS:            # clearly beyond the best so far: the original test skips it too
                         continue
-                    if v >= best - PRUNE_EPS and np.linalg.norm(d_.geom_xpos[a] - d_.geom_xpos[b]) - model.geom_rbound[a] - model.geom_rbound[b] > best:
+                    if v >= best - PRUNE_EPS and np.linalg.norm(Pa[i] - Pw[j]) - ra[i] - rw[j] > best:
                         continue                         # too close to call: the original scalar test decides
                     best = min(best, mujoco.mj_geomDistance(model, d_, a, b, look, ft))
             return best

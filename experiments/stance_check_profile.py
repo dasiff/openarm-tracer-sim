@@ -43,6 +43,8 @@ import src.stance_checks as SC  # noqa: E402
 from src.stance_checks import StanceChecks  # noqa: E402
 from src.task_beaker_hotplate import apply_task_poses  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 STAT = {}
 

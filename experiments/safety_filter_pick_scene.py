@@ -21,6 +21,8 @@ from src.task_beaker_hotplate import apply_task_poses, bench_top_z, load_task, p
 from src.world_model import make_sim_world_model  # noqa: E402
 from src.mink_arm import MinkArm, pad_rotation  # noqa: E402
 from src.task_points import approach_unit  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 FINGER_OPEN, FINGER_HELD = 0.044, 0.037
 

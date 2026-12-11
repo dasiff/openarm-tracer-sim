@@ -27,6 +27,8 @@ from pathlib import Path
 import numpy as np
 import mujoco
 from scipy.spatial.transform import Rotation
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))

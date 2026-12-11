@@ -28,6 +28,8 @@ from pour_helpers import hold_ctrl, run_pour, settle  # noqa: E402
 from src.pour_scene import ball_counts  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import BEAKER_CFG, POUR_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 NO = {**BEAKER_CFG, "liquid_mass": 0.0}
 REAL_MS = 1000.0 / 750.0

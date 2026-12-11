@@ -44,6 +44,8 @@ NOMINAL_MODEL = {"model": None}      # the unperturbed copy the gravity feedforw
 
 
 from perturb_error import perturb_model, link_held_mass  # noqa: E402  (the deliberate error; the held-object link, 2026-11-25 fix)
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 
 # ---------------------------------------------------------------- run mode

@@ -30,11 +30,12 @@ Checks, with a stand-in for the model (the ramp is keyed by id(model) and never 
  19. open_hold alone (the open-catch hold, no ramp running) freezes the correction, both rules, and it changes again after the hold (2026-11-29)
 """
 
+from pathlib import Path
 import contextlib
 import io
 import sys
 
-sys.path.insert(0, "/home/vboxuser/projects/openarm-tracer-sim")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import mujoco                                         # noqa: E402
 import numpy as np                                    # noqa: E402
@@ -152,7 +153,7 @@ from src.robot_helpers import arm_ids                 # noqa: E402
 from src.sag_layer import SagLayer                    # noqa: E402
 from src.task_config import SAG_LAYER_CFG, TASK_CFG   # noqa: E402
 
-FREEZE_REC = "/home/vboxuser/projects/openarm-tracer-sim/data/closed_loop/on_20261029_1453/recording"
+FREEZE_REC = str(Path(__file__).resolve().parent.parent) + "/data/closed_loop/on_20261029_1453/recording"
 NOM_DT = 1.0 / 150.0
 RESUME_TICKS = 30                                      # ticks after the last frozen tick on which the correction must change every tick
 ERR = np.array([0.002, -0.002, 0.002, 0.0, 0.0, 0.0, 0.0])   # rad: a constant, non-zero error (target minus measured joints)

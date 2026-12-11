@@ -39,6 +39,8 @@ from src.task_config import BEAKER_CFG, TASK_CFG  # noqa: E402
 from src.task_config import WEIGHT_READING_CFG  # noqa: E402
 from src.weight_estimate import hand_load, reading_status  # noqa: E402
 from plans import PLAN4  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 STILL_SPEED = 0.005          # rad/s: every joint of the arm slower than this (the module's own settled speed is 0.02)
 WINDOW_S = 0.30              # s: the mean is taken over this long a still window

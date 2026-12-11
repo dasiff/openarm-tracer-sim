@@ -9,12 +9,11 @@ export MUJOCO_GL=egl
 export OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1} OMP_NUM_THREADS=${OMP_NUM_THREADS:-1} MKL_NUM_THREADS=${MKL_NUM_THREADS:-1}   # math-library threads pinned to 1 (decision M534)
 TAG=${1:-$(date +%Y%m%d_%H%M%S)}
 SUM=data/logs/suite_${TAG}_summary.txt
-LOCK=/home/vboxuser/projects/openarm-tracer-sim/data/locks/mujoco.lock   # the lock shared with the other sessions' jobs
 run() {
   name=$1; shift
   cap=4; [ "$name" = command_bridge_test ] && cap=6      # half the budget per job (David, 2026-12-09); command_bridge_test needs 6 GB
   echo "=== $name start $(date +%T)" >> "$SUM"
-  CAP_GB=$cap flock "$LOCK" bash experiments/run_capped.sh "data/logs/suite_${TAG}_${name}.log" "$@"
+  CAP_GB=$cap bash experiments/run_capped.sh "data/logs/suite_${TAG}_${name}.log" "$@"      # admission is run_capped's own (sim.slice budget); no extra lock
   code=$?
   echo "=== $name exit $code at $(date +%T): $(grep -E 'checks passed|cases|PASS|FAIL|Error' "data/logs/suite_${TAG}_${name}.log" | tail -1 | cut -c1-160)" >> "$SUM"
 }

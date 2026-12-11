@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path("/home/vboxuser/projects/openarm-tracer-sim-sf-d")
+ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 OUT = sys.argv[1]
 EP_ARGS = sys.argv[2:]

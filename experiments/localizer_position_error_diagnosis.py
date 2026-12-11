@@ -44,6 +44,8 @@ from src.lidar import Lidar  # noqa: E402
 from src.localization_map import load_or_build_localization_map  # noqa: E402
 from src.localizer import ParticleLocalizer, believed_alphas  # noqa: E402
 from src.odometry import OdometrySensor, wrap_angle  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 FIXED_OLD_ALPHA2 = 3.8077e-5   # the values before the cross-term fix (commit a1b8927 and before), for the old_cross_terms variant
 FIXED_OLD_ALPHA4 = 4.0528e-5

@@ -16,6 +16,8 @@ from src.safety_filter.resolver import Resolver  # noqa: E402
 from src.safety_filter.robot_model import load_robot_only_model  # noqa: E402
 from src.safety_filter.shapes import RobotShapes, RobotState  # noqa: E402
 from src.safety_filter.touch import gap_between  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 DT = 1.0 / 150.0   # s: the control loop's tick (LOOP_CFG["source_hz"] = 150, src/control_loop.py); the tests read no simulator
 HOME = np.array([tc.TASK_CFG["home_q_left"], tc.TASK_CFG["home_q_right"]], dtype=float)

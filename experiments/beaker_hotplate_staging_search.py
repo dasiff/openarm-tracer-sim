@@ -63,6 +63,8 @@ from src.arm_kinematics import arm_chain, batch_fk  # noqa: E402  (moved from th
 from src.task_config import TASK_CFG, SEARCH_CFG  # noqa: E402
 from src.task_beaker_hotplate import (  # noqa: E402
     load_task, spawn_and_settle, bench_top_z, yaw_to_quat, wrap, arm_ids)
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 OUT_DIR = PROJECT_ROOT / "data" / "beaker_hotplate_staging"
 CACHE_DIR = OUT_DIR                              # joint samples are cached here whatever --out-dir is

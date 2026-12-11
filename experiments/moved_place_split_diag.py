@@ -37,6 +37,8 @@ from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import MINK_CFG  # noqa: E402
 from stance_select_moved_test import MOVED  # noqa: E402
 from plans import PLAN4  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 VARIANTS = {"all constraints on": {}, "hotplate/right-arm avoidance off": {"collision": False}, "joint margin 0": {"margin": 0.0}, "avoidance off and margin 0": {"collision": False, "margin": 0.0}}
 

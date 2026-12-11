@@ -36,10 +36,10 @@ import numpy as np  # noqa: E402
 
 from src import base_pose_source, oracle, robot_specs  # noqa: E402
 from src.episode_runner import run_episode  # noqa: E402
-from src.lidar import Lidar  # noqa: E402
 from src.localization_map import load_or_build_localization_map  # noqa: E402
-from src.localizer_runtime import LocalizerRuntime, TRACKING  # noqa: E402
-from src.odometry import OdometrySensor, wrap_angle  # noqa: E402
+from src.localizer_runtime import TRACKING  # noqa: E402
+from src.localizer_setup import make_localizer_runtime, remembered_start, seeds_for  # noqa: E402
+from src.odometry import wrap_angle  # noqa: E402
 from src.task_beaker_hotplate import load_task, make_task  # noqa: E402
 from src.task_config import NAV_CFG, TASK_CFG  # noqa: E402
 from experiments.episode_test_sources import make_cheat_arm_stage  # noqa: E402
@@ -112,8 +112,10 @@ def main():
     if NAV_CFG.get("follow"):
         sys.exit("NAV_CFG follow is on; this test is the scripted staging (follow off)")
 
-    seeds = {"lidar": args.seed + 1, "odometry": args.seed + 2, "filter": args.seed + 3, "remembered": args.seed + 4}
+    seeds = seeds_for(args.seed)
     sim = load_task(cameras=True)
+    # the setting is pinned before anything reads it (the pipeline's stance search reads it too, NAV-12)
+    base_pose_source.set_setting("sim_truth_stand_in" if args.sim_truth else "localizer")
     # the arm stage factory (test only): the cheat stage from the test helpers, or none (the staging only)
     if args.pipeline:
         from src.mpvi_pipeline import make_pipeline_task
@@ -129,12 +131,17 @@ def main():
     maps, map_source, _ = load_or_build_localization_map(sim.model, sim.data)
     x0, y0 = TASK_CFG["spawn_xy"]                                        # the true start: the designed spawn (TASK_CFG); the first tick's truth is checked against it below
     h0 = TASK_CFG["spawn_yaw"]
-    rng = np.random.default_rng(seeds["remembered"])
-    xy_err, deg_err = NAV_CFG["remembered_test_error_xy_m"], NAV_CFG["remembered_test_error_deg"]
-    remembered = (x0 + rng.normal(0.0, xy_err), y0 + rng.normal(0.0, xy_err), wrap_angle(h0 + math.radians(rng.normal(0.0, deg_err))))
-    lidar = Lidar(sim.model, seed=seeds["lidar"], noise=True)
+    remembered = remembered_start(seeds["remembered"])                    # the stored pose (TESTS ONLY stand-in); the same draw as the builder (NAV-12)
+    runtime = None
+    if not args.sim_truth:
+        runtime = make_localizer_runtime(sim.model, sim.data, seed=args.seed, level=args.level, maps=maps,
+                                         truth=lambda: oracle.base_pose(sim.model, sim.data)[:3])
+        base_pose_source.register(runtime)
     scan_rec = []
     if args.diagnose_scans:
+        if runtime is None:
+            sys.exit("--diagnose-scans needs the localizer (not --sim-truth)")
+        lidar = runtime.lidar
         scan_once = lidar.scan
 
         def recording_scan(data):
@@ -151,17 +158,6 @@ def main():
                 raise SystemExit("diagnostic stop after 300 scans")
             return sc
         lidar.scan = recording_scan
-    odometry_specs = dict(robot_specs.ODOMETRY_SPECS)
-    odometry_specs["odometry_error_level"] = args.level
-    odometry = OdometrySensor(sim.model, seed=seeds["odometry"], specs=odometry_specs)
-    runtime = None
-    if not args.sim_truth:
-        runtime = LocalizerRuntime(sim.model, sim.data, maps, odometry, lidar, remembered, seed=seeds["filter"],
-                                   truth=lambda: oracle.base_pose(sim.model, sim.data)[:3])
-        base_pose_source.set_setting("localizer")
-        base_pose_source.register(runtime)
-    else:
-        base_pose_source.set_setting("sim_truth_stand_in")      # --sim-truth: the stand-in, pinned (NAV-11), not the config default
     kidnap = {"done": False}
     truth_rows = []
 
@@ -173,7 +169,7 @@ def main():
         if args.kidnap:
             if runtime is None:
                 raise SystemExit("--kidnap needs the localizer (not --sim-truth)")
-            sources["kidnap"] = {"name": "kidnap", "step": make_kidnap(model, data, odometry, TASK_CFG["staging_xy"], kidnap)}
+            sources["kidnap"] = {"name": "kidnap", "step": make_kidnap(model, data, runtime.odometry, TASK_CFG["staging_xy"], kidnap)}
         return sources
 
     try:

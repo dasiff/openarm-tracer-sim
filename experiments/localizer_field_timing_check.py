@@ -36,6 +36,8 @@ from src.lidar import Lidar  # noqa: E402
 from src.localization_map import base_rest_height, load_or_build_localization_map  # noqa: E402
 from src.localizer import ParticleLocalizer  # noqa: E402
 from src.odometry import OdometrySensor, wrap_angle  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 METRES = list(range(1, 9))  # the long drive's metres, 1 to 8
 

@@ -4,10 +4,12 @@ Forward kinematics of the measured left arm and base at the first row of the pla
 import csv, math, sys
 from pathlib import Path
 import numpy as np, mujoco
-ROOT = Path("/home/vboxuser/projects/openarm-tracer-sim"); sys.path.insert(0, str(ROOT))
+ROOT = Path(__file__).resolve().parent.parent; sys.path.insert(0, str(ROOT))
 from src.task_beaker_hotplate import load_task
 from src.task_config import TASK_CFG
 from src.gripper_geometry import gripper_frame
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 run = Path(sys.argv[1]); m = load_task(TASK_CFG, cameras=False).model; d = mujoco.MjData(m)
 rows = list(csv.DictReader(open(run / "episode" / "episode_log.csv")))
 tcp = m.body("openarm_left_hand_tcp").id; pad = np.asarray(gripper_frame(m, "left")["pad_center_in_tcp"], float)

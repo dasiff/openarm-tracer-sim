@@ -40,6 +40,8 @@ from src.search_timeline import SearchRun  # noqa: E402
 from src.task_config import SEARCH_DISPLAY_CFG as CFG  # noqa: E402
 from src.viewer_composite import CompositeRenderer  # noqa: E402
 from demo_video import X264Writer  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 
 def stills_times(run):

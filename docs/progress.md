@@ -1,3 +1,12 @@
+PUSHED 2026-12-11 02:46 UTC: origin/main 33facb8 -> 0921b19 (fast-forward, navigation-localizer:main); navigation-localizer pushed through 0921b19. High-risk tests (36) all pass; full suite stopped early (not run: the 30-odd low-risk unit tests). Local main in the main checkout NOT updated: diverged (other session's commits, one conflict in docs/mpvi_decisions.md, uncommitted edit).
+NAV-12 CHECKS DONE 2026-12-10 17:56 UTC: four_doors_guard_test, localizer_test, localization_map_test, self_orientation_test all exit 0; pipeline_pick_place_run seeds 1, 2, 3: SUCCESS (parking 0.59, 0.55, 0.98 cm; place offset 10.0, 5.9, 5.8 mm; stand-in reads 0); manual scenario byte-identical to manual_reference_20261210_5629014.csv (sha 632a0325...).
+FULL SUITE RUNNING: tmux nav12_suite, `bash experiments/run_tests.sh nav12` from the navigation worktree (started 17:56:03 UTC); summary data/logs/suite_nav12_summary.txt; output data/logs/nav12/suite_nav12.out (SUITE_EXIT appended at the end). Not done: suite result, reruns of OOM cases, origin/main update.
+CURRENT 2026-12-10 17:10 UTC (NAV-12: localizer in normal runs, no silent fallback). Commits: 20b1d40 (wiring, builder, stance belief, base_control docs), bd04221 (88 pins, 18 path fixes), then the records commit.
+  Checks queue: tmux session nav12_checks running data/nav12/queue_nav12_checks.sh; progress file data/logs/nav12/queue_nav12_checks.out (queue start 17:10:12 UTC). Done so far: four_doors_guard_test exit 0.
+  Queued: localizer_test, localization_map_test, self_orientation_test (run_capped 4 GB); pipeline_pick_place_run.py seeds 1, 2, 3 (data/nav12/pipeline_seed{1,2,3}); manual scenario pinned to sim truth, cmp with experiments/baselines/manual_reference_20261210_5629014.csv (data/nav12/manual/manual_truth.csv).
+  Not done yet: full suite (after the checks), origin/main update (fast-forward navigation-localizer:main only after the suite passes), design-plan and decision row checks after results.
+  Open for David: stance search runs on the remembered start, before the turn (decision NAV-12 (c)).
+
 DONE 2026-12-08 (shared simulator budget: sim.slice, run_capped admission, M443; merged into this branch via run-capped-exit-code; not pushed).
 
 TASK 2026-12-08 20:23 (navigation stage 4 follow-up, David's pasted task: cross-term fix; 20-seed pull-in; physics checks; picture; no push). Worktree /home/vboxuser/projects/openarm-tracer-sim-navigation, branch navigation-localizer. Report docs/reports/20261208_2035_localizer_stage4_followup.md.

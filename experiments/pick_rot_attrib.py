@@ -15,7 +15,7 @@ import mujoco
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-ROOT = "/home/vboxuser/projects/openarm-tracer-sim"
+ROOT = str(Path(__file__).resolve().parent.parent)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, ROOT + "/experiments")
 
@@ -23,6 +23,8 @@ import demo_video as dv                          # noqa: E402
 from src.robot_helpers import arm_ids            # noqa: E402
 from src.run_record import STATE_SPEC            # noqa: E402
 from src.task_beaker_hotplate import load_task   # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 probe_csv = sys.argv[1]
 rows = [r for r in csv.DictReader(open(probe_csv)) if r["el"] and float(r["el"]) <= 15.2 and float(r["t"]) <= 86.2]

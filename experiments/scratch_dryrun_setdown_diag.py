@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-ROOT = Path("/home/vboxuser/projects/openarm-tracer-sim")
+ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import src.trajectory_dryrun as td
 from src import bench_stance as bs

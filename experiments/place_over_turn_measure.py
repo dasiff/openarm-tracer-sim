@@ -38,6 +38,8 @@ from src.sag_layer import _clip_norm  # noqa: E402  (M262: the trim helpers move
 from src.rate_limit import min_jerk  # noqa: E402
 from src.robot_helpers import arm_ids  # noqa: E402
 from src.task_config import MINK_CFG, PICK_PLACE_CFG, TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 DT = 1.0 / 150.0
 LIMIT = MINK_CFG["max_joint_speed"]

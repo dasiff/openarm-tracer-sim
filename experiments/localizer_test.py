@@ -45,6 +45,8 @@ from src.localizer import ParticleLocalizer  # noqa: E402
 from src.odometry import OdometrySensor, wrap_angle  # noqa: E402
 from src.oracle import loose_furniture_geom_mask  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 RESULTS = []
 RESULTS_EXTRA = {}

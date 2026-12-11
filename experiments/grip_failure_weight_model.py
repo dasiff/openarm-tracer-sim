@@ -46,6 +46,8 @@ from src.task_config import WEIGHT_READING_CFG  # noqa: E402
 from src.weight_estimate import hand_load_with_balance_point, reading_status  # noqa: E402
 from plans import PLAN4  # noqa: E402
 import grip_pad_contact as gpc  # noqa: E402     # pad coordinates of the contacts (step 2 of Oct 26, twisting friction)
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 HZ = 150
 STILL_SPEED, WINDOW_S = 0.005, 0.30            # strict still window (rad/s, s)

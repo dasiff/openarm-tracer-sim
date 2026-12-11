@@ -49,6 +49,8 @@ from src.control_loop import run_loop  # noqa: E402
 from src.robot_helpers import arm_ids  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
 from experiments_loader import load, steps_per_frame, SPAWN  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 HZ = 150.0
 DT = 1.0 / HZ

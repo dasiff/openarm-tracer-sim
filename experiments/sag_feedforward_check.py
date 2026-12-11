@@ -15,13 +15,14 @@ Items (see the report):
  5. pad movement (position, mm) between the earliest tick and the first held tick, from the joint angles (forward kinematics).
 """
 
+from pathlib import Path
 import sys
 
 import mujoco
 import numpy as np
 import pandas as pd
 
-ROOT = "/home/vboxuser/projects/openarm-tracer-sim"
+ROOT = str(Path(__file__).resolve().parent.parent)
 sys.path.insert(0, ROOT)
 
 from src.gravity_ff import ArmGravityFeedforward  # noqa: E402

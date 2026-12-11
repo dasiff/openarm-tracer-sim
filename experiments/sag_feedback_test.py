@@ -33,6 +33,8 @@ import numpy as np  # noqa: E402
 import src.control_loop as control_loop  # noqa: E402
 from src.control_loop import run_loop  # noqa: E402
 from experiments_loader import load, steps_per_frame, SPAWN  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 ROUTES = {k: "script" for k in ("base", "pedestal", "arms.left", "arms.right", "gripper.left", "gripper.right")}
 RESULTS = []

@@ -37,6 +37,8 @@ from src.robot_helpers import arm_ids  # noqa: E402
 from src.stance_checks import OcclusionMeter  # noqa: E402
 from src.task_beaker_hotplate import view_points, home_targets, load_task, spawn_and_settle, yaw_to_quat  # noqa: E402
 from src.task_config import STANCE_REQUIREMENTS, TASK_CFG  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 BOX_CLEARANCE = 0.005                                  # m: the camera box at least this far from everything (David 2026-10-22, part C)
 PITCHES = tuple(range(0, 66, 5))                      # degrees below the horizontal

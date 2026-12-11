@@ -161,6 +161,8 @@ CONTROL_GROUPS = [
 # NAV-11: the manual and teleop bench scenarios (experiments/cc_bench_scenarios.sh) run this file and their reference
 # (experiments/baselines/manual_reference_20261209_cc26e17.csv) is on the TRUE base pose. Do not remove this pin: without it the
 # config default ("localizer") would apply, which changes the numbers.
+# NAV-12: the pin covers EVERY run of this file, the interactive viewer included. The viewer is teleop with no localizer, so without the pin
+# it would stop with the no-fallback error (src/base_pose_source.py) instead of driving on a base nothing is tracking.
 from src import base_pose_source as _base_pose_source
 _base_pose_source.set_setting("sim_truth_stand_in")
 

@@ -22,6 +22,8 @@ from src.world_model import make_sim_world_model  # noqa: E402
 from src.task_config import DRYRUN_CFG, PICK_PLACE_CFG, TASK_CFG  # noqa: E402
 from src import trajectory_dryrun as td  # noqa: E402
 from src.move_rules import move_class  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 FAILS = []
 

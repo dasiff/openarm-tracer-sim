@@ -1,0 +1,126 @@
+"""One NORMAL pick and place with the scripted MPVI pipeline, on the robot's own localizer (navigation NAV-12).
+
+    MUJOCO_GL=egl python experiments/pipeline_pick_place_run.py --seed S --out <run folder> [--level none|realistic|harsh]
+
+This is the normal run, not the stage 6 harness: base_pose_source is NOT pinned, so the config default ("localizer") applies. The stance search
+uses the remembered start as the robot's belief (the turn has not happened yet); the episode runner builds the localizer for the staging, and the
+staging drives on its estimate. If any base-pose read had no localizer, the run would stop with the error of src/base_pose_source.py; the report
+counts the reads that the localizer answered (stand-in reads: none is possible on this path).
+
+ORACLE (this script only, for the report): the true base pose at the handoff against the chosen stance (the parking error), and the beaker's
+position against the hotplate's at the end (the place offset). Neither is read by the robot's software.
+
+Writes in the run folder: the episode files of run_episode, summary.json (outcome, handoff, parking error, place offset, localizer reads,
+the stance report's seed and chosen stance, and "fallback_warning": false, which is the NAV-12 check).
+"""
+
+import argparse
+import json
+import math
+import os
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+if not os.environ.get("DISPLAY"):
+    os.environ.setdefault("MUJOCO_GL", "egl")
+
+from src import base_pose_source, oracle, robot_specs  # noqa: E402
+from src.episode_runner import run_episode  # noqa: E402
+from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
+from src.stance_select import StanceSelectionError  # noqa: E402
+from src.task_beaker_hotplate import load_task  # noqa: E402
+from src.task_config import TASK_CFG  # noqa: E402
+
+
+def write_json(path, obj):
+    """Writes a JSON file through a temporary name, so an interrupted write leaves the old file intact."""
+    tmp = f"{path}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(obj, f, indent=1, sort_keys=True, default=str)
+    os.replace(tmp, path)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seed", type=int, required=True, help="the run's seed (stance search and localizer: lidar S+1, odometry S+2, filter S+3, stored pose S+4)")
+    ap.add_argument("--out", required=True, help="the run folder (created)")
+    ap.add_argument("--level", default=None, choices=sorted(robot_specs.ODOMETRY_SPECS["levels"]),
+                    help="the odometry error level (default: robot_specs' level, realistic)")
+    args = ap.parse_args()
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    # count the localizer's answers to the base-pose reads (the normal path must never reach the stand-in)
+    reads = {"localizer": 0, "errors": 0}
+    original_runtime = base_pose_source.localizer_runtime
+
+    def counting_runtime():
+        runtime = original_runtime()
+        if runtime is None:
+            reads["errors"] += 1
+        else:
+            reads["localizer"] += 1
+        return runtime
+
+    base_pose_source.localizer_runtime = counting_runtime
+
+    if args.level is not None:
+        robot_specs.ODOMETRY_SPECS["odometry_error_level"] = args.level      # the odometry sensor reads this default when built
+    sim = load_task(cameras=True)
+    try:
+        task = make_pipeline_task(task_cfg=TASK_CFG, run_dir=out / "search", stance_seed=args.seed)
+    except StanceSelectionError as e:
+        write_json(out / "summary.json", {"seed": args.seed, "outcome": "no_stance", "stop": str(e), "fallback_warning": False})
+        print(f"FAIL  no stance: {e}", flush=True)
+        return False
+    task["localizer_seed"] = args.seed
+
+    truth_rows = []
+
+    def extra(model, data):
+        def log_truth(obs):
+            x, y, h = oracle.base_pose(model, data)[:3]                 # ORACLE: the log only
+            truth_rows.append((float(obs["time"]), x, y, h))
+        return {"truth log": {"name": "truth log", "step": log_truth}}
+
+    summary = run_episode(task, sim.model, sim.data, out_dir=out, extra_sources=extra, stop_after_handoff_s=None)
+
+    # parking error: the true base at the handoff against the chosen stance (ORACLE)
+    chosen = (task.get("stance_selection") or {}).get("chosen")
+    gx, gy = chosen["xy"] if chosen else TASK_CFG["staging_xy"]
+    gyaw = chosen["yaw"] if chosen else TASK_CFG["staging_yaw"]
+    handoff = summary.get("handoff_time")
+    parking = None
+    if handoff is not None and truth_rows:
+        rows = sorted(truth_rows)
+        k = min(range(len(rows)), key=lambda i: abs(rows[i][0] - handoff))
+        tx, ty, th = rows[k][1], rows[k][2], rows[k][3]
+        ex, ey = tx - gx, ty - gy
+        parking = {"along_cm": round(100 * (ex * math.cos(gyaw) + ey * math.sin(gyaw)), 3),
+                   "cross_cm": round(100 * (-ex * math.sin(gyaw) + ey * math.cos(gyaw)), 3),
+                   "distance_cm": round(100 * math.hypot(ex, ey), 3),
+                   "heading_deg": round(math.degrees(math.atan2(math.sin(th - gyaw), math.cos(th - gyaw))), 3)}
+
+    # place offset: the beaker's base against the hotplate's top, at the end of the run (ORACLE)
+    d = sim.data
+    beaker = d.site("beaker_base").xpos
+    plate = d.site("hotplate_top").xpos
+    place_offset_mm = round(1000 * math.hypot(beaker[0] - plate[0], beaker[1] - plate[1]), 2)
+
+    report = {
+        "seed": args.seed, "level": args.level or robot_specs.ODOMETRY_SPECS["odometry_error_level"],
+        "outcome": summary.get("outcome"), "handoff_time_s": handoff, "parking_truth": parking,
+        "place_offset_mm": place_offset_mm,
+        "localizer_reads": reads["localizer"], "stand_in_or_error_reads": reads["errors"],
+        "fallback_warning": reads["errors"] > 0,
+        "chosen_stance": chosen,
+    }
+    write_json(out / "summary.json", report)
+    print(json.dumps({k: report[k] for k in ("seed", "outcome", "handoff_time_s", "parking_truth", "place_offset_mm", "fallback_warning")}, default=str), flush=True)
+    return summary.get("outcome") == "SUCCESS"
+
+
+if __name__ == "__main__":
+    sys.exit(0 if main() else 1)

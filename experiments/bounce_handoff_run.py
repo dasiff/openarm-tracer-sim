@@ -31,7 +31,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-ROOT = "/home/vboxuser/projects/openarm-tracer-sim"
+ROOT = str(Path(__file__).resolve().parent.parent)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, ROOT + "/experiments")
 
@@ -41,6 +41,8 @@ import src.held_mass_ramp as hmr                # noqa: E402
 import src.mpvi_modules as mpm                  # noqa: E402
 from src.task_config import PICK_PLACE_CFG      # noqa: E402
 import demo_video as dv                         # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 if len(sys.argv) > 2 and sys.argv[2] == "off":
     PICK_PLACE_CFG["trim_blend_enabled"] = False

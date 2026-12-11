@@ -39,6 +39,8 @@ from src.robot_helpers import arm_ids  # noqa: E402
 from src.task_config import PICK_PLACE_CFG, SAG_LAYER_CFG, TASK_CFG  # noqa: E402
 from experiments_loader import load, steps_per_frame, SPAWN  # noqa: E402
 from policy_stream_source import make_policy_stream_source  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 ROUTES = {k: "policy" for k in ("base", "pedestal", "arms.left", "arms.right", "gripper.left", "gripper.right")}
 TICK_HZ = 150.0

@@ -39,6 +39,8 @@ from src.run_record import load_recording  # noqa: E402
 from src.task_config import SEARCH_DISPLAY_CFG as CFG  # noqa: E402
 import search_video as sv  # noqa: E402
 import demo_video as dv  # noqa: E402
+from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 
 class Timers:

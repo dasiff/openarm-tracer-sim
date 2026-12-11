@@ -54,8 +54,9 @@ import cv2
 import glfw
 import numpy as np
 
-from src import robot_specs
+from src import base_pose_source, robot_specs
 from src.control_loop import run_loop
+from src.localizer_setup import make_localizer_runtime
 from src.keyboard_source import DRIVE_CFG, make_keyboard_source
 from src.robot_helpers import arm_ids, make_contact_monitor
 from src.task_config import FULLCHECK_CFG
@@ -66,6 +67,27 @@ TICK_HZ = 150           # the command tick: physics_hz / TICK_HZ = 5 physics ste
 
 def run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, handoff_frame=None, held=None, loop_cfg=None, record_dir=None,
                 extra_sources=None, face=None, stop_after_handoff_s=None):
+    """Runs one episode of a task and returns its summary (see _run_episode for the arguments).
+
+    NAV-12: with NAV_CFG base_pose_source "localizer", an automatic episode whose task has a policy (the staging runs the localizer) gets its
+    localizer built here, from task["localizer_seed"] (None: the default seed), and registered for this episode only. A run with no localizer
+    registered that reads the base pose fails with a clear error (src/base_pose_source.py); it is never silently given the stand-in.
+    """
+    built = False
+    previous = base_pose_source.registered()
+    if base_pose_source.setting() == base_pose_source.LOCALIZER and previous is None and mode == "auto" and "make_policy" in task:
+        base_pose_source.register(make_localizer_runtime(model, data, seed=task.get("localizer_seed")))
+        built = True
+    try:
+        return _run_episode(task, model, data, mode, viewer, out_dir, handoff_frame, held, loop_cfg, record_dir, extra_sources, face,
+                            stop_after_handoff_s)
+    finally:
+        if built:
+            base_pose_source.register(previous)
+
+
+def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, handoff_frame=None, held=None, loop_cfg=None, record_dir=None,
+                 extra_sources=None, face=None, stop_after_handoff_s=None):
     """Runs one episode of a task and returns its summary.
 
     Resets the scene, builds the sources (the policy in "auto" mode, the keyboard source, and any extra sources), runs the control loop

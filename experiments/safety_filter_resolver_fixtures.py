@@ -75,3 +75,17 @@ def left_hand_at_y(res, y):
     the right arm at its zombie pose."""
     p, r = res.kin.hand_pose(state_of(HOME), "left")
     return ik(res, HOME, "left", np.array([p[0], y, p[2]]), r)
+
+
+def left_hand_at_y_shoulder_still(res, y, q_from, iters=80):
+    """Left arm joint angles that put the left hand at lateral position y (m), other coordinates and orientation as at the zombie pose,
+    reached from q_from with left joint 1 held at q_from's value (joint 1 is reset after every Jacobian step); the right arm as in q_from.
+    Joint 1 turns the shoulder's link1 shapes, and either way it turns it closes one of them on the neck (left_link1_2 on the camera box,
+    left_link1_3 on the bracket plate), so a case that must not involve the neck moves the hand without it (David 2026-12-11, neck always on)."""
+    p, r = res.kin.hand_pose(state_of(HOME), "left")
+    q = np.array(q_from, float)
+    j1 = q[0, 0]
+    for _ in range(iters):
+        q[0] = res.kin.jacobian_step(state_of(q), "left", np.array([p[0], y, p[2]]), r)
+        q[0, 0] = j1
+    return q

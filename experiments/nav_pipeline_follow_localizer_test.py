@@ -25,6 +25,21 @@ from src.task_config import NAV_CFG  # noqa: E402
 
 base_pose_source.clear()   # undo the import's pin: this test runs with the localizer (NAV-16 N8)
 
+_run_episode = T.run_episode
+
+
+def _episode_then_pin(*a, **k):
+    """Runs the episode on the localizer (run_episode builds and registers it, and removes it at the end). The checks that follow in
+    mpvi_pipeline_test read the world model after the episode, where no localizer is registered any more; they are sim-truth checks by their own
+    label, so the stand-in is pinned for them (the episode itself is not affected)."""
+    try:
+        return _run_episode(*a, **k)
+    finally:
+        base_pose_source.set_setting(base_pose_source.SIM_TRUTH)
+
+
+T.run_episode = _episode_then_pin
+
 ARRIVAL_LINE_MM = 20.0     # the reported line (NAV-16, PROVISIONAL): 2 cm and 1 degree
 ARRIVAL_LINE_DEG = 1.0
 

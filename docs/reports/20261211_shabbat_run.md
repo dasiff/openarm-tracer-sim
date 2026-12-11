@@ -21,7 +21,7 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 ## Jobs
 | job | branch / worktree | state | commits | report |
 |---|---|---|---|---|
-| 1 suite on speedup | suite-speedup, ../openarm-tracer-sim-speedup | RUNNING since 15:41 UTC: tmux shabbat_job1, `bash experiments/run_tests_lanes.sh ovn_main3b3bf20 shabbat_lanes ovn_main3b3bf20_rerun6`; driver data/logs/shabbat_lanes_driver.out; summary data/logs/suite_shabbat_lanes_summary.txt (in the worktree) | merge 3b1fdf3 (main d6be8bb into suite-speedup; conflicts run_tests.sh + mpvi_decisions, both kept) | |
+| 1 suite on speedup | suite-speedup, ../openarm-tracer-sim-speedup | STOPPED 17:47 UTC after the alone-phase test 7 of 12 (stance_select_pipeline_test hung, unkillable; see Incidents). Done so far: arm_collision 0, landing_cue, command_bridge, cc_loop, full_check 0, nav_pipeline_follow 1 (known). Not run: stance_select_moved, mpvi_pipeline, safety_filter spec/sequential_push/neck_margin, both lanes. Rerun the rest after a VM reboot. Summary data/logs/suite_shabbat_lanes_summary.txt (worktree) | merge 3b1fdf3 | |
 | 2 nav no-peeking 2a-2d | nav-nopeeking, ../openarm-tracer-sim-nav-nopeeking | 2a coded (guard PASS); manual byte check PENDING (after suite). 2b coded c6cd3de (simulated_drive_velocity). 2c script 931e3e2. Runs queued: nav worktree data/logs/shabbat_job2_queue.sh (manual main vs nav byte check, pipeline seeds 1-3 nav then main, 2c start-independence, nav_pipeline_follow_test) -> start in tmux shabbat_job2 when the suite is done. Decisions N1-N8 recorded (NAV-13, plan report sec 6) | a88d94a (guard stand-in scan), 29c60a7 (plan + NAV-13), 3deba82 (WIP comments + ORACLE report keys) | plan report on branch |
 | 3 commit rule | commit-rule-measure, ../openarm-tracer-sim-commit-rule | Haiku writing experiments/commit_rule_measure.py (brief + facts copied to data/logs/shabbat/job3_*.md). Stages geometry/measure/planner/timing/report; geometry and timing need MuJoCo (queue after Job 2 runs) | | |
 | 4 30 layouts | (report on shabbat-reports) | QUEUED 30_job4.sh | frozen code 9ac34ab | |
@@ -38,10 +38,12 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 
 ## Incidents
 - 17:45 UTC: Job 1 stance_select_pipeline_test HUNG in step '3. the replay' (log silent since 16:25, 87 min CPU, R state; normal total ~750 s). gdb attach blocked (ptrace). Killed PID 275301 so the suite continues. TODO: rerun alone on suite-speedup and on main to see if it reproduces (cap 6 GB).
+- 17:47 UTC: the hung process ignores SIGKILL and cgroup.kill (signal pending, state R, no CPU progress, schedstat frozen; no sudo). It keeps 2.2 GB, so MemAvailable is ~5.4 GB and no 6 GB-cap job can be admitted (needs 6.5). Actions: Job 1 runner stopped (wrapper killed, summary line added), LANES_EXIT written so the queue starts. Job 2 queue split: 10_job2a.sh (manual byte check, 4 GB) runs now; 60_job2b.sh (pipeline seeds, 2c, follow rerun, 6 GB) runs last with SIM_MAX_WAIT_S=900, so it is rejected instead of blocking.
 - ~17:00-17:40 UTC: usage limit hit; Job 3 Haiku coder and Job 7A trace agent stopped; resumed after reset. Heartbeat cron added (every 20 min) so the run resumes by itself.
 
 ## Needs a decision
 (Job 8 items: see its report: item 9 resolver-callable spec, item 14 filter test d, item 13 shapes tool.)
+2. VM REBOOT: process 275301 (stance_select_pipeline_test) is stuck in the kernel and holds 2.2 GB; only a reboot frees it. Until then the 6 GB jobs cannot run (rest of Job 1, Job 2 pipeline seeds/2c/follow rerun). The run manager has no sudo and will not reboot on its own.
 1. sequential_push frozen cases hand_vs_box_link7 / hand_link7_vs_box_converges with the neck: behavior changed (see A), not re-frozen.
 
 ## Next

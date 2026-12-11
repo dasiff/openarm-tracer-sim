@@ -33,7 +33,7 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 | 10 score vs exact | | not started | | |
 | 11 nav no-peeking 3-5 | nav-nopeeking | not started | | |
 | 12 diagnoses | | not started | | |
-| 13 perception stand-in | perception-standin, ../openarm-tracer-sim-perception (from main 9194fd2) | STARTED 17:58: design already in design_plan section 18 (M472-M485, Dec 8 numbers PROVISIONAL); Haiku mapping wiring points and build plan (no edits yet) | | |
+| 13 perception stand-in | perception-standin, ../openarm-tracer-sim-perception (from main 9194fd2) | STARTED 17:58: design already in design_plan section 18 (M472-M485, Dec 8 numbers PROVISIONAL); plan done (wiring at make_sim_world_model, src/world_model.py:492; segmentation as in stance_checks OcclusionMeter). Provisional choices (Needs a decision 3): stance search keeps truth (Job 9 scope); hotplate stays from the map; beaker geometry from catalog, tilt upright, supported_by = locator surface; camera base pose via base_pose_source; ref_box_px 60 + linear miss curve (M549); neck holds working pose (unseen beaker = reported result). Step 1 (config PERCEPTION_CFG, src/perception/ detector/locator/fusion, 3 pure unit tests) with Haiku | | |
 | 14 docs sweep | docs-update | not started | | |
 
 ## Incidents
@@ -45,6 +45,7 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 ## Needs a decision
 (Job 8 items: see its report: item 9 resolver-callable spec, item 14 filter test d, item 13 shapes tool.)
 2. (withdrawn ~17:55 UTC: the stuck process exited on its own; no reboot needed)
+3. Job 13 perception stand-in: (A) should the stance search use the perceived world (src/stance_select.py:94,445,454; full_check.py:349; stance_checks.py:336)? (B) which entry fields become perceived (supported_by, location, tilt, catalog geometry, hotplate position)? (C) camera base pose from the localizer OK? (D) reference object size and miss-curve shape (M549 PROVISIONAL). (E) neck look-around (18.6). Interim choices listed in the Jobs row.
 1. sequential_push frozen cases hand_vs_box_link7 / hand_link7_vs_box_converges with the neck: behavior changed (see A), not re-frozen.
 
 ## Next

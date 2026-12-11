@@ -33,7 +33,7 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 | 10 score vs exact | | not started | | |
 | 11 nav no-peeking 3-5 | nav-nopeeking | not started | | |
 | 12 diagnoses | | not started | | |
-| 13 perception stand-in | perception-standin | not started | | |
+| 13 perception stand-in | perception-standin, ../openarm-tracer-sim-perception (from main 9194fd2) | STARTED 17:58: design already in design_plan section 18 (M472-M485, Dec 8 numbers PROVISIONAL); Haiku mapping wiring points and build plan (no edits yet) | | |
 | 14 docs sweep | docs-update | not started | | |
 
 ## Incidents

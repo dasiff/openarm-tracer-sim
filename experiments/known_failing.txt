@@ -1,0 +1,4 @@
+# Tests that are known to fail, with the reason. experiments/run_tests.sh reports each one as "KNOWN FAILING" in the summary (it does not hide the failure),
+# and says "KNOWN now PASSES" when a listed test passes, so the entry can be removed.
+# Format: test name (the name run_tests.sh uses) | reason
+reach_map_restamp | data/reach_map deliberately kept (built by older code) for the existing stance search; replaced when the new stance optimizer is wired in (reach_map_ext is current). Decision M539 (David, 2026-12-11).

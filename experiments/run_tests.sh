@@ -44,4 +44,11 @@ run safety_filter_resolver_test python experiments/safety_filter_resolver_test.p
 run safety_filter_spec_test python experiments/safety_filter_spec_test.py
 run safety_filter_kong_style_test python experiments/safety_filter_kong_style_test.py
 run safety_filter_sequential_push_test python experiments/safety_filter_sequential_push_test.py
+# known failing tests (experiments/known_failing.txt): reported on their own lines, the failure is not hidden
+while IFS='|' read -r kname kreason; do
+  kname=$(echo "$kname" | xargs); [ -z "$kname" ] && continue; case "$kname" in \#*) continue;; esac
+  kcode=$(grep "^=== $kname exit " "$SUM" | tail -1 | sed 's/.*exit \([0-9]*\).*/\1/')
+  if [ "$kcode" = 0 ]; then echo "=== KNOWN now PASSES: $kname (remove it from experiments/known_failing.txt)" >> "$SUM"
+  else echo "=== KNOWN FAILING: $kname (exit ${kcode:-none}) —$kreason" >> "$SUM"; fi
+done < experiments/known_failing.txt
 echo ALL_DONE >> "$SUM"

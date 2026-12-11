@@ -28,7 +28,7 @@ from src.safety_filter.geometry import closest_points_segments  # noqa: E402
 SHAPES = ROOT / "data" / "safety_filter" / "robot_shapes.json"
 POSES_PER_ARM = 200
 MULTI_PARTS = ("palm", "link1", "link2", "link3", "link4", "link5", "link6", "link7")  # parts that may have several capsules (checked as a union)
-TOL = 1e-12  # m: a shape must contain its geometry (stick-out <= 0); 1e-12 m is floating-point noise, not a gap
+TOL = 1e-6  # m: a shape must contain its geometry (stick-out <= TOL); 1 micrometre (David, 2026-12-11, M537). Was 1e-12 m: the camera box (eagle_cam_body_box) sticks out 1.015e-8 m, which floating-point noise (about 1e-16 m) cannot explain; the other shapes are within 1e-16 m
 
 
 def geom_world_verts(m, d, g):

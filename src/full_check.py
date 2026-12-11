@@ -346,7 +346,7 @@ class FullCheck:
         from src.robot_sensors import joint_angles
         mujoco.mj_forward(self.model, self.scene_data)
         if self._world_cache is None:
-            self._world_cache = WorldModel([SimGroundTruthSource(self.model, self.scene_data, self.task_cfg)])
+            self._world_cache = WorldModel([SimGroundTruthSource(self.model, self.scene_data, self.task_cfg)])   # stance-time check: keeps simulator truth under the perception switch (Job 13 step 2)
         self._world_cache.refresh(self.scene_data.time)
         addrs = [int(a) for a in robot_joint_addresses(self.model)]
         q = dict(zip(addrs, (float(v) for v in joint_angles(self.scene_data, addrs))))      # through the sensors door (robot_sensors)

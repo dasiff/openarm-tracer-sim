@@ -333,7 +333,7 @@ class StanceChecks:
         from src.scratch_state import occlusion_inputs
         from src.world_model import SimGroundTruthSource, WorldModel
         if self.ray_world is None:
-            self.ray_world = WorldModel([SimGroundTruthSource(self.model, self.d, self.task_cfg)])
+            self.ray_world = WorldModel([SimGroundTruthSource(self.model, self.d, self.task_cfg)])   # stance-time check: keeps simulator truth under the perception switch (Job 13 step 2)
         self.ray_world.refresh(self.d.time)
         inp = occlusion_inputs(self.model, self.d, self.ray_world)
         infl = OCCLUSION_RAY_CFG["inflate_mm"] / 1000.0

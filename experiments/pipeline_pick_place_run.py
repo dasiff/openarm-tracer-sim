@@ -1,6 +1,9 @@
 """One NORMAL pick and place with the scripted MPVI pipeline, on the robot's own localizer (navigation NAV-12).
 
-    MUJOCO_GL=egl python experiments/pipeline_pick_place_run.py --seed S --out <run folder> [--level none|realistic|harsh]
+    MUJOCO_GL=egl python experiments/pipeline_pick_place_run.py --seed S --out <run folder> [--level none|realistic|harsh] [--perception]
+
+--perception (Job 13 step 2, design plan section 18): the beaker comes from the perception STAND-IN chain instead of the simulator's truth, and
+perception_log.csv is written in the run folder. Without the flag nothing changes.
 
 This is the normal run, not the stage 6 harness: base_pose_source is NOT pinned, so the config default ("localizer") applies. The stance search
 uses the remembered start as the robot's belief (the turn has not happened yet); the episode runner builds the localizer for the staging, and the
@@ -26,8 +29,9 @@ sys.path.insert(0, str(PROJECT_ROOT))
 if not os.environ.get("DISPLAY"):
     os.environ.setdefault("MUJOCO_GL", "egl")
 
-from src import base_pose_source, oracle, robot_specs  # noqa: E402
+from src import base_pose_source, oracle, perception_source, robot_specs  # noqa: E402
 from src.episode_runner import run_episode  # noqa: E402
+from src.perception.log import make_perception_log  # noqa: E402
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.stance_select import StanceSelectionError  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
@@ -48,9 +52,14 @@ def main():
     ap.add_argument("--out", required=True, help="the run folder (created)")
     ap.add_argument("--level", default=None, choices=sorted(robot_specs.ODOMETRY_SPECS["levels"]),
                     help="the odometry error level (default: robot_specs' level, realistic)")
+    ap.add_argument("--perception", action="store_true",
+                    help="the beaker comes from the PERCEPTION STAND-IN chain (PERCEPTION_CFG source 'perception', design plan section 18) instead of the "
+                         "simulator's truth; writes perception_log.csv in the run folder (the truth column there is ORACLE, for the chart only)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    if args.perception:
+        perception_source.set_setting(perception_source.PERCEPTION)                 # the switch: every world model built from now on takes the beaker from the stand-in (no flag: not touched)
 
     # count the localizer's answers to the base-pose reads (the normal path must never reach the stand-in)
     reads = {"localizer": 0, "errors": 0}
@@ -83,7 +92,10 @@ def main():
         def log_truth(obs):
             x, y, h = oracle.base_pose(model, data)[:3]                 # ORACLE: the log only
             truth_rows.append((float(obs["time"]), x, y, h))
-        return {"truth log": {"name": "truth log", "step": log_truth}}
+        sources = {"truth log": {"name": "truth log", "step": log_truth}}
+        if args.perception:                                             # the chart's log of the stand-in (its truth column is ORACLE)
+            sources["perception log"] = make_perception_log(model, data, out / "perception_log.csv")
+        return sources
 
     summary = run_episode(task, sim.model, sim.data, out_dir=out, extra_sources=extra, stop_after_handoff_s=None)
 
@@ -117,6 +129,8 @@ def main():
         "fallback_warning": reads["errors"] > 0,
         "chosen_stance": chosen,
     }
+    if args.perception:                                                 # only with the flag, so a run without it writes the same summary as before
+        report["object_source"] = perception_source.setting()
     write_json(out / "summary.json", report)
     print(json.dumps({k: report[k] for k in ("seed", "outcome", "handoff_time_s", "parking_truth", "place_offset_mm", "fallback_warning")}, default=str), flush=True)
     return summary.get("outcome") == "SUCCESS"

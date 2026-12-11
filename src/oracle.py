@@ -174,6 +174,12 @@ def base_pose(model, data):
     return float(data.xpos[body][0]), float(data.xpos[body][1]), float(np.arctan2(rot[1, 0], rot[0, 0]))
 
 
+def beaker_position(model, data):
+    """ORACLE (the perception log's chart and the tests of the stand-in only; design plan section 18.5): the true beaker base position, world (m).
+    Read from the beaker_base site; never a robot decision."""
+    return np.array(data.site("beaker_base").xpos, dtype=float)
+
+
 def loose_furniture_geom_mask(model):
     """ORACLE (logs and tests only, navigation stage 4): True for each geom that belongs to loose furniture (the bodies the localization map leaves
     out: free-jointed, not the robot, not a task object). Used to count the beams that hit loose furniture (a beam the map cannot explain)."""

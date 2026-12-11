@@ -47,6 +47,8 @@ run safety_filter_neck_margin_test python experiments/safety_filter_neck_margin_
 run perception_detector_test python experiments/perception_detector_test.py
 run perception_locator_test python experiments/perception_locator_test.py
 run perception_fusion_test python experiments/perception_fusion_test.py
+run perception_switch_test python experiments/perception_switch_test.py
+run perception_no_peek_test python experiments/perception_no_peek_test.py
 # known failing tests (experiments/known_failing.txt): reported on their own lines, the failure is not hidden
 while IFS='|' read -r kname kreason; do
   kname=$(echo "$kname" | xargs); [ -z "$kname" ] && continue; case "$kname" in \#*) continue;; esac

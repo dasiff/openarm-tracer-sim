@@ -27,7 +27,7 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 | 4 30 layouts | (report on shabbat-reports) | QUEUED 30_job4.sh | frozen code 9ac34ab | |
 | 5 stance optimizer round | | not started | | |
 | 6 lens 100 vs 110 | - | SKIPPED: result exists: ~/runs/camera_study/neck/occlusion/FINDINGS.md (+ summary.json, figures/): 620 stances, 71 layouts, arm hides 93.6 % (100 deg) / 92.8 % (110 deg) of hidden pixels; occlusion fails 97 both; view fails 2 vs 0; beaker px mean 54.1 vs 44.9 (640 px). Caveat: view-consistency mismatch open. The separate option charts (options_neck.py, no arms) were stopped by David Dec 9, not rerun. | | |
-| 7 nav follow-up A, C | (to do) | spec found: data/logs/shabbat/job7_spec.md (A read-only arm base-pose trace; C localizer particle-filter uncertainty honesty, kinematic, 20 seeds x conditions, no filter change) | | |
+| 7 nav follow-up A, C | nav-followup-ac, ../openarm-tracer-sim-nav-followup | A DONE 587f1ad (docs/reports/*_arm_base_pose_trace.md: no arm path reads the true pose; view_points_world legacy unused). C: Haiku writing experiments/localizer_uncertainty_honesty_check.py; then queue | spec found: data/logs/shabbat/job7_spec.md (A read-only arm base-pose trace; C localizer particle-filter uncertainty honesty, kinematic, 20 seeds x conditions, no filter change) | | |
 | 8 status sweep | shabbat-reports, ../openarm-tracer-sim-reports | DONE | c39bba8 | docs/reports/20261211_1548_status_sweep.md (on shabbat-reports) |
 | 9 stance no-peeking plan | shabbat-reports | DONE (22 rows S1-S14, U1-U8; 8 questions) | 1f501d3 | docs/reports/*_stance_nopeeking_plan.md (shabbat-reports) |
 | 10 score vs exact | | not started | | |

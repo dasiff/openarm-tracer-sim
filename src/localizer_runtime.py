@@ -32,6 +32,24 @@ LOC = robot_specs.LOCALIZER_SPECS
 WAITING, START, TRACKING, STOPPING, RELOCATING, FAILED = "waiting", "start", "tracking", "stopping", "relocating", "failed"
 
 
+def confidence_belt(pos_sd_m, heading_sd_rad, specs=None):
+    """The confidence belt at the handover (N7, David 2026-12-11; row NAV-15): the drive starts only if the estimate's position spread (m) and heading
+    spread (rad) are both at or inside the belt limits (LOCALIZER_SPECS drive_confident_pos_sd_m and drive_confident_heading_sd_rad). A NaN spread fails.
+
+    Args:
+        pos_sd_m (float): The position spread of the estimate (the larger axis of the x-y spread), metres.
+        heading_sd_rad (float): The heading spread of the estimate, radians.
+        specs (dict or None): LOCALIZER_SPECS. Defaults to the config.
+
+    Returns:
+        dict: "ok" (bool), "pos_sd_m", "heading_sd_rad" (as given) and the two limits.
+    """
+    s = LOC if specs is None else specs
+    lim_pos, lim_head = float(s["drive_confident_pos_sd_m"]), float(s["drive_confident_heading_sd_rad"])
+    ok = bool(pos_sd_m <= lim_pos and heading_sd_rad <= lim_head)
+    return {"ok": ok, "pos_sd_m": float(pos_sd_m), "heading_sd_rad": float(heading_sd_rad), "limit_pos_sd_m": lim_pos, "limit_heading_sd_rad": lim_head}
+
+
 class LocalizerRuntime:
     """One robot's localization for one episode (see the module docstring). Create it before the episode; the staging source calls begin() at its
     START phase and step(t) every control tick; the world model reads base_pose() and the base motion is command()."""
@@ -173,6 +191,11 @@ class LocalizerRuntime:
     def at_rest(self):
         """True when the base has been stopped for base_stop_dwell_s (the reported speeds are below the stop limits)."""
         return (not self.so.loc.is_moving) and self.so.loc.still_s >= float(LOC["base_stop_dwell_s"])
+
+    def handover_belt(self):
+        """The confidence belt the drive needs (N7, David 2026-12-11; row NAV-15), for the filter's current spreads (confidence_belt)."""
+        pos_sd, head_sd = self._spreads
+        return confidence_belt(pos_sd, head_sd)
 
     def pose_known(self):
         """True when the pose is the procedure's own estimate (not held): tracking, or the remembered start before any fallback. The staging's

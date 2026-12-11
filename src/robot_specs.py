@@ -296,6 +296,10 @@ LOCALIZER_SPECS = {
     "base_stop_linear_m_s": 0.002,        # m/s: the base counts as STOPPED when its reported forward speed is below this. PROPOSAL (NAV-9): the config has no measured base stop speed; the hand stall speed (0.002 m/s, M358) is the nearest value. David to confirm.
     "base_stop_angular_rad_s": 0.002,     # rad/s: ... and its reported turn rate is below this. PROPOSAL (NAV-9), as base_stop_linear_m_s.
     "base_stop_dwell_s": 0.5,             # s: the base must be stopped this long before the stop update (one filter update, on the next scan, after the robot was moving). David (2026-12-09) gave 0.5 s. [row NAV-9]
+    # The confidence belt at the handover (N7, David 2026-12-11; row NAV-15). The drive starts only after the handover at rest, and only if the filter's spreads
+    # are inside these limits; outside them the base does not drive and the staging stops and reports "not confident at handover".
+    "drive_confident_pos_sd_m": 0.03,     # m: the belt's limit on the position spread (the larger axis of the x-y spread) at the handover. PROVISIONAL, unmeasured. 95 % within 5 cm (the confident state) implies a spread of about 2 cm; 3 cm gives room. [row NAV-15]
+    "drive_confident_heading_sd_rad": 0.02,  # rad (about 1.1 degrees): the belt's limit on the heading spread at the handover. PROVISIONAL, unmeasured. 95 % within 2 degrees (the confident state) implies a spread of about 1 degree. [row NAV-15]
 }
 
 # The localization map (navigation stage 2; src/localization_map.py; design plan 13.1, two-maps rule). One horizontal slice of the fixed scene at the
@@ -353,6 +357,10 @@ SELF_ORIENTATION_SPECS = {
     "creep_step_m": 0.10,                 # m: the creep checks the next 0.10 m of forward travel (the footprint grown by creep_clearance_m, swept forward). [row NAV-8]
     "creep_clearance_m": 0.10,            # m: the margin around the footprint for the creep check (sideways and at the front). [row NAV-8]
     "creep_max_m": 1.0,                   # m: the most the robot creeps forward to find a clear circle; beyond it, stop "no clear space to turn". [row NAV-8]
+    # N7 (David, 2026-12-11; row NAV-15): no forward driving before the estimate is confident. False (the build): the creep to clear space is not made (the start
+    # stops with "start not clear: N7 forbids the creep") and the retry drive after a failed full turn is not made (the start stops with "full turn failed: N7
+    # forbids the retry drive"). True restores the old behaviour (the creep and the retry drive) for David's comparison.
+    "allow_forward_before_confident": False,
 }
 
 # All camera poses are PLACEHOLDERS until mounting info arrives.

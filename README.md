@@ -201,6 +201,10 @@ stage). The head has no mass and no collision, is in geom group 5, which every p
 window viewer and the composite picture of the notebook videos. The replay fingerprint (`model_hash`) ignores it, so recordings verify the same with the face on, off or plain.
 The camera tiles of the viewer are in the order eagle, left wrist, right wrist (the left hand's view on the left).
 
+### Navigation without the true pose (localizer mode)
+
+`NAV_CFG["base_pose_source"]` picks the base pose the staging uses: `"localizer"` (the default: the robot's own estimate; the robot starts by turning in place and hands its estimate over when confident) or `"sim_truth_stand_in"` (the pinned runs, set by a script that says so; no localizer, so the START, RELOCATE and self-orientation phases never run). With `NAV_CFG["follow"]` True in localizer mode the route follower drives on the estimate (decision NAV-15). There is no forward move before confidence: `SELF_ORIENTATION_SPECS["allow_forward_before_confident"]` is False in the build, so a start that needs the creep to clear space or the retry drive stops with "start not clear: N7 forbids the creep" or "full turn failed: N7 forbids the retry drive". Set it to True only to compare with the old behaviour. The drive starts only at rest inside the confidence belt (`LOCALIZER_SPECS` `drive_confident_pos_sd_m` and `drive_confident_heading_sd_rad`, provisional); outside it the stage stops with "not confident at handover". No command starts a localizer run with follow on yet: `experiments/localizer_remembered_staging.py` refuses follow on.
+
 ## Record live, render offline
 
 `combined_controller.py --record-run DIR` (or `beaker_hotplate_episode.py --record`) records what the physics received on every

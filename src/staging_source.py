@@ -54,7 +54,11 @@ turns in place from the remembered start (the stored parked pose) until the proc
 is at rest for the dwell time, and DRIVE starts from the estimate. If the robot is lost again while DRIVE or CREEP_IN, the phase becomes RELOCATE:
 the base stops, the full self-orientation runs from the new pose, and the interrupted phase resumes with its controller reset from the new pose
 (the relocation time does not count against that phase's timeout). The clearance watch is not run during RELOCATE (the pose is not known then).
-The navigation follower (NAV_CFG follow) is not built in localizer mode yet.
+The navigation follower (NAV_CFG follow) runs in localizer mode too (N7, NAV-15): its route is planned from the estimate, and it is reset at the START
+handover and after each relocation. N7 (NAV-15): no forward move before confidence. START and RELOCATE turn in place only (the self-orientation's creep
+and retry drive are off, see robot_specs SELF_ORIENTATION_SPECS allow_forward_before_confident). Before the drive (or the creep) resumes, the base is at
+rest and the estimate's spreads are inside the confidence belt (LOCALIZER_SPECS drive_confident_pos_sd_m / drive_confident_heading_sd_rad); outside it the
+stage stops with "not confident at handover" and the base does not drive.
 """
 
 import math
@@ -472,8 +476,6 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
                                  cfg["drive_max_reapproach"])
     creep_ctl = _creep_controller(cfg, goal, frac * pos_tol, frac * yaw_tol, pos_tol, yaw_tol, cfg["creep_in_max_pos"], cfg["correction_arms_max_yaw"])
     loc_rt = base_pose_source.localizer_runtime()   # navigation stage 6 (NAV-10): the robot's own localizer when base_pose_source is "localizer"; None for the stand-in
-    if loc_rt is not None and nav_cfg["follow"]:
-        raise ValueError("base_pose_source 'localizer' is not built with NAV_CFG follow on yet (navigation stage 6)")
     FIRST_DRIVE = "DRIVE" if loc_rt is None else "START"   # the phase after PEDESTAL
     drive_ctl["started"] = False
     nav = {"ctl": None, "build_s": 0.0}
@@ -815,16 +817,48 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             return (float(value), 0.0)
         return (0.0, 0.0)
 
+    def reset_drive(obs):
+        """Resets the DRIVE controller from the pose the robot now estimates (N7, NAV-15): with NAV_CFG follow the route follower plans its route again from
+        here; otherwise the go-to-pose controller restarts. Called at the START handover and after a relocation (the first call of drive() does the same
+        in the sim-truth runs, where START never runs)."""
+        if nav_cfg["follow"]:
+            if nav["ctl"] is None:
+                nav_build()
+            nav["ctl"]["reset"](*obs["base_pose"])
+        else:
+            drive_ctl["reset"](*obs["base_pose"])
+        drive_ctl["started"] = True
+
+    def belt_ok(t, where):
+        """N7 (NAV-15): at the handover, at rest, the estimate's spreads must be inside the confidence belt before any forward move. Stores the belt in
+        state["handover_belt"]. Outside it the stage fails with a reported reason ("not confident at handover") and the base does not drive.
+
+        Args:
+            t (float): The simulation time in seconds.
+            where (str): "START" or "RELOCATE", for the message.
+
+        Returns:
+            bool: True when the belt holds.
+        """
+        belt = loc_rt.handover_belt()
+        state["handover_belt"] = belt
+        if belt["ok"]:
+            return True
+        fail(t, f"{where}: not confident at handover (position spread {100 * belt['pos_sd_m']:.1f} cm, limit {100 * belt['limit_pos_sd_m']:.1f} cm; "
+                f"heading spread {math.degrees(belt['heading_sd_rad']):.2f} deg, limit {math.degrees(belt['limit_heading_sd_rad']):.2f} deg): the base does not drive")
+        return False
+
     def start_turn(obs, t, dt):
         """Runs the START phase: the robot's own procedure from the remembered start (the arms are at home). The base turns as the procedure asks until
-        it hands over; then it stops, and once it is at rest DRIVE starts from the estimate."""
+        it hands over; then it stops, and once it is at rest and inside the confidence belt, DRIVE starts from the estimate (its route planned from it)."""
         loc_rt.begin()
         if loc_rt.phase == FAILED:
             fail(t, f"START: the self-orientation stopped: {loc_rt.fail_reason}")
             return [stop_cmd()]
         if loc_rt.phase == TRACKING:
-            if loc_rt.at_rest():
-                enter("DRIVE", t)                                      # the estimate is handed over and the base is at rest: drive on it (was FIRST_DRIVE, which re-entered START every tick)
+            if loc_rt.at_rest() and belt_ok(t, "START"):
+                reset_drive(obs)
+                enter("DRIVE", t)                                      # the estimate is handed over, the base is at rest and inside the belt: drive on it (was FIRST_DRIVE, which re-entered START every tick)
             return [stop_cmd()]
         return [{"mode": "base", "twist": twist_of(loc_rt.command())}]
 
@@ -839,13 +873,14 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             fail(t, f"RELOCATE timed out after {cfg['relocate_timeout']:.0f} s")
             return [stop_cmd()]
         if loc_rt.phase == TRACKING:
+            if not (loc_rt.at_rest() and belt_ok(t, "RELOCATE")):
+                return [stop_cmd()]                                     # N7 (NAV-15): the interrupted phase resumes only at rest and inside the belt
             resume_to = P["resume"]
             P["paused"] += t - P["reloc_t0"]
             P["still_since"] = None
             state["phase"] = resume_to
             if resume_to == "DRIVE":
-                drive_ctl["reset"](*obs["base_pose"])
-                drive_ctl["started"] = True
+                reset_drive(obs)                                        # the route is planned again from the new estimate (N7, NAV-15)
             else:
                 creep_ctl["S"].update(stage="CHECK", ok_since=None, fail=None, twist=(0.0, 0.0))
             return [stop_cmd()]
@@ -1081,7 +1116,8 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             "max_base_lean_deg_by_phase": dict(lean_max),
             "home_pose_rad": state["home_q"],
             "localizer": (None if loc_rt is None else {"seed": loc_rt.seed, "procedures": loc_rt.procedures, "relocations": loc_rt.relocations,
-                                                       "events": loc_rt.events, "fail_reason": loc_rt.fail_reason}),
+                                                       "events": loc_rt.events, "fail_reason": loc_rt.fail_reason,
+                                                       "handover_belt": state.get("handover_belt")}),   # N7 (NAV-15): the last belt check (None: no handover at rest yet)
             **({"nav": state["nav"]} if "nav" in state else {})}      # only with NAV_CFG["follow"]: the routes, replans, cross-track error and planning time of the DRIVE
 
     # ------------------------------------------------------------------ restoring what the operator moved

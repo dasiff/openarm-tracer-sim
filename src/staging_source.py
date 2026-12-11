@@ -479,16 +479,17 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
     nav = {"ctl": None, "build_s": 0.0}
 
     def nav_build():
-        """Builds the navigation grid from the model (the robot's footprint at the drive pedestal height with the arms at home, the static geoms as obstacles) and the route follower. Imports lazily."""
+        """Builds the navigation grid (the robot's footprint at the drive pedestal height with the arms at home; the obstacles are the lab map's fixtures and the world model's furniture, NAV-14) and the route follower. Imports lazily."""
         import time
-        from src.nav_footprint import obstacles_from_model, robot_footprint
+        from src.fixture_map import fixtures
+        from src.nav_footprint import planner_obstacles, robot_footprint
         from src.nav_follower import route_controller
         from src.nav_grid import NavGrid
         from src.nav_smooth import FineRaster, plan_route
         t0 = time.time()
-        sn = scene_now()
+        sn = scene_now()                                            # also refreshes the world model (the loose furniture entries are current)
         fp = robot_footprint(model, sn, task_cfg["pedestal_q"])
-        obstacles = obstacles_from_model(model, sn)
+        obstacles = planner_obstacles(fixtures(), world, nav_cfg)   # NAV-14 (N2): was obstacles_from_model(model, sn), the scene's static geoms
         xs = np.concatenate([np.asarray(o["outline"])[:, 0] for o in obstacles])
         ys = np.concatenate([np.asarray(o["outline"])[:, 1] for o in obstacles])
         bounds = (math.floor(xs.min()) - 0.5, math.ceil(xs.max()) + 0.5, math.floor(ys.min()) - 0.5, math.ceil(ys.max()) + 0.5)

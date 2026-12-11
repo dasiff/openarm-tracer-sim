@@ -2,6 +2,9 @@
 
 Started 23:01 EST (04:01 UTC). Hard stop 07:00 EST (12:00 UTC).
 
+## HOW TO WORK
+- No package installs or downloads tonight (they are denied). If a speedup needs a new package, list it under Needs a decision with the time it would save.
+
 ## Step 0 (done 04:05 UTC)
 - Nothing running: no tmux, no MuJoCo/python test processes. One other Claude Code process (VS Code tab, resumed) is open with no child jobs.
 - systemd user timer openarm-suite-parallel: disabled and stopped (`systemctl --user disable --now`); script and unit files left in place.

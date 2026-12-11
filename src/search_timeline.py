@@ -154,7 +154,9 @@ class SearchRun:
 
     def body_rejects_at(self, clock_s):
         """How many candidates the body check had rejected by this real time (a count of logged body-check rejects with their end time not after it)."""
-        return sum(1 for x in self.cands.values() if not x["checks"]["body_check"]["passed"] and x["checks"]["body_check"]["wall_time_end_s"] <= clock_s + 1e-9)
+        # a candidate that stopped before the body check (e.g. at path_in) has no body_check entry: it was not body-rejected (fix 2026-12-11, found by the new staging folder)
+        return sum(1 for x in self.cands.values() if x["checks"].get("body_check") is not None and not x["checks"]["body_check"]["passed"]
+                   and x["checks"]["body_check"]["wall_time_end_s"] <= clock_s + 1e-9)
 
     def _panel(self, n, stage, result, pose_line, clock_s):
         rows = [("search", "Searching candidate stances"), ("candidate", f"{n} of {self.n_drawn} drawn"), ("stage", stage), ("result", result),

@@ -26,7 +26,8 @@ from src.search_timeline import SearchRun  # noqa: E402
 from src.task_config import SEARCH_DISPLAY_CFG as CFG  # noqa: E402
 from src.viewer_composite import CompositeRenderer  # noqa: E402
 
-RUN = ROOT / "data/demo_record/rerun_staging_20261113_000814"
+# David (2026-12-11, M541): the staging run recorded on the current model (the Nov 13 folder's state no longer matches the model with the neck; see the README beside it)
+RUN = ROOT / "data/demo_record/rerun_staging_20261211_0250"
 FAILS = []
 
 

@@ -46,6 +46,10 @@ Started 23:01 EST (04:01 UTC). Hard stop 07:00 EST (12:00 UTC).
 
 - 05:46 UTC: command_bridge_test waited 8 min for admission (cap 6 GB + 1 GB headroom needs MemAvailable 7.0 GB; VM had 6.90-6.96 GB with VS Code / codegraph / two Claude processes). Not started; wrapper stopped (suite records exit 143). To rerun alone after the suite: same cap 6, SIM_ADMIT_HEADROOM_GB=0.5.
 
+- Suite done 07:10 UTC (SUITE_EXIT 0): 71 exit 0. Non-zero: reach_map_restamp 1 (KNOWN, M539); safety_filter_resolver 1, kong_style 1 (SHAPE_RECHECK = known case f(1));
+  OOM-killed at the 4 GB cap (journal 'oom-kill', exit 143): full_check, nav_pipeline_follow, mpvi_pipeline, safety_filter_spec, safety_filter_sequential_push; command_bridge not admitted (143).
+- RERUN at 6 GB (alone, headroom 0.5): tmux ovn_rerun6, data/logs/ovn_rerun6.sh, summary data/logs/suite_ovn_main3b3bf20_rerun6_summary.txt (start ~07:14 UTC).
+
 ## Step 4 (in progress, worktree ../openarm-tracer-sim-speedup, branch suite-speedup; data/ = symlinks to main's entries, own data/logs; deps hard-link copies)
 - 71f21cf: two-lane runner experiments/run_tests_lanes.sh REFTAG [TAG] + experiments/suite_lanes.py (Haiku-written, reviewed); run_tests.sh LIST_ONLY mode.
   Big (ref peak > 3 GB / unknown / arm_collision, cc_loop, command_bridge) alone; small in two lanes; estimate on 84fdef2 times: 9859 s serial -> 8905 s.

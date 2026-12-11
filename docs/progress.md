@@ -1387,3 +1387,8 @@ CORRECTION NEEDED: docs/reports/20261209_1840_nav_stage6_remembered_start.md say
 - Twin validation 5,500 stances: untightened violations body 67, home 28, placed 4; tightened to zero in-sample (M535 PROPOSED). Fresh-set check not run.
 - Missed-stance check on 26 no-stance layouts: exists for layout_012 (score walk); layout_078 passes via the grid calc-pass route only. Compare and warm rerun done (warm median 3.9 s).
 - Open: decision on M535 tightening and body surface points for speed; search misses layout_012.
+
+## 2026-12-11 Job 10 (shabbat-reports, calculation only; NOT committed)
+- Done: experiments/stance_score_vs_exact.py (selftest PASS, no scene). Dec 3 run: 5199 stances, 0 score errors; output ~/runs/stance_score_vs_exact_dec3 (51 s, 184 MB). Headline: agree-pass 11, agree-fail 4849, score-pass/exact-fail 27, score-reject/exact-pass 13, exact-not-run 299. Report docs/reports/20261211_1815_stance_score_vs_exact.md.
+- Scope: score with calc=None (M532 calc rules need the MuJoCo env, not loaded). One-off with pre-M520 maps: no class change.
+- Open: shabbat run (~/runs/layouts30_shabbat) has no layout folders yet; run the script after it finishes. Voxel bin-choice mismatch (layouts 5, 9) and two unexplained causes (layout 4 voxel, layout 1 approach) are in the report.

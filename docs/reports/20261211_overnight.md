@@ -61,7 +61,10 @@ Started 23:01 EST (04:01 UTC). Hard stop 07:00 EST (12:00 UTC).
 - Rejected tonight: lazy camera rendering (render order changes pixels: search_display_isolation_test notes the first render differs) -> Needs a decision only.
 - Profile (cProfile, cc_mode_tests D, worktree): staging_source.clearances.nearest (Python pair loop with a norm per pair) ~45 s cum of 307 s; world_model _loose_entry
   loops all geoms per loose body each refresh ~24 s; numba compile ~45 s only because the worktree's cache was cold (main's cache is warm).
-- In progress: exact-equivalent edits (Haiku) to nearest (vectorised bound + 1e-9 three-way rule) and _loose_entry (per-body geom list); planner gets 6 GB alone caps from the rerun peaks.
+- ba036ef planner 6 GB caps; c5b39c8 hot-path edits (cc_mode D output identical, filter recording 37 arrays byte-identical).
+- PROOF RUN: tmux ovn_lanes in the worktree, `bash experiments/run_tests_lanes.sh ovn_main3b3bf20 lanes_speedup ovn_main3b3bf20_rerun6` (start ~07:46 UTC),
+  summary ../openarm-tracer-sim-speedup/data/logs/suite_lanes_speedup_summary.txt. Compare pass/fail and times against ovn_main3b3bf20 (+rerun6).
+- (done) exact-equivalent edits (Haiku) to nearest (vectorised bound + 1e-9 three-way rule) and _loose_entry (per-body geom list); planner gets 6 GB alone caps from the rerun peaks.
 - (old) Next: profile one staging episode after the suite to find repeated work in the big tests.
 
 ## Next

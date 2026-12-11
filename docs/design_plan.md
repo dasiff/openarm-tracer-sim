@@ -1059,7 +1059,11 @@ Only the fake detector reads object truth from the simulator. Everything downstr
 ### 18.8 Build notes (Job 13, branch perception-standin; M549 and M550)
 
 Status: step 1 (config, detector, locator, fusion, pure tests) committed as a6a7dc9; step 2 (the switch, the perception source, the passive log, the
-`--perception` flag) built, NOT committed (David reviews the diff). Switch: PERCEPTION_CFG["source"] = "sim_truth" (default, unchanged output) or
+`--perception` flag) committed as e9493bc; NOT pushed (David reviews). Scene runs (Shabbat run): OFF seed 1 byte-identical to main; ON seed 1 failed
+(pick and place: the open timed out after the finger pushed the beaker; estimate about 2 cm farther from the robot than the truth, reported sigma below
+the error; report docs/reports/20261211_2038_perception_standin_episode.md). Wiring bug fixed 6a2f5c4: one perception source per simulation (every
+world model of a run, the pick's and the safety filter's, shares one chain; the log reads the same one); test experiments/perception_shared_source_test.py.
+ON and OFF reruns queued after the fix. Open for David: the report's section 6 (locator bias, sigma, the pick's target frozen at plan time). Switch: PERCEPTION_CFG["source"] = "sim_truth" (default, unchanged output) or
 "perception" (`experiments/pipeline_pick_place_run.py --perception`). Code: src/perception_source.py, src/perception/{camera_frames,source,log}.py.
 Tests: experiments/perception_switch_test.py, experiments/perception_no_peek_test.py (pure); the scene runs are David's (memory queue).
 

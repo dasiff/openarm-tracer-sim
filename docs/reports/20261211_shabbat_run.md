@@ -22,14 +22,14 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 | job | branch / worktree | state | commits | report |
 |---|---|---|---|---|
 | 1 suite on speedup | suite-speedup, ../openarm-tracer-sim-speedup | RUNNING since 15:41 UTC: tmux shabbat_job1, `bash experiments/run_tests_lanes.sh ovn_main3b3bf20 shabbat_lanes ovn_main3b3bf20_rerun6`; driver data/logs/shabbat_lanes_driver.out; summary data/logs/suite_shabbat_lanes_summary.txt (in the worktree) | merge 3b1fdf3 (main d6be8bb into suite-speedup; conflicts run_tests.sh + mpvi_decisions, both kept) | |
-| 2 nav no-peeking 2a-2d | nav-nopeeking, ../openarm-tracer-sim-nav-nopeeking | 2a coded (guard PASS); manual byte check PENDING (after suite). 2b coding (Haiku). Decisions N1-N8 recorded (NAV-13, plan report sec 6) | a88d94a (guard stand-in scan), 29c60a7 (plan + NAV-13), 3deba82 (WIP comments + ORACLE report keys) | plan report on branch |
+| 2 nav no-peeking 2a-2d | nav-nopeeking, ../openarm-tracer-sim-nav-nopeeking | 2a coded (guard PASS); manual byte check PENDING (after suite). 2b coded c6cd3de (simulated_drive_velocity). 2c script 931e3e2. Runs queued: nav worktree data/logs/shabbat_job2_queue.sh (manual main vs nav byte check, pipeline seeds 1-3 nav then main, 2c start-independence, nav_pipeline_follow_test) -> start in tmux shabbat_job2 when the suite is done. Decisions N1-N8 recorded (NAV-13, plan report sec 6) | a88d94a (guard stand-in scan), 29c60a7 (plan + NAV-13), 3deba82 (WIP comments + ORACLE report keys) | plan report on branch |
 | 3 commit rule | commit-rule-measure | not started | | |
 | 4 30 layouts | | not started | | |
 | 5 stance optimizer round | | not started | | |
 | 6 lens 100 vs 110 | | not started | | |
 | 7 nav follow-up A, C | | not started | | |
 | 8 status sweep | shabbat-reports, ../openarm-tracer-sim-reports | DONE | c39bba8 | docs/reports/20261211_1548_status_sweep.md (on shabbat-reports) |
-| 9 stance no-peeking plan | shabbat-reports | research agent drafting to scratchpad job9_stance_nopeeking_plan.md | | |
+| 9 stance no-peeking plan | shabbat-reports | DONE (22 rows S1-S14, U1-U8; 8 questions) | 1f501d3 | docs/reports/*_stance_nopeeking_plan.md (shabbat-reports) |
 | 10 score vs exact | | not started | | |
 | 11 nav no-peeking 3-5 | nav-nopeeking | not started | | |
 | 12 diagnoses | | not started | | |
@@ -41,6 +41,8 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 1. sequential_push frozen cases hand_vs_box_link7 / hand_link7_vs_box_converges with the neck: behavior changed (see A), not re-frozen.
 
 ## Next
+- Job 13 note: design plan section 18 already has the Dec 8 perception design (M472-M485, PROVISIONAL numbers): reuse, do not duplicate.
+- Job 3: fact-finding agent -> scratchpad job3_facts.md; then design + Haiku script on branch commit-rule-measure.
 - Worktree setup helper: scratchpad setup_wt.sh (deps cp -al, rm deps/*/.git, symlink .venv, assets/private, data/* except logs). Read-only jobs commit to branch shabbat-reports.
 - After suite: manual baseline on main d6be8bb (reference for byte checks) -> manual on nav-nopeeking after 2a and after 2b.
 - While Job 1 runs (no other test/sim may run): Job 2a coding (Haiku) in worktree ../openarm-tracer-sim-nav-nopeeking; read-only Jobs 8/9 prep. Next test to run after the suite: Job 2a's four_doors_guard_test + manual baseline byte check.

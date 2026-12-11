@@ -135,6 +135,8 @@ openarm-tracer-sim/
 │   ├── cc_mode_tests.py, gripper_force_test.py, beaker_hotplate_correction_test.py   # tests: modes / operator keys / snap-back / restore; gripper force limit; base pose corrections
 │   ├── sequential_policy_test.py  # test of the stage combiner with made-up stages (no simulation)
 │   ├── target_mode_test.py        # test of the arm / gripper target modes (interpolate / hold) and of the per-source command rate
+│   ├── nav_follower_corner_test.py       # pure test (no simulator): the route follower brakes to rest at each stop-and-turn corner (in run_tests.sh)
+│   ├── stance_start_independence_check.py   # measurement (MuJoCo, not a suite test): the stance search with the remembered start vs the true start (NAV-13, N4)
 │   ├── viewer_profile.py          # Where the wall-clock time of a viewer run goes (cProfile)
 │   ├── camera_snapshot.py         # Render the simulated cameras once to PNGs
 │   ├── run_basic_sim.py, test_controller.py
@@ -180,6 +182,10 @@ Outcomes: `SUCCESS`, `TIMEOUT` (auto time or operator time ran out; `timeout_kin
 `OPERATOR_NO_RESPONSE` (the policy asked for the operator and the operator timeout expired with no key pressed at all), `ABORTED` (viewer closed / Esc).
 The base pose is corrected after PEDESTAL (full controller) and after ARMS (creep only, with clearance checks) when it is outside 1 cm / 1 degree
 (`correction_*` in `STAGING_CFG`; `experiments/beaker_hotplate_correction_test.py` forces each case).
+
+**Navigation no-peeking (NAV-13, 2026-12-11).** The simulated base moves along its true heading: the robot sends only a body twist, and the simulator side projects it (`simulated_drive_velocity` in `src/base_control.py`). The route follower (`src/nav_follower.py`) brakes to rest at each stop-and-turn corner of a polyline route before it turns in place. The staging report also gives the true values beside the believed ones (keys ending `_ORACLE_true`, from `src/oracle.py`; logs only, never a decision). No new switch or setting. Checks:
+`experiments/nav_follower_corner_test.py` (pure Python, no simulator; exits 0 on pass; in `run_tests.sh`) and
+`MUJOCO_GL=egl .venv/bin/python experiments/stance_start_independence_check.py --out <fresh folder>` (a long MuJoCo run, not in `run_tests.sh`: it runs the stance search with the remembered start and with the true start on the moved layout and writes `<out>/compare.json`; it prints IDENTICAL or DIFFERS and exits 1 if they differ). Start it in a detached tmux session, with its log under `data/logs/`, as the project rules say.
 
 **Snap-back safety.** On resume every subsystem starts from where the operator left it and the policy then moves it toward what it wants: the base controllers
 slew from the applied Twist, the arm and gripper targets are rate-limited from the applied targets (`src/rate_limit.py`; `arm_max_speed` 1.0 rad/s,

@@ -1,7 +1,7 @@
 # Job 2d: why the follower cannot hold the -45 degree route from the spawn
 
 Date: 2026-12-11. Worktree: /home/vboxuser/projects/openarm-tracer-sim-nav-nopeeking (branch nav-nopeeking, HEAD ca49066).
-Status: NOT committed (David reviews). No MuJoCo scene or test was run. Pure analysis, pure tests and a kinematic replay only.
+Status: committed 7d18604 (David reviews). No MuJoCo scene or test was run. Pure analysis, pure tests and a kinematic replay only.
 
 ## Answer in short
 

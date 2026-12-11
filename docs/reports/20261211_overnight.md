@@ -44,5 +44,11 @@ Started 23:01 EST (04:01 UTC). Hard stop 07:00 EST (12:00 UTC).
 ## Step 3 full suite (running)
 - tmux ovn_suite: `bash experiments/run_tests.sh ovn_main3b3bf20`, start ~04:15 UTC; summary data/logs/suite_ovn_main3b3bf20_summary.txt; driver output data/logs/ovn_suite_driver.out.
 
+## Step 4 (in progress, worktree ../openarm-tracer-sim-speedup, branch suite-speedup; data/ = symlinks to main's entries, own data/logs; deps hard-link copies)
+- 71f21cf: two-lane runner experiments/run_tests_lanes.sh REFTAG [TAG] + experiments/suite_lanes.py (Haiku-written, reviewed); run_tests.sh LIST_ONLY mode.
+  Big (ref peak > 3 GB / unknown / arm_collision, cc_loop, command_bridge) alone; small in two lanes; estimate on 84fdef2 times: 9859 s serial -> 8905 s.
+- Rejected tonight: lazy camera rendering (render order changes pixels: search_display_isolation_test notes the first render differs) -> Needs a decision only.
+- Next: profile one staging episode after the suite to find repeated work in the big tests.
+
 ## Next
-- Step 4 planning/coding (no tests) in worktree ../openarm-tracer-sim-speedup, branch suite-speedup, while the suite runs.
+- (old) Step 4 planning/coding (no tests) in worktree ../openarm-tracer-sim-speedup, branch suite-speedup, while the suite runs.

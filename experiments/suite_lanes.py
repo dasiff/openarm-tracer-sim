@@ -37,7 +37,8 @@ SAME_LANE = [
 
 ALONE_CAP_GB = 4.0        # cap for an ALONE test (decision: half the 8 GB budget)
 BIG_CAP_GB = 6.0          # cap for a big ALONE test: command_bridge_test, or a peak above BIG_PEAK_GB (David 2026-12-11: a big test alone may use 6 GB)
-BIG_PEAK_GB = 3.9         # an ALONE test with a peak above this gets BIG_CAP_GB
+BIG_PEAK_GB = 2.8         # an ALONE test with a peak above this gets BIG_CAP_GB: the sizing rule peak x 1.25 + 0.5 GB exceeds 4 GB above 2.8 GB
+                          # (stance_select_pipeline_test, peak 3.83 GB, was OOM-killed at 4 GB in the lanes proof run)
 LANE_CAP_MAX_GB = 4.0     # a lane job's cap never goes above 4 GB (house rule)
 UNKNOWN_DUR_S = 300       # balancing estimate for a test with no duration in the reference run (as split.py)
 DAY_S = 86400

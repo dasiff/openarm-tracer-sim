@@ -1,7 +1,9 @@
 CURRENT 2026-12-11 12:45 UTC (David's answers to the overnight report): 1 explain M540's two flipped full_check expectations (read-only);
 2 suite-speedup branch: 6 GB caps big tests alone, 0.5 GB headroom, lanes threshold 3.3 GB, decisions rows (no merge, no full suite);
 3 nav_pipeline_follow with the neck: run (a) camera at its pre-neck position, (b) neck shapes removed from lidar+planner (read-only, run_capped, one at a time);
-4 full_check "6 cm in front" flake source (read-only). Report: docs/reports/20261211_<time>_david_answers.md. Step: starting.
+4 full_check "6 cm in front" flake source (read-only). Report: docs/reports/20261211_<time>_david_answers.md.
+  Done: item 2 (suite-speedup f93f8b3, M542-M544); items 1+4 diag data/logs/david_q_fc_diag_1242.log. RUNNING: tmux navq (scratchpad nav_runs.sh), logs data/logs/david_q_nav_{camera-old,neck-hidden}.log, status data/logs/david_q_nav_runs.txt (~13:00 UTC start).
+  QUEUED (David's 2nd message): safety-filter tests keep neck ON, move failing cases clear of the neck; new neck-margin filter test; run only those 5 tests.
 OVERNIGHT 2026-12-11 DONE (10:25 UTC): merge 3b3bf20 (origin b30b52d, NAV-12); full suite no NEW failures; suite-speedup branch (worktree ../openarm-tracer-sim-speedup, through c45ee70, not merged) ~12180 s -> ~8940 s wall. Final report docs/reports/20261211_1025_overnight_final.md (Needs a decision list there). Main not pushed.
 PUSHED 2026-12-11 02:46 UTC: origin/main 33facb8 -> 0921b19 (fast-forward, navigation-localizer:main); navigation-localizer pushed through 0921b19. High-risk tests (36) all pass; full suite stopped early (not run: the 30-odd low-risk unit tests). Local main in the main checkout NOT updated: diverged (other session's commits, one conflict in docs/mpvi_decisions.md, uncommitted edit).
 NAV-12 CHECKS DONE 2026-12-10 17:56 UTC: four_doors_guard_test, localizer_test, localization_map_test, self_orientation_test all exit 0; pipeline_pick_place_run seeds 1, 2, 3: SUCCESS (parking 0.59, 0.55, 0.98 cm; place offset 10.0, 5.9, 5.8 mm; stand-in reads 0); manual scenario byte-identical to manual_reference_20261210_5629014.csv (sha 632a0325...).

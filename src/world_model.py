@@ -507,6 +507,9 @@ def make_sim_world_model(model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG, 
       "sim_truth": the single SimGroundTruthSource, exactly as before (STAND-IN: exact sim truth until perception exists);
       "perception": the same source without the objects (objects=False: the fixtures, the base, the loose furniture) plus the PerceptionSource
         (src/perception/source.py), which writes the beaker from the stand-in chain.
+    One perception source per simulation (per (model, data) pair): when the registered source already belongs to this model and data, it is reused,
+    so every world model of the simulation (the pick, the safety filter, the passive log's) shares one chain and one fusion. A new model or data
+    gets a new source, which is registered.
 
     Args:
         model (mujoco.MjModel): The task model.
@@ -525,8 +528,12 @@ def make_sim_world_model(model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG, 
     if use == perception_source.PERCEPTION:
         from src.perception.source import make_perception_source     # lazy: the perception package imports this module
 
-        objects = make_perception_source(model, data, beaker_cfg)
-        perception_source.register(objects)
+        existing = perception_source.active()
+        if existing is not None and existing.model is model and existing.data is data:
+            objects = existing                                       # the same simulation: share its chain (one source per simulation)
+        else:
+            objects = make_perception_source(model, data, beaker_cfg)
+            perception_source.register(objects)
         world = WorldModel([SimGroundTruthSource(model, data, task_cfg, beaker_cfg, objects=False), objects])
     else:
         world = WorldModel([SimGroundTruthSource(model, data, task_cfg, beaker_cfg)])   # STAND-IN: exact sim truth until perception/localizer exists

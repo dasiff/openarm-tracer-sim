@@ -7,7 +7,9 @@ Two settings, chosen by PERCEPTION_CFG["source"] (src/task_config.py):
 
 The stance search keeps truth whatever the setting (decided for now; the stance trial in src/stance_select.py passes source="sim_truth").
 A test or script may change the setting for its own run with set_setting() and must clear() afterwards, as src/base_pose_source.py does.
-The perception source that make_sim_world_model builds is registered with register(), so a passive log can find it (active()).
+One perception source per simulation (one (model, data) pair): make_sim_world_model reuses the registered source when it belongs to the same model
+and data, so every world model of that simulation shares one chain (one set of detections, one fusion, one beaker entry per world), and the passive
+log reads that same source through active(). A new model or data gets a new source, which register() records.
 """
 
 from src.task_config import PERCEPTION_CFG
@@ -52,12 +54,12 @@ def set_setting(value):
 
 
 def register(source):
-    """Remembers the perception source that the last make_sim_world_model built (for the passive log)."""
+    """Remembers the one perception source of the current simulation (make_sim_world_model registers a new one; the passive log reads it)."""
     _STATE["source"] = source
 
 
 def active():
-    """The perception source registered last, or None."""
+    """The perception source of the current simulation (the one registered), or None. The passive log and the world models read this same one."""
     return _STATE["source"]
 
 

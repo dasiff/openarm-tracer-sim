@@ -1,7 +1,10 @@
 """The perception chain as a world-model source (design plan section 18.4; rows M479 to M483, M549). Job 13 step 2.
 
 PerceptionSource is a source(world, t) (src/world_model.py): it writes the beaker entry from the perception chain, and nothing else.
-Each call, on the simulator's clock (data.time; the world model is refreshed often):
+One perception source serves every world model of one simulation (src/perception_source.py). Each call, on the simulator's clock (data.time; the
+world model is refreshed often), the source first adds the calling world to its list of worlds. The chain below runs once per simulator time: the
+first world that calls at a new time runs it, and a later world at the same time does not run it again. Every call then writes the beaker entry
+into the calling world. The chain, once per simulator time, has these steps:
   1. a detection frame when the detector is due (rate_hz): capture the camera (src/perception/camera_frames.py, PERCEPTION STAND-IN) and run the
      detector on it;
   2. every frame whose detections are ready (delay_s after its capture): locate each beaker box on the bench top, or on the hotplate top when the
@@ -18,6 +21,7 @@ Interim choices (design plan section 18, build notes): the beaker's shape, heigh
 upright, no tilt estimate); supported_by is the surface its estimate lies on; scene objects of the test scenes (M385) are not detected yet.
 """
 
+import weakref
 from collections import deque
 
 import numpy as np
@@ -44,7 +48,8 @@ def _in_plate_footprint(p, plate_xy):
 
 
 class PerceptionSource:
-    """The beaker from the perception chain (see the module docstring).
+    """The beaker from the perception chain (see the module docstring). One instance per simulation: every world model of the simulation calls it,
+    and the chain (camera, detector, fusion, held beaker) is kept once, so the worlds cannot disagree about the beaker.
 
     Attributes:
         frames: the camera (CameraFrames, or a stub in tests): capture(world, t) -> CameraFrame.
@@ -52,6 +57,7 @@ class PerceptionSource:
         fusion (PerceptionFusion): update(...), set_held, release, objects.
         cfg (dict): PERCEPTION_CFG (the delay, delay_s, is read from it).
         beaker_cfg (dict): BEAKER_CFG (the beaker's body name, height and liquid for the entry).
+        stats (dict): counts of the frames captured, the detections seen and the sightings fused (for the logs and the tests).
     """
 
     def __init__(self, frames, detector, fusion, cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None, data=None, pad_fn=None):
@@ -62,7 +68,10 @@ class PerceptionSource:
         self.model, self.data = model, data
         self.pad_fn = pad_fn if pad_fn is not None else self._pad_from_kinematics
         self._pending = deque()        # camera frames waiting for their detections' delay (in capture order)
-        self._kin, self._kin_world, self._pads = None, None, {}
+        self._worlds = []              # weak references to every world model that has called this source (the hold is looked for in all of them)
+        self._tick_t = None            # the simulator time the chain last ran at (None before the first call): the chain runs once per time
+        self._kin = {}                 # id(world) -> (weak reference to the world, SensedKinematics): one scratch kinematics per world
+        self._pads = {}
         self._held = None              # (fusion object name, side) while the robot holds the beaker
         self._last_pad = None          # the pad position at the last tick the beaker was held
         self.stats = {"frames": 0, "detections": 0, "sightings": 0}
@@ -70,8 +79,24 @@ class PerceptionSource:
     # ---- the source -----------------------------------------------------------------------------------
 
     def __call__(self, world, t):
-        """Runs one tick of the chain and writes the beaker entry (see the module docstring). t (the world model's time) is not used: the simulator's clock is."""
+        """Writes the beaker entry into this world (see the module docstring). The chain runs only at a new simulator time (the first world to call at
+        that time runs it); the entry is written into every calling world. t (the world model's time) is not used: the simulator's clock is."""
         now = float(self.data.time)
+        self._add_world(world)
+        if now != self._tick_t:
+            self._tick_t = now
+            self._chain(world, now)
+        self._export(world, now)
+
+    def _add_world(self, world):
+        """Remembers the calling world (once, by identity) as a weak reference, so the source does not keep a world alive. Dead references are dropped."""
+        self._worlds = [r for r in self._worlds if r() is not None]
+        if not any(r() is world for r in self._worlds):
+            self._worlds.append(weakref.ref(world))
+
+    def _chain(self, world, now):
+        """One tick of the chain at simulator time now: the detection frame when due, the ready frames' sightings, the held beaker's follow.
+        world is the calling world: it is the one the camera stand-in and the locator read the fixtures from."""
         if self.detector.due(now):
             frame = self.frames.capture(world, now)
             self._pending.append(frame)
@@ -82,7 +107,7 @@ class PerceptionSource:
         by_frame = {}
         for d in dets:
             by_frame.setdefault(d.t_capture, []).append(d)
-        side = self._holding_side(world)
+        side, holding_world = self._holding_any()
         delay = float(self.cfg["delay_s"])
         while self._pending and self._pending[0].t + delay <= now:          # the same test as the detector's ready(): t_capture + delay_s <= now
             fr = self._pending.popleft()
@@ -91,8 +116,7 @@ class PerceptionSource:
             sightings = [s for s in found if s is not None]
             self.stats["sightings"] += len(sightings)
             self.fusion.update(sightings, fr.t, fr.cam_pos, _forward(fr.cam_R), fr.visible_spots_fn)
-        self._follow_held(world, side)
-        self._export(world, now)
+        self._follow_held(holding_world, side)
 
     # ---- one sighting -----------------------------------------------------------------------------------
 
@@ -122,11 +146,24 @@ class PerceptionSource:
                 return s
         return None
 
-    def _follow_held(self, world, side):
-        """The beaker follows the pad while the world says a hand holds it; on release the fusion keeps it at the last pad position."""
+    def _holding_any(self):
+        """(side, world) of the first live world that says a hand holds the beaker, else (None, None). The worlds of one simulation share the chain,
+        so the hold is looked for in all of them: a hold said by one world counts for every call."""
+        for r in self._worlds:
+            w = r()
+            if w is None:
+                continue
+            side = self._holding_side(w)
+            if side is not None:
+                return side, w
+        return None, None
+
+    def _follow_held(self, holding_world, side):
+        """The beaker follows the pad while a world says a hand holds it; on release the fusion keeps it at the last pad position.
+        holding_world is the world that says so (the pad is read through it); both are None when nothing is held."""
         name = self._beaker_name()
         if side is not None and name is not None:
-            pad = np.asarray(self.pad_fn(world, side), float)
+            pad = np.asarray(self.pad_fn(holding_world, side), float)
             self.fusion.set_held(name, pad)
             self._held, self._last_pad = (name, side), pad
         elif self._held is not None:
@@ -136,12 +173,15 @@ class PerceptionSource:
             self._held = None
 
     def _pad_from_kinematics(self, world, side):
-        """The pad centre of one arm from the sensed joints and the world's base pose, on the robot's scratch kinematics (the sensors door)."""
-        if self._kin is None or self._kin_world is not world:
-            self._kin, self._kin_world = SensedKinematics(self.model, world), world
+        """The pad centre of one arm from the sensed joints and the world's base pose, on the robot's scratch kinematics (the sensors door).
+        One scratch kinematics per world (its base pose differs between worlds); it is made again only when the entry is missing or its world is gone."""
+        entry = self._kin.get(id(world))
+        if entry is None or entry[0]() is not world:
+            entry = (weakref.ref(world), SensedKinematics(self.model, world))
+            self._kin[id(world)] = entry
         if side not in self._pads:
             self._pads[side] = _PadGeometry(self.model, side)
-        kin = self._kin
+        kin = entry[1]
         sensed = {int(a): float(v) for a, v in zip(kin.robot_qadr, rs.joint_angles(self.data, kin.robot_qadr))}
         p, _ = self._pads[side].pad_pose(kin.refresh(sensed))
         return p

@@ -691,6 +691,7 @@ Needs a decision (David) [rows M458, M459, M461]:
 - APPROVED as PROVISIONAL (M469, David 2026-12-08): materials (plate aluminium, printed parts PLA), the tilt range 0 to 82 deg below level, the placeholder camera mass (0.25 kg) and servo gains. The left-lens optical centre (M466) is confirmed. Filter test d (right_link5_1 vs torso, KONG_PUSH) is pre-existing and listed, not fixed on this branch (M469).
 
 Not built: look-around (a later task); real servos; the neck's clearance while it moves (the filter places the neck at the working pose only); the default-layout episode, the full check on both trees and the grid check are in the progress log with their results.
+- Status 2026-12-11 (M546, M547, neck always on, David): the forced SHAPE_RECHECK test case moved (left joint 1 held); new test safety_filter_neck_margin_test (left shoulder vs camera box and bracket plate: slowed inside 30 mm, free when clear) PASSES. At the zombie pose left_link1_2 is 16.7 mm from head_bracket_plate (inside the 30 mm margin). OPEN (David): sequential_push's frozen cases hand_vs_box_link7 and hand_link7_vs_box_converges cannot be moved clear of the neck; report 20261211 david_answers.
 
 ## 15. Held-object handoffs and carry transitions [DECIDED 2026-11-01, David]
 

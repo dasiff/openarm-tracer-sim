@@ -11,7 +11,7 @@ What the pipeline runs (src/stance_select.apply_stance_selection calls only this
      point (the pick's grasp point, the place's set-down point) gives one count; the stance's score is the LOWER of its counts.
   3. Weight = score ** weight power. Draw one stance with probability proportional to its weight, without putting failed stances back.
   4. Run the full check on that stance with its values unchanged. Stop at the first pass; at most `sampler_max_draws` checks run.
-  5. The sampling seed comes from the clock and is saved in the record, so the batch and every draw can be reproduced from it.
+  5. The sampling seed is the caller's, or FULLCHECK_CFG check_seed when none is given (M548); it is saved in the record, so the batch and every draw can be reproduced from it.
 
 The arm used for scoring is BENCH_STANCE_CFG["arm"] (left). The right arm would use the mirrored model (reach_model.arm_params).
 """
@@ -23,6 +23,7 @@ import numpy as np
 
 from src.reach_model import arm_params, shoulder_height
 from src.reach_model import predict_count_asym, A8
+from src.task_config import FULLCHECK_CFG
 
 
 def outer_limit_m(sigmas):
@@ -199,7 +200,7 @@ def _select_stance(points, geom, arm, held_heading, cfg, check, seed=None, say=p
             sampler_heading_half_width_deg, pedestal_range).
         check (callable): check(stance) -> dict with "ok" (bool), "failed" (list), "reason" (str), "seconds" (float or None), "seed" (the full check's seed or None).
             stance is (x, y, heading, q) with float values, unchanged.
-        seed (int or None): The sampling seed. None: taken from the clock (time.time_ns()).
+        seed (int or None): The sampling seed. None: FULLCHECK_CFG check_seed (20261211, M548), not the clock.
         say (callable): Progress lines.
         gate (callable or None): gate(stance) -> (ok (bool), pair (str), distance (m)): the full check's own body check (FullCheck.clear.body_distance against
             FULLCHECK_CFG body_clearance), run on each drawn stance BEFORE the full check. A stance that fails is discarded (not put back) and does not count toward
@@ -211,7 +212,7 @@ def _select_stance(points, geom, arm, held_heading, cfg, check, seed=None, say=p
         "pedestal", "shoulder" (x, y, z), "dz", "d", "score", "weight", per point "point_j_score", "ok", "failed", "reason", "seconds", "seed"), "chosen" (the draw that passed, or None).
     """
     if seed is None:
-        seed = time.time_ns() % (2 ** 32)
+        seed = int(FULLCHECK_CFG["check_seed"])   # no seed given: the one fixed constant (M545), not the clock (David 2026-12-11) [M548]
     b = draw_batch(points, geom, arm, cfg, seed, held_heading)
     rng = b["rng"]
     xs, ys, qs, headings = b["xs"], b["ys"], b["qs"], b["headings"]

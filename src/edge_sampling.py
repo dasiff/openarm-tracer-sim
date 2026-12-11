@@ -27,6 +27,7 @@ import numpy as np
 
 from src.reach_model import predict_count_a9, shoulder_height
 from src.stance_sampling import write_record
+from src.task_config import FULLCHECK_CFG
 
 
 GRID_STEP_M = 0.005          # m: the grid of the rectangle search (the pieces' bounding boxes) [implementation detail, not a decided value]
@@ -283,7 +284,7 @@ def select_edge_stance(objects, pieces, geom, arm, cfg, check, gate=None, seed=N
         check (callable): check(stance) -> dict with "ok", "failed", "reason", "seconds", "seed". stance is (x, y, heading, q) with float values.
         gate (callable or None): gate(stance) -> (ok, pair, distance): the full check's body check, before the full check. A failing stance is discarded (not put back) and
             does not count toward sampler_max_draws; more than sampler_gate_max_failures of them stops the selection.
-        seed (int or None): The sampling seed. None: from the clock.
+        seed (int or None): The sampling seed. None: FULLCHECK_CFG check_seed (20261211, M548), not the clock.
         say (callable): Progress lines.
         record_dir (str, Path or None): Where the selection record is written (JSON, atomically). None: not written.
         base_metric (callable or None): base_metric(x, y) -> the base's distance to the bench top's edge (logging only).
@@ -295,7 +296,7 @@ def select_edge_stance(objects, pieces, geom, arm, cfg, check, gate=None, seed=N
     """
     t0 = time.perf_counter()
     if seed is None:
-        seed = time.time_ns() % (2 ** 32)
+        seed = int(FULLCHECK_CFG["check_seed"])   # no seed given: the one fixed constant (M545), not the clock (David 2026-12-11) [M548]
     feas = [p for p in pieces if p["feasible"] and p["area"] > 0]
     rec = {"seed": int(seed), "arm": arm, "batch": 0, "attempts": 0, "cap_hit": False, "ok": False, "stop": None, "chosen": None, "draws": [], "score": None,
            "gate_failures": 0, "gate_pairs": {}, "gate_rows": [], "fraction_kept": None, "record_path": None, "pieces": _pieces_summary(objects, pieces)}
@@ -417,7 +418,7 @@ def iter_verified_stances(objects, pieces, geom, arm, cfg, check, verify, gate=N
     """
     t0 = time.perf_counter()
     if seed is None:
-        seed = time.time_ns() % (2 ** 32)
+        seed = int(FULLCHECK_CFG["check_seed"])   # no seed given: the one fixed constant (M545), not the clock (David 2026-12-11) [M548]
     rec = {} if rec is None else rec
     rec.update(seed=int(seed), arm=arm, candidates=0, full_passed=0, dryrun_passed=0, gate_failures=0, gate_pairs={}, gate_rows=[], draws=[], chosen=None, stop=None,
                record_path=None, pieces=_pieces_summary(objects, pieces), ok=False)

@@ -67,5 +67,16 @@ Started 23:01 EST (04:01 UTC). Hard stop 07:00 EST (12:00 UTC).
 - (done) exact-equivalent edits (Haiku) to nearest (vectorised bound + 1e-9 three-way rule) and _loose_entry (per-body geom list); planner gets 6 GB alone caps from the rerun peaks.
 - (old) Next: profile one staging episode after the suite to find repeated work in the big tests.
 
+- PROOF RUN DONE (07:45-10:03 UTC, LANES_EXIT 0): TOTAL wall 8279 s (alone phase 7388 s, lanes phase 891 s) vs serial suite 10740 s wall
+  (04:11-07:10) + 6 GB reruns. Sum of test times 9112 s vs 11412 s. Pass/fail same as Step 3 for 78 of 80; two changed:
+  - four_doors_guard_test FAIL: my c5b39c8 nearest() edit shifted lines above the audited LABELS lines and added two read sites. Fixed in d3e7de2
+    (same reads, as row copies; no line shift above the labels): guard PASS without touching its tables; cc_mode D output identical again.
+  - stance_select_pipeline_test exit 143: cgroup OOM at the planner's 4 GB alone cap (ref peak 3.83 GB). Not caused by the lanes (it ran alone).
+    c45ee70: alone tests whose sized cap (peak x 1.25 + 0.5) exceeds 4 GB get 6 GB. Rerun at 6 GB: see below.
+  - Output (difflib, volatile lines dropped): identical except wall-time-throttled status lines, a libEGL warning interleave, timings/RSS, and the face
+    notice (worktree had no git-ignored assets/private; now symlinked; the face is visual only, group 5, no mass/collision; lidar model hash differs for it).
+  - full_check "6 cm in front of it" gave ['ik'] instead of []: this flips on main too (02:54 [] vs 03:37 ['ik'] today), pre-existing nondeterminism; check passes.
+- d3e7de2 and c45ee70 are small fixes I wrote directly (not Haiku) because of the 07:00 deadline.
+
 ## Next
 - (old) Step 4 planning/coding (no tests) in worktree ../openarm-tracer-sim-speedup, branch suite-speedup, while the suite runs.

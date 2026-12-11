@@ -114,6 +114,7 @@ def main(args):
     check("the replay is bit-identical", r["ok"], f"{r['ticks']} ticks, mismatch {r['mismatch']}")
     if not args.keep:
         shutil.rmtree(out, ignore_errors=True)
+    return s                                             # the episode summary, for the localizer version (nav_pipeline_follow_localizer_test); no check reads it
 
 
 if __name__ == "__main__":

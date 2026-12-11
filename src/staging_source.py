@@ -38,7 +38,8 @@ Phases, in order (one subsystem moves at a time; the eagle camera is fixed to th
                      and drive_yaw_tol with the base at rest for drive_settle_s; the tolerances are never loosened. After drive_max_reapproach corrective re-approaches (or on the timeout)
                      state["error"] is set and the source stops commanding; the runner ends the episode as STAGING_FAILED. Every few ticks the clearance of the base and of the arms
                      (forearms and hands included: they are in the footprint) to every obstacle is measured; below correction_arms_min_base_clearance / _min_arm_clearance the stage fails.
-                     The base lean (the tilt of base_link) is checked every tick: above drive_max_lean_deg the stage fails.
+                     The base lean (the tilt of base_link) is checked every tick: above drive_max_lean_deg the stage fails. In localizer mode the lean is
+                     the simulated tilt sensor's reading (src/tilt_sensor.py, NAV-16); in sim-truth mode it is the world model's true tilt.
   CREEP_IN           only when task_cfg["staging_approach_back_m"] is set: from the approach spot straight along the heading to the staging pose under the open bench, at creep speed, arms at home,
                      with the same clearance and lean checks every tick; the clearances are also sampled about every creep_in_trace_mm of travel (state["corrections"] record "trace").
                      The base may travel at most creep_in_max_pos; the sideways error must stay within drive_pos_tol and the final pose within the tolerance.
@@ -73,6 +74,7 @@ from src.localization_map import loose_furniture_bodies
 from src.localizer_runtime import FAILED, STOPPING, TRACKING
 from src.rate_limit import min_jerk, rate_limit
 from src.scratch_state import robot_joint_addresses, scratch_state
+from src.tilt_sensor import lean_trips                              # N3 (NAV-16): the lean limit test (the tilt sensor's reading in localizer mode)
 from src.task_beaker_hotplate import arm_ids, home_targets, wrap
 from src.task_config import NAV_CFG, STAGING_CFG, TASK_CFG
 from src.world_model import make_sim_world_model
@@ -476,6 +478,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
                                  cfg["drive_max_reapproach"])
     creep_ctl = _creep_controller(cfg, goal, frac * pos_tol, frac * yaw_tol, pos_tol, yaw_tol, cfg["creep_in_max_pos"], cfg["correction_arms_max_yaw"])
     loc_rt = base_pose_source.localizer_runtime()   # navigation stage 6 (NAV-10): the robot's own localizer when base_pose_source is "localizer"; None for the stand-in
+    tilt = None if loc_rt is None else getattr(loc_rt, "tilt", None)   # N3 (NAV-16): the localizer's simulated IMU (localizer mode); None for the stand-in or a belief
     FIRST_DRIVE = "DRIVE" if loc_rt is None else "START"   # the phase after PEDESTAL
     drive_ctl["started"] = False
     nav = {"ctl": None, "build_s": 0.0}
@@ -585,8 +588,19 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         W["tick"] += 1
         return W["base"], W["arm"]
 
+    TILT = {"deg": None}   # N3 (NAV-16): this tick's reading of the simulated IMU in localizer mode (set in step())
+
     def lean_deg():
-        """The tilt of base_link from the vertical, in degrees: the world model's base quaternion (sim-truth mode: the true tilt; localizer mode: always level, so the check is off there: nav plan D3, to fix with a tilt sensor, N3)."""
+        """The tilt of base_link from the vertical, in degrees. Sim-truth mode: the world model's base quaternion (the true tilt). Localizer mode: this
+        tick's reading of the simulated IMU (src/tilt_sensor.py, N3, NAV-16), since the world model's quaternion is the level estimate there.
+
+        Raises:
+            RuntimeError: In localizer mode when the localizer has no tilt sensor (the check cannot run; there is no silent level fallback).
+        """
+        if loc_rt is not None:
+            if tilt is None:
+                raise RuntimeError("localizer mode: the localizer has no tilt sensor (N3, NAV-16), so the lean check cannot run")
+            return TILT["deg"]
         R = np.zeros(9)
         mujoco.mju_quat2Mat(R, np.asarray(world.base_pose().quat, float))
         return math.degrees(math.acos(max(-1.0, min(1.0, float(R[8])))))
@@ -1001,6 +1015,8 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         P["last_t"] = t
         if loc_rt is not None:
             loc_rt.step(t)                     # the robot's own localizer: its odometry, its scans and its procedure, once per tick (NAV-10)
+            if tilt is not None:
+                TILT["deg"] = tilt.read(data)  # N3 (NAV-16): the simulated IMU's lean reading, once per tick (the lean checks below and the creep trace use it)
         if P["restore"]:
             cmds, finished = restore_step(obs, t, dt)
             if not finished:
@@ -1018,7 +1034,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             return []
         lean = lean_deg()                                                       # checks with the arms out: the lean while driving, the clearances while the arms move or the robot drives
         lean_max[phase] = max(lean_max.get(phase, 0.0), lean)
-        if phase in ("START", "DRIVE", "CREEP_IN") and lean > cfg["drive_max_lean_deg"]:
+        if phase in ("START", "DRIVE", "CREEP_IN") and lean_trips(lean, cfg["drive_max_lean_deg"]):
             fail(t, f"{phase}: the base leans {lean:.2f} deg with the arms out (limit {cfg['drive_max_lean_deg']:.1f} deg)")
             return []
         if phase in ("ARMS", "START", "DRIVE", "CREEP_IN") and (loc_rt is None or phase == "ARMS" or loc_rt.pose_known()):

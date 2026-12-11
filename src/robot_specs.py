@@ -273,6 +273,13 @@ ODOMETRY_SPECS = {
     "turn_error_sd_deg": 1.8,             # degrees: the standard deviation of the random heading error after the reference quarter turn (2 percent of 90 degrees). A target, as above. [row NAV-1]
 }
 
+# The simulated tilt sensor (IMU) for the base lean check (navigation no-peeking N3, David 2026-12-11; src/tilt_sensor.py; row NAV-16). Localizer mode
+# only: the lean check reads it in place of the world-model quaternion, which is level in localizer mode. Read once per control tick. Both values are PROVISIONAL.
+TILT_SPECS = {
+    "sd_deg": 0.1,      # deg: standard deviation of the random error of each reading (MEMS-class IMU noise). PROVISIONAL (NAV-16). Check: 60 s at 150 Hz is 9000 reads; the largest error expected in that many draws is about 3.9 sd = 0.4 deg, under the 1.0 deg lean limit (task_config drive_max_lean_deg).
+    "bias_deg": 0.0,    # deg: a steady offset added to every reading. PROVISIONAL (NAV-16): the bias is assumed calibrated to zero before the run (no bias is modelled yet).
+}
+
 # The particle filter (navigation stage 4; src/localizer.py; design plan 13.1). It starts from a KNOWN pose given by the test harness (through the oracle):
 # a stage 4 test stand-in that stage 5 (self-orientation) replaces. The filter reads only the lidar scan's measured ranges and states and the odometry's
 # reported motion, and the localization map. Every value is PROVISIONAL. Rows: NAV-4 (build choices, values) and NAV-3 (the baseline floor, David 2026-12-08).

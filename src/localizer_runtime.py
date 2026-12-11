@@ -54,7 +54,7 @@ class LocalizerRuntime:
     """One robot's localization for one episode (see the module docstring). Create it before the episode; the staging source calls begin() at its
     START phase and step(t) every control tick; the world model reads base_pose() and the base motion is command()."""
 
-    def __init__(self, model, data, maps, odometry, lidar, remembered_pose, seed, truth=None):
+    def __init__(self, model, data, maps, odometry, lidar, remembered_pose, seed, truth=None, tilt=None):
         """Args:
             model (mujoco.MjModel): The compiled model (the robot's footprint and home sweep are read from it, as in the procedure).
             data (mujoco.MjData): The live state. Read only through the odometry sensor and the lidar.
@@ -64,10 +64,12 @@ class LocalizerRuntime:
             remembered_pose (tuple): (x, y, heading) of the stored last parked pose (the robot's belief at the start).
             seed (int): The seed of the procedure's guesses (each full procedure after a lost-again takes the next seed).
             truth (callable or None): ORACLE, log only: returns the true (x, y, heading).
+            tilt (TiltSensor or None): the simulated IMU (NAV-16) the staging's lean check reads in localizer mode. Not used by the filter.
         """
         self.model, self.data, self.maps = model, data, maps
         self.odometry, self.lidar = odometry, lidar
         self.truth = truth
+        self.tilt = tilt
         self.seed = int(seed)
         self.base_z = base_rest_height(model)
         self.remembered_pose = tuple(float(v) for v in remembered_pose)

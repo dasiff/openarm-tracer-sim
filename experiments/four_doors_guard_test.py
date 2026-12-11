@@ -1,7 +1,7 @@
 """Guard of the four-doors rule (DECIDED 2026-12-02, task aa62, Part 6): the runtime modules read the robot's own state only through the sensors, the
 world model, the oracle or the map. A fast static test: no simulation, no MuJoCo run.
 
-    python experiments/four_doors_guard_test.py [--print-counts]
+    python experiments/four_doors_guard_test.py [--print-counts] [--print-standin]
 
 Exit 0 when every check passes. What is scanned: every module of src/ (recursively), the scripted routine included. A module is one of:
   * a DOOR module (ALLOWED_DOORS below): its reads are the door itself and are not counted;
@@ -19,6 +19,11 @@ What counts as a read of simulator state (AST, so comments and strings do not co
     scratch and is counted in the same way (a scratch is only allowed in a door module, see scratch_state).
 EXCEPTIONS (one place): KNOWN_OPEN below lists, per module, how many reads are still open and why. The count must match exactly: a new read
 fails the test, and so does a removed read (lower the number then). The aim is zero; each entry says what it is and what replaces it.
+STAND-IN CALLS (navigation plan step 1, docs/reports/20261211_1304_navigation_nopeeking_plan.md): base_yaw, robot_base_pose, make_sim_world_model and
+SimGroundTruthSource return the simulator's true state (the true heading, the true base pose, the exact world model). scan_standin_all() finds every
+call of them in src/ (an alias from `from X import NAME as ALIAS` counts as NAME). The modules that define them (STANDIN_HOME) are skipped.
+KNOWN_STANDIN lists every other call site per module, with its exact count and a label; a new call, a changed count or a removed call fails the
+test, the same way as KNOWN_OPEN. The labels say what each call is and which navigation step fixes it. This step only records them: no behaviour change.
 """
 
 import ast
@@ -179,6 +184,32 @@ LABELS = {
 }
 
 
+# STAND-IN helpers (navigation plan step 1): calls of these read simulator truth. Each call site is listed in KNOWN_STANDIN with its count and label.
+STANDIN_CALLS = {"base_yaw", "robot_base_pose", "make_sim_world_model", "SimGroundTruthSource"}
+# Modules that DEFINE the helpers or ARE the stand-in: skipped by the scan (a call inside them is not a call site).
+STANDIN_HOME = {
+    'src/world_model.py': "defines robot_base_pose, SimGroundTruthSource, make_sim_world_model (door 2, the stand-in itself)",
+    'src/base_control.py': "defines base_yaw, the true-heading helper",
+}
+# KNOWN_STANDIN: module -> {name: (count, LABEL, reason)}. The count must match exactly (a new call fails, a changed or removed one is stale).
+KNOWN_STANDIN = {
+    'src/cat_demo.py': {'base_yaw': (1, 'ALLOWED TO CHEAT', 'nav plan T1: scripted demo')},
+    'src/full_check.py': {'SimGroundTruthSource': (1, 'OPEN', "stance side: the full check's world model over its own scene copy (Dec 8 handoff)")},
+    'src/mpvi_modules.py': {'make_sim_world_model': (1, 'WORLD MODEL STAND-IN FILL', 'objects and base from sim truth until perception (stage 7) and the localizer path; decided stand-in (called as _make, re-exported)')},
+    'src/mpvi_pipeline.py': {'make_sim_world_model': (1, 'WORLD MODEL STAND-IN FILL', 'objects and base from sim truth until perception (stage 7) and the localizer path; decided stand-in')},
+    'src/replay.py': {'base_yaw': (1, 'SIMULATOR TOOLS', 'nav plan T1: viewer/replay HUD shows the true heading for people to watch')},
+    'src/safety_filter_plugin.py': {'make_sim_world_model': (1, 'WORLD MODEL STAND-IN FILL', 'objects and base from sim truth until perception (stage 7) and the localizer path; decided stand-in')},
+    'src/staging_source.py': {'make_sim_world_model': (1, 'OPEN', 'nav plan D2/D3/D4: staging clearance watch, lean check and planner grid read the sim-truth world model (loose furniture, tilt); fix in nav no-peeking steps 3-6')},
+    'src/stance_checks.py': {'SimGroundTruthSource': (1, 'OPEN', 'stance side: the ray-occlusion world over the check\'s scene copy (Dec 8 handoff)')},
+    'src/stance_select.py': {
+        'SimGroundTruthSource': (2, 'OPEN', 'stance side D7/D8/D9 (nav plan) and the Dec 8 handoff: stance search reads the check\'s scene copy through the stand-in; stance-side no-peeking plan'),
+        'make_sim_world_model': (1, 'OPEN', 'stance side D7/D8/D9 (nav plan) and the Dec 8 handoff: stance search reads the check\'s scene copy through the stand-in; stance-side no-peeking plan'),
+    },
+    'src/task_beaker_hotplate.py': {'make_sim_world_model': (1, 'OPEN', 'stance side: legacy view_points from the sim-truth world model (DEPRECATED path)')},
+    'src/viewer_layout.py': {'base_yaw': (1, 'SIMULATOR TOOLS', 'nav plan T1: viewer/replay HUD shows the true heading for people to watch')},
+}
+
+
 def _base_name(node):
     """The last identifier of an attribute's base: "data" for data, self.data and d.xx; "" when there is none."""
     if isinstance(node, ast.Name):
@@ -235,6 +266,47 @@ def scan_all():
     return found
 
 
+def scan_standin(path):
+    """Lists the calls of the stand-in helpers in one module: (line, name), sorted by line. Only ast.Call counts, not definitions.
+    `from X import NAME as ALIAS` makes calls of ALIAS count as NAME."""
+    tree = ast.parse(path.read_text(), filename=str(path))
+    aliases = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            for a in node.names:
+                if a.asname and a.name in STANDIN_CALLS:
+                    aliases[a.asname] = a.name
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        f = node.func
+        if isinstance(f, ast.Name):
+            name = aliases.get(f.id, f.id)
+        elif isinstance(f, ast.Attribute):
+            name = f.attr
+        else:
+            continue
+        if name in STANDIN_CALLS:
+            out.append((node.lineno, name))
+    return sorted(out)
+
+
+def scan_standin_all():
+    """Returns {relative path: {name: [lines]}} for every src/ module with a stand-in call (the STANDIN_HOME modules are skipped)."""
+    found = {}
+    for path in sorted(SRC.rglob("*.py")):
+        rel = path.relative_to(ROOT).as_posix()
+        if "__pycache__" in rel or rel in STANDIN_HOME:
+            continue
+        by_name = {}
+        for line, name in scan_standin(path):
+            by_name.setdefault(name, []).append(line)
+        if by_name:
+            found[rel] = by_name
+    return found
+
+
 def main(argv):
     found = scan_all()
     stale = []
@@ -267,6 +339,13 @@ def main(argv):
     open_reads = {rel: reads for rel, reads in found.items() if reads and rel not in ALLOWED_DOORS and rel not in ALLOWED_CATEGORIES}
     allowed_reads = {rel: reads for rel, reads in found.items() if rel in ALLOWED_CATEGORIES}
     print('  INFO  labelled reads (not open): ' + ', '.join(f'{k} {v}' for k, v in sorted(labelled.items())))
+    if "--print-standin" in argv:
+        standin_found = scan_standin_all()
+        for rel, by_name in sorted(standin_found.items()):
+            for name, lines in sorted(by_name.items()):
+                print(f"    {rel!r}: {name!r}: count {len(lines)}, lines {lines}")
+        print(f"stand-in calls: {sum(len(l) for n in standin_found.values() for l in n.values())} call(s) in {len(standin_found)} module(s)")
+        return True
     if "--print-counts" in argv:
         for rel in sorted(open_reads):
             print(f"    {rel!r}: ({len(open_reads[rel])}, ''),   # {sorted({k for _, k, _ in open_reads[rel]})}")
@@ -311,6 +390,35 @@ def main(argv):
         n_cat = sum(len(allowed_reads.get(rel, [])) for rel in mods)
         print(f"  INFO  allowed category {cat}: {len(mods)} module(s), {n_cat} read(s): {', '.join(rel[4:] for rel in sorted(mods))}")
     print(f"  INFO  door modules: {', '.join(sorted(ALLOWED_DOORS))}")
+    standin = scan_standin_all()
+    standin_labels = {}
+    for rel, by_name in standin.items():
+        for name, lines in by_name.items():
+            entry = KNOWN_STANDIN.get(rel, {}).get(name)
+            label = entry[1] if entry else 'UNLISTED'
+            standin_labels[label] = standin_labels.get(label, 0) + len(lines)
+    n_standin = sum(len(l) for n in standin.values() for l in n.values())
+    print(f"  INFO  stand-in helper calls (base_yaw, robot_base_pose, make_sim_world_model, SimGroundTruthSource): {n_standin} call(s) in "
+          f"{len(standin)} module(s), labelled: " + ', '.join(f'{k} {v}' for k, v in sorted(standin_labels.items())))
+    for rel, by_name in sorted(standin.items()):
+        listed = KNOWN_STANDIN.get(rel, {})
+        for name, lines in sorted(by_name.items()):
+            if name not in listed:
+                fails.append(f"{rel}: stand-in call {name} not in KNOWN_STANDIN; first at line {lines[0]}")
+            elif listed[name][0] != len(lines):
+                stale.append(f"{rel}: stand-in {name} listed {listed[name][0]}, found {len(lines)}")
+    for rel, by_name in sorted(KNOWN_STANDIN.items()):
+        if rel in STANDIN_HOME:
+            stale.append(f"{rel}: listed in KNOWN_STANDIN and in STANDIN_HOME (remove the entry)")
+            continue
+        if not (ROOT / rel).exists():
+            stale.append(f"{rel}: stand-in module listed but missing")
+        for name in by_name:
+            if name not in standin.get(rel, {}):
+                stale.append(f"{rel}: stand-in {name} listed but no calls found (remove the entry)")
+    for rel in sorted(STANDIN_HOME):
+        if not (ROOT / rel).exists():
+            stale.append(f"{rel}: stand-in home module listed but missing")
     ok = not fails and not stale
     print(f"  {'PASS' if not fails else 'FAIL'}  no unlisted read of simulator state outside the doors" + ("" if not fails else "; " + " | ".join(fails)))
     print(f"  {'PASS' if not stale else 'FAIL'}  the known-open counts match the code" + ("" if not stale else "; " + " | ".join(stale)))

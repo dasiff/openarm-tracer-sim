@@ -73,6 +73,10 @@ from src.task_beaker_hotplate import arm_ids, home_targets, wrap
 from src.task_config import NAV_CFG, STAGING_CFG, TASK_CFG
 from src.world_model import make_sim_world_model
 
+# metres: the vectorised pruning bound (nearest, in clearances) can differ from the scalar one only by rounding (about 1e-15 m), so a pair within
+# this distance of the best so far is decided by the original scalar test, and the result is the same as before. Implementation detail, not a decided value.
+PRUNE_EPS = 1e-9
+
 
 def _slew(cur, target, up, down, dt):
     """Moves a speed one step toward its target with separate acceleration and deceleration limits.
@@ -558,10 +562,20 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
 
         def nearest(A):
             best = look
-            for a in A:
-                for b in world_geoms:
-                    if np.linalg.norm(d_.geom_xpos[a] - d_.geom_xpos[b]) - model.geom_rbound[a] - model.geom_rbound[b] > best:
+            if not A or not world_geoms:
+                return best
+            P = d_.geom_xpos
+            rb = model.geom_rbound
+            # the pruning bound of every pair at once (centre distance minus both bounding radii), in the same order as the loops below
+            lb = (np.linalg.norm(P[A][:, None, :] - P[world_geoms][None, :, :], axis=2) - rb[A][:, None] - rb[world_geoms][None, :]).tolist()
+            for i, a in enumerate(A):
+                row = lb[i]
+                for j, b in enumerate(world_geoms):
+                    v = row[j]
+                    if v > best + PRUNE_EPS:            # clearly beyond the best so far: the original test skips it too
                         continue
+                    if v >= best - PRUNE_EPS and np.linalg.norm(d_.geom_xpos[a] - d_.geom_xpos[b]) - model.geom_rbound[a] - model.geom_rbound[b] > best:
+                        continue                         # too close to call: the original scalar test decides
                     best = min(best, mujoco.mj_geomDistance(model, d_, a, b, look, ft))
             return best
         return nearest(base_geoms), nearest(arm_geoms)

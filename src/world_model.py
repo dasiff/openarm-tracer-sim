@@ -377,13 +377,15 @@ class SimGroundTruthSource:
         self.beaker_geoms = {g for g in range(model.ngeom) if model.geom_bodyid[g] == self.beaker_body}
         self.scene_objects = scene_object_bodies(model)              # task 4d5f item 2 (M385): the test-added objects (empty for the standard scene)
         self.loose_bodies = loose_furniture_bodies(model)            # the loose furniture (free-jointed, not the robot, not a task object): entries of kind "furniture"
+        # the geoms of each loose body, in increasing order (geom_bodyid never changes at run time); the collision test stays in _loose_entry because tests switch collisions on and off
+        self._body_geoms = {b: [g for g in range(model.ngeom) if int(model.geom_bodyid[g]) == b] for b in self.loose_bodies}
 
     def _loose_entry(self, body, t):
         """The entry of one loose furniture body: id = its body name, the bounding box of its collidable geoms as the outline (world xy) and the
         height range (world z) the navigation and the stance code read. STAND-IN: exact sim truth until perception exists."""
         m, d = self.model, self.data
         lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
-        for g in range(m.ngeom):
+        for g in self._body_geoms[body] if body in self._body_geoms else range(m.ngeom):
             if int(m.geom_bodyid[g]) != body or (m.geom_contype[g] == 0 and m.geom_conaffinity[g] == 0):
                 continue
             centre = np.array(d.geom_xpos[g], float)

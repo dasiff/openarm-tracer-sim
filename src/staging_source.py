@@ -33,7 +33,7 @@ Phases, in order (one subsystem moves at a time; the eagle camera is fixed to th
                      (8 cm from the bench) stayed >= 54 mm from the bench top; at the new one under the open bench it would sweep the fingers through it (-95 mm), hence this order.
   PEDESTAL           the pedestal command ramps to task_cfg["pedestal_q"] (the arms are at home and ride with the torso; the spawn is open space).
   DRIVE              (arms at home) turn in place toward the goal (the approach spot staging_approach_xy(task_cfg), or the staging pose if there is none), drive straight, turn to the
-                     staging yaw, with the ground-truth base pose. Speeds ramp gently (STAGING_CFG). The straight leg follows the line from where it started to the goal (heading plus
+                     staging yaw, with the world model's base pose (the localizer's estimate in localizer mode, the sim-truth stand-in otherwise). Speeds ramp gently (STAGING_CFG). The straight leg follows the line from where it started to the goal (heading plus
                      cross-track correction, so it stays accurate right up to the goal; steering at the bearing to the goal is ill-conditioned near it). Arrival = within drive_pos_tol
                      and drive_yaw_tol with the base at rest for drive_settle_s; the tolerances are never loosened. After drive_max_reapproach corrective re-approaches (or on the timeout)
                      state["error"] is set and the source stops commanding; the runner ends the episode as STAGING_FAILED. Every few ticks the clearance of the base and of the arms
@@ -583,7 +583,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         return W["base"], W["arm"]
 
     def lean_deg():
-        """The tilt of base_link from the vertical, in degrees: the world model's base quaternion (STAND-IN: sim truth until the localizer exists)."""
+        """The tilt of base_link from the vertical, in degrees: the world model's base quaternion (sim-truth mode: the true tilt; localizer mode: always level, so the check is off there: nav plan D3, to fix with a tilt sensor, N3)."""
         R = np.zeros(9)
         mujoco.mju_quat2Mat(R, np.asarray(world.base_pose().quat, float))
         return math.degrees(math.acos(max(-1.0, min(1.0, float(R[8])))))
@@ -714,13 +714,18 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             state["nav"] = {"routes": S["routes"], "replans": S["replans"], "cross_track_max_mm": S["cross_track_max"] * 1000, "plan_seconds": S["plan_seconds"], "build_seconds": nav["build_s"],
                             "footprint": nav.get("footprint"), "trace": S["trace"], "fail_kind": S["fail_kind"], "max_curvature_used": S.get("max_curvature_used", 0.0)}
         state["first_turn_deg"], state["final_turn_deg"], state["reapproaches"] = S["first_turn"], S["final_turn"], S["reapproach"]
+        from src import oracle                                  # ORACLE (nav plan T4/T5): the true value beside the believed one, logs only, never a decision
         if status == "failed":
             state["arrival"] = {"pos_err": math.hypot(px - obs["base_pose"][0], py - obs["base_pose"][1]),
                                 "yaw_err_deg": abs(math.degrees(wrap(gyaw - obs["base_pose"][2]))), "ok": False}
+            xt, yt, yawt = oracle.base_pose(model, data)        # ORACLE: the true pose, against the same target (px, py, gyaw) as the believed value above
+            state["arrival_true"] = {"pos_err": math.hypot(px - xt, py - yt), "yaw_err_deg": abs(math.degrees(wrap(gyaw - yawt)))}
             fail(t, "DRIVE: " + S["fail"])
         elif status == "arrived":
             e = pose_err(obs)
             state["arrival"] = {"pos_err": e["pos_mm"] / 1000, "yaw_err_deg": abs(e["yaw_deg"]), "ok": True}
+            e_t = pose_err({"base_pose": oracle.base_pose(model, data)})   # ORACLE: the true pose, through the same pose_err() target as the believed value above
+            state["arrival_true"] = {"pos_err": e_t["pos_mm"] / 1000, "yaw_err_deg": abs(e_t["yaw_deg"])}
             finish_stage(t) if after_drive == "DONE" else enter(after_drive, t)
         return cmds
 
@@ -990,7 +995,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         return fn(obs, t, dt)
 
     # ------------------------------------------------------------------ measurements and report
-    M = {"phase": None, "phase_base": {}, "drift": {}, "min_clearance": None, "handoff_base": None}
+    M = {"phase": None, "phase_base": {}, "drift": {}, "min_clearance": None, "handoff_base": None, "min_clearance_true": None, "handoff_true": None}
 
     def observe(obs):
         """Records the staging measurements for the report: base drift per phase and the clearance during DRIVE.
@@ -1008,8 +1013,10 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             M["phase"] = phase
             M["phase_base"][phase] = (x, y, yaw)
             M["drift"].setdefault(phase, {"max_pos": 0.0, "max_yaw": 0.0})
+        from src import oracle                                   # ORACLE (nav plan T4/T5): the true value beside the believed one, logs only, never a decision
         if state["done"] and M["handoff_base"] is None:
             M["handoff_base"] = (x, y, yaw)
+            M["handoff_true"] = oracle.base_pose(model, data)    # ORACLE: the true pose at the handoff, for the report
         if phase not in ("DRIVE", "CREEP_IN"):
             x0, y0, yaw0 = M["phase_base"][phase]
             d = M["drift"][phase]
@@ -1020,6 +1027,8 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             sn = scene_now()
             c = min(mujoco.mj_geomDistance(model, sn, a, b, 2.0, ft) for a in base_geoms for b in bench_geoms)
             M["min_clearance"] = c if M["min_clearance"] is None else min(M["min_clearance"], c)
+            ct = min(oracle.geom_gap(model, data, a, b, 2.0, ft) for a in base_geoms for b in bench_geoms)   # ORACLE: the same clearance on the true pose (live data)
+            M["min_clearance_true"] = ct if M["min_clearance_true"] is None else min(M["min_clearance_true"], ct)
 
     def report():
         """Builds the staging part of the episode summary.
@@ -1032,7 +1041,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             "planned_final_turn_deg", "drive_reapproaches" (int), "pose_corrections" (the state["corrections"] records),
             "base_drift" ({phase: {"max_pos_mm", "max_yaw_deg", "net_pos_mm", "net_yaw_deg"}}, DRIVE and CREEP_IN left
             out), "min_base_to_bench_clearance_during_drive_mm" (float or None), and "home_pose_rad"
-            ({"left": 7 joint angles, "right": 7 joint angles}: the home pose commanded, with the random variation if it is on).
+            ({"left": 7 joint angles, "right": 7 joint angles}: the home pose commanded, with the random variation if it is on). The keys ..._ORACLE_true: the same measures from the simulator's true pose (src/oracle.py, logs only; in sim-truth mode they equal the believed ones; nav plan T4/T5).
         """
         phases_ = state["phases"]
         dur = {k: (v["end"] - v["start"] - v.get("paused_s", 0.0)) if v["end"] is not None else None for k, v in phases_.items() if k != "DONE"}
@@ -1045,6 +1054,14 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         drift = {k: {"max_pos_mm": 1000 * v["max_pos"], "max_yaw_deg": math.degrees(v["max_yaw"]),
                      "net_pos_mm": 1000 * v.get("net_pos", 0.0), "net_yaw_deg": math.degrees(v.get("net_yaw", 0.0))}
                  for k, v in M["drift"].items() if k not in ("DRIVE", "CREEP_IN")}
+        # ORACLE (nav plan T4/T5): the same measures from the true pose, logs only, never a decision
+        final_true = None
+        if M["handoff_true"] is not None:
+            tx_, ty_ = gx - M["handoff_true"][0], gy - M["handoff_true"][1]
+            final_true = {"pos_err_mm": 1000 * math.hypot(tx_, ty_), "yaw_err_deg": math.degrees(wrap(M["handoff_true"][2] - gyaw)),
+                          "along_mm": 1000 * (tx_ * math.cos(gyaw) + ty_ * math.sin(gyaw)),
+                          "lateral_mm": 1000 * (-tx_ * math.sin(gyaw) + ty_ * math.cos(gyaw))}
+        arr_t = state.get("arrival_true")
         arr = state["arrival"]
         return {
             "staging_error": state["error"], "phase_durations_s": dur, "phase_times": {k: [v["start"], v["end"]] for k, v in phases_.items()},
@@ -1053,6 +1070,10 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             "planned_final_turn_deg": state["planned_final_turn_deg"], "drive_reapproaches": state["reapproaches"],
             "pose_corrections": state["corrections"], "base_drift": drift,
             "min_base_to_bench_clearance_during_drive_mm": None if M["min_clearance"] is None else 1000 * M["min_clearance"],
+            # ORACLE (nav plan T4/T5): the same three measures from the true pose, logs only
+            "arrival_at_end_of_drive_ORACLE_true": ({"pos_err_mm": 1000 * arr_t["pos_err"], "yaw_err_deg": arr_t["yaw_err_deg"]} if arr_t else None),
+            "base_pose_error_at_handoff_ORACLE_true": final_true,
+            "min_base_to_bench_clearance_during_drive_ORACLE_true_mm": None if M["min_clearance_true"] is None else 1000 * M["min_clearance_true"],
             "arms_path_clearance_mm": state["arms_path_clearance_mm"],
             "min_base_to_obstacle_clearance_mm_by_phase": {k: 1000 * v for k, v in W["min_base"].items()},
             "min_arm_to_obstacle_clearance_mm_by_phase": {k: 1000 * v for k, v in W["min_arm"].items()},

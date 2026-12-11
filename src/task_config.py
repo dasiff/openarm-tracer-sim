@@ -1014,3 +1014,27 @@ OPTIMIZER_CFG = {
     "time_target_s": 2.0,              # s: the full search target (speed_full_search_s, M501) [M501 PROVISIONAL]
     "seed_base": 1,                    # the seed of a layout's search is seed_base + layout index (reproducible) [M527 PROPOSED]
 }
+
+# The perception stand-in (design plan section 18; rows M472-M485, M549). Read by src/perception/ only.
+# All values are PROVISIONAL starting values from David's Dec 8 design, except the rows marked M549 (new, for David to review).
+# The pixel values are for a reference object whose visible box is ref_box_px across; they scale with box size / ref_box_px.
+PERCEPTION_CFG = {
+    "source": "sim_truth",           # which world model feeds the stance score: "sim_truth" = the simulator's true object positions (today, default); "perception" = the stand-in chain. [M549 PROVISIONAL, David to review]
+    "offset_px": 3,                  # px: steady error per object (a 2-D random offset, sd of this value), redrawn only after a big viewpoint change. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M475]
+    "wobble_px": 2,                  # px: random error drawn again every frame (sd). Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M475]
+    "glass_factor": 1.5,             # count: the error is multiplied by this for clear glass (the beaker). Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M475]
+    "blur_px_per_mps": 10.0,         # px per (m/s): motion-blur error sd = this times the camera speed (1 px per 0.1 m/s). Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M475]
+    "redraw_angle_deg": 10.0,        # deg: the steady offset is drawn again when the viewing direction has turned more than this since it was drawn. Also the "same viewpoint" test in fusion. [PROVISIONAL (Dec 8 design, section 18), row M475; fusion row M479]
+    "redraw_move_m": 0.3,            # m: the steady offset is drawn again when the camera has moved more than this since it was drawn. Also the "same viewpoint" test in fusion. [PROVISIONAL (Dec 8 design, section 18), row M475; fusion row M479]
+    "miss_full_px": 400,             # px: a visible object of at least this many pixels is always detected. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M476]
+    "miss_none_px": 50,              # px: a visible object below this many pixels is never detected. Between this and miss_full_px the detection chance rises linearly. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M476]
+    "miss_curve": "linear",          # text: the shape of the detection chance between miss_none_px and miss_full_px. Only "linear" is built. Why: the shape is open in section 18.7; linear is the simplest. [M549 PROVISIONAL, David to review]
+    "false_alarm_rate": 0,           # count per frame: false detections. Why: David's Dec 8 value, none for now; any value above 0 is refused until it is built. [PROVISIONAL (Dec 8 design, section 18), row M476]
+    "rate_hz": 5,                    # Hz (detections per second of sim time). Why: David's Dec 8 value, like a running network. [PROVISIONAL (Dec 8 design, section 18), row M477]
+    "delay_s": 0.15,                 # s: a detection is usable this long after the image was taken. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M477]
+    "ref_box_px": 60,                # px: the box width (the longer side) of the reference object the pixel values above are for. Errors scale with box size / ref_box_px. Why: a guess for a beaker seen at mid range; open. [M549 PROVISIONAL, David to review]
+    "gate_sigma": 3,                 # count of standard deviations: an object claims the sightings inside this many sigmas of its own uncertainty. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M480]
+    "confirm_sightings": 3,          # count: a maybe-new object is confirmed after this many sightings. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M480]
+    "moved_empty_sightings": 5,      # count: the old spot counts as seen empty after this many expected sightings in a row with nothing there. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M481]
+    "seed_offset": 7001,             # count: the detector's random seed is the run seed plus this, so its numbers differ from other random streams in a run. Why: a fixed number; any value works. [M549 PROVISIONAL, David to review]
+}

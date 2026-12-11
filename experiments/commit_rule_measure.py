@@ -54,6 +54,7 @@ GEOMETRY = OUTDIR / "geometry.json"
 MEASURE = OUTDIR / "measure.jsonl"
 PLANNER = OUTDIR / "planner.json"
 TIMING = OUTDIR / "timing.json"
+TIMING_PARTIAL = OUTDIR / "timing_partial.jsonl"   # one line per layout from --stage timing --index i
 SUMMARY = OUTDIR / "summary.json"
 CHART = OUTDIR / "open_options_vs_distance.png"
 SEARCH = ROOT / "data" / "stance_optimizer" / "search.json"
@@ -711,7 +712,10 @@ def stage_planner():
 # -----------------------------------------------------------------------------------------------
 
 
-def stage_timing():
+def stage_timing(index=None):
+    """index None: every timing layout in this process (the old way). index i: only the i-th layout, appended to TIMING_PARTIAL (one process per
+    layout: memory grows about 1.3 GB per layout in one process even with the scratch cache cleared, and the 4 GB cap was hit at the 4th layout,
+    2026-12-11); then --stage timing_collect writes TIMING from the partial file."""
     import stance_calc as SC
     from src.stance_select import points_at_heading
     from src.approach_angle import choose_approach_angle, choose_place_angle
@@ -722,6 +726,8 @@ def stage_timing():
     scenes = chosen_scenes()[: CONFIG["timing_layouts"]]
     rows = []
     for i, scene in enumerate(scenes):
+        if index is not None and i != index:
+            continue
         name = scene["layout"]
         lj = grid_lj(name)
         opt = scene["best"]
@@ -735,6 +741,10 @@ def stage_timing():
             row["full_check_s"] = round(time.perf_counter() - t, 3)
             row["full_check_ok"] = bool(r["ok"])
             row["full_check_reason"] = str(r.get("reason", ""))
+            if not r["ok"]:                                  # a failing stance has no angle lists: no dry run (recorded, not an error)
+                row["dry_run_skipped"] = "full check failed"
+                row["total_s"] = row["full_check_s"]
+                raise _SkipDryRun()
             lists = {int(a["task"]): list(a["angles"]) for a in (r.get("task_angle_lists") or []) if a.get("task") is not None}
             k = choose_approach_angle(lists[int(env.pick_i)])
             th = choose_place_angle(lists[int(env.place_i)]) if env.place_i is not None and lists.get(int(env.place_i)) else 0.0
@@ -748,11 +758,18 @@ def stage_timing():
             row["pick_k"] = int(k)
             row["place_theta_deg"] = float(th)
             row["total_s"] = round(row["full_check_s"] + row["dry_run_s"], 3)
+        except _SkipDryRun:
+            pass
         except Exception as e:  # recorded, not hidden: the stance is reported with its error
             row["error"] = f"{type(e).__name__}: {e}"
         finally:
             env = None
             _free_memory()
+        if index is not None:
+            with open(TIMING_PARTIAL, "a") as f:
+                f.write(json.dumps(row) + "\n")
+            print(f"{name}: {row}", flush=True)
+            return
         rows.append(row)
         totals = [x["total_s"] for x in rows if "total_s" in x]
         out = {"rows": rows, "median_total_s": float(np.median(totals)) if totals else None, "max_total_s": float(max(totals)) if totals else None,
@@ -760,6 +777,26 @@ def stage_timing():
         write_atomic(TIMING, json.dumps(out, indent=1))
         print(f"{name}: {row}", flush=True)
     print(f"wrote {TIMING}", flush=True)
+
+
+def stage_timing_collect():
+    """TIMING from TIMING_PARTIAL (the one-process-per-layout runs), the last line per layout wins, in the timing order."""
+    order = [s["layout"] for s in chosen_scenes()[: CONFIG["timing_layouts"]]]
+    by = {}
+    for line in TIMING_PARTIAL.read_text().splitlines():
+        if line.strip():
+            r = json.loads(line)
+            by[r["layout"]] = r
+    rows = [by[n] for n in order if n in by]
+    totals = [x["total_s"] for x in rows if "total_s" in x and "dry_run_s" in x]
+    out = {"rows": rows, "median_total_s": float(np.median(totals)) if totals else None, "max_total_s": float(max(totals)) if totals else None,
+           "n": len(rows), "note": "median and max over the stances that passed the full check and ran the dry run; failing stances have full_check_s only"}
+    write_atomic(TIMING, json.dumps(out, indent=1))
+    print(f"wrote {TIMING}: {len(rows)} rows", flush=True)
+
+
+class _SkipDryRun(Exception):
+    """Internal: the full check failed, so the dry run is not timed."""
 
 
 # -----------------------------------------------------------------------------------------------
@@ -994,7 +1031,8 @@ def selftest():
 
 def main():
     ap = argparse.ArgumentParser(description="Commit-rule measurement (see the module docstring).")
-    ap.add_argument("--stage", choices=["geometry", "measure", "planner", "timing", "report"])
+    ap.add_argument("--stage", choices=["geometry", "measure", "planner", "timing", "timing_collect", "report"])
+    ap.add_argument("--index", type=int, default=None, help="timing only: run just this timing layout (0-based) in this process")
     ap.add_argument("--selftest", action="store_true", help="unit checks without MuJoCo")
     args = ap.parse_args()
     if args.selftest:
@@ -1002,7 +1040,10 @@ def main():
     if not args.stage:
         ap.error("give --stage or --selftest")
     OUTDIR.mkdir(parents=True, exist_ok=True)
-    {"geometry": stage_geometry, "measure": stage_measure, "planner": stage_planner, "timing": stage_timing, "report": stage_report}[args.stage]()
+    if args.stage == "timing":
+        stage_timing(args.index)
+    else:
+        {"geometry": stage_geometry, "measure": stage_measure, "planner": stage_planner, "timing_collect": stage_timing_collect, "report": stage_report}[args.stage]()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,37 @@
+# Overnight 2026-12-11 (manager session; David's pasted task, steps 0-4; no push)
+
+Started 23:01 EST (04:01 UTC). Hard stop 07:00 EST (12:00 UTC).
+
+## Step 0 (done 04:05 UTC)
+- Nothing running: no tmux, no MuJoCo/python test processes. One other Claude Code process (VS Code tab, resumed) is open with no child jobs.
+- systemd user timer openarm-suite-parallel: disabled and stopped (`systemctl --user disable --now`); script and unit files left in place.
+- Main at f33317b, clean. Step 1 items already committed by the earlier session:
+  - a 331584c (M540), b 0ee4c8f (M539, experiments/known_failing.txt), c 29c5d90 (M541), d 0ee4c8f (M537), e 3454efb (M538)
+  - f(1)/f(2) switches f33317b (experiments/neck_switch_run.py), results in the commit message.
+
+## Step 1 remaining
+- f(1) DONE (read-only; wrapper experiments/neck_pair_diag.py, Haiku-written, reviewed; logs data/logs/ovn_f1_neckpairs_<test>.log).
+  With the neck shapes OFF all four pass (f33317b: resolver, kong_style, spec pass; sequential_push passes its own 41 checks, its two sub-test checks
+  fail only because the children do not inherit the switch). With the neck ON:
+  * resolver / kong_style / spec, case "forced SHAPE_RECHECK" (hand-hand approach, left hand y 0.034 -> 0.026 m, stop_m -1): the LEFT shoulder capsule
+    left_link1_3 (link 1 = shoulder category) is a closing candidate against head_bracket_plate 40.0 mm (raw 39.84), head_pan_servo 60.5, head_pan_part 72.3,
+    head_tilt_bracket 74.8 mm (resolver also: eagle_cam_body_box 77.6 mm). A shoulder-category pair goes to step shortening, which can never pass with
+    stop_m -1, so the result is HOLD SHORTEN_ZERO before the shape re-check runs. Nearest: mounting plate vs left link 1.
+  * sequential_push, cases hand_vs_box_link7 and hand_link7_vs_box_converges (left link 7 pushed against a box): the left arm's push swings link 1 toward
+    the camera: eagle_cam_body_box vs left_link1_2 33.9 mm at last, raw 31.2 mm (case 1) and 27.1 mm (case 2, inside the 30 mm margin);
+    head_tilt_bracket vs left_link1_2 36.1 -> 34.7 / 33.0 mm. The neck pairs join the push, so the outputs differ from the saved ones (2.9e-2, 1.8e-1 rad).
+- f(2) DONE (f33317b): with the neck mass at 1e-6 kg nav_pipeline_follow still ends PLAN_FAILED (base leaves the route at 44.4 s). Answer: no.
+- f(3) DONE (read-only): "29/31" counts CHECKS of full_check_test on 84fdef2 (data/logs/suite_main84fdef2_full_check_test.log lines 51-52), not layouts.
+  Failing: (1) control "with the box's collision off the same points pass": "6 cm to its right" fails IK with the box off; (2) "pad point at the box's
+  centre passes": fails IK. Both points sat inside the new eagle_cam_body_box (M459). Item a (M540) moved them out; full_check 32/32 on f33317b.
+  NOTE for David: M540 also flipped two expectations to the observed failures (pad point now asserted to FAIL; right point asserted to fail with box off).
+
+## Step 2 prep (trial merge in a scratch worktree, aborted, removed)
+- origin/main b30b52d = 5 commits (NAV-12) on top of 33facb8. Only conflict: docs/mpvi_decisions.md (ours M444-M541, theirs NAV-12 row): keep both, no renumber.
+  Auto-merged: design_plan, progress, run_tests.sh (theirs drops the flock, ours adds known-failing lines), reach_map_build.py, beaker_hotplate_eagle_views.py.
+
+## Step 3 prep
+- Last full suite (84fdef2) took 166 min. Biggest: cc_mode_tests 2296 s, landing_cue 1257, beaker_hotplate_correction 1127, stance_select_pipeline 757,
+  mpvi_pipeline 753, gripper_force 668, home_pose 528, grasp_lift 492, pour_scene 320, nav_pipeline_follow 308, nav_follow_sim 258.
+
+## Next

@@ -11,6 +11,7 @@ TAG=${1:-$(date +%Y%m%d_%H%M%S)}
 SUM=data/logs/suite_${TAG}_summary.txt
 run() {
   name=$1; shift
+  if [ -n "$LIST_ONLY" ]; then printf '%s|%s\n' "$name" "$*"; return; fi      # list mode (used by run_tests_lanes.sh): print "name|command" and run nothing
   cap=4; [ "$name" = command_bridge_test ] && cap=6      # half the budget per job (David, 2026-12-09); command_bridge_test needs 6 GB
   echo "=== $name start $(date +%T)" >> "$SUM"
   CAP_GB=$cap bash experiments/run_capped.sh "data/logs/suite_${TAG}_${name}.log" "$@"      # admission is run_capped's own (sim.slice budget); no extra lock
@@ -43,6 +44,7 @@ run safety_filter_resolver_test python experiments/safety_filter_resolver_test.p
 run safety_filter_spec_test python experiments/safety_filter_spec_test.py
 run safety_filter_kong_style_test python experiments/safety_filter_kong_style_test.py
 run safety_filter_sequential_push_test python experiments/safety_filter_sequential_push_test.py
+if [ -z "$LIST_ONLY" ]; then
 # known failing tests (experiments/known_failing.txt): reported on their own lines, the failure is not hidden
 while IFS='|' read -r kname kreason; do
   kname=$(echo "$kname" | xargs); [ -z "$kname" ] && continue; case "$kname" in \#*) continue;; esac
@@ -51,3 +53,4 @@ while IFS='|' read -r kname kreason; do
   else echo "=== KNOWN FAILING: $kname (exit ${kcode:-none}) —$kreason" >> "$SUM"; fi
 done < experiments/known_failing.txt
 echo ALL_DONE >> "$SUM"
+fi

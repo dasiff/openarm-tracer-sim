@@ -46,6 +46,11 @@ results = []
 from src import base_pose_source as _base_pose_source   # NAV-11: sim truth pinned explicitly (the run's numbers are the true-pose ones)
 _base_pose_source.set_setting("sim_truth_stand_in")
 
+# Fixed seed (David 2026-12-11, M545): every full check in this test draws its random IK starts from this one seed, through FULLCHECK_CFG seed_pin (this process only),
+# so the test gives the same answer every run. It replaces the clock seed (time.time_ns()) this test used before.
+FULL_CHECK_TEST_SEED = 20261211
+FULLCHECK_CFG["seed_pin"] = FULL_CHECK_TEST_SEED
+
 def check(name, ok, detail=""):
     results.append(bool(ok))
     print(f"  {'PASS' if ok else 'FAIL'}  {name}  {detail}", flush=True)
@@ -208,6 +213,7 @@ def main():
     check("the camera box is a static obstacle of the arm's collision filter", box_on)
     # "6 cm in front of it" is NOT asserted: a hand coming from the front reaches that point without touching the box, so the IK finds a collision-free solution when its random start finds that approach
     # (seen with the old and the new maps: seed 11 passes, seed 12 fails). The other two points need the hand inside the box and fail on every seed (2026-10-23, F follow-up).
+    # With FULL_CHECK_TEST_SEED its answer is the same every run; it stays unasserted (on 2026-12-11 it passed on 6 of seeds 0..19 with the box on).
     check("task points behind and beside the box fail the full check on the IK path check, by name (the hand would have to be inside the box)",
           all(on[k]["failed"] == ["ik"] and not on[k]["ok"] for k in ("3 cm behind the box centre", "right of the box, just outside it")),
           f"{ {k: (r['failed'], r['reason'][:60]) for k, r in on.items()} }")

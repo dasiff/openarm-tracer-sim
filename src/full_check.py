@@ -735,7 +735,7 @@ class FullCheck:
             all_angles (bool): Part of the cache key (the caller's choice of the angles). Defaults to False.
             only (str or None): None runs the whole check (it stops at its first failing item, and is cached and logged). A group name ("clearance", "body", "ik", "place", "view", "occlusion")
                 runs that one check alone: every item of the group is evaluated, with no cache and no log (the diagnostic that `_log_computed` runs after a failure, M281).
-            seed (int or None): The seed of this check's random starts (M283). None: a computed check takes FULLCHECK_CFG seed_pin if set, else the clock (time.time_ns()).
+            seed (int or None): The seed of this check's random starts (M283). None: a computed check takes FULLCHECK_CFG seed_pin if set, else FULLCHECK_CFG check_seed (M545; was the clock).
                 A group run (only) must be given the seed of its check. A replay gives the saved seed.
             rng_state (dict or None): M400. A generator state (bit_generator.state) to start from instead of the seed's start: a group run replayed from the state the whole
                 check had when that group began (the record's group_generator_state_before). None: the generator starts from the seed.
@@ -756,8 +756,8 @@ class FullCheck:
             r.update(cached=True, seconds={"total": round(time.perf_counter() - t_all, 4)})
             return r
         cfg, chk = self.cfg, self.chk
-        if seed is None:                                          # M283: a fresh seed for this computed check, from the clock (or the pin); its random starts use only this generator
-            seed = cfg["seed_pin"] if cfg["seed_pin"] is not None else time.time_ns()
+        if seed is None:                                          # M283, M545: this computed check's seed, the pin if set, else the one fixed check_seed (no longer the clock); its random starts use only this fresh generator
+            seed = cfg["seed_pin"] if cfg["seed_pin"] is not None else cfg["check_seed"]
         self.rng = np.random.default_rng(seed)
         if rng_state is not None:                                 # M400: a group run replayed from the state the whole check had at that group's start
             self.rng.bit_generator.state = copy.deepcopy(rng_state)

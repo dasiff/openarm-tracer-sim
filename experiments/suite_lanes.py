@@ -3,7 +3,7 @@
 
 Text only (standard library): this reads data/logs summaries and per-test logs. It never imports mujoco or src/.
 
-usage: python experiments/suite_lanes.py --jobs JOBS --ref-tag REFTAG [--extra-ref TAG ...] --logs data/logs --out OUTDIR [--small-gb 3.0]
+usage: python experiments/suite_lanes.py --jobs JOBS --ref-tag REFTAG [--extra-ref TAG ...] --logs data/logs --out OUTDIR [--small-gb 3.3]
 
 JOBS: the output of `LIST_ONLY=1 bash experiments/run_tests.sh`, one `name|command` line per test.
 Durations: from data/logs/suite_<REFTAG>_summary.txt (start and exit times); if a test has no exit line
@@ -11,7 +11,7 @@ there, from the "Elapsed (wall clock) time" line of its log. Peak memory: "Maxim
 in data/logs/suite_<REFTAG>_<name>.log.
 --extra-ref TAG (repeatable): another reference run, e.g. a rerun of tests that were killed by the cap. For a
 job that has a peak in it, that peak and its duration replace the main reference's (a later --extra-ref wins).
-Caps for ALONE jobs: 6 GB for command_bridge_test or a peak above BIG_PEAK_GB, else 4 GB.
+Caps for ALONE (big) jobs: always 6 GB (M542). Lane jobs: measured peak x 1.25 + 0.5 GB, at most 4 GB.
 Writes OUTDIR/alone.txt (JOBS order), OUTDIR/lane1.txt and OUTDIR/lane2.txt (longest first), each line
 `name|cap|command`, and prints a table with the estimated totals.
 """
@@ -35,10 +35,10 @@ SAME_LANE = [
      "mpvi_postprocess_test", "mpvi_monitor_test"],
 ]
 
-ALONE_CAP_GB = 4.0        # cap for an ALONE test (decision: half the 8 GB budget)
-BIG_CAP_GB = 6.0          # cap for a big ALONE test: command_bridge_test, or a peak above BIG_PEAK_GB (David 2026-12-11: a big test alone may use 6 GB)
-BIG_PEAK_GB = 2.8         # an ALONE test with a peak above this gets BIG_CAP_GB: the sizing rule peak x 1.25 + 0.5 GB exceeds 4 GB above 2.8 GB
-                          # (stance_select_pipeline_test, peak 3.83 GB, was OOM-killed at 4 GB in the lanes proof run)
+BIG_CAP_GB = 6.0          # GB: the cap of every ALONE (big) test, which runs with nothing beside it. David 2026-12-11 approved 6 GB for the big tests, run alone: at 4 GB the
+                          # cgroup killed full_check, nav_pipeline_follow, mpvi_pipeline, safety_filter_spec, safety_filter_sequential_push and, once, stance_select_pipeline. [M542]
+SMALL_GB_DEFAULT = 3.3    # GB: a test whose reference peak is at or below this runs in a lane (two at once, each capped at LANE_CAP_MAX_GB); above it the test is big and runs alone.
+                          # David 2026-12-11: 3.0 -> 3.3 (estimated suite wall about 7967 s instead of 10338 s on the ovn_main3b3bf20 times). [M544]
 LANE_CAP_MAX_GB = 4.0     # a lane job's cap never goes above 4 GB (house rule)
 UNKNOWN_DUR_S = 300       # balancing estimate for a test with no duration in the reference run (as split.py)
 DAY_S = 86400
@@ -128,10 +128,8 @@ def ref_facts(logs, tag, name, durations):
 
 
 def alone_cap(name, peak):
-    """cap for an ALONE job: 6 GB for command_bridge_test or a peak above BIG_PEAK_GB, else 4 GB (an unknown peak keeps 4)."""
-    if name == "command_bridge_test" or name in FORCE_BIG or (peak is not None and peak > BIG_PEAK_GB):
-        return BIG_CAP_GB
-    return ALONE_CAP_GB
+    """cap for an ALONE (big) job: always BIG_CAP_GB, 6 GB (M542). The arguments stay for the call site."""
+    return BIG_CAP_GB
 
 
 def lane_cap(peak):
@@ -149,7 +147,7 @@ def main():
     ap.add_argument("--ref-tag", required=True, help="TAG of the reference run in --logs")
     ap.add_argument("--logs", default="data/logs", help="directory with suite_<TAG>_* files")
     ap.add_argument("--out", required=True, help="directory to write alone.txt, lane1.txt, lane2.txt")
-    ap.add_argument("--small-gb", type=float, default=3.0, help="peak above this GB runs alone")
+    ap.add_argument("--small-gb", type=float, default=SMALL_GB_DEFAULT, help="peak above this GB runs alone (default SMALL_GB_DEFAULT, M544)")
     ap.add_argument("--extra-ref", action="append", default=[], metavar="TAG",
                     help="another reference run (repeatable); a job it has a peak for takes that peak and duration (later ones win)")
     a = ap.parse_args()

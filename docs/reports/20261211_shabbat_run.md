@@ -38,12 +38,13 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 
 ## Incidents
 - 17:45 UTC: Job 1 stance_select_pipeline_test HUNG in step '3. the replay' (log silent since 16:25, 87 min CPU, R state; normal total ~750 s). gdb attach blocked (ptrace). Killed PID 275301 so the suite continues. TODO: rerun alone on suite-speedup and on main to see if it reproduces (cap 6 GB).
+- ~17:55 UTC: process 275301 exited by itself (scope gone); the 6 GB jobs can be admitted again. Remaining Job 1 tests to be rerun from the queue (70_job1_rest.sh).
 - 17:47 UTC: the hung process ignores SIGKILL and cgroup.kill (signal pending, state R, no CPU progress, schedstat frozen; no sudo). It keeps 2.2 GB, so MemAvailable is ~5.4 GB and no 6 GB-cap job can be admitted (needs 6.5). Actions: Job 1 runner stopped (wrapper killed, summary line added), LANES_EXIT written so the queue starts. Job 2 queue split: 10_job2a.sh (manual byte check, 4 GB) runs now; 60_job2b.sh (pipeline seeds, 2c, follow rerun, 6 GB) runs last with SIM_MAX_WAIT_S=900, so it is rejected instead of blocking.
 - ~17:00-17:40 UTC: usage limit hit; Job 3 Haiku coder and Job 7A trace agent stopped; resumed after reset. Heartbeat cron added (every 20 min) so the run resumes by itself.
 
 ## Needs a decision
 (Job 8 items: see its report: item 9 resolver-callable spec, item 14 filter test d, item 13 shapes tool.)
-2. VM REBOOT: process 275301 (stance_select_pipeline_test) is stuck in the kernel and holds 2.2 GB; only a reboot frees it. Until then the 6 GB jobs cannot run (rest of Job 1, Job 2 pipeline seeds/2c/follow rerun). The run manager has no sudo and will not reboot on its own.
+2. (withdrawn ~17:55 UTC: the stuck process exited on its own; no reboot needed)
 1. sequential_push frozen cases hand_vs_box_link7 / hand_link7_vs_box_converges with the neck: behavior changed (see A), not re-frozen.
 
 ## Next

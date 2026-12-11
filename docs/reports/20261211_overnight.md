@@ -44,6 +44,8 @@ Started 23:01 EST (04:01 UTC). Hard stop 07:00 EST (12:00 UTC).
 ## Step 3 full suite (running)
 - tmux ovn_suite: `bash experiments/run_tests.sh ovn_main3b3bf20`, start ~04:15 UTC; summary data/logs/suite_ovn_main3b3bf20_summary.txt; driver output data/logs/ovn_suite_driver.out.
 
+- 05:46 UTC: command_bridge_test waited 8 min for admission (cap 6 GB + 1 GB headroom needs MemAvailable 7.0 GB; VM had 6.90-6.96 GB with VS Code / codegraph / two Claude processes). Not started; wrapper stopped (suite records exit 143). To rerun alone after the suite: same cap 6, SIM_ADMIT_HEADROOM_GB=0.5.
+
 ## Step 4 (in progress, worktree ../openarm-tracer-sim-speedup, branch suite-speedup; data/ = symlinks to main's entries, own data/logs; deps hard-link copies)
 - 71f21cf: two-lane runner experiments/run_tests_lanes.sh REFTAG [TAG] + experiments/suite_lanes.py (Haiku-written, reviewed); run_tests.sh LIST_ONLY mode.
   Big (ref peak > 3 GB / unknown / arm_collision, cc_loop, command_bridge) alone; small in two lanes; estimate on 84fdef2 times: 9859 s serial -> 8905 s.

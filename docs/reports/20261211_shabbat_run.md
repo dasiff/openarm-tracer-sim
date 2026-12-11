@@ -23,7 +23,7 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 |---|---|---|---|---|
 | 1 suite on speedup | suite-speedup, ../openarm-tracer-sim-speedup | RUNNING since 15:41 UTC: tmux shabbat_job1, `bash experiments/run_tests_lanes.sh ovn_main3b3bf20 shabbat_lanes ovn_main3b3bf20_rerun6`; driver data/logs/shabbat_lanes_driver.out; summary data/logs/suite_shabbat_lanes_summary.txt (in the worktree) | merge 3b1fdf3 (main d6be8bb into suite-speedup; conflicts run_tests.sh + mpvi_decisions, both kept) | |
 | 2 nav no-peeking 2a-2d | nav-nopeeking, ../openarm-tracer-sim-nav-nopeeking | 2a coded (guard PASS); manual byte check PENDING (after suite). 2b coded c6cd3de (simulated_drive_velocity). 2c script 931e3e2. Runs queued: nav worktree data/logs/shabbat_job2_queue.sh (manual main vs nav byte check, pipeline seeds 1-3 nav then main, 2c start-independence, nav_pipeline_follow_test) -> start in tmux shabbat_job2 when the suite is done. Decisions N1-N8 recorded (NAV-13, plan report sec 6) | a88d94a (guard stand-in scan), 29c60a7 (plan + NAV-13), 3deba82 (WIP comments + ORACLE report keys) | plan report on branch |
-| 3 commit rule | commit-rule-measure | not started | | |
+| 3 commit rule | commit-rule-measure, ../openarm-tracer-sim-commit-rule | Haiku writing experiments/commit_rule_measure.py (brief + facts copied to data/logs/shabbat/job3_*.md). Stages geometry/measure/planner/timing/report; geometry and timing need MuJoCo (queue after Job 2 runs) | | |
 | 4 30 layouts | | not started | | |
 | 5 stance optimizer round | | not started | | |
 | 6 lens 100 vs 110 | | not started | | |
@@ -42,7 +42,7 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 
 ## Next
 - Job 13 note: design plan section 18 already has the Dec 8 perception design (M472-M485, PROVISIONAL numbers): reuse, do not duplicate.
-- Job 3: fact-finding agent -> scratchpad job3_facts.md; then design + Haiku script on branch commit-rule-measure.
+- Job 3 design: normal approach = scripted drive (follow off): straight leg to approach spot (0.2063 m back) + final in-place turn + creep. Reachable = forward Dubins R 0.9 m (sens 0.5, 1.5), final correction <= 45 deg (p90 recorded; sens 15, 30), total turn <= 90 deg, clearance 0.05 m excluding bench top + no closer to bench front than A'. Good = hard rules + within 10 % of best. Helper scripts in data/logs/shabbat/.
 - Worktree setup helper: scratchpad setup_wt.sh (deps cp -al, rm deps/*/.git, symlink .venv, assets/private, data/* except logs). Read-only jobs commit to branch shabbat-reports.
 - After suite: manual baseline on main d6be8bb (reference for byte checks) -> manual on nav-nopeeking after 2a and after 2b.
 - While Job 1 runs (no other test/sim may run): Job 2a coding (Haiku) in worktree ../openarm-tracer-sim-nav-nopeeking; read-only Jobs 8/9 prep. Next test to run after the suite: Job 2a's four_doors_guard_test + manual baseline byte check.

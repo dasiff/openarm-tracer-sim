@@ -3,12 +3,15 @@
 
 Text only (standard library): this reads data/logs summaries and per-test logs. It never imports mujoco or src/.
 
-usage: python experiments/suite_lanes.py --jobs JOBS --ref-tag REFTAG --logs data/logs --out OUTDIR [--small-gb 3.0]
+usage: python experiments/suite_lanes.py --jobs JOBS --ref-tag REFTAG [--extra-ref TAG ...] --logs data/logs --out OUTDIR [--small-gb 3.0]
 
 JOBS: the output of `LIST_ONLY=1 bash experiments/run_tests.sh`, one `name|command` line per test.
 Durations: from data/logs/suite_<REFTAG>_summary.txt (start and exit times); if a test has no exit line
 there, from the "Elapsed (wall clock) time" line of its log. Peak memory: "Maximum resident set size"
 in data/logs/suite_<REFTAG>_<name>.log.
+--extra-ref TAG (repeatable): another reference run, e.g. a rerun of tests that were killed by the cap. For a
+job that has a peak in it, that peak and its duration replace the main reference's (a later --extra-ref wins).
+Caps for ALONE jobs: 6 GB for command_bridge_test or a peak above BIG_PEAK_GB, else 4 GB.
 Writes OUTDIR/alone.txt (JOBS order), OUTDIR/lane1.txt and OUTDIR/lane2.txt (longest first), each line
 `name|cap|command`, and prints a table with the estimated totals.
 """
@@ -20,6 +23,9 @@ import sys
 
 # Tests that always run alone, whatever their memory (a wall-time check, a real-time paced loop, a 6 GB test).
 ALWAYS_ALONE = {"arm_collision_test", "cc_loop_tests", "command_bridge_test"}
+# Tests whose cgroup was killed at 4 GB although one process's peak RSS is ~2.6 GB (suite ovn_main3b3bf20, 2026-12-11; the cgroup counts more than that RSS):
+# always alone, at BIG_CAP_GB.
+FORCE_BIG = {"safety_filter_spec_test", "safety_filter_sequential_push_test"}
 
 # Tests that share a writable cache file and must NOT run at the same time. Members that are lane jobs
 # are put into the same lane as one unit (summed duration), so they run one after another there.
@@ -29,8 +35,9 @@ SAME_LANE = [
      "mpvi_postprocess_test", "mpvi_monitor_test"],
 ]
 
-ALONE_CAP_GB = 4.0        # run_tests.sh's cap for every test (decision: half the 8 GB budget)
-BRIDGE_CAP_GB = 6.0       # run_tests.sh's cap for command_bridge_test
+ALONE_CAP_GB = 4.0        # cap for an ALONE test (decision: half the 8 GB budget)
+BIG_CAP_GB = 6.0          # cap for a big ALONE test: command_bridge_test, or a peak above BIG_PEAK_GB (David 2026-12-11: a big test alone may use 6 GB)
+BIG_PEAK_GB = 3.9         # an ALONE test with a peak above this gets BIG_CAP_GB
 LANE_CAP_MAX_GB = 4.0     # a lane job's cap never goes above 4 GB (house rule)
 UNKNOWN_DUR_S = 300       # balancing estimate for a test with no duration in the reference run (as split.py)
 DAY_S = 86400
@@ -101,6 +108,31 @@ def read_jobs(path):
     return jobs
 
 
+def load_ref(logs, tag):
+    """name -> seconds from a reference run's summary; {} (with a warning) if the summary is missing."""
+    path = os.path.join(logs, f"suite_{tag}_summary.txt")
+    if os.path.exists(path):
+        return summary_durations(path)
+    print(f"suite_lanes: WARNING no reference summary {path}; its durations are not used", file=sys.stderr)
+    return {}
+
+
+def ref_facts(logs, tag, name, durations):
+    """(peak GB or None, duration s or None) of one job in one reference run."""
+    peak, elapsed = log_facts(os.path.join(logs, f"suite_{tag}_{name}.log"))
+    dur = durations.get(name)
+    if dur is None and elapsed is not None:
+        dur = int(round(elapsed))
+    return peak, dur
+
+
+def alone_cap(name, peak):
+    """cap for an ALONE job: 6 GB for command_bridge_test or a peak above BIG_PEAK_GB, else 4 GB (an unknown peak keeps 4)."""
+    if name == "command_bridge_test" or name in FORCE_BIG or (peak is not None and peak > BIG_PEAK_GB):
+        return BIG_CAP_GB
+    return ALONE_CAP_GB
+
+
 def lane_cap(peak):
     """measured peak x 1.25 + 0.5 GB, rounded up to 0.1 GB, never above LANE_CAP_MAX_GB."""
     return min(LANE_CAP_MAX_GB, math.ceil(round((peak * 1.25 + 0.5) * 10, 6)) / 10)
@@ -117,17 +149,16 @@ def main():
     ap.add_argument("--logs", default="data/logs", help="directory with suite_<TAG>_* files")
     ap.add_argument("--out", required=True, help="directory to write alone.txt, lane1.txt, lane2.txt")
     ap.add_argument("--small-gb", type=float, default=3.0, help="peak above this GB runs alone")
+    ap.add_argument("--extra-ref", action="append", default=[], metavar="TAG",
+                    help="another reference run (repeatable); a job it has a peak for takes that peak and duration (later ones win)")
     a = ap.parse_args()
 
     jobs = read_jobs(a.jobs)
     names = [n for n, _ in jobs]
 
-    summary = os.path.join(a.logs, f"suite_{a.ref_tag}_summary.txt")
-    if os.path.exists(summary):
-        ref_dur = summary_durations(summary)
-    else:
-        print(f"suite_lanes: WARNING no reference summary {summary}; every job counts as unknown", file=sys.stderr)
-        ref_dur = {}
+    main_dur = load_ref(a.logs, a.ref_tag)
+    extra_dur = {tag: load_ref(a.logs, tag) for tag in a.extra_ref}
+    from_extra = {tag: [] for tag in a.extra_ref}   # extra TAG -> jobs whose numbers came from it
 
     group_of = {}
     for gi, group in enumerate(SAME_LANE):
@@ -136,13 +167,18 @@ def main():
 
     info = []
     for name, cmd in jobs:
-        peak, elapsed = log_facts(os.path.join(a.logs, f"suite_{a.ref_tag}_{name}.log"))
-        dur = ref_dur.get(name)
-        if dur is None and elapsed is not None:
-            dur = int(round(elapsed))
-        if peak is None or peak > a.small_gb or name in ALWAYS_ALONE:
+        peak, dur = ref_facts(a.logs, a.ref_tag, name, main_dur)
+        winner = None   # the last extra reference that has a peak for this job
+        for tag in a.extra_ref:
+            xpeak, xdur = ref_facts(a.logs, tag, name, extra_dur[tag])
+            if xpeak is not None:
+                peak, winner = xpeak, tag
+                dur = xdur if xdur is not None else dur   # an extra with a peak but no duration keeps the main duration
+        if winner is not None:
+            from_extra[winner].append(name)
+        if peak is None or peak > a.small_gb or name in ALWAYS_ALONE or name in FORCE_BIG:
             cls = "ALONE"
-            cap = BRIDGE_CAP_GB if name == "command_bridge_test" else ALONE_CAP_GB
+            cap = alone_cap(name, peak)
         else:
             cls = "LANE"
             cap = lane_cap(peak)
@@ -201,6 +237,8 @@ def main():
 
     # table
     print(f"reference run: {a.ref_tag}   small-gb: {a.small_gb:g}   jobs: {len(jobs)}")
+    for tag in a.extra_ref:
+        print(f"numbers from extra reference {tag}: {', '.join(from_extra[tag]) if from_extra[tag] else 'none'}")
     print(f"{'name':<36} {'class':<6} {'peak GB':>8} {'dur s':>7} {'cap GB':>7} {'lane':>6}")
     for j in info:
         peak = f"{j['peak']:.2f}" if j["peak"] is not None else "?"

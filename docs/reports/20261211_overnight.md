@@ -50,11 +50,19 @@ Started 23:01 EST (04:01 UTC). Hard stop 07:00 EST (12:00 UTC).
   OOM-killed at the 4 GB cap (journal 'oom-kill', exit 143): full_check, nav_pipeline_follow, mpvi_pipeline, safety_filter_spec, safety_filter_sequential_push; command_bridge not admitted (143).
 - RERUN at 6 GB (alone, headroom 0.5): tmux ovn_rerun6, data/logs/ovn_rerun6.sh, summary data/logs/suite_ovn_main3b3bf20_rerun6_summary.txt (start ~07:14 UTC).
 
+- RERUN6 done 07:34 UTC: full_check 0 (32/32, peak 4.48 GB), mpvi_pipeline 0 (14/14, 4.25 GB), command_bridge 0 (21/21, 5.92 GB);
+  nav_pipeline_follow 1 (5/14; PLAN_FAILED at 44.37 s, base left the route = KNOWN f(2); test pins sim truth, NAV-12 localizer not exercised; peak 4.15 GB);
+  safety_filter_spec 1 (forced SHAPE_RECHECK = KNOWN f(1)), sequential_push 1 (hand_vs_box_link7, hand_link7_vs_box_converges = KNOWN f(1)); both peak ~2.6 GB RSS but were OOM-killed at 4 GB in the suite (cgroup counts more than one process's RSS).
+- STEP 3 RESULT: no NEW failure. Table data: scratchpad step3_table.txt (to go into the final report).
+
 ## Step 4 (in progress, worktree ../openarm-tracer-sim-speedup, branch suite-speedup; data/ = symlinks to main's entries, own data/logs; deps hard-link copies)
 - 71f21cf: two-lane runner experiments/run_tests_lanes.sh REFTAG [TAG] + experiments/suite_lanes.py (Haiku-written, reviewed); run_tests.sh LIST_ONLY mode.
   Big (ref peak > 3 GB / unknown / arm_collision, cc_loop, command_bridge) alone; small in two lanes; estimate on 84fdef2 times: 9859 s serial -> 8905 s.
 - Rejected tonight: lazy camera rendering (render order changes pixels: search_display_isolation_test notes the first render differs) -> Needs a decision only.
-- Next: profile one staging episode after the suite to find repeated work in the big tests.
+- Profile (cProfile, cc_mode_tests D, worktree): staging_source.clearances.nearest (Python pair loop with a norm per pair) ~45 s cum of 307 s; world_model _loose_entry
+  loops all geoms per loose body each refresh ~24 s; numba compile ~45 s only because the worktree's cache was cold (main's cache is warm).
+- In progress: exact-equivalent edits (Haiku) to nearest (vectorised bound + 1e-9 three-way rule) and _loose_entry (per-body geom list); planner gets 6 GB alone caps from the rerun peaks.
+- (old) Next: profile one staging episode after the suite to find repeated work in the big tests.
 
 ## Next
 - (old) Step 4 planning/coding (no tests) in worktree ../openarm-tracer-sim-speedup, branch suite-speedup, while the suite runs.

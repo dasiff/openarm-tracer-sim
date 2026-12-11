@@ -36,6 +36,10 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 | 13 perception stand-in | perception-standin | not started | | |
 | 14 docs sweep | docs-update | not started | | |
 
+## Incidents
+- 17:45 UTC: Job 1 stance_select_pipeline_test HUNG in step '3. the replay' (log silent since 16:25, 87 min CPU, R state; normal total ~750 s). gdb attach blocked (ptrace). Killed PID 275301 so the suite continues. TODO: rerun alone on suite-speedup and on main to see if it reproduces (cap 6 GB).
+- ~17:00-17:40 UTC: usage limit hit; Job 3 Haiku coder and Job 7A trace agent stopped; resumed after reset. Heartbeat cron added (every 20 min) so the run resumes by itself.
+
 ## Needs a decision
 (Job 8 items: see its report: item 9 resolver-callable spec, item 14 filter test d, item 13 shapes tool.)
 1. sequential_push frozen cases hand_vs_box_link7 / hand_link7_vs_box_converges with the neck: behavior changed (see A), not re-frozen.

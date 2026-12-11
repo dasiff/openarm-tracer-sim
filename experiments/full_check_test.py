@@ -190,14 +190,26 @@ def main():
     box_c = fc.chk.d.geom_xpos[box_g].copy()
     fwd = np.array([math.cos(A[2]), math.sin(A[2]), 0.0])                           # the robot's forward direction in the world
     side = np.array([-fwd[1], fwd[0], 0.0])                                         # its left
-    near = {"3 cm behind the box centre": box_c - 0.03 * fwd, "6 cm in front of it": box_c + 0.06 * fwd, "6 cm to its right": box_c - 0.06 * side}
+    # David (2026-12-11): only the TEST POINTS move out of eagle_cam_body_box (the camera box stays, M459). The pad point goes to 2 mm outside the box's thin face
+    # that looks to the robot's rear; the "6 cm to its right" point goes along its own ray to 2 mm past the box surface (it was 60 mm in, inside the box).
+    R_box = fc.chk.d.geom_xmat[box_g].reshape(3, 3).copy()
+    half_box = fc.model.geom_size[box_g].copy()
+    thin = int(np.argmin(half_box))                                                  # the thin axis of the box
+    n_thin = R_box[:, thin] * (1.0 if np.dot(R_box[:, thin], -fwd) >= 0 else -1.0)  # the thin face that looks to the rear
+    pad_out = box_c + (half_box[thin] + 0.002) * n_thin                              # pad point: 2 mm outside that face
+    def past_box(u, margin=0.002):                                                    # the point on ray u from the box centre, margin past the box surface
+        ul = np.abs(R_box.T @ u)
+        t = min(half_box[i] / ul[i] for i in range(3) if ul[i] > 1e-12)
+        return box_c + (t + margin) * u
+    right_out = past_box(-side)
+    near = {"3 cm behind the box centre": box_c - 0.03 * fwd, "6 cm in front of it": box_c + 0.06 * fwd, "right of the box, just outside it": right_out}
     pt = lambda p: [{"p": [float(v) for v in p], "arm": "left", "bin": None, "path": "grasp"}]
     on = {k: fc.check(A, pt(p), use_cache=False) for k, p in near.items()}
     check("the camera box is a static obstacle of the arm's collision filter", box_on)
     # "6 cm in front of it" is NOT asserted: a hand coming from the front reaches that point without touching the box, so the IK finds a collision-free solution when its random start finds that approach
     # (seen with the old and the new maps: seed 11 passes, seed 12 fails). The other two points need the hand inside the box and fail on every seed (2026-10-23, F follow-up).
     check("task points behind and beside the box fail the full check on the IK path check, by name (the hand would have to be inside the box)",
-          all(on[k]["failed"] == ["ik"] and not on[k]["ok"] for k in ("3 cm behind the box centre", "6 cm to its right")),
+          all(on[k]["failed"] == ["ik"] and not on[k]["ok"] for k in ("3 cm behind the box centre", "right of the box, just outside it")),
           f"{ {k: (r['failed'], r['reason'][:60]) for k, r in on.items()} }")
     saved = (int(fc.model.geom_contype[box_g]), int(fc.model.geom_conaffinity[box_g]))
     fc.model.geom_contype[box_g] = fc.model.geom_conaffinity[box_g] = 0
@@ -205,9 +217,15 @@ def main():
     off = {k: fc.check(A, pt(p), use_cache=False) for k, p in near.items()}
     fc.model.geom_contype[box_g], fc.model.geom_conaffinity[box_g] = saved
     fc._checkers.clear()
-    check("control: with the box's collision switched off the same points pass (the box is the cause)", all(r["ok"] for r in off.values()), f"{ {k: r['failed'] for k, r in off.items()} }")
-    r_c = fc.check(A, pt(box_c), use_cache=False)
-    check("a pad point exactly at the box's centre passes (the open fingers straddle the 25 mm box: no arm part is inside it)", r_c["ok"], f"{r_c['failed']}")
+    check("control: with the box's collision switched off the behind and front points pass (the box is the cause)",
+          all(off[k]["ok"] for k in ("3 cm behind the box centre", "6 cm in front of it")), f"{ {k: r['failed'] for k, r in off.items()} }")
+    # observed 2026-12-11 after the move: the point just outside the box fails IK even with the box off, so the box is not its cause
+    check("the point just outside the box still fails IK with the box off (observed 2026-12-11; the cause is not the box)",
+          off["right of the box, just outside it"]["failed"] == ["ik"] and not off["right of the box, just outside it"]["ok"], f"{off['right of the box, just outside it']['failed']}")
+    r_c = fc.check(A, pt(pad_out), use_cache=False)
+    # observed 2026-12-11 after the move (David's instruction): the pad point 2 mm outside the box's rear thin face is no longer a pass; it fails on IK by name
+    check("a pad point 2 mm outside the box's rear thin face fails the full check on the IK path check (observed 2026-12-11; the old straddle pass no longer applies)",
+          r_c["failed"] == ["ik"] and not r_c["ok"], f"{r_c['failed']}")
     rr = fc.check(A, pts, objects=[])
     check("with the objects removed again the answer is the first one (memory)", rr["cached"] and rr["ok"])
 

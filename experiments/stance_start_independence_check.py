@@ -140,7 +140,9 @@ def run_search(name, setting, seed, run_dir, say_path):
         "run_dir": str(run_dir),
     }
     gc.collect()
-    return plain(rec)
+    out_rec = plain(rec)                        # drops the EXCLUDED keys (seconds among them) from the compared record
+    out_rec["search_seconds_info"] = seconds    # for the table only; not in COMPARE_KEYS, so never compared
+    return out_rec
 
 
 def stance_of(rec):
@@ -174,7 +176,7 @@ def print_table(a, b):
             ("sampler draws", len(((a["sampler"] or {}).get("draws")) or []), len(((b["sampler"] or {}).get("draws")) or [])),
             ("gate failures", (a["sampler"] or {}).get("gate_failures"), (b["sampler"] or {}).get("gate_failures")),
             ("dry run ok", (a["dryrun"] or {}).get("ok"), (b["dryrun"] or {}).get("ok")),
-            ("search seconds", round(a["seconds"], 1), round(b["seconds"], 1))]
+            ("search seconds", round(a["search_seconds_info"], 1), round(b["search_seconds_info"], 1))]
     print(f"\n{'':22}{'remembered':>24}{'true':>24}")
     for name, x, y in rows:
         print(f"{name:22}{str(x)[:24]:>24}{str(y)[:24]:>24}")

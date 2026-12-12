@@ -81,3 +81,47 @@ Search draws only: agree-pass 3, score-reject/exact-pass 4 (the accepted draws o
 - Heavy step: `SC.build` once per layout with a score-pass row (7 times here). It is the scene load (study-world MjSpec compile in `FullCheck`), the reach maps (`data/reach_map`, 12 bins) and the furniture and world model. Roughly 5 s per build (stance_calc docstring). The calc calls are light: 60 calls, about 0.5 s each (M532 notes).
 - Expected time: a few minutes.
 - Shabbat run: the same command with `--runs ~/runs/layouts30_shabbat --out ~/runs/stance_score_vs_exact_shabbat_calc`, after the batch finishes.
+
+## Shabbat records (2026-12-12)
+
+Run: `~/runs/layouts30_shabbat`, 30 layouts, 5111 stances. This run has search draws only. It has no probe rows, so the Dec 3 columns include 17 probe passes that the Shabbat columns do not have.
+
+Outputs: `~/runs/stance_score_vs_exact_shabbat` (no calc), `~/runs/stance_score_vs_exact_shabbat_calc` (calc). Logs: `data/logs/job10_shabbat.log` (peak RSS 180 MiB, 53 s), `data/logs/job10_calc_shabbat.log` (peak RSS 2.44 GiB, 1 min 30 s). Dec 3 calc log: `data/logs/job10_calc_dec3.log` (peak RSS 2.34 GiB, 1 min 48 s). The calc runs built the layout environment 8 times (Shabbat) and 7 times (Dec 3).
+
+### Class counts
+
+| class | Dec 3, no calc | Dec 3, calc | Shabbat, no calc | Shabbat, calc |
+|---|---|---|---|---|
+| stances | 5199 | 5199 | 5111 | 5111 |
+| agree-pass | 11 | 11 | 1 | 1 |
+| agree-fail | 4849 | 4861 | 4669 | 4677 |
+| score-pass / exact-fail | 27 | 15 | 10 | 2 |
+| score-reject / exact-pass | 13 | 13 | 10 | 10 |
+| exact-not-run | 299 | 299 | 421 | 421 |
+| calc applied (score-pass rows) | not applied | 60 | not applied | 52 |
+| calc rejected | not applied | 17 | not applied | 15 |
+
+Calc rejects by class: Dec 3 took 12 from score-pass / exact-fail and 5 from exact-not-run. Shabbat took 8 from score-pass / exact-fail and 7 from exact-not-run. A calc reject on an exact-not-run row changes its score result only, not its class.
+
+### Disagreement groups (Shabbat)
+
+| class | cause | count | layouts |
+|---|---|---|---|
+| score-pass / exact-fail (no calc) | arms at home too close to bench_top (full_check) | 4 | 0 |
+| score-pass / exact-fail (no calc) | touches openarm_body_link0_collision vs bench_top (body) | 3 | 0 |
+| score-pass / exact-fail (no calc) | stall, the hand has stopped (dry_run, pick in) | 2 | 3, 14 |
+| score-pass / exact-fail (no calc) | beaker corner 7 too near the eagle image edge (full_check) | 1 | 19 |
+| score-pass / exact-fail (calc) | stall, the hand has stopped (dry_run, pick in) | 2 | 3, 14 |
+| score-reject / exact-pass (both) | voxel reach | 6 | 3, 4, 5, 7, 9, 11 |
+| score-reject / exact-pass (both) | approach: no clear pick angle | 1 | 1 |
+| score-reject / exact-pass (both) | elbow + overext | 1 | 16 |
+| score-reject / exact-pass (both) | place proxy | 1 | 19 |
+| score-reject / exact-pass (both) | place proxy + voxel reach | 1 | 14 |
+
+### What changed and what the score still misses
+
+- Calc does its job on the score-pass side. It removes 8 of the 10 Shabbat score-pass / exact-fail rows: the 7 layout-0 arm and body hits and the layout-19 eagle corner. On Dec 3 it removed 12 of 27.
+- The score-reject side did not change, and calc cannot change it, because calc only runs on score passes. The score rejects 10 of the 11 draws the exact check passed in Shabbat (Dec 3: 13 of 24 passes, 4 of 7 search draws). Six of the ten are voxel reach. The bin-choice mismatch seen on Dec 3 (layouts 5 and 9) is the likely cause. That is an inference; it is not traced for these layouts.
+- The place-proxy rule (M533) rejects two draws that the exact check passed (layouts 14 and 19). Dec 3 had no place-proxy rejects. Not traced.
+- Dynamic stalls stay missed. Calc cannot see a "hand has stopped" failure, and no static term can either: 2 in Shabbat, 6 in Dec 3 with calc. Dec 3 also keeps 8 eagle-corner and 1 place-angle-window cases after calc.
+- Coverage is partial. 421 Shabbat draws (299 on Dec 3) never reached the exact check, so agreement covers 4690 of 5111 Shabbat draws (4900 of 5199 on Dec 3).

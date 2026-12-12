@@ -113,3 +113,10 @@ The most likely chain, in order: the perceived beaker used by the pick was about
 - The chart's error line is world B's estimate, the only logged one.
 - One seed only.
 - No commit was made.
+
+## Addendum 2026-12-12 01:10: rerun after the shared-source fix (6a2f5c4)
+
+- OFF seed 1: episode_log.csv and summary.json byte-identical to main (data/logs/job13_out/off_seed1_shared).
+- ON seed 1 (data/logs/job13_out/on_seed1_shared, log data/logs/job13/on_seed1_shared.log): TIMEOUT again. The pick's IN move stalls 11.7 mm from its waypoint (outside the 5 mm stop tolerance), the re-attempt ends with "OPEN: the gripper did not stop within 4.0 s"; the place then stalls in OVER (113.5 mm) and ends the same way. Parking 0.58 cm (truth), handoff 55.6 s.
+- The log now reads the one shared chain (the pick's): the beaker is confirmed at 35.6 s (first estimate 10.6 cm off, sigma 4.9 cm, from far away). While not held, the confirmed estimate's error has median 2.4 cm (max 10.6 cm), sigma median 1.6 cm; the error exceeds sigma on 99 % of rows.
+- Reading: the wiring is fixed; the failure is the locator's steady bias (about 2 cm farther from the robot), which puts the finger on the beaker wall. Fixing it is a design choice (section 6, item 1: ray through the box bottom edge, or centre minus half the object height; and a bias term in sigma). Not changed.

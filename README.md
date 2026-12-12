@@ -136,6 +136,7 @@ openarm-tracer-sim/
 │   ├── sequential_policy_test.py  # test of the stage combiner with made-up stages (no simulation)
 │   ├── target_mode_test.py        # test of the arm / gripper target modes (interpolate / hold) and of the per-source command rate
 │   ├── viewer_profile.py          # Where the wall-clock time of a viewer run goes (cProfile)
+│   ├── localizer_uncertainty_honesty_check.py   # navigation Part C: does the localizer's reported spread cover its true error? Kinematic, 20 seeds. Run: `.venv/bin/python experiments/localizer_uncertainty_honesty_check.py --out <folder> [--quick]`; `--selftest` for the arithmetic checks (report docs/reports/20261212_0115_localizer_uncertainty_honesty.md)
 │   ├── camera_snapshot.py         # Render the simulated cameras once to PNGs
 │   ├── run_basic_sim.py, test_controller.py
 │   └── visualize_workspace.py, ...      # seven obsolete scripts were retired 2026-10-26: see docs/retired_scripts.md (tag before-script-cleanup)

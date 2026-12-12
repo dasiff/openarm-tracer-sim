@@ -585,6 +585,7 @@ Not replaced, on purpose: the demo generator and the reachability map use true o
     - Zero cases of declared confidence with more than 10 cm of error.
     - True error within twice the reported spread 95 % of the time.
   - Test runs: 20 random start poses at the realistic odometry level, plus a few each at none and harsh (lidar only, no arm motion, no camera rendering); and one full pick-and-place run with the base driven by the estimated pose instead of the true pose.
+  - Honest-uncertainty check (navigation follow-up, Job 7 Part C) [MEASURED 2026-12-12; kinematic, 20 seeds, filter unchanged; script `experiments/localizer_uncertainty_honesty_check.py` (commit 70aade6); report `docs/reports/20261212_0115_localizer_uncertainty_honesty.md`; pass lines PROVISIONAL; decisions for David in that report]: true position error inside 2 sd in 99.4 % of updates and heading in 99.7 % (the 95 % line is met in every group; lowest 97.9 %). The reported spread is too large, not too small: about 2 times (95th percentile) to 3 times (median) a calibrated filter's, and no group is over-confident at 2 or 3 sd. One correction factor does not fit all groups (raw factors: position 0.33 to 0.72, heading 0.08 to 0.68). The 95 % position line cannot be met by a calibrated filter as defined (86.5 % within 2 sd).
 - **Fidelity table [DECIDED, M334]:** section 8 has new rows for localization and the lab map, and the object-finding row is updated.
 - **Considered and dropped [DECIDED, M335; history, 2026-11-25]:**
   - Camera-based room and table corners for room localization.

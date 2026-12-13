@@ -24,9 +24,9 @@ Procedure (approved by David, 2026-11-25; the global start and the full turn as 
      and only then is the pose handed over (state "confident"). Confidence outside a turn (after a retry drive) hands over at once.
   5. Retry: not confident after a full turn: drive 0.5 m towards the most open direction of the raw scan, then turn again. Three tries in all;
      the guesses are kept between tries. After the third: stop, "could not find position", and the guesses are kept for replay.
-     N7 (David, 2026-12-11; row NAV-15): the creep (step 3) and this retry drive are forward moves before confidence. With
-     SELF_ORIENTATION_SPECS allow_forward_before_confident False (the build) neither is made: the procedure stops without confidence and says why
-     ("start not clear: N7 forbids the creep", "full turn failed: N7 forbids the retry drive"). True restores both (for comparison).
+     N7 (David, 2026-12-11; row NAV-15), split by NAV-40 (David, 2026-12-12): this retry drive is a forward move before confidence. With
+     SELF_ORIENTATION_SPECS allow_forward_before_confident False (the build) it is not made: the procedure stops without confidence and says why
+     ("full turn failed: N7 forbids the retry drive"). True allows it (for comparison). The creep (step 3) is governed by allow_creep_while_lost.
   6. Lost again (tracking): good fit (best guess) below 80 percent for 10 scans in a row: stop, and start again from step 1.
 
 Navigation stage 5 (NAV-8, NAV-9):
@@ -36,9 +36,11 @@ Navigation stage 5 (NAV-8, NAV-9):
   * LOST and LOCATED. While lost the hit tolerance is 0.20 m (AMCL's sigma_hit) and the guess count is kept at 5000 (no KLD shrinking). Located
     when 95 percent of the guess weight is within 25 cm and 10 degrees of the best guess; then the hit tolerance is 0.04 m, KLD shrinking is on,
     and the confidence test of step 4 decides. Back to lost when that share falls below 95 percent (the guess count is restored to 5000).
-  * CREEP to clear space (N7, NAV-15: not made while allow_forward_before_confident is False, the build): when the clear circle fails, the robot creeps straight forward (no turning) at 0.15 m/s while the raw scan shows the
+  * CREEP to clear space (NAV-40, David 2026-12-12: made before confidence while allow_creep_while_lost is True, the build; False stops the start with
+    "start not clear: N7 forbids the creep"): when the clear circle fails, the robot creeps straight forward (no turning) at 0.15 m/s while the raw scan shows the
     footprint grown by 10 cm clear of every return through the next 0.10 m of travel (plus the 10 cm). Each scan re-checks the circle; the turn
-    starts as soon as it is clear. Forward blocked, or 1.0 m without a clear circle: stop, "no clear space to turn".
+    starts as soon as it is clear. Forward blocked, or 1.0 m without a clear circle: stop, "no clear space to turn". The creep distance (1.0 m) and
+    the margin (0.10 m) are PROVISIONAL. The creep uses the lidar alone; its distance counter is odometry, and the pose estimate is not read.
   * Every drive while lost (the creep and the retry drive) runs at lost_drive_speed_mps (0.15 m/s).
   * Raw returns: a TOO_CLOSE beam (an object nearer than the lidar's minimum range, 0.15 m, from the mount) counts as points along its beam
     within that range of the mount. Such an object blocks the circle and the creep forward.
@@ -615,8 +617,8 @@ class SelfOrientation:
                 self._begin_turn()
                 return
             self.creep_first_nearest_m = nearest
-            if not self.so["allow_forward_before_confident"]:
-                self._stop("start not clear: N7 forbids the creep")      # N7 (NAV-15): no forward move before confidence
+            if not self.so["allow_creep_while_lost"]:
+                self._stop("start not clear: N7 forbids the creep")      # NAV-40: the creep is governed by its own switch (True in the build)
                 return
             self.state = "creep"
             self._creep_tests()

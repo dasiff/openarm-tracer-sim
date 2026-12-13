@@ -56,8 +56,9 @@ is at rest for the dwell time, and DRIVE starts from the estimate. If the robot 
 the base stops, the full self-orientation runs from the new pose, and the interrupted phase resumes with its controller reset from the new pose
 (the relocation time does not count against that phase's timeout). The clearance watch is not run during RELOCATE (the pose is not known then).
 The navigation follower (NAV_CFG follow) runs in localizer mode too (N7, NAV-15): its route is planned from the estimate, and it is reset at the START
-handover and after each relocation. N7 (NAV-15): no forward move before confidence. START and RELOCATE turn in place only (the self-orientation's creep
-and retry drive are off, see robot_specs SELF_ORIENTATION_SPECS allow_forward_before_confident). Before the drive (or the creep) resumes, the base is at
+handover and after each relocation. N7 (NAV-15): no forward move before confidence, except the lidar-checked creep to clear space (NAV-40, allow_creep_while_lost True in the build).
+START and RELOCATE turn in place, or creep only while the raw scan shows clear space ahead; the retry drive is off (SELF_ORIENTATION_SPECS
+allow_forward_before_confident False). Before the drive (or the creep) resumes, the base is at
 rest and the estimate's spreads are inside the confidence belt (LOCALIZER_SPECS drive_confident_pos_sd_m / drive_confident_heading_sd_rad); outside it the
 stage stops with "not confident at handover" and the base does not drive.
 """

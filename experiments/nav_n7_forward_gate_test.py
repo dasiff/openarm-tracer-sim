@@ -44,15 +44,17 @@ class _StubLoc:
         return None
 
 
-def _procedure(allow_forward, remembered=None, clear=True, circle_m=0.6):
-    """A SelfOrientation without its map or model: the clear circle is circle_m, the scan is clear (5 m returns) or blocked (0.3 m returns)."""
+def _procedure(allow_forward, remembered=None, clear=True, circle_m=0.6, allow_creep=None):
+    """A SelfOrientation without its map or model: the clear circle is circle_m, the scan is clear (5 m returns) or blocked (0.3 m returns).
+    allow_creep sets allow_creep_while_lost (NAV-40); None means the same as allow_forward, so the N7-off checks mean both switches off."""
+    allow_creep = allow_forward if allow_creep is None else allow_creep
     n = 360
     lidar = SimpleNamespace(mount=(0.0, 0.0), beam_angles=np.linspace(-math.pi, math.pi, n, endpoint=False),
                             specs={"min_range_m": 0.15, "max_range_m": 10.0})
     rng_m = 5.0 if clear else 0.3
     scan = SimpleNamespace(ranges=np.full(n, rng_m), states=np.full(n, RANGE))
     so = SelfOrientation.__new__(SelfOrientation)
-    so.so = dict(robot_specs.SELF_ORIENTATION_SPECS, allow_forward_before_confident=allow_forward)
+    so.so = dict(robot_specs.SELF_ORIENTATION_SPECS, allow_forward_before_confident=allow_forward, allow_creep_while_lost=allow_creep)
     so.lidar = lidar
     so.loc = _StubLoc()
     so.radius_m, so.clear_radius_m = circle_m, circle_m
@@ -147,6 +149,49 @@ def main():
     check("N7 gate off: a remembered start whose turn fails still falls back to the full procedure (no forward move, no stop)",
           so.fallback_time_s is not None and so.remembered_pose is None and so.state == "idle",
           f"fallback at {so.fallback_time_s}, state {so.state}, remembered {so.remembered_pose}")
+
+    # 7. the build (NAV-40): the creep to clear space is on before confidence, the retry drive is off
+    check("config: creep allowed before confidence (NAV-40), retry drive off (NAV-15)",
+          SO["allow_creep_while_lost"] is True and SO["allow_forward_before_confident"] is False,
+          f"creep {SO['allow_creep_while_lost']}, retry {SO['allow_forward_before_confident']}")
+    n = 360
+    angles = np.linspace(-math.pi, math.pi, n, endpoint=False)
+    rear = np.full(n, 5.0)
+    rear[np.abs(angles) > 2.5] = 0.3                        # a return close behind: the clear circle fails, the forward strip is clear
+    states = np.full(n, RANGE)
+
+    def _scan(ranges):
+        return SimpleNamespace(ranges=ranges, states=states)
+
+    so = _procedure(False, allow_creep=True, clear=False)
+    so._latest_scan = lambda: _scan(rear)
+    _tick_idle(so)
+    check("NAV-40 build: a not-clear start creeps before confidence (clear space ahead)",
+          so.state == "creep" and so.creep_entered == 1 and so.reason is None, f"state {so.state}, creep entered {so.creep_entered}, reason {so.reason!r}")
+    so.after_tick(True)
+    check("NAV-40 build: the creep keeps going while the forward strip is clear",
+          so.state == "creep" and so.reason is None, f"state {so.state}, reason {so.reason!r}")
+    blocked = rear.copy()
+    blocked[n // 2] = 0.7                                   # a return 0.7 m straight ahead, inside the strip (half length 0.6 + step 0.1 + margin 0.1)
+    so._latest_scan = lambda: _scan(blocked)
+    so.after_tick(True)
+    check("NAV-40 build: the creep re-checks the strip each scan and stops when it is blocked",
+          so.state == "stopped" and so.reason == "no clear space to turn" and so.command() == ("stop", 0.0),
+          f"state {so.state}, reason {so.reason!r}, command {so.command()}")
+
+    so = _procedure(False, allow_creep=True, clear=False)
+    so._latest_scan = lambda: _scan(rear)
+    so.state, so.creep_done_m = "creep", float(robot_specs.SELF_ORIENTATION_SPECS["creep_max_m"])
+    so.after_tick(True)
+    check("NAV-40 build: the creep stops at creep_max_m without a clear circle",
+          so.state == "stopped" and so.reason == "no clear space to turn", f"state {so.state}, reason {so.reason!r}")
+
+    so = _procedure(False, allow_creep=True, clear=True)
+    so.state, so.tries, so.turn_done_rad = "turn", 1, TWO_PI
+    so.after_tick(False)
+    check("NAV-40 build: with the creep on, a failed full turn still stops before the retry drive",
+          so.state == "stopped" and so.reason == "full turn failed: N7 forbids the retry drive" and so.open_choices == [],
+          f"state {so.state}, reason {so.reason!r}")
 
     failed = [n for n, ok in RESULTS if not ok]
     print(f"{len(RESULTS) - len(failed)} of {len(RESULTS)} checks passed")

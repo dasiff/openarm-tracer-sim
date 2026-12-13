@@ -362,11 +362,14 @@ SELF_ORIENTATION_SPECS = {
     "candidate_spread_deg": 2.5,          # degrees: standard deviation of the guesses' heading around their candidate. [row NAV-8]
     "lost_drive_speed_mps": 0.15,         # m/s: every drive while lost, the creep to clear space and the retry drive (David, 2026-12-08). Was NAV_CFG's 0.3 m/s in NAV-7. [row NAV-8]
     "creep_step_m": 0.10,                 # m: the creep checks the next 0.10 m of forward travel (the footprint grown by creep_clearance_m, swept forward). [row NAV-8]
-    "creep_clearance_m": 0.10,            # m: the margin around the footprint for the creep check (sideways and at the front). [row NAV-8]
-    "creep_max_m": 1.0,                   # m: the most the robot creeps forward to find a clear circle; beyond it, stop "no clear space to turn". [row NAV-8]
-    # N7 (David, 2026-12-11; row NAV-15): no forward driving before the estimate is confident. False (the build): the creep to clear space is not made (the start
-    # stops with "start not clear: N7 forbids the creep") and the retry drive after a failed full turn is not made (the start stops with "full turn failed: N7
-    # forbids the retry drive"). True restores the old behaviour (the creep and the retry drive) for David's comparison.
+    "creep_clearance_m": 0.10,            # PROVISIONAL (David 2026-12-12, overnight brief item 16; row NAV-40): m: the margin around the footprint for the creep check (sideways and at the front). Not measured; the 0.10 m is the first guess. [row NAV-8, NAV-40]
+    "creep_max_m": 1.0,                   # PROVISIONAL (David 2026-12-12, overnight brief item 16; row NAV-40): m: the most the robot creeps forward to find a clear circle; beyond it, stop "no clear space to turn". Not measured; 1.0 m is the first guess. [row NAV-8, NAV-40]
+    # NAV-40 (David 2026-12-12, overnight brief item 16): the creep to clear space may run before the estimate is confident, while lost or relocalizing. It moves
+    # only while the lidar alone shows clear space ahead (the creep re-checks the strip every scan and stops when it is blocked). True (the build). False stops the
+    # start with "start not clear: N7 forbids the creep". Replaces the creep half of the NAV-15 switch below.
+    "allow_creep_while_lost": True,
+    # N7 (David, 2026-12-11; row NAV-15), now the retry drive only: no forward driving before the estimate is confident. False (the build): the retry drive after
+    # a failed full turn is not made (the start stops with "full turn failed: N7 forbids the retry drive"). True allows it, for David's comparison.
     "allow_forward_before_confident": False,
 }
 

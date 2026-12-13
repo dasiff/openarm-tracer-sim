@@ -75,6 +75,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - 15:47 UTC: item 18 full look run exit 0 (15:40, 8282 s); worker resumed to finish the report. Item 14 tolcheck exit 0 (15:42); worker resumed for the three targeted tests at 6 GB (slot free) and the comment fix. Item 19 waits until 14 and 18 are done.
 
+- 17:17 UTC: item 18 rerun (camera fix) ~2.5x slower per layout than the invalid run (layout 2: 2147 s vs 868 s; the sweep now really moves the camera); 3 of 30 layouts after 1 h, ETA ~23:00. Item 14 tests: localizer test exit 0 (16:09), truth test exit 0 (16:30), exact test running. Item 19 waits for 1-18 per the brief.
+
 ## Needs a decision
 
 ## Next

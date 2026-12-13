@@ -14,7 +14,7 @@ Three estimates of the beaker's base position, each from the same detection box,
            centre's horizontal position. Equivalent to moving the hit back toward the camera by (h/2) / tan(alpha) along the ground.
 
 Checks (the script fails, exit 1, if one fails):
-  - today, noise off, equals the diagnosis's recorded noise-off error (views.csv E_pipe_off_norm_cm) to 1e-6 cm, in every view;
+  - today, noise off, equals the diagnosis's recorded noise-off error (views.csv E_pipe_off_norm_cm) to half its rounding unit (0.0005 cm), in every view;
   - today, noise on, equals the diagnosis's recorded per-draw error (draws.csv err_cm) in every draw, and the same draws miss;
   - today's locator path equals PerceptionSource._sighting for every detection (position difference below 1e-9 m).
 
@@ -57,7 +57,8 @@ K_DRAWS = pbd.K_DRAWS
 BEAKER_H = float(BEAKER_CFG["height"])                  # m, 0.100 (src/task_config.py BEAKER_CFG["height"])
 MID_LIFT_M = BEAKER_H / 2.0                             # m, the plane lift for method b_mid (the beaker's mid-height above its base)
 METHODS = ("today", "a_bottom", "b_mid")
-TOL_CM = 1e-6
+TOL_NOISE_ON_CM = 1e-6                                  # the diagnosis's draws.csv keeps full precision
+TOL_NOISE_OFF_CM = 0.0005                               # its views.csv rounds the noise-off error to 0.001 cm: half a unit
 
 
 def sight(world, uv, fr, lift_m):
@@ -227,7 +228,7 @@ def main():
         json.dump(dict(views=summary_views, checks=checks), fh, indent=2)
     os.replace(tmp, OUT_DIR / "summary.json")
     print("\nchecks:", json.dumps(checks))
-    ok = max_diff_off < TOL_CM and max_diff_on < TOL_CM and max_diff_psrc < 1e-9 and n_draw_mismatch == 0
+    ok = max_diff_off <= TOL_NOISE_OFF_CM and max_diff_on < TOL_NOISE_ON_CM and max_diff_psrc < 1e-9 and n_draw_mismatch == 0
     print("CHECKS", "PASS" if ok else "FAIL")
     print(f"wrote {(OUT_DIR / 'draws.csv').relative_to(PROJECT_ROOT)}, summary_views.csv, summary.json")
     return 0 if ok else 1

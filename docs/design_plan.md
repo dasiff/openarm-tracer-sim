@@ -255,7 +255,7 @@ D4 is the task label for building this section (B7 in §9). The design, in the o
 5. **Swappable modules, each behind its own interface:** the planner (the LLM and its prompt), navigation (the scripted staging with the stance finder), manipulation (a command source in the control loop, `src/control_loop.py`), the completion checker, and the world model. The orchestrator knows only these interfaces.
 6. **Plan format.** Exactly the paper's segments (Appendices C.1 and D), plus its post-processing tags: `{"task_name", "segments": [{"type": "navigation" | "manipulation", "description", "completion_criteria", "target"}]}`. `completion_criteria` is an end state, not an action; `target` is given for navigation segments only (null for manipulation). The post-processing tags of each manipulation segment are: (a) the primitive it maps to (pick or place), with that primitive's completion rule; (b) whether it is the last manipulation step before a navigation step, and only those steps get completion checks. Consecutive manipulation segments are grouped into one unit, whose completion criterion is the last step's. The primitive tag and the target object drive the scripted stand-in (item 3).
 7. **Navigation targets.** A navigation step's target is resolved through the world model to a stance from the stance finder (§3.4), preferring stances where both arms reach (the VLA picks the hand; §3.4 ranks such stances first).
-   - **[PARTLY BUILT 2026-11-05, M266]** The stance selection reads the object positions from the simulator (its own scene's world model), not from TASK_CFG; the stance is still chosen once per plan and never re-checked during a run. [M284, 2026-11-09: the staging parks at the pedestal height the stance selection chose and the full check passed; the forced 0.16 m override is removed.] Still open: the navigation target goes to the chosen stance through the staging, which is written back into the task config (stance_select.py write-back), not through the world model.
+   - **[PARTLY BUILT 2026-11-05, M266]** The stance selection reads the object positions from the simulator (its own scene's world model), not from TASK_CFG; the stance is still chosen once per plan and never re-checked during a run. [M284, 2026-11-09: the staging parks at the pedestal height the stance selection chose and the full check passed; the forced 0.16 m override is removed.] Still open: the navigation target goes to the chosen stance through the staging, which is written back into the task config (stance_select.py write-back), not through the world model. **[SUPERSEDED for the stance search by M562, 2026-12-12, NOT BUILT: the search will read the world model; the simulator path stays behind the switch labelled ORACLE (comparison runs) and is kept on, labelled STAND-IN, until perception can complete a pick. The code is still as M266 left it.]**
 8. **LLM plans and tests.** LLM plans are cached by instruction, so tests and replays do not call the model and are deterministic. Each module is tested in isolation with fakes (a fake planner returning a stored plan, a fake checker, a fake world model); the whole pipeline is then tested with the fakes replaced one at a time.
    - **SHELVED Dec 3 (David): `experiments/mpvi_text_test.py` skips with the printed reason "SHELVED Dec 3: Gemini free plan too unreliable; revisit with a paid plan or local model" (exit 0); it is removed from the overnight suite list; the file stays.** Its live Gemini calls are not run until a paid plan or a local model exists.
 
@@ -872,7 +872,7 @@ No handling of a late filter answer. The filter runs inside the control loop and
 
 - **Cylinder pairs in the safety filter [DECIDED 2026-12-04, David; decision rows M430 (method) and M427 (fallback), task aa62 Part 1].** The gap of two solid cylinders is the GJK distance (the same method as cylinder against box), in the object, array and look-ahead forms. The enclosing-capsule rule (radius = the cylinder's radius, segment = its axis; never overestimates, conservative by up to 2 r along the axis) is used only when GJK does not converge, and each such pair is logged with its time. Before this, such a pair raised an error and the filter held the arms.
 
-### Stage 4 design (decided; plug-in BUILT on branch safety-filter-plugin, smooth stop NOT built) [decision row SF-51]
+### Stage 4 design (decided; plug-in BUILT on branch safety-filter-plugin; smooth stop BUILT as the braking layer, the default since 2026-11-16) [decision rows SF-51, M560]
 
 When the filter finds no safe pose it returns status 'no safe pose found' (today's HOLD, with its reason) together with the last safe command. The bridge hands control to a swappable slow-down policy, a function passed in to the bridge. Default: smooth stop, chosen for the materials lab (held glassware). Alternative: repeat the last safe command. The slow-down may never travel more than half the smallest margin (currently 5 mm); if the arm is moving too fast to stop gently within that, it brakes harder. The bridge reports each command it actually sent, and the filter's next check starts from that command. During a slow-down, the recorded action is the command the bridge sent, with a status saying it was braking and why.
 
@@ -894,7 +894,7 @@ Status: BUILT on branch safety-filter-plugin (from safety-filter), not pushed. G
 
 - **SF-59**: Three modes, default off. off = nothing (no import, no call, no recording; byte-identical). shadow = filter runs and is recorded, the robot gets the raw command. on = the robot gets the filtered command. The filter sits in the control loop after the helpers (open catch, weighing) and before the sag trim, on every arms command that carries arm targets.
 - **SF-60**: The last safe command the filter compares against is always the command actually sent (raw in shadow, filtered in on). At the first call it is the command the robot holds.
-- **SF-61**: Hold policy slot: hold_policy(last_sent, status, history) -> command, passed in when the plug-in is created. Default "repeat_last_safe". Smooth stop deferred (next week). The policy is asked in shadow too (for the record).
+- **SF-61**: Hold policy slot: hold_policy(last_sent, status, history) -> command, passed in when the plug-in is created. Default "repeat_last_safe" as first written (2026-11-13). Default now "braking" (the smooth stop, Part 2, 2026-11-16; setting in src/task_config.py): see M560. The policy is asked in shadow too (for the record).
 - **SF-62**: The glue lives outside src/safety_filter/ (the structural test forbids simulator access inside it). The filter reads no world data from the simulator: objects from the world model stand-in (make_sim_world_model through WorldModelAdapter), fixtures from the lab map; joint state may come from the simulator.
 - **SF-63**: Recording (shadow and on only) per call: time, raw, filtered, sent command, status, hold reason, filter time, and the filter's status fields; data/safety_filter/plugin_runs/<run name>.npz, rewritten through a temporary file.
 - **SF-64**: Run limits max_minutes and max_ticks stop the run cleanly (stopped_by "safety_filter_limit"), recording saved.
@@ -972,11 +972,11 @@ If an object's position is uncertain by sigma: the comfortable middle of the she
 - Grouping and scoring are re-run as the world model sharpens on approach. Groups may split or merge.
 - Worked example: 1 left picks the beaker; 2 left places the beaker on the hotplate; 3 right picks the thermometer; 4 right puts the thermometer in the beaker. A greedy search cuts [1-3][4] and drives while carrying the thermometer (cost 3). The search cuts [1-2][3-4] and drives empty-handed, since after move 2 both hands are empty (cost 1).
 
-### 17.7 Driving in and the commit gate (M411, M412)
+### 17.7 Driving in and the commit gate (M411, M412; commit rule M561, 2026-12-12, NOT BUILT)
 
 - From afar, choose a stance. At each world-model update, re-score the current stance and its neighbourhood. Switch only if a new stance scores clearly better, about 10 percent (PROVISIONAL), so the goal does not jitter (M411).
 - At a commit point, run the exact full check and the trial run once on the chosen stance. If it fails, take the next-best nearby stance (M412).
-- When to commit (a fixed distance from the target, or world-model error below a set size) is OPEN (M414).
+- When to commit: DECIDED 2026-12-12 (M561, NOT BUILT): the Dec 11 rule (the robot locks in its stance at the first of: beaker and hotplate known within 2 cm; the good stances still reachable without a big maneuver drop to a minimum; a last-call distance that leaves time for the exact checks), with tiers (a) score and re-score while driving, (b) a fast approximate check leaning optimistic, re-run on a shrink or a move of an object's estimate past a threshold (at most 10 s apart), (c) the exact check once on arrival, before the arms move, then the next-best nearby stance on failure. The movement threshold of (b) is not set (OPEN, M414 item 1, M561).
 
 ### 17.8 Data check: finding holes (M413)
 
@@ -987,7 +987,7 @@ If an object's position is uncertain by sigma: the comfortable middle of the she
 
 ### 17.9 Open items (M414)
 
-1. Commit point (17.7).
+1. Commit point (17.7): the rule is decided (M561, 2026-12-12); open: the movement threshold of tier (b), and the approximate check's settings.
 2. Per-metre distance cost in the reposition cost (17.6).
 3. Whether the world model gets a noise setting (true position plus random error, with its size reported), for testing this before perception exists.
 4. Per-object carrying cost (17.6).
@@ -1047,7 +1047,7 @@ Only the fake detector reads object truth from the simulator. Everything downstr
 
 ### 18.7 Open items and needs a decision
 
-- The commit rule: how uncertain is too uncertain to commit (section 17.7 still has its own numbers).
+- The commit rule: the tiers are decided (M561, 2026-12-12); how uncertain is too uncertain to commit (the movement threshold of tier (b)) is open (section 17.7 still has its own numbers).
 - The neck's approach behaviour (18.6).
 - Real error values, once the real network can be measured; these starting values are placeholders.
 - Objects not on a known surface (stereo depth; LATER).

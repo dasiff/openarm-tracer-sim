@@ -24,14 +24,14 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | 5 | score misses | score-miss-diagnosis, ../ot-score-miss | RUNNING (Haiku, 04:35) | | |
 | 6 | creep drift | creep-drift-diagnosis, ../ot-creep-drift | RUNNING (Haiku, 04:35) | | |
 | 7 | arm lag | arm-lag-diagnosis, ../ot-arm-lag | RUNNING (Haiku, 04:35) | | |
-| 8 | test hang (read) | runner-time-limits, ../ot-runner | RUNNING (Haiku, 04:35) | | |
+| 8 | test hang (read) | runner-time-limits, ../ot-runner | DONE 04:41: most likely a ~73 min whole-VM stop (16:26-17:39 UTC), not a test deadlock (~85 %) | a4785c4 | docs/reports/20261213_0431_shabbat_hang_read.md |
 | 9 | docs + rows | neck-docs-rows, ../ot-neck-docs | code DONE; byte check queued (020_byte_item9) | 25880d4, 17a5c8a, 4e24268, c2a9c47, f550582 (manager: design plan/README no-neck marked superseded) | docs/reports/20261213_0430_neck_docs_rows.md |
 | 10 | place records | place-records, ../ot-place-records | code DONE; byte check queued (020_byte_item10) | b438a67 (DEBUG logger line), 733473a | docs/reports/20261213_0430_place_records.md |
 | 11 | stance no-peeking | stance-nopeeking, ../ot-stance-nopeeking | step 1 RUNNING (Haiku, 04:42; rows M580-599) | | |
 | 12 | heading planner | nav-heading-planner, ../ot-heading-planner | RUNNING (Haiku build, 04:50; NAV-20s) | | |
 | 13 | filter calibration | localizer-calibration, ../ot-loc-calib | RUNNING (Haiku, 04:50; NAV-50s) | | |
 | 14 | replay tolerance | replay-tolerance | not started | | |
-| 15 | test runner | runner-time-limits | not started | | |
+| 15 | test runner | runner-time-limits, ../ot-runner | RUNNING (Haiku, 05:05; M630s). Manager choice: limit counts only guest run time (VM stops detected and logged), PROVISIONAL | | |
 | 16 | forward creep (build) | nav-forward-creep, ../ot-forward-creep | RUNNING (Haiku, 04:58; NAV-40s). Manager choice: new switch allow_creep_while_lost=True (lidar-checked creep only); retry drive stays under N7; 3 variants measured |  | |
 | 17 | certainty drive-in | perception-certainty-drivein | not started | | |
 | 18 | look coverage | look-coverage | not started | | |

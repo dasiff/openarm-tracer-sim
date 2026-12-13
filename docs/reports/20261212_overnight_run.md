@@ -28,8 +28,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | 9 | docs + rows | neck-docs-rows, ../ot-neck-docs | RUNNING (Haiku, 04:40; rows M560-569) | | |
 | 10 | place records | place-records, ../ot-place-records | RUNNING (Haiku, 04:40; rows M570-579) | | |
 | 11 | stance no-peeking | stance-nopeeking, ../ot-stance-nopeeking | step 1 RUNNING (Haiku, 04:42; rows M580-599) | | |
-| 12 | heading planner | nav-heading-planner | not started | | |
-| 13 | filter calibration | localizer-calibration | not started | | |
+| 12 | heading planner | nav-heading-planner, ../ot-heading-planner | RUNNING (Haiku build, 04:50; NAV-20s) | | |
+| 13 | filter calibration | localizer-calibration, ../ot-loc-calib | RUNNING (Haiku, 04:50; NAV-50s) | | |
 | 14 | replay tolerance | replay-tolerance | not started | | |
 | 15 | test runner | runner-time-limits | not started | | |
 | 16 | forward creep (build) | nav-forward-creep | not started | | |

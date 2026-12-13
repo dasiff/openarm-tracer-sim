@@ -1,6 +1,4 @@
-TASK F8 (2026-12-13, queue dec12; worktree /home/vboxuser/projects/ot-f8, branch f8-stool-clearance from base-clearance-diagnosis; read-only). Stool-foot clearance at the closest moment (layouts 1, 3, 4, 5, 7, 11, 19; foot stool_base_3): true vs localizer estimate, base speed, planner map and route clearance.
-PLAN: 1 read base clearance report and records (data in ~/projects/ot-base-clearance/data/base_clearance, git-ignored). 2 experiments/stool_clearance_check.py: true pose recomputed on the run's scene, estimate from episode_log.csv, planner map and footprint along the drive route (no replay of the full episode). 3 run it once through run_capped (CAP_GB=4). 4 report docs/reports/<date>_stool_clearance.md, commit.
-CURRENT: step 2 done (script written, compiles); step 3 next.
+DONE 2026-12-13 23:58 UTC (F8 stool-foot clearance at the closest moment, branch f8-stool-clearance, read-only): report docs/reports/20261213_2358_stool_clearance.md; script experiments/stool_clearance_check.py; records data/stool_clearance/ (git-ignored). Estimate = localizer pose from the log, extrapolated over the log gap (PROVISIONAL). Not run: base-only planar footprint, A* route on the planner grid, base top height. Commits: 33393d9 (WIP script), the next WIP commit (estimate fix), the report commit. Not pushed.
 
 DONE 2026-12-13 07:50 UTC (base clearance diagnosis, branch base-clearance-diagnosis): all nine replays exit 0; report docs/reports/20261213_0612_base_clearance_diagnosis.md; commit "Report: base clearance diagnosis complete". Not pushed (read-only item).
 

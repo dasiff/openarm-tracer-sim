@@ -85,7 +85,9 @@ def run_episode_job(args):
     out.mkdir(parents=True, exist_ok=True)
     sim = load_task(cameras=True)
     model, data = sim.model, sim.data
-    task = make_pipeline_task(task_cfg=TASK_CFG, run_dir=out / "search", stance_seed=args.seed)
+    # The drop monitor is off in the no-beaker condition only: with the beaker moved away the fingers close on nothing, the monitor decides "dropped"
+    # at 74.96 s and the plan ends before OVER runs (first attempt, 05:19: PLAN DONE at 75.0 s). Beaker-kept runs keep it on.
+    task = make_pipeline_task(task_cfg=TASK_CFG, run_dir=out / "search", stance_seed=args.seed, drop_monitor=args.remove_at is None)
     task["localizer_seed"] = args.seed
 
     # ---- static tables (set once, from the model) ----

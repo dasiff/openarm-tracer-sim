@@ -273,7 +273,7 @@ def analyze(folder):
                 if still.sum() > 5:
                     idx = np.where(still)[0]
                     speed = float(np.polyfit(tt[idx], meas[idx], 1)[0])
-                shr = g("shr")
+                shr = data["shr"][m]                                   # the shrink is one global column (not per arm)
                 qf = g("qfrc")
                 fr = np.asarray(meta["force_range"][s])[j - 1]
                 sat = int(np.sum((qf >= 0.98 * fr[1]) | (qf <= 0.98 * fr[0]))) if fr[1] > fr[0] else -1   # -1: no force range in the model

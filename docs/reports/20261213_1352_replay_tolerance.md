@@ -1,7 +1,7 @@
 # Replay tolerance for localizer recordings (NAV-30, PROVISIONAL)
 
 Branch replay-tolerance (from nav-nopeeking), worktree ot-replay-tol. Not pushed.
-Status: step 1 (measurement) DONE; step 2 (tolerance mode, config, records) BUILT; step 3: two of three targeted tests PASS, mpvi_pipeline_test (exact) PENDING (memory admission). See "Test results" below.
+Status: step 1 (measurement) DONE; step 2 (tolerance mode, config, records) BUILT; step 3: all three targeted tests PASS (14/14 each; the exact replays are bit-identical). See "Test results" below.
 
 ## 1. What was asked
 
@@ -56,13 +56,13 @@ Event timing is not checked by replay (the phases come from the recording); the 
 
 ## 5. Test results
 
-Run through run_capped at CAP_GB=6, one at a time, 150 s apart (driver log `data/logs/replay_tests_20261213_1547.driver.txt`).
+Run through run_capped at CAP_GB=6, one at a time, 150 s apart (driver log `data/logs/replay_tests_20261213_1547.driver.txt`). Four rows: the three targeted tests, plus the tolerance copy-check on the measured recording.
 
 | Test | Exit | Key line |
 |---|---|---|
 | nav_pipeline_follow_localizer_test | 0 (16:08:58) | 14/14 checks passed (follow on, localizer). Replay check: "the replay is bit-identical  22889 ticks, mismatch None" (it ran in tolerance mode; the label text is now untrue for localizer runs) |
 | nav_pipeline_follow_test (truth) | 0 (16:30:23) | 14/14 checks passed (follow on). Replay check, exact: "the replay is bit-identical  21566 ticks, mismatch None" |
-| mpvi_pipeline_test (truth, exact) | PENDING | Waiting for a 6 GB slot since 16:32 (a 4 GB job holds part of the 8 GB budget; 17:27 still waiting) |
+| mpvi_pipeline_test (truth, exact) | 0 (21:51:25; admitted 21:39) | 14/14 checks passed. Replay check, exact: "the replay is bit-identical  15175 ticks, mismatch None" |
 
 Before the tests: the tolerance copy-check on the measured recording (recording with the source key added) passed: exit 0, 22889 ticks, "every checked state within the localizer replay tolerance (NAV-30)", log `data/logs/replay_spread_tolcheck.log` (admitted 15:41, exit 0 at 15:42).
 

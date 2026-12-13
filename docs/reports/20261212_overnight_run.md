@@ -79,6 +79,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - 17:35 UTC: correction: item 14 mpvi_pipeline_test (exact) is WAITING since 16:32, not running (needs 6 GB; the item 18 rerun holds 4 GB). It runs after item 18 (~23:00). Item 14 commits so far c85df69, 30747ee (comment fix), b454693 (results); tolcheck, localizer test 14/14, truth test 14/14 (bit-identical) all pass.
 
+- 22:17 UTC: item 18 rerun exit 0 (21:38, 18487 s); item 14 mpvi_pipeline_test exit 0 (21:51). Both workers resumed to finalize (write-up only). Item 19 starts when both report.
+
 ## Needs a decision
 
 ## Next

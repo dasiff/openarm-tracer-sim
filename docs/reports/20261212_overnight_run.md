@@ -47,6 +47,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 ## Incidents
 - ~04:38 UTC: item 7 worker blocked on a Monitor permission prompt (no one to answer overnight). Stopped it; restarted a continuation worker (same branch, its tmux runs arm_lag_A/B kept). Rule added to tools/common_rules.md and sent to all workers: no Monitor, poll with Bash.
 
+- 05:01 UTC: item 7 seed-2 run killed by SIGTERM 26 s in, sender unknown (possibly another worker stopping by pattern). Rerun queued by the item 7 worker. Rule added: stop only own PIDs, never pkill by pattern.
+
 ## Needs a decision
 
 ## Next

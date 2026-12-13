@@ -1389,3 +1389,8 @@ CORRECTION NEEDED: docs/reports/20261209_1840_nav_stage6_remembered_start.md say
 - Twin validation 5,500 stances: untightened violations body 67, home 28, placed 4; tightened to zero in-sample (M535 PROPOSED). Fresh-set check not run.
 - Missed-stance check on 26 no-stance layouts: exists for layout_012 (score walk); layout_078 passes via the grid calc-pass route only. Compare and warm rerun done (warm median 3.9 s).
 - Open: decision on M535 tightening and body surface points for speed; search misses layout_012.
+
+## 2026-12-13 overnight: stance no-peeking steps 2 to 4 (worktree ot-stance-nopeeking, branch stance-nopeeking)
+- Task: plan docs/reports/20261211_1558_stance_nopeeking_plan.md (branch shabbat-reports), rows S4, S5, S6, N2/N3 (decided, built in step 4). Decision rows M580 to M585 (records only, NOT BUILT except as stated). Byte-identical behaviour; the manager checks byte output per commit.
+- Steps: 2 = S6 (stance_select.py:215 to plate_top_z_world) and S5 (view points from the world), switch only if experiments/stance_nopeeking_compare.py shows exact equality (==); 3 = S4 (FullCheck.sync writes scratch qpos into PathClearance.d); 4 = N2/N3 hotplate and beaker from the world entry (cache key from entry), extend the compare script. Then the report docs/reports/<date>_stance_nopeeking_steps2_4.md. Not step 5.
+- Current step: 2 (reading code, compare script not yet written).

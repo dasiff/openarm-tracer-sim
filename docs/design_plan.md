@@ -1056,6 +1056,24 @@ Only the fake detector reads object truth from the simulator. Everything downstr
 - The shape of the miss rise between 50 and 400 px.
 - Whether the beaker and the other objects carry colour or marking identity in the sim, which the detector's labels need.
 
+### 18.8 Stance no-peeking: status of the plan rows (2026-12-13)
+
+Plan: docs/reports/20261211_1558_stance_nopeeking_plan.md (branch shabbat-reports). Rows S1 to S14 (what the robot does) and U1 to U8 (tests, logs, dead code). Status markers, updated by each step's commit:
+
+| Row | Status | Where |
+|---|---|---|
+| S6 plate top (carry height) | DONE step 2: stance_select reads plate_top_z_world(world); exactly equal to the legacy read in the stand-in | src/stance_select.py step_target; experiments/stance_nopeeking_compare.py |
+| S5 view points | NOT SWITCHED (step 2): view_points_world differs from the legacy points by up to 8 mm (the hotplate box is 8 mm higher) and moves the view margin on a moved layout (0.2153 to 0.2107); needs David's choice of the hotplate box | experiments/stance_nopeeking_compare.py; report docs/reports/20261213_stance_nopeeking_steps2_4.md |
+| S4 body check and IK clearance scratch | OPEN (step 3) | src/full_check.py PathClearance |
+| S2, S3, S7, S14 hotplate and beaker from the world model | OPEN (step 4, N2/N3) | - |
+| N1 look-first search | DECIDED, NOT BUILT (M580) | - |
+| N2 and N3 exact shapes as catalogue shape | DECIDED (M581): private model and cache key in step 4; the catalogue shape of the safety filter waits for David's choice | - |
+| N4 occlusion from the world model | RECORD, NOT BUILT (M583) | - |
+| N5 fixtures through the map door | DECIDED, NOT BUILT (M582) | - |
+| N6 uncertainty (k = 2 PROVISIONAL) | RECORD, NOT BUILT (M584) | - |
+| N7 M266 superseded for the stance search | OPEN: David to confirm | docs/mpvi_decisions.md M266 |
+| N8 stance twins | DECIDED: leave them until the fast tier is chosen (M585) | src/stance_twins.py |
+
 ## 19. Heuristic stance score [DECIDED 2026-12-08, NOT WIRED INTO THE ROBOT; numbers PROVISIONAL]
 
 Decision rows M487 to M504 (docs/mpvi_decisions.md). Builds on section 17 ("Stance selection with an approximate world model", DECIDED 2026-12-03, NOT BUILT): this section is the scoring rule that section 17 asks the stance search to use. It is the build spec for src/stance_score.py. Nothing calls the score yet: the pipeline, the stance search and every test are unchanged.

@@ -6,7 +6,7 @@ Branch nav-heading-planner (worktree ot-heading-planner), from nav-nopeeking. Ov
 
 - Built: `astar_heading` (src/nav_planner.py), exact-heading footprint masks (src/nav_grid.py `blocked_for_heading`), NAV_CFG keys `planner` (default "heading"; "2d" is the old planner), `heading_count` 16, `turn_cost_m_per_rad` 0.2, wiring in src/nav_smooth.py (`_route`, `plan_route`). `astar()` is unchanged.
 - Result: planning is fast enough (no coarse-to-fine needed). The route shape improves for the stance of the Dec 11 case, but that case still falls back to corners. The spawn tie is gone (the planner is deterministic there). The lead-in arrival is now aligned (arrival error 0 degrees), but the spline still does not verify.
-- Not done: the coarse-to-fine planner (not needed by the timing rule), the turn-cost sweep (option added to the timing script, not run; the queue was saturated), the pipeline seed runs (queued, see below).
+- Not done: the coarse-to-fine planner (not needed by the timing rule); the turn-cost sweep (option added to the timing script, not run); the pipeline seed runs (queued, not run); the two pipeline-type tests (killed, rerun queued).
 
 ## Commits
 
@@ -61,13 +61,20 @@ Reading:
 | experiments/nav_pipeline_follow_test.py | killed with TERM at 05:38 (exit 143 after 27 s, no traceback); rerun queued (data/logs/heading/tests2_20261213_055303/) |
 | experiments/nav_pipeline_follow_localizer_test.py | killed with TERM at 05:52 (exit 143); rerun queued (same folder) |
 
-The two exit-143 results came from outside the test (the run_capped wrapper's TERM trap); no traceback was printed. Other workers were stopping processes during the night. They are not counted as results until the reruns finish.
+The two exit-143 results came from outside the test (the run_capped wrapper's TERM trap); no traceback was printed. Both reruns were stopped with TERM within 50 s of admission (the first pair at 05:38 and 05:52, the rerun of the pipeline test at 06:22). The test code has no signal handling, and the kill came from outside the test; the cause is not known. My one pattern kill (pkill -f) matched only my own shell and stopped nothing else. These two tests are NOT counted as passed. The rerun of nav_pipeline_follow_localizer_test is queued behind the budget (data/logs/heading/tests2_20261213_055303/).
 
 ## Pipeline seeds 1-3 (before and after)
 
 Runner: pipeline_pick_place_run.py --seed N --follow --planner {2d,heading} (follow on, the route planner drives the DRIVE; without `--follow` the DRIVE is the scripted one and the planner is not used). Order 2d seeds 1-3, then heading seeds 1-3, one at a time through run_capped CAP_GB=4. Folder data/logs/heading/pipeline_20261213_054938/, summary.txt there.
 
-PIPELINE_RESULTS_PLACEHOLDER
+Status at 06:55 UTC: NOT RUN. Each run is queued in tmux session heading_pipeline behind the shared 8 GB budget (other workers held 4 to 8 GB; MemAvailable stayed under the 5 GB that run_capped needs for a 4 GB cap). The first job (2d, seed 1) had not started. The runner continues on its own; its summary will be in data/logs/heading/pipeline_20261213_054938/summary.txt (lines "<planner> seed <N> exit <code>"), per-run folders in data/logs/heading/pipeline_runs/<planner>_seed<N>/ (summary.json there holds the outcome, parking and place offset, and the nav block: follow, planner).
+
+| planner | seed 1 | seed 2 | seed 3 |
+|---|---|---|---|
+| 2d (before) | not run | not run | not run |
+| heading (after) | not run | not run | not run |
+
+Nothing is reported about pipeline outcomes until those rows are filled from the summary files. The normal pipeline (no --follow) is unchanged in code: its default NAV_CFG follow is False, so the planner is not used there.
 
 ## PROVISIONAL values
 

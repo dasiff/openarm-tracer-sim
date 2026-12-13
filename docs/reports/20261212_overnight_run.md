@@ -21,7 +21,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | 2 | base clearance | base-clearance-diagnosis, ../ot-base-clearance | RUNNING (Haiku, 04:35) | | |
 | 3 | exact-check profile | exact-check-profile, ../ot-exact-check | RUNNING (Haiku, 04:35) | | |
 | 4 | N7 relaxed (read) | nav-forward-creep, ../ot-forward-creep | DONE ~04:31 | ce12514 | docs/reports/20261213_0427_n7_forward_read.md |
-| 5 | score misses | score-miss-diagnosis, ../ot-score-miss | RUNNING (Haiku, 04:35) | | |
+| 5 | score misses | score-miss-diagnosis, ../ot-score-miss | DONE ~05:25: misses come from the voxel reach rule testing only the base-to-beaker bin (11/13 Dec 3, 7/10 Shabbat); corridor 2/1; hand-point mismatch causes false passes (routine points reject 17/27, 6/10 exact fails) but rescues no misses. Sample of 421 never-checked NOT run (memory queue): optional at end | 211ff6f, 80e24d1, 6b7c329, dc1ecc6 | docs/reports/20261213_0453_score_miss_diagnosis.md |
 | 6 | creep drift | creep-drift-diagnosis, ../ot-creep-drift | RUNNING (Haiku, 04:35) | | |
 | 7 | arm lag | arm-lag-diagnosis, ../ot-arm-lag | RUNNING (Haiku, 04:35) | | |
 | 8 | test hang (read) | runner-time-limits, ../ot-runner | DONE ~04:37: most likely a ~73 min whole-VM stop (16:26-17:39 UTC), not a test deadlock (~85 %) | a4785c4 | docs/reports/20261213_0431_shabbat_hang_read.md |
@@ -50,4 +50,5 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 ## Needs a decision
 
 ## Next
+- Optional at the end (if time): item 5 sample of the 421 never-checked candidates (command in the item 5 report).
 Phase 1 items 2-8 (read-only), dispatched to Haiku subagents.

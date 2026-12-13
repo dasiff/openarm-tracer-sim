@@ -1,7 +1,10 @@
 TASK 2026-12-13 certainty during the drive in (David, overnight queue, worker in worktree /home/vboxuser/projects/ot-certainty, branch perception-certainty-drivein; READ-ONLY: no change in src/ or config).
 PLAN: 1 progress entry, commit. 2 runs: perception on, seeds 1, 2, 3 (pipeline_pick_place_run.py --perception, whole episode: the runner has no stop flag), CAP_GB=6, one at a time, tmux queue. Layouts: the runner takes no layout argument, so none (noted in the report). 3 experiments/perception_drivein_changes.py: pure numpy over perception_log.csv + episode_log.csv (DRIVE/CREEP updates per object, shifts, sigma shrink, viewpoint change, threshold counts). 4 report docs/reports/<date>_<time>_perception_certainty_drivein.md, commit script and report.
-CURRENT step 1 (2026-12-13 07:48 UTC).
-RUNS: tmux queue drivein_q (script data/logs/drivein/queue_20261213.sh, logs data/logs/drivein/).
+STEP 1 done: script committed 7714838 (experiments/perception_drivein_changes.py; pure numpy; compiles).
+CURRENT step 2 (2026-12-13 09:12 UTC): runs. tmux drivein_q (script data/logs/drivein/queue_20261213.sh, CAP_GB=6, one at a time).
+  seed 1: done 09:12 (TIMEOUT, exit 1; perception_log.csv and episode_log.csv byte-identical to job13 on_seed1_shared, same code).
+  seed 2: running from 09:12 (log data/logs/drivein/log_seed2_20261213_074827.log). seed 3: queued.
+  Layouts: none (pipeline_pick_place_run.py takes no layout argument). Runner has no stop-after-drive flag: whole episodes.
 
 TASK 2026-12-11 Job 13 step 2 (perception stand-in wired into the world model behind the switch PERCEPTION_CFG["source"]; design plan section 18; worktree /home/vboxuser/projects/openarm-tracer-sim-perception, branch perception-standin; NO scene load, NO episodes, py_compile and pure tests only; NO commit (David reviews the diff)).
 PLAN: 1 src/perception_source.py (switch). 2 src/perception/camera_frames.py (PERCEPTION STAND-IN: segmentation, believed camera pose, speed, visible_spots_fn). 3 src/perception/source.py (PerceptionSource: gate, detect, locate, fuse, held/release, export confirmed beaker). 4 make_sim_world_model dispatch (SimGroundTruthSource objects=False in perception mode; stance trial stance_select:445 pinned to truth). 5 src/perception/log.py (passive perception_log.csv, ORACLE column) + experiments/pipeline_pick_place_run.py --perception. 6 experiments/perception_switch_test.py, perception_no_peek_test.py, run_tests.sh. 7 README, design plan 18 marker and build notes, M550 row, this entry.

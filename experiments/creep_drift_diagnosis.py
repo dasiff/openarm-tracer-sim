@@ -61,7 +61,7 @@ GRID_STEP_M = 0.005     # m: grid spacing (41 x 41 poses)
 SHARP_STEP_M = 0.01     # m: the sharpness step (score drop for 1 cm toward and along the bench)
 
 CTX = {"model": None, "data": None, "in_creep": False, "scan": None, "corr": None, "updates": [], "runtime": None,
-       "cat": None, "d": None, "perp": None, "t0": None, "t_last": None, "t1": None}
+       "cat": None, "d": None, "perp": None, "t0": None, "t_last": None, "t1": None, "phases_seen": []}
 
 
 class CreepWindowDone(Exception):
@@ -183,13 +183,16 @@ def make_extra(model, data):
     """The passive source: the policy phase each tick (CREEP_IN window), and the end of the run after CREEP_IN."""
     def step(obs):
         t = float(obs["time"])
-        phase = (obs.get("policy") or {}).get("phase")
-        CTX["in_creep"] = phase == "CREEP_IN"
+        # the orchestrator's status phase is text, e.g. "1/3 NAV: CREEP_IN [running]" (src/orchestrator.py phase_text)
+        text = str((obs.get("policy") or {}).get("phase"))
+        if len(CTX["phases_seen"]) < 40 and text not in CTX["phases_seen"]:
+            CTX["phases_seen"].append(text)
+        CTX["in_creep"] = "CREEP_IN" in text
         if CTX["in_creep"]:
             if CTX["t0"] is None:
                 CTX["t0"] = t
             CTX["t_last"] = t
-        elif CTX["t0"] is not None:
+        elif CTX["t0"] is not None and CTX["t1"] is None:
             CTX["t1"] = t
             raise CreepWindowDone()
     return {"creep log": {"name": "creep log", "step": step}}
@@ -348,7 +351,8 @@ def main():
 
     runtime = CTX["runtime"]
     if runtime is None or CTX["t0"] is None:
-        summary = {"seed": args.seed, "tag": args.tag, "error": "no CREEP_IN phase in this run", "stopped_by": stopped_by}
+        summary = {"seed": args.seed, "tag": args.tag, "error": "no CREEP_IN phase in this run", "stopped_by": stopped_by,
+                   "phases_seen": CTX["phases_seen"]}
         (out_dir / f"{stem}_summary.json").write_text(json.dumps(summary, indent=1, default=str))
         print(f"FAIL  no CREEP_IN phase (seed {args.seed}); stopped by {stopped_by}", flush=True)
         return 1
@@ -362,6 +366,7 @@ def main():
         write_csv(out_dir / f"{stem}_updates.csv", upd, upd_cols)
     summary = summarize(tick, upd, gyaw)
     summary.update({"seed": args.seed, "tag": args.tag, "stopped_by": stopped_by, "wall_s": round(time.time() - t_start, 1),
+                    "phases_seen": CTX["phases_seen"],
                     "goal_xy": [float(gx), float(gy)], "goal_yaw_deg": math.degrees(gyaw),
                     "stance_chosen": chosen, "runtime_events": [(round(t, 2), name) for t, name, _ in runtime.events],
                     "filter_seed": runtime.so.loc.seed if getattr(runtime, "so", None) is not None else None})

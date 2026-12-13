@@ -10,7 +10,7 @@ Script: `experiments/score_miss_diagnosis.py`. Output (git-ignored): `data/score
 - Approach (corridor) rule: 2 Dec 3 rows, 1 Shabbat row. The best corridor clears the bench by 4.4 mm against a 10 mm line. The exact check accepted those same approaches.
 - Two more single cases: overext + elbow (Shabbat draw 297; the arm model's link sum 0.634 m is shorter than the measured max reach 0.663 m), and the place proxy (M533, PROPOSED; Shabbat draws 131 and 18 at layout 14).
 - Hand points (David's question): the routine's hand points rescue none of the 23 misses. They do cause false passes in the current score (27 Dec 3 and 10 Shabbat false passes are passed by the current points; the routine points reject 17 and 6 of them) and they cause new misses (5 Dec 3 agreed passes would be rejected). See the flip table.
-- Sample of never-checked draws: see section "Sample" (status there).
+- Sample of never-checked draws: NOT RUN (memory admission never came; section "Sample").
 
 ## Scope and inputs
 
@@ -67,7 +67,7 @@ Counts are rows (stances in brackets). Verdict per rule: "badly estimated" = the
 | rule | Dec 3 rows failing | Shabbat rows failing | verdict and evidence |
 |---|---|---|---|
 | voxel reach (pick, bin `kp`) | 11 (3 stances) | 7 | Wrong bin, 8 Dec 3 rows (layouts 5, 9) and 7 Shabbat rows: the exact check's accepted pick bin (dry run) is not the score's bin, and the exact pre-grasp has 0 % unreachable in the exact bin. Bin 0 is the base-to-beaker direction (M523). Badly estimated point and line too tight, 3 Dec 3 rows (layout 4): score point 20 % vs exact point 1.1 % in the same bin, IK solved at the exact point. Line too tight also shows in Shabbat layout 7 (0.4 %). |
-| approach (corridor) | 2 (1 stance) | 1 | Line too tight: best clear corridor 4.4 mm vs 10 mm; the exact check accepted pick approaches with the same corridor values (4.4 mm, and -8.7 mm and -15.5 mm at bin 1). The corridor's hand half-width (palm radius, 84 mm) and margin (10 mm, PROVISIONAL) are stricter than the full check. |
+| approach (corridor) | 2 (1 stance) | 1 | Line too tight: best clear corridor 4.4 mm vs 10 mm; the exact check accepted pick approaches with the same corridor values (4.4 mm, and -8.7 mm and -15.5 mm at bin 1). The corridor's hand half-width (palm radius, 84 mm) and margin (10 mm, PROVISIONAL) appear stricter than the full check's own clearance. |
 | overext (0.95 x max reach) | 0 | 1 | Line too tight: 0.645 m reached by IK, 15 mm beyond the 0.630 m line. |
 | elbow | 0 | 1 | Badly estimated: the arm model link lengths (upper 0.238 m + forearm 0.396 m = 0.634 m) are shorter than the max reach the score uses (0.663 m, M515). Targets between 0.634 and 0.663 m have no elbow circle, so the elbow rule rejects them. |
 | place proxy (M533, PROPOSED) | 0 | 2 (1 alone) | Line too tight or wrong for these draws: the proxy finds no approach bin with every place target reachable at 2 cm, but the place window passed in the exact check (draw accepted). M533's own study rejects some passes (4 of 24). |
@@ -100,7 +100,9 @@ Answer: the mismatch does not cause the misses (no miss is rescued). It does mat
 
 ## Sample of never-checked draws (exact check)
 
-Status: see the section appended at the end of this report (filled when part B ran).
+NOT RUN. Part B (`--sample`, seeded, 3 draws first for timing) was queued through run_capped (CAP_GB=4). It waited about 50 minutes for memory: two other jobs held the 8 GB budget, and admission also needs MemAvailable >= cap + 1 GB (4.3 GB free at the last checks, so 4 GB could not be admitted). Cancelled at the one-hour limit. Nothing was timed, so no miss-rate interval.
+
+The planned estimate: the Shabbat pool is the 380 score-rejected never-checked draws (of 421; the other 41 are score passes). Sample: 20 seeded (seed 20261213) from the 380, exact check = FullCheck pick (ik) and place groups in the stance_calc study world (the optimizer's exact() call). Pass = both groups pass, which is an upper bound on an exact pass (body, path-in and dry-run not run). Miss rate = exact passes / sample, with a 95 % Wilson interval, scaled to the 380. Command, once memory allows: `SIM_MAX_JOBS=2 CAP_GB=4 bash experiments/run_capped.sh <log> python experiments/score_miss_diagnosis.py --sample 20 --seed 20261213` (part B is in the script; its partial file is data/score_miss/part_b_partial.json).
 
 ## Options (not chosen; for David)
 

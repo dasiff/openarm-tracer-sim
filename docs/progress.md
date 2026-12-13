@@ -1393,3 +1393,6 @@ CORRECTION NEEDED: docs/reports/20261209_1840_nav_stage6_remembered_start.md say
 - Data: branch shabbat-reports, docs/reports/20261211_1815_stance_score_vs_exact.md; ~/runs/stance_score_vs_exact_{dec3,shabbat}/rows.csv; records ~/runs/layouts30, ~/runs/layouts30_shabbat.
 - Plan: 1) experiments/score_miss_diagnosis.py part A (no MuJoCo: margins, exact records, bins, hand-point rescore). 2) part B sample (MuJoCo, run_capped, tmux). 3) report docs/reports/<date>_score_miss_diagnosis.md, commit.
 - Current step: 1, writing the script.
+- 2026-12-13 04:45 part A run (no MuJoCo): log data/logs/score_miss_a_20261213_043156.log (tmux score_miss_a).
+- 2026-12-13 part B timing run, 3 draws: SIM_MAX_JOBS=2 CAP_GB=4 bash experiments/run_capped.sh data/logs/score_miss_b3_20261213_043446.log python experiments/score_miss_diagnosis.py --sample 3 --seed 20261213 (tmux score_miss_b3). Output data/score_miss/part_b.json.
+- 2026-12-13 05:24 part B (sample) NOT RUN: the 3-draw timing run waited 50 min for memory (other jobs held the 8 GB budget; admission needs MemAvailable >= cap + 1 GB); cancelled at the 1 h limit. No part_b output.

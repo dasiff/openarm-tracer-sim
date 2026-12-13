@@ -3,7 +3,8 @@ PLAN: 1 progress entry, commit. 2 runs: perception on, seeds 1, 2, 3 (pipeline_p
 STEP 1 done: script committed 7714838 (experiments/perception_drivein_changes.py; pure numpy; compiles).
 CURRENT step 2 (2026-12-13 09:12 UTC): runs. tmux drivein_q (script data/logs/drivein/queue_20261213.sh, CAP_GB=6, one at a time).
   seed 1: done 09:12 (TIMEOUT, exit 1; perception_log.csv and episode_log.csv byte-identical to job13 on_seed1_shared, same code).
-  seed 2: running from 09:12 (log data/logs/drivein/log_seed2_20261213_074827.log). seed 3: queued.
+  seed 2 ABORTED at t=42 s (09:17): I stopped my queue shell (its PID only) to honour the 150 s gap rule, and the tmux session closed with the child episode. Kept as data/logs/drivein/seed2_ABORTED_0917_killed_by_my_queue_stop and log_seed2_ABORTED_0917.log; not used.
+  queue3 (tmux drivein_q3, data/logs/drivein/queue3_20261213.sh, status queue3_20261213.status): 150 s gap, then seed 2, 150 s gap, seed 3, CAP_GB=6.
   Layouts: none (pipeline_pick_place_run.py takes no layout argument). Runner has no stop-after-drive flag: whole episodes.
 
 TASK 2026-12-11 Job 13 step 2 (perception stand-in wired into the world model behind the switch PERCEPTION_CFG["source"]; design plan section 18; worktree /home/vboxuser/projects/openarm-tracer-sim-perception, branch perception-standin; NO scene load, NO episodes, py_compile and pure tests only; NO commit (David reviews the diff)).

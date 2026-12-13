@@ -25,7 +25,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | 6 | creep drift | creep-drift-diagnosis, ../ot-creep-drift | RUNNING (Haiku, 04:35) | | |
 | 7 | arm lag | arm-lag-diagnosis, ../ot-arm-lag | RUNNING (Haiku, 04:35) | | |
 | 8 | test hang (read) | runner-time-limits, ../ot-runner | DONE ~04:37: most likely a ~73 min whole-VM stop (16:26-17:39 UTC), not a test deadlock (~85 %) | a4785c4 | docs/reports/20261213_0431_shabbat_hang_read.md |
-| 9 | docs + rows | neck-docs-rows, ../ot-neck-docs | code DONE; byte check queued (020_byte_item9) | 25880d4, 17a5c8a, 4e24268, c2a9c47, f550582 (manager: design plan/README no-neck marked superseded) | docs/reports/20261213_0430_neck_docs_rows.md |
+| 9 | docs + rows | neck-docs-rows, ../ot-neck-docs | DONE 05:46, BYTE-IDENTICAL (manual CSV sha f901347f.., ssp and edge stdout equal after masking times/paths) | 25880d4, 17a5c8a, 4e24268, c2a9c47, f550582 (manager: design plan/README no-neck marked superseded) | docs/reports/20261213_0430_neck_docs_rows.md |
 | 10 | place records | place-records, ../ot-place-records | code DONE; byte check queued (020_byte_item10) | b438a67 (DEBUG logger line), 733473a | docs/reports/20261213_0430_place_records.md |
 | 11 | stance no-peeking | stance-nopeeking, ../ot-stance-nopeeking | step 1 DONE 00a829d (byte check queued 030); steps 2-4 + rows M580-585 + shape question RUNNING (Haiku, ~04:40); step 5 not started | 00a829d | docs/reports/20261213_0435_stance_nopeeking_step1.md |
 | 12 | heading planner | nav-heading-planner, ../ot-heading-planner | RUNNING (Haiku build, ~04:33; NAV-20s) | | |

@@ -1,7 +1,7 @@
 # Filter calibration (NAV-50): believed odometry error factor 2 -> 1, 2026-12-13
 
 Branch localizer-calibration (worktree ot-loc-calib, from nav-followup-ac). Rows: NAV-50 (new). Supersedes the 2025-11-25 factor 2 of M329.
-Status: step 1 (change, pass line) committed (ecf8cdf); step 2 (Part C rerun) done; steps 3 and 4 below; PROVISIONAL values as the rest of section 13.1.
+Status (09:17 UTC): step 1 committed (ecf8cdf); step 2 (Part C rerun) done; step 3 done (list, nothing changed); step 4 (staging drives, self-orientation) QUEUED behind the shared sim budget, not run yet (see step 4 below); PROVISIONAL values as the rest of section 13.1.
 
 ## Summary
 
@@ -69,7 +69,12 @@ Not measured here: which of these is the main cause. The natural next test is on
 
 ## Step 4: physics and self-orientation (see the section below, added when the runs finish)
 
-PHYSICS_SECTION_PENDING
+Status at 09:17 UTC: NOT RUN YET. The driver (tmux calib_phys2, log data/logs/localizer/calib_driver_20261213_0552.log) is queued. Its first run, the staging drive with no odometry error (staging_none, CAP_GB=6), has waited since 06:56 UTC for a 6 GB slot: the shared budget (8 GB) has been held by another worker's 6 GB job the whole time. The driver was restarted once (its first version at CAP_GB=4 was stopped before it started anything, after the manager's memory rule). Nothing has been started twice. The remaining runs (staging realistic and harsh, the picture, the 30-start self-orientation study, and the self-orientation test) run after it, one at a time.
+
+Comparison to be made when they finish (previous numbers):
+- Staging, stage 4 follow-up, section 6 (docs/reports/20261208_2035_localizer_stage4_followup.md), one run per level, filter at factor 2: parking error 0.20 cm (none), 2.24 cm (realistic), 0.36 cm (harsh); honest share position 100 / 100 / 97.6 %.
+- Self-orientation study, stage 5 wrap-up (docs/reports/20261209_1221_nav_stage5_wrap_up.md, section 3): 30 starts, 28 of 30 successes (realistic 19 of 20, none 5 of 5, harsh 4 of 5), 0 false confidence.
+- Self-orientation test: see docs/reports/20261209_0040_nav_stage5_self_orientation.md (the previous test result).
 
 ## Needs a decision
 

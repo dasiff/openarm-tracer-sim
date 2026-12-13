@@ -61,7 +61,7 @@ GRID_STEP_M = 0.005     # m: grid spacing (41 x 41 poses)
 SHARP_STEP_M = 0.01     # m: the sharpness step (score drop for 1 cm toward and along the bench)
 
 CTX = {"model": None, "data": None, "in_creep": False, "scan": None, "corr": None, "updates": [], "runtime": None,
-       "cat": None, "d": None, "perp": None, "t0": None, "t_last": None, "t1": None, "phases_seen": []}
+       "cat": None, "d": None, "perp": None, "bt": (0.0, -1.0), "ba": (1.0, 0.0), "t0": None, "t_last": None, "t1": None, "phases_seen": []}
 
 
 class CreepWindowDone(Exception):
@@ -69,7 +69,15 @@ class CreepWindowDone(Exception):
 
 
 def frame(vx, vy):
-    """A world vector in the bench frame: (toward the bench, along the bench), metres."""
+    """A world vector in the BENCH frame: (toward the bench, along the bench), metres. The bench is centred on the origin with its long
+    faces at y = +-0.8 m (task_config's world frame), and the robot stands on the +y face: toward the bench is -y, along the bench is +x.
+    The bench normal is fixed by the bench, not by the stance heading (the seed 3 stance faces yaw -159 deg)."""
+    b, a = CTX["bt"], CTX["ba"]
+    return float(vx * b[0] + vy * b[1]), float(vx * a[0] + vy * a[1])
+
+
+def creep_frame(vx, vy):
+    """A world vector in the CREEP frame: (along the creep heading, lateral to it: the perp is 90 degrees left), metres."""
     d, p = CTX["d"], CTX["perp"]
     return float(vx * d[0] + vy * d[1]), float(vx * p[0] + vy * p[1])
 
@@ -162,9 +170,9 @@ def install_hooks():
         pr_t, pr_a = frame(prior["x_m"] - tx, prior["y_m"] - ty)
         po_t, po_a = frame(post["x_m"] - tx, post["y_m"] - ty)
         pull_t, pull_a = frame(gx.ravel()[k] - prior["x_m"], gy.ravel()[k] - prior["y_m"])
-        d, p = CTX["d"], CTX["perp"]
-        sh_t = score(tx + SHARP_STEP_M * d[0], ty + SHARP_STEP_M * d[1], th) / s_true
-        sh_a = score(tx + SHARP_STEP_M * p[0], ty + SHARP_STEP_M * p[1], th) / s_true
+        b, a = CTX["bt"], CTX["ba"]
+        sh_t = score(tx + SHARP_STEP_M * b[0], ty + SHARP_STEP_M * b[1], th) / s_true
+        sh_a = score(tx + SHARP_STEP_M * a[0], ty + SHARP_STEP_M * a[1], th) / s_true
         row.update({"prior_toward_mm": 1000 * pr_t, "prior_along_mm": 1000 * pr_a, "post_toward_mm": 1000 * po_t, "post_along_mm": 1000 * po_a,
                     "shift_toward_mm": 1000 * (po_t - pr_t), "shift_along_mm": 1000 * (po_a - pr_a),
                     "best_toward_mm": 1000 * best_t, "best_along_mm": 1000 * best_a, "best_at_edge": int(edge),
@@ -209,7 +217,7 @@ def write_csv(path, rows, columns):
     os.replace(tmp, path)
 
 
-def tick_rows(runtime, goal, d, p, g_yaw):
+def tick_rows(runtime, goal, g_yaw):
     """One row per control tick in the CREEP_IN window (runtime rows with truth, the reported pose), plus the odometry-only dead reckoning."""
     rows_all = [r for r in runtime.rows if CTX["t0"] - 1e-9 <= r["t"] <= CTX["t_last"] + 1e-9]
     if not rows_all:
@@ -226,7 +234,9 @@ def tick_rows(runtime, goal, d, p, g_yaw):
         et, ea = frame(tx - gx, ty - gy)
         est_t, est_a = frame(r["x"] - gx, r["y"] - gy)
         ot, oa = frame(ox - gx, oy - gy)
-        lt, la = frame(tx - x0, ty - y0)
+        ct, cl = creep_frame(tx - x0, ty - y0)          # travelled along the creep heading, and lateral to it, since the creep start
+        gt, gl = creep_frame(tx - gx, ty - gy)          # the true position against the goal line (through the goal, along the creep heading)
+        egl = creep_frame(r["x"] - gx, r["y"] - gy)[1]  # the estimate against the same line
         out.append({"t": r["t"], "phase": r["phase"], "true_x": tx, "true_y": ty, "true_h_deg": math.degrees(th),
                     "est_x": r["x"], "est_y": r["y"], "est_h_deg": math.degrees(r["h"]), "sd_xy_mm": 1000 * r["sd_xy_m"],
                     "sd_h_deg": math.degrees(r["sd_heading_rad"]),
@@ -234,7 +244,8 @@ def tick_rows(runtime, goal, d, p, g_yaw):
                     "est_toward_mm": 1000 * est_t, "est_along_mm": 1000 * est_a, "est_to_goal_mm": 1000 * math.hypot(r["x"] - gx, r["y"] - gy),
                     "est_minus_true_mm": 1000 * r["err_xy_m"], "est_minus_true_heading_deg": r["err_heading_deg"],
                     "heading_err_true_deg": math.degrees(wrap_angle(th - g_yaw)), "heading_err_est_deg": math.degrees(wrap_angle(r["h"] - g_yaw)),
-                    "travelled_along_mm": 1000 * la, "lateral_true_mm": 1000 * lt,
+                    "creep_travel_mm": 1000 * ct, "creep_lateral_from_start_mm": 1000 * cl,
+                    "true_goal_line_lateral_mm": 1000 * gl, "true_goal_line_along_mm": 1000 * gt, "est_goal_line_lateral_mm": 1000 * egl,
                     "odo_only_toward_mm": 1000 * ot, "odo_only_along_mm": 1000 * oa,
                     "scanned": int(r["scanned"]), "held": int(r["held"])})
     return out
@@ -251,15 +262,18 @@ def summarize(tick, upd, g_yaw):
     s["start_true_to_goal_mm"], s["start_true_toward_mm"], s["start_true_along_mm"] = first["true_to_goal_mm"], first["true_toward_mm"], first["true_along_mm"]
     s["start_est_to_goal_mm"] = first["est_to_goal_mm"]
     s["start_heading_err_deg"] = first["heading_err_true_deg"]
+    s["start_heading_err_est_deg"] = first["heading_err_est_deg"]
     s["end_true_to_goal_mm"], s["end_true_toward_mm"], s["end_true_along_mm"] = last["true_to_goal_mm"], last["true_toward_mm"], last["true_along_mm"]
     s["end_est_to_goal_mm"], s["end_est_toward_mm"], s["end_est_along_mm"] = last["est_to_goal_mm"], last["est_toward_mm"], last["est_along_mm"]
     s["end_filter_err_mm"] = last["est_minus_true_mm"]
     s["growth_toward_mm"] = last["true_toward_mm"] - first["true_toward_mm"]
     s["growth_along_mm"] = last["true_along_mm"] - first["true_along_mm"]
     s["end_heading_err_deg"] = last["heading_err_true_deg"]
-    s["end_lateral_true_mm"] = last["lateral_true_mm"]
-    s["travelled_along_mm"] = last["travelled_along_mm"]
-    s["lateral_pred_from_start_heading_mm"] = last["travelled_along_mm"] * math.sin(math.radians(first["heading_err_true_deg"]))
+    s["creep_travel_mm"] = last["creep_travel_mm"]
+    s["goal_line_lateral_start_mm"] = first["true_goal_line_lateral_mm"]     # the true offset from the goal line at the creep start (the brief's 9.4 mm)
+    s["goal_line_lateral_end_mm"] = last["true_goal_line_lateral_mm"]
+    s["lateral_drift_mm"] = last["creep_lateral_from_start_mm"]              # the lateral change over the creep (the crooked-creep test)
+    s["lateral_pred_from_start_heading_mm"] = last["creep_travel_mm"] * math.sin(math.radians(first["heading_err_true_deg"]))
     s["end_odo_only_to_goal_mm"] = math.hypot(last["odo_only_toward_mm"], last["odo_only_along_mm"])
     s["end_odo_only_toward_mm"], s["end_odo_only_along_mm"] = last["odo_only_toward_mm"], last["odo_only_along_mm"]
     s["worst_filter_err_mm"] = max(r["est_minus_true_mm"] for r in tick)
@@ -357,7 +371,7 @@ def main():
         print(f"FAIL  no CREEP_IN phase (seed {args.seed}); stopped by {stopped_by}", flush=True)
         return 1
 
-    tick = tick_rows(runtime, (gx, gy), CTX["d"], CTX["perp"], gyaw)
+    tick = tick_rows(runtime, (gx, gy), gyaw)
     upd = CTX["updates"]
     tick_cols = list(tick[0].keys())
     write_csv(out_dir / f"{stem}_ticks.csv", tick, tick_cols)
@@ -374,7 +388,7 @@ def main():
     tmp.write_text(json.dumps(summary, indent=1, default=str))
     os.replace(tmp, out_dir / f"{stem}_summary.json")
     print(json.dumps({k: summary.get(k) for k in ("seed", "creep_duration_s", "start_true_to_goal_mm", "end_true_to_goal_mm",
-                                                   "growth_toward_mm", "growth_along_mm", "start_heading_err_deg", "end_lateral_true_mm",
+                                                   "growth_toward_mm", "growth_along_mm", "start_heading_err_deg", "lateral_drift_mm", "goal_line_lateral_start_mm",
                                                    "updates", "usable_median", "beam_share_mapped", "shift_over_pull_ratio")}, default=str), flush=True)
     return 0
 

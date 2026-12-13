@@ -596,6 +596,9 @@ NAV_CFG = {
     "inflation_radius_extra": 0.30,        # m: the inflation reaches this far beyond the inscribed radius (Nav2 `inflation_radius` = inscribed radius + this) [row M148 PENDING David: start value of the proposal]
     "cost_scaling_factor": 3.0,            # 1/m: how fast the inflation cost falls with the distance (Nav2 `cost_scaling_factor`; Nav2's default 10 is for a small robot) [row M148 PENDING David]
     "cost_travel_multiplier": 2.0,         # dimensionless: how much the A* step cost grows with the inflation cost (Smac 2D `cost_travel_multiplier`) [row M148 PENDING David]
+    "planner": "heading",                 # which A*: "heading" = A* over position AND heading (the robot can turn in place; the start is its current heading, the goal is the stance heading; src/nav_planner.astar_heading) or "2d" = the plain 2-D A* of before (src/nav_planner.astar; kept for the comparison). Decided by David [row NAV-20]
+    "heading_count": 16,                  # count: the headings the route planner may take, 16 (knight-like steps (2, 1), (1, 1), (1, 2) ... on the grid; angles about 18 to 27 degrees apart) or 8 (the unit steps). PROVISIONAL, a value not decided by David [row NAV-21]
+    "turn_cost_m_per_rad": 0.2,           # m per radian: the planner's cost of turning the base in place, in metres of driving it stands for (a 90 degree turn costs about 0.31 m of path). PROVISIONAL, a value not decided by David [row NAV-22]
     "track_tol": 0.05,                     # m: the footprint is grown by this when the path is verified, and a cross-track error above it stops and replans (proposal N7, N8) [row M148 PENDING David]
     "lead_in_m": 0.8,                      # m: the path ends with a straight lead-in this long along the stance heading (row M129)
     "lead_in_min_m": 0.4,                  # m: if the lead-in does not fit, shorter ones are tried down to this before the checked in-place turn (row M129)

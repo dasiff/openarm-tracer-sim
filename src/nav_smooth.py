@@ -23,7 +23,7 @@ from scipy import ndimage
 from scipy.interpolate import splev, splprep
 
 from src.nav_grid import rasterize_polygon
-from src.nav_planner import astar
+from src.nav_planner import astar, astar_heading
 from src.task_config import NAV_CFG
 
 
@@ -276,7 +276,10 @@ def plan_route(grid, fine, start, goal, cfg=NAV_CFG):
                 return r
             continue
         r = _route(grid, fine, start, goal, lead_in, cfg)
-        if r["ok"] or r["reason"] in ("start blocked", "goal blocked", "no path", "start cannot turn"):
+        # NAV-23: in heading mode the lead-in's start is a grid goal at the goal heading, and the grid's footprint is conservative (cells touched by the outline count), so a lead-in start the
+        # exact check would accept can read "goal blocked": a shorter lead-in is tried then, as for "no path" of the 2-D planner (which keeps its old stop).
+        goal_blocked_ok_to_skip = cfg["planner"] == "heading" and r["reason"] == "goal blocked"
+        if r["ok"] or (r["reason"] in ("start blocked", "goal blocked", "no path", "start cannot turn") and not goal_blocked_ok_to_skip):
             return r
         last = r
     return last
@@ -318,7 +321,7 @@ def _route(grid, fine, start, goal, lead_in, cfg, direct=False):
     for _ in range(2):                                                # a path leaving the lead-out's heading by more than the limit would have a cusp: a turn at the start instead
         a_goal = p_g - gdir * lead_in
         a_start = p_s + sdir * lead_out
-        ar = astar(grid, a_start, a_goal, cfg)
+        ar = astar_heading(grid, a_start, syaw, a_goal, gyaw, cfg) if cfg["planner"] == "heading" else astar(grid, a_start, a_goal, cfg)   # NAV-20: the heading-aware planner (the lead-out heading in, the goal heading out)
         res["astar"] = {k: ar[k] for k in ("ok", "reason", "expanded", "cost")}
         if not ar["ok"]:
             res["reason"] = ar["reason"]

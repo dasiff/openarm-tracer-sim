@@ -20,19 +20,19 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | 1 | perception bias | perception-bias-diagnosis (main checkout) | DONE (earlier session) | 2119fa7..8c6ae24 | docs/reports/20261213_0326_perception_bias_diagnosis.md |
 | 2 | base clearance | base-clearance-diagnosis, ../ot-base-clearance | RUNNING (Haiku, 04:35) | | |
 | 3 | exact-check profile | exact-check-profile, ../ot-exact-check | RUNNING (Haiku, 04:35) | | |
-| 4 | N7 relaxed (read) | nav-forward-creep, ../ot-forward-creep | DONE 04:31 | ce12514 | docs/reports/20261213_0427_n7_forward_read.md |
+| 4 | N7 relaxed (read) | nav-forward-creep, ../ot-forward-creep | DONE ~04:31 | ce12514 | docs/reports/20261213_0427_n7_forward_read.md |
 | 5 | score misses | score-miss-diagnosis, ../ot-score-miss | RUNNING (Haiku, 04:35) | | |
 | 6 | creep drift | creep-drift-diagnosis, ../ot-creep-drift | RUNNING (Haiku, 04:35) | | |
 | 7 | arm lag | arm-lag-diagnosis, ../ot-arm-lag | RUNNING (Haiku, 04:35) | | |
-| 8 | test hang (read) | runner-time-limits, ../ot-runner | DONE 04:41: most likely a ~73 min whole-VM stop (16:26-17:39 UTC), not a test deadlock (~85 %) | a4785c4 | docs/reports/20261213_0431_shabbat_hang_read.md |
+| 8 | test hang (read) | runner-time-limits, ../ot-runner | DONE ~04:37: most likely a ~73 min whole-VM stop (16:26-17:39 UTC), not a test deadlock (~85 %) | a4785c4 | docs/reports/20261213_0431_shabbat_hang_read.md |
 | 9 | docs + rows | neck-docs-rows, ../ot-neck-docs | code DONE; byte check queued (020_byte_item9) | 25880d4, 17a5c8a, 4e24268, c2a9c47, f550582 (manager: design plan/README no-neck marked superseded) | docs/reports/20261213_0430_neck_docs_rows.md |
 | 10 | place records | place-records, ../ot-place-records | code DONE; byte check queued (020_byte_item10) | b438a67 (DEBUG logger line), 733473a | docs/reports/20261213_0430_place_records.md |
-| 11 | stance no-peeking | stance-nopeeking, ../ot-stance-nopeeking | step 1 DONE 00a829d (byte check queued 030); steps 2-4 + rows M580-585 + shape question RUNNING (Haiku, 05:20); step 5 not started | 00a829d | docs/reports/20261213_0435_stance_nopeeking_step1.md |
-| 12 | heading planner | nav-heading-planner, ../ot-heading-planner | RUNNING (Haiku build, 04:50; NAV-20s) | | |
-| 13 | filter calibration | localizer-calibration, ../ot-loc-calib | RUNNING (Haiku, 04:50; NAV-50s) | | |
+| 11 | stance no-peeking | stance-nopeeking, ../ot-stance-nopeeking | step 1 DONE 00a829d (byte check queued 030); steps 2-4 + rows M580-585 + shape question RUNNING (Haiku, ~04:40); step 5 not started | 00a829d | docs/reports/20261213_0435_stance_nopeeking_step1.md |
+| 12 | heading planner | nav-heading-planner, ../ot-heading-planner | RUNNING (Haiku build, ~04:33; NAV-20s) | | |
+| 13 | filter calibration | localizer-calibration, ../ot-loc-calib | RUNNING (Haiku, ~04:33; NAV-50s) | | |
 | 14 | replay tolerance | replay-tolerance | not started | | |
-| 15 | test runner | runner-time-limits, ../ot-runner | DONE 05:25: limit max(3x median, 600 s floor PROVISIONAL), guest run time only (VM gaps > 30 s PROVISIONAL not counted), capture + TERM/KILL, TIMEOUT rerun alone, HUNG carry-on; selftest 29/29; full suite not run | b874081, 6bada83 | docs/reports/20261213_0440_runner_time_limits.md |
-| 16 | forward creep (build) | nav-forward-creep, ../ot-forward-creep | RUNNING (Haiku, 04:58; NAV-40s). Manager choice: new switch allow_creep_while_lost=True (lidar-checked creep only); retry drive stays under N7; 3 variants measured |  | |
+| 15 | test runner | runner-time-limits, ../ot-runner | DONE ~04:45: limit max(3x median, 600 s floor PROVISIONAL), guest run time only (VM gaps > 30 s PROVISIONAL not counted), capture + TERM/KILL, TIMEOUT rerun alone, HUNG carry-on; selftest 29/29; full suite not run | b874081, 6bada83 | docs/reports/20261213_0440_runner_time_limits.md |
+| 16 | forward creep (build) | nav-forward-creep, ../ot-forward-creep | RUNNING (Haiku, ~04:34; NAV-40s). Manager choice: new switch allow_creep_while_lost=True (lidar-checked creep only); retry drive stays under N7; 3 variants measured |  | |
 | 17 | certainty drive-in | perception-certainty-drivein | not started | | |
 | 18 | look coverage | look-coverage | not started | | |
 | 19 | hang repro, transit crash | | only if 1-18 done | | |
@@ -45,7 +45,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 - Branches from main start at 62698ad (main b8903c1 + this log only).
 
 ## Incidents
-- ~05:10 UTC: item 7 worker blocked on a Monitor permission prompt (no one to answer overnight). Stopped it; restarted a continuation worker (same branch, its tmux runs arm_lag_A/B kept). Rule added to tools/common_rules.md and sent to all workers: no Monitor, poll with Bash.
+- ~04:38 UTC: item 7 worker blocked on a Monitor permission prompt (no one to answer overnight). Stopped it; restarted a continuation worker (same branch, its tmux runs arm_lag_A/B kept). Rule added to tools/common_rules.md and sent to all workers: no Monitor, poll with Bash.
 
 ## Needs a decision
 

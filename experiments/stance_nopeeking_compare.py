@@ -6,6 +6,8 @@ Plan rows (docs/reports/20261211_1558_stance_nopeeking_plan.md, branch shabbat-r
   step 2, S5: the view points of the full check (legacy view_points on the scratch copy) versus view_points_world (beaker and hotplate from the
               world model); compared as the point dicts and as the eagle-view margins the check uses.
   step 4, N2/N3 (added later in this file): the hotplate's placed pose and the cache key's hotplate term.
+  step 5, N5 (M586, compare_fixtures): the lab map's exact record of every fixture geom against the check's private model (type, size, pos, rot),
+              and the bench top's surface height (bench_top_z, from the map) against the model's geom. No reader is switched in step 5 (M587).
 
 Every comparison is exact (numpy array_equal / Python ==), never approximate. The script prints the largest difference for each pair, so a
 non-equal result says how far apart the two paths are. Exit 0 only if every compared pair is exactly equal.
@@ -32,7 +34,8 @@ from src.eagle_view import view_margins  # noqa: E402
 from src.full_check import FullCheck  # noqa: E402
 from src.robot_sensors import joint_angles  # noqa: E402
 from src.scratch_state import robot_joint_addresses  # noqa: E402
-from src.task_beaker_hotplate import plate_top_z, plate_top_z_world, view_points, view_points_world  # noqa: E402
+from src.fixture_map import fixtures as lab_fixtures  # noqa: E402
+from src.task_beaker_hotplate import bench_top_z, plate_top_z, plate_top_z_world, view_points, view_points_world  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
 from src.world_model import SimGroundTruthSource, WorldModel  # noqa: E402
 
@@ -197,11 +200,44 @@ def _margin_with(fc, world, st):
         fc.chk.points_fn = saved
 
 
+def compare_fixtures(name, fc):
+    """Step 5, N5 (M586): the lab map's exact record of each fixture geom (type, size, world position, world rotation) against the check's private
+    model, which is what the checks read today. Also the bench top's surface height: the map's value (bench_top_z) against the model's geom."""
+    fm = lab_fixtures()
+    m = fc.model
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    names = fm.exact_names()
+    bad = []
+    for fname in names:
+        e = fm.exact(fname)
+        g = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, fname)
+        if g < 0:
+            bad.append(f"{fname}: no geom in the model")
+            continue
+        model_type = mujoco.mjtGeom(int(m.geom_type[g])).name.replace("mjGEOM_", "").lower()
+        if model_type != e["type"]:
+            bad.append(f"{fname}: type {e['type']} vs {model_type}")
+        if not np.array_equal(m.geom_size[g], e["size"]):
+            bad.append(f"{fname}: size {e['size']} vs {m.geom_size[g]}")
+        if not np.array_equal(d.geom_xpos[g], e["pos"]):
+            bad.append(f"{fname}: pos {e['pos']} vs {d.geom_xpos[g]}")
+        if not np.array_equal(d.geom_xmat[g].reshape(3, 3), e["rot"]):
+            bad.append(f"{fname}: rot differs")
+    check(f"{name} N5 lab map exact records equal the private model's geoms ({len(names)} fixture geoms: type, size, pos, rot)", len(names) == 23 and not bad,
+          "; ".join(bad[:3]) if bad else f"{len(names)} geoms, all equal")
+    bt = m.geom("bench_top").id
+    model_top = float(d.geom_xpos[bt][2] + m.geom_size[bt][2])
+    check(f"{name} N5 bench top surface: bench_top_z (map) equals the model geom's centre plus half height", bench_top_z(m) == model_top,
+          f"map {bench_top_z(m)!r} model {model_top!r}")
+
+
 def main():
     """Runs the comparisons on each layout and prints the summary."""
     for name, cfg in layouts():
         fc = FullCheck(task_cfg=cfg, maps_dir=None, failure_log_dir=None)
         compare_layout(name, cfg, fc)
+        compare_fixtures(name, fc)
     # M385: a test-added object (a static post, body scene_post) reaches the check's private model through the load_task patch of posts_scene
     from sampler_scene import posts_scene          # experiments/ helper (the same route the sampler test uses)
     with posts_scene([{"name": "post", "xy": (1.0, 0.8), "radius": 0.03, "height": 0.2}]):
@@ -209,6 +245,7 @@ def main():
         has_body = mujoco.mj_name2id(fc.model, mujoco.mjtObj.mjOBJ_BODY, "scene_post") >= 0
         check("M385 scene_post body is in the check's private model", has_body)
         compare_layout("with_post", TASK_CFG, fc)
+        compare_fixtures("with_post", fc)
     n_eq = sum(RESULTS)
     print(f"SUMMARY {n_eq} of {len(RESULTS)} required comparisons exactly equal; information rows equal {sum(INFO)} of {len(INFO)}", flush=True)
     return 0 if n_eq == len(RESULTS) else 1

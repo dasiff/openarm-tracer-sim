@@ -112,6 +112,15 @@ def survey(scene_path, bench_open=None):
                 "center": [round(float(v), 6) for v in data.geom_xpos[g]],
                 "quat": [round(float(v), 9) for v in quat],
                 "half": [round(float(v), 6) for v in half],
+                # Schema 3 (N5, M586): the geom exactly as the scene defines it, full precision, for the map door (src/fixture_map.py exact()).
+                # The fields above stay as they were (the filter reads them: LabMapSource). type: the simulator's geom type name; size: the geom's
+                # size array as the model holds it (metres); pos and rot: its world position and world rotation matrix (row-major, 9 values).
+                "exact": {
+                    "type": mujoco.mjtGeom(model.geom_type[g]).name.replace("mjGEOM_", "").lower(),
+                    "size": [float(v) for v in model.geom_size[g]],
+                    "pos": [float(v) for v in data.geom_xpos[g]],
+                    "rot": [float(v) for v in data.geom_xmat[g]],
+                },
             })
     # Geoms of the listed bodies that no fixture takes (gas manifold, knobs, ...): excluded, with the reason.
     for body_name in sorted(listed_bodies):
@@ -130,7 +139,7 @@ def main():
     args = ap.parse_args()
     fixtures, excluded, sha, bench_open = survey(args.scene)
     doc = {
-        "schema": 2,
+        "schema": 3,        # 3 (N5, M586): each fixture has an "exact" record (type, size, pos, rot at full precision); the other fields are unchanged
         "scene": str(Path(args.scene).resolve().relative_to(ROOT)),
         "scene_sha256": sha,
         "bench_open": bench_open,

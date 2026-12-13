@@ -6,6 +6,7 @@ Code that needs a fixed fixture's centre, half sizes, rotation or top height rea
 module touches the simulator. Numbers are the map's (float64 values, as written by the survey).
 """
 
+import json
 from functools import lru_cache
 from pathlib import Path
 
@@ -22,12 +23,27 @@ class FixtureMap:
 
     def __init__(self, path=LAB_MAP):
         self._by_name = {o.id: o for o in LabMapSource(path).objects()}
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        # N5 (M586): the geom exactly as the scene defines it (type, size, pose at full precision), written by the survey from schema 3 on.
+        self._exact = {f["name"]: f["exact"] for f in doc["fixtures"] if "exact" in f}
 
     def names(self):
         return list(self._by_name)
 
     def has(self, name):
         return name in self._by_name
+
+    def exact(self, name):
+        """The fixture's geom as the scene defines it (N5, M586): a dict with "type" (the simulator's geom type name, e.g. "box", "cylinder",
+        "capsule"), "size" (the model's geom_size array, metres, shape (3,)), "pos" (world position, metres, shape (3,)) and "rot" (world rotation,
+        shape (3, 3)). Full precision: these are the values the scene holds, not the rounded box of centre() and half(). KeyError if the name is not
+        a fixture, or if the map was built before schema 3 (rebuild with tools/survey_lab_map.py)."""
+        e = self._exact[name]
+        return {"type": e["type"], "size": np.asarray(e["size"], float), "pos": np.asarray(e["pos"], float), "rot": np.asarray(e["rot"], float).reshape(3, 3)}
+
+    def exact_names(self):
+        """The fixtures that have an exact record (all of them, for a schema 3 map)."""
+        return list(self._exact)
 
     def centre(self, name):
         """World centre (m), shape (3,)."""

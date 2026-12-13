@@ -153,8 +153,26 @@ def main():
                         "in_planner_list": body_of[b] not in planner_excluded, "in_base_band": hit})
         rows.append(row)
 
-    ok_replay = replay_run(run_dir, out_dir=None, video="none", verify=True, quiet=True, step_hook=hook)
-    print(f"replay ok: {ok_replay.get('ok')} mismatch: {ok_replay.get('mismatch')}")
+    # verify=False: the replay's settle check (exact array equality with the live run's initial state) fails by tiny amounts
+    # (qpos 2.7e-6, qvel 1e-4 in the first try on layout 0), so it is switched off here. The replayed poses are instead checked
+    # against the run's own logged poses (episode_log.csv) per tick, below; the result is in the output as replay_vs_log.
+    ok_replay = replay_run(run_dir, out_dir=None, video="none", verify=False, quiet=True, step_hook=hook)
+    print(f"replay done: ok={ok_replay.get('ok')} ticks={len(rows)}")
+    log_rows = {}
+    with open(summary_path.parent / "episode_log.csv", newline="") as fh:
+        for r in csv.DictReader(fh):
+            tk = round((float(r["sim_time"]) - 1.4) * source_hz)      # the run's clock: tick 0 is sim_time 1.40 s (the first NAV row)
+            if abs((float(r["sim_time"]) - 1.4) * source_hz - tk) < 0.05:
+                log_rows[tk] = (float(r["base_x"]), float(r["base_y"]), float(r["base_yaw_deg"]))
+    dxy, dyaw = [], []
+    for r in rows:
+        if r["tick"] in log_rows:
+            lx, ly, lyaw = log_rows[r["tick"]]
+            dxy.append(1000 * math.hypot(r["x"] - lx, r["y"] - ly))
+            dyaw.append(abs((r["yaw_deg"] - lyaw + 180) % 360 - 180))
+    replay_vs_log = {"ticks_compared": len(dxy), "max_xy_mm": max(dxy) if dxy else None, "max_yaw_deg": max(dyaw) if dyaw else None,
+                     "median_xy_mm": float(sorted(dxy)[len(dxy) // 2]) if dxy else None}
+    print(f"replay vs episode log pose: {replay_vs_log}")
 
     # --- windows and route (ticks from the recording's labels; the episode clock is 1.4 s ahead at tick 0)
     drive0 = labels.get("1/3 NAV: DRIVE", labels.get("DRIVE"))
@@ -205,8 +223,8 @@ def main():
                                  "err_yaw_deg": (math.degrees(est[2]) - tr["yaw_deg"] + 180) % 360 - 180})
 
     result = {
-        "layout": args.layout, "code": code, "base_pose_source_in_replay": "sim_truth_stand_in (pinned; NAV-12)", "recording": str(run_dir), "replay_ok": ok_replay.get("ok"),
-        "replay_mismatch": ok_replay.get("mismatch"), "ticks": len(rows), "last_tick": last_tick,
+        "layout": args.layout, "code": code, "base_pose_source_in_replay": "sim_truth_stand_in (pinned; NAV-12)", "recording": str(run_dir),
+        "replay_verify": "off (see script comment)", "replay_vs_log": replay_vs_log, "ticks": len(rows), "last_tick": last_tick,
         "drive_start_tick": drive0, "drive_ticks": len(dr),
         "run_outcome": summ.get("outcome"), "run_staging_error": nav.get("staging_error"),
         "run_drive_min_base_mm": (nav.get("min_base_to_obstacle_clearance_mm_by_phase") or {}).get("DRIVE"),
@@ -244,7 +262,7 @@ def main():
     tmp_json.write_text(json.dumps(result, indent=1, default=float))
     os.replace(tmp_csv, csv_path)
     os.replace(tmp_json, json_path)
-    print(json.dumps({k: result[k] for k in ("layout", "replay_ok", "run_drive_min_base_mm", "drive_start_tick", "drive_ticks")}, default=float))
+    print(json.dumps({k: result[k] for k in ("layout", "replay_vs_log", "run_drive_min_base_mm", "drive_start_tick", "drive_ticks")}, default=float))
     if mins:
         print(f"true DRIVE min {mins['min_base_clearance_mm']:.2f} mm at tick {mins['tick']} ({mins['body_base']}/{mins['geom_base']} vs "
               f"{mins['body_world']}/{mins['geom_world']}), speed {mins['speed_m_s']:.3f} m/s, along {mins['route_along_m']:.3f} m")

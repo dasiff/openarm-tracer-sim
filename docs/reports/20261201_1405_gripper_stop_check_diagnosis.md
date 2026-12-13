@@ -86,6 +86,7 @@ Where it stalls. The stop test does not time out in Case 2 and produces no timeo
 - P2 (scripted routine only): after a pause, require the stop dwell to be met from resume before any timeout check. Same effect, smaller change. Decision for David.
 - P3 (control loop, every source): give the open catch's 'opening' wait a bounded time with a clear failure message, so a source whose open never stops fails instead of hanging (VLA case). Decision for David.
 - P4 (Case 2, the relax): end the relax when the gripper's opening completes, or when a source's next command arrives, whichever is first; the free-beaker episode shows the relax can stay on for the rest of an episode. Decision for David, together with the test.
+  Amendment (2026-12-12, David's overnight brief): P4 is BUILT and is the gripper close end only, not 'when the opening completes'. Code checked 2026-12-13: src/release_relax.py and src/control_loop.py:1276 to 1286 match M364 as amended 2026-12-01 (item 4). See the P4 row (o) in docs/design_plan.md section 15 and the M364 note.
 - P5 (Case 2, diagnosis): log the stage's results counter and its opening-segment entry per tick in the test harness before deciding anything further.
 
 ## What was not done

@@ -62,6 +62,7 @@ Brief (verbatim): docs/reports/20261211_shabbat_brief.md. Resume from "Next" bel
 - Job 14: hold-policy default 'braking' (SAFETY_FILTER_PLUGIN_CFG) has no decisions row (SF-61 says repeat_last_safe); the stance commit rule has no decisions row yet.
 - Job 1: per-test runtime limit for the lanes runner, and a rule for a job that ignores SIGKILL; look for the stance_select_pipeline stall's cause; add nav_pipeline_follow_test to known_failing.txt or merge nav-nopeeking first; a serial baseline on current main (~3 h)?
 - Job 12: re-test grip creep at 2 N (not on main now)? P4 scope (relax ends on gripper close, not on opening complete).
+  Amendment (2026-12-12, David's overnight brief): the P4 scope in this item is the decided one (the relax ends on a gripper close, not when the opening completes) and P4 is now BUILT (code check 2026-12-13, docs/design_plan.md section 15 row o). The 2 N creep question is closed in docs/TODO.md (no 2 N re-test).
 - Job 13: locator bias fix (bottom edge, or centre minus half the object height), a bias term in sigma, and whether the pick refreshes its target (ON seed 1 fails on ~2 cm).
 
 ## Next

@@ -1387,3 +1387,7 @@ CORRECTION NEEDED: docs/reports/20261209_1840_nav_stage6_remembered_start.md say
 - Twin validation 5,500 stances: untightened violations body 67, home 28, placed 4; tightened to zero in-sample (M535 PROPOSED). Fresh-set check not run.
 - Missed-stance check on 26 no-stance layouts: exists for layout_012 (score walk); layout_078 passes via the grid calc-pass route only. Compare and warm rerun done (warm median 3.9 s).
 - Open: decision on M535 tightening and body surface points for speed; search misses layout_012.
+
+TASK 2026-12-13 22:23 UTC (item 19b, transit_clearance_test crash in src/stance_checks.py _count(), segmentation id 282 vs 258; worktree /home/vboxuser/projects/ot-transit-crash, branch transit-crash-fix from 81a5577; fix only if a plain bug, else report only).
+PLAN: 1 reproduce via run_capped (CAP_GB=4, rerun at 6 if OOM). 2 find cause (renderer cache, posed_data, ids vs ngeom; count geoms per model). 3 plain bug? yes: smallest fix, rerun test exit 0, commit, give hash; no: report only. 4 report docs/reports/<date>_<time>_transit_crash.md, progress, commit.
+CURRENT: step 1 running, tmux transit_crash, log data/logs/transit_crash_20261213_2223.log (stdout data/logs/transit_crash_20261213_2223.stdout), started 22:23 UTC.

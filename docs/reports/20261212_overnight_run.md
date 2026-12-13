@@ -51,6 +51,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - 06:17 UTC: item 10 byte check starved for memory admission for 1 h 45 min (MemAvailable ~4.9 GB beside one 3.7 GB job vs 5 GB needed). Restarted on a detached snapshot of 733473a (021_byte_item10_retry); manager byte checks now use SIM_ADMIT_HEADROOM_GB=0.5 (cgroup caps unchanged). Effective throughput overnight: about one sim at a time.
 
+- 05:52 UTC: kernel GLOBAL OOM killed two sim jobs (item 7 seed 2 and no-beaker; one at 4.15 GB anon, one memcg kill). Two jobs at their 4 GB caps plus the system exceed the 9.2 GiB RAM. Item 7 reran them. Manager byte checks back to 1 GB headroom (06:55). Item 10 retry (started 06:17 with 0.5 GB headroom) left running.
+
 ## Needs a decision
 
 ## Next

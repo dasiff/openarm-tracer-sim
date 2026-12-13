@@ -37,6 +37,7 @@ def main():
     ap.add_argument("--records", required=True, help="folder with layout_NN.json and layout_NN_ticks.csv (base clearance diagnosis)")
     ap.add_argument("--layouts", default="1,3,4,5,7,11,19")
     ap.add_argument("--out", required=True, help="output JSON (written via a temporary file and a rename)")
+    ap.add_argument("--skip-planner", action="store_true", help="only the true and estimated clearance (the planner pass is slow)")
     args = ap.parse_args()
 
     code = str(Path(args.code).expanduser().resolve())
@@ -194,13 +195,27 @@ def main():
                 log.append((float(row["sim_time"]), float(row["base_x"]), float(row["base_y"]), float(row["base_yaw_deg"])))
         log.sort()
         ts = [q[0] for q in log]
-        k = max(i for i in range(len(ts)) if ts[i] <= t_sim)
-        k2 = min(k + 1, len(ts) - 1)
-        f = 0.0 if ts[k2] == ts[k] else (t_sim - ts[k]) / (ts[k2] - ts[k])
-        ex = log[k][1] + f * (log[k2][1] - log[k][1])
-        ey = log[k][2] + f * (log[k2][2] - log[k][2])
-        dyaw = (log[k2][3] - log[k][3] + 180.0) % 360.0 - 180.0
-        eyaw = log[k][3] + f * dyaw
+        if t_sim <= ts[-1]:
+            # inside the log: interpolate the estimate between the two rows around the tick
+            k = max(i for i in range(len(ts)) if ts[i] <= t_sim)
+            k2 = min(k + 1, len(ts) - 1)
+            f = 0.0 if ts[k2] == ts[k] else (t_sim - ts[k]) / (ts[k2] - ts[k])
+            ex = log[k][1] + f * (log[k2][1] - log[k][1])
+            ey = log[k][2] + f * (log[k2][2] - log[k][2])
+            dyaw = (log[k2][3] - log[k][3] + 180.0) % 360.0 - 180.0
+            eyaw = log[k][3] + f * dyaw
+            bracket = [ts[k], ts[k2]]
+        else:
+            # the log stops before the tick (its last row is ts[-1], e.g. 32.6 s, the tick is 32.65 s): the estimate at the tick is the
+            # last logged estimate plus the TRUE base displacement from the last row's time to the tick (assumes the localizer error is
+            # unchanged over that gap; the gap is 40 to 60 ms, so the error moves by about a millimetre at most; PROVISIONAL)
+            last = min(ticks.values(), key=lambda q: abs(float(q["t_sim"]) - ts[-1]))
+            lx, ly, lyaw_t = float(last["x"]), float(last["y"]), float(last["yaw_deg"])
+            ex = log[-1][1] + (tx - lx)
+            ey = log[-1][2] + (ty - ly)
+            eyaw = log[-1][3] + ((tyaw - lyaw_t + 180.0) % 360.0 - 180.0)
+            bracket = [ts[-1], t_sim]
+            print(f"  log ends at {ts[-1]:.4f} s, tick at {t_sim:.4f} s: estimate extrapolated with the true displacement over {1000 * (t_sim - ts[-1]):.0f} ms", flush=True)
         place_base(d, tx, ty, tyaw)
         tdist, tpair, tpt = min_clearance(d)
         place_base(d, ex, ey, eyaw)
@@ -214,6 +229,16 @@ def main():
             hk = max(i for i in range(len(ts)) if ts[i] <= float(ho["t_event"]) + 1e-6)
             ho_check = {"log_t": ts[hk], "log_xy": [log[hk][1], log[hk][2]], "est_xy": [ho["est_x"], ho["est_y"]]}
 
+        if args.skip_planner:
+            results["layouts"][tag] = {"closest_tick": tk, "t_sim": t_sim, "true_csv_mm": true_mm, "true_recomputed_mm": 1000 * tdist,
+                                       "true_pair": tpair, "true_world_point": tpt, "estimated_mm": 1000 * edist, "estimated_pair": epair,
+                                       "estimated_world_point": ept, "difference_est_minus_true_mm": 1000 * (edist - tdist),
+                                       "localizer_xy_error_mm": xy_err_mm, "localizer_yaw_error_deg": yaw_err, "log_bracket_t": bracket,
+                                       "true_xy": [tx, ty], "est_xy": [ex, ey], "true_yaw_deg": tyaw, "est_yaw_deg": eyaw,
+                                       "speed_m_s": speed, "run_drive_min_mm": jl.get("run_drive_min_base_mm"), "sanity": sanity,
+                                       "handover_cross_check": ho_check}
+            print(tag, {k: round(v, 2) for k, v in results["layouts"][tag].items() if isinstance(v, float)}, flush=True)
+            continue
         # ---------- planner's map and footprint at the same scene
         dobs = fresh_data()
         obstacles = obstacles_from_model(model, dobs)
@@ -268,7 +293,7 @@ def main():
             "estimated_mm": 1000 * edist, "estimated_pair": epair, "estimated_world_point": ept,
             "difference_est_minus_true_mm": 1000 * (edist - tdist),
             "localizer_xy_error_mm": xy_err_mm, "localizer_yaw_error_deg": yaw_err,
-            "log_bracket_t": [ts[k], ts[k2]], "true_xy": [tx, ty], "est_xy": [ex, ey], "true_yaw_deg": tyaw, "est_yaw_deg": eyaw,
+            "log_bracket_t": bracket, "true_xy": [tx, ty], "est_xy": [ex, ey], "true_yaw_deg": tyaw, "est_yaw_deg": eyaw,
             "speed_m_s": speed, "run_drive_min_mm": jl.get("run_drive_min_base_mm"),
             "sanity": sanity, "handover_cross_check": ho_check,
             "planner_footprint": {"r_in_m": r_in, "r_out_m": r_out, "h_top_m": fp["h_top"], "vertices": int(len(poly)), "pedestal_q": float(TASK_CFG["pedestal_q"])},

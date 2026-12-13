@@ -30,7 +30,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | 11 | stance no-peeking | stance-nopeeking, ../ot-stance-nopeeking | step 1 DONE 00a829d BYTE-IDENTICAL (06:07). Steps 2-4 DONE ~06:45 (S6 switched, equal 4/4; S5 NOT switched: catalogue hotplate box 8 mm changes a view margin; S4 built; N2/N3 built, 57/57 exact compares equal; rows M580-585); byte check of 8fcdaa9 BYTE-IDENTICAL (07:07). Step 5 (N5) RUNNING (Haiku, 08:00) | 00a829d, 34f17fd, f17aef5, 95d892a, 8fcdaa9, 5d49a8b | docs/reports/20261213_0435_stance_nopeeking_step1.md, docs/reports/20261213_0641_stance_nopeeking_steps2_4.md |
 | 12 | heading planner | nav-heading-planner, ../ot-heading-planner | BUILT ~06:55 (16 headings, turn cost 0.2 PROVISIONAL; median 0.24 s, worst 0.56 s over 240 plans -> no coarse-to-fine needed; spawn tie gone; Dec 11 stance still corners (spline does not verify)); tests pass except the two nav_pipeline_follow tests (OOM-killed at 4 GB) -> rerun at 6 GB with pipeline seeds 1-3 both planners: RUNNING | 937db9b, d42d2de, 360ef90, 9166469, 9f129d7, d9cee72 | docs/reports/20261213_0620_heading_planner.md (pipeline rows pending) |
 | 13 | filter calibration | localizer-calibration, ../ot-loc-calib | RUNNING (Haiku, ~04:33; NAV-50s) | | |
-| 14 | replay tolerance | replay-tolerance, ../ot-replay-tol | RUNNING (Haiku, 06:50; NAV-30s) | | |
+| 14 | replay tolerance | replay-tolerance, ../ot-replay-tol | step 1 script done; measurement queued in tmux replayspread (6 GB, waiting since 06:56); worker paused -> RESUME the item 14 worker (SendMessage) when replayspread ends; then tolerance mode, REPLAY_TOL, NAV-30, tests, report | 6ce6273, 88b2075 (WIP) | |
 | 15 | test runner | runner-time-limits, ../ot-runner | DONE ~04:45: limit max(3x median, 600 s floor PROVISIONAL), guest run time only (VM gaps > 30 s PROVISIONAL not counted), capture + TERM/KILL, TIMEOUT rerun alone, HUNG carry-on; selftest 29/29; full suite not run | b874081, 6bada83 | docs/reports/20261213_0440_runner_time_limits.md |
 | 16 | forward creep (build) | nav-forward-creep, ../ot-forward-creep | DONE ~07:50: new switch allow_creep_while_lost=True (lidar-only, re-checked every scan); retry drive stays under N7. 30 starts: (a) build 23/30 (17/20, 4/5, 2/5), 0 false conf.; (b) strict N7 22/30; (c) both on 28/30, 1 false conf. (start 25, 15.5 cm). Tests: nav_n7_forward_gate 17/17, self_orientation, nav_follow_localizer pass | c2d5661, d94859c, bc33517, efe7efe | docs/reports/20261213_0746_forward_creep_build.md |
 | 17 | certainty drive-in | perception-certainty-drivein, ../ot-certainty | RUNNING (Haiku, 07:52) | | |
@@ -60,5 +60,6 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 ## Needs a decision
 
 ## Next
+- Item 14: when tmux replayspread ends, resume its worker to finish steps 2-4.
 - Optional at the end (if time): item 5 sample of the 421 never-checked candidates (command in the item 5 report).
 Phase 1 items 2-8 (read-only), dispatched to Haiku subagents.

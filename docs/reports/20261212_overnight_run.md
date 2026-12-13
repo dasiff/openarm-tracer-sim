@@ -81,6 +81,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - 22:17 UTC: item 18 rerun exit 0 (21:38, 18487 s); item 14 mpvi_pipeline_test exit 0 (21:51). Both workers resumed to finalize (write-up only). Item 19 starts when both report.
 
+- 22:45 UTC: David: the optional item 5 sample of the 421 never-checked candidates is not needed; the diagnosis of the 10 discarded stances is enough to move forward. Not run.
+
 ## Needs a decision
 
 ## Next

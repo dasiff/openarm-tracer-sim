@@ -107,6 +107,7 @@ def main():
     ap.add_argument("--layouts", default=str(DEFAULT_LAYOUTS))
     ap.add_argument("--limit", type=int, default=0, help="only the first N layouts (0: all)")
     ap.add_argument("--no-layouts", action="store_true", help="only the default scene (no layout file)")
+    ap.add_argument("--turn-costs", default="", help="comma list of turn costs (m/rad): a sweep of the heading planner on the sampled goal, spawn case only (the route shape vs turn cost; PROVISIONAL value)")
     args = ap.parse_args()
 
     layouts = [None] if args.no_layouts else json.loads(Path(args.layouts).read_text())["layouts"]
@@ -117,6 +118,9 @@ def main():
              "sampled": (1.144, 1.289, math.radians(-123.0))}
     spawns = {"spawn": spawn, "spawn_tie": (spawn[0] + TIE_SHIFT_M, spawn[1], spawn[2])}
     cases = {f"{g}/{sn}": (goals[g], spawns[sn]) for g in goals for sn in spawns}
+    sweep = [float(v) for v in args.turn_costs.split(",") if v.strip()]
+    if sweep:
+        cases = {"sampled/spawn": (goals["sampled"], spawns["spawn"])}
     records = []
     for i, lay in enumerate(layouts):
         t0 = time.perf_counter()
@@ -124,12 +128,13 @@ def main():
         t_build = time.perf_counter() - t0
         print(f"layout {i}: grid {info['grid_shape']}, obstacles {info['obstacles']}, built in {t_build:.1f} s", flush=True)
         for cname, (goal, sp) in cases.items():
-            for pl in PLANNERS:
-                cfg = dict(NAV_CFG, planner=pl)
+            runs = [("heading", tc) for tc in sweep] if sweep else [(pl, None) for pl in PLANNERS]
+            for pl, tc in runs:
+                cfg = dict(NAV_CFG, planner=pl) if tc is None else dict(NAV_CFG, planner="heading", turn_cost_m_per_rad=tc)
                 t = time.perf_counter()
                 r = plan_route(grid, fine, sp, goal, cfg)
                 dt = time.perf_counter() - t
-                rec = {"layout": i, "case": cname, "planner": pl, "time_s": dt, "goal": list(goal), "spawn": list(sp), **route_shape(r, sp, goal)}
+                rec = {"layout": i, "case": cname, "planner": pl if tc is None else f"heading@{tc}", "time_s": dt, "goal": list(goal), "spawn": list(sp), **route_shape(r, sp, goal)}
                 records.append(rec)
                 print(f"  {cname:10s} {pl:8s} {dt:7.3f} s  {rec['route']:22s} reason {rec['reason'] or '-':12s} start {rec.get('start_err_deg', float('nan')):6.1f} "
                       f"arrive {rec.get('arrival_err_deg', float('nan')):6.1f} turn {rec.get('total_turn_deg', float('nan')):6.1f} deg, expanded {rec.get('expanded')}", flush=True)
@@ -146,7 +151,7 @@ def main():
     print("\n| goal/spawn | planner | n | median time (s) | worst time (s) | routes |")
     print("|---|---|---|---|---|---|")
     for cname in cases:
-        for pl in PLANNERS:
+        for pl in sorted({x["planner"] for x in records}):
             rs = [x for x in records if x["case"] == cname and x["planner"] == pl]
             kinds = {}
             for x in rs:

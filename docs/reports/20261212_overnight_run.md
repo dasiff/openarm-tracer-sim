@@ -63,6 +63,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - 11:08-11:17 UTC: admission deadlock. prio.sh paused the item 17 waiter (pid 599757) while it held the run_capped admission lock, so every other waiter blocked on flock with the slice empty (about 9 min lost). Released it (CONT until lock free, then STOP again); the item 11 step 5 byte check was admitted at 11:17. prio.sh now pauses a waiter only when it and its children hold no admit.lock (safe_stop). Item 7 no-beaker rerun now at cap 8 (killed at 6), waiting its turn in prio order.
 
+- 11:17-11:47 UTC: second admission stall (~30 min, slice empty). Causes: (1) my in-place edit of prio.sh at 11:17 broke the running copy (bash reads scripts lazily: syntax error, it never resumed the waiters it had paused, including look-coverage's own job); (2) the replay-tol waiter was paused holding admit.lock through its own fd after its flock child exited, which the lslocks-pid check cannot see. Fix 11:47: stopped my prio chain, resumed all waiters (replay-tol live_B admitted at once), prio.sh now tests the lock itself (flock -w 3) after each pause and is edited only by temp file + mv; chain restarted (bc-49c92ca, look-coverage, creep-drift, loc-calib, certainty, replay-tol). Item 11 step 5 byte check: manual done (exit 0); ssp and edge waiting.
+
 ## Needs a decision
 
 ## Next

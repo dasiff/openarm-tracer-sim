@@ -53,6 +53,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - 05:52 UTC: kernel GLOBAL OOM killed two sim jobs (item 7 seed 2 and no-beaker; one at 4.15 GB anon, one memcg kill). Two jobs at their 4 GB caps plus the system exceed the 9.2 GiB RAM. Item 7 reran them. Manager byte checks back to 1 GB headroom (06:55). Item 10 retry (started 06:17 with 0.5 GB headroom) left running.
 
+- 06:55 UTC: the unexplained exit-143 kills (item 7 at 05:01, item 12 x3) match kernel OOM kills in the user journal (~10 between 05:01 and 06:21: per-job caps and the sim.slice 8 GB). Pipeline episodes peak above the 4 GB cap. Rule sent to workers: pipeline runs at CAP_GB=6 (alone); any 137/143 death -> check journal -> rerun once at 6.
+
 ## Needs a decision
 
 ## Next

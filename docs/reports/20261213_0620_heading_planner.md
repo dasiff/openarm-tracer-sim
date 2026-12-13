@@ -6,7 +6,8 @@ Branch nav-heading-planner (worktree ot-heading-planner), from nav-nopeeking. Ov
 
 - Built: `astar_heading` (src/nav_planner.py), exact-heading footprint masks (src/nav_grid.py `blocked_for_heading`), NAV_CFG keys `planner` (default "heading"; "2d" is the old planner), `heading_count` 16, `turn_cost_m_per_rad` 0.2, wiring in src/nav_smooth.py (`_route`, `plan_route`). `astar()` is unchanged.
 - Result: planning is fast enough (no coarse-to-fine needed). The route shape improves for the stance of the Dec 11 case, but that case still falls back to corners. The spawn tie is gone (the planner is deterministic there). The lead-in arrival is now aligned (arrival error 0 degrees), but the spline still does not verify.
-- Not done: the coarse-to-fine planner (not needed by the timing rule); the turn-cost sweep (option added to the timing script, not run); the pipeline seed runs (queued, not run); the two pipeline-type tests (killed, rerun queued).
+- Pipeline: 1 of 3 seeds succeeds with each planner (same seeds 1 and 3 fail on both). The pipeline-type follow test passes 14 of 14 with the 2-D planner but only 5 of 14 with the heading planner (same stance, CREEP_IN offset 11.1 mm). So the heading default is a regression on that test. Not diagnosed yet.
+- Not done: the coarse-to-fine planner (not needed by the timing rule); the turn-cost sweep (option added to the timing script, not run); the localizer variant of the follow test with the 2-D planner (not run; see the tests table for why the heading result is not a planner result).
 
 ## Commits
 
@@ -58,10 +59,11 @@ Reading:
 | experiments/nav_follower_corner_test.py | exit 0 |
 | experiments/nav_follow_sim_test.py --only on | exit 0 |
 | experiments/nav_follow_localizer_test.py --only on | exit 0 |
-| experiments/nav_pipeline_follow_test.py | killed with TERM at 05:38 (exit 143 after 27 s, no traceback); rerun queued (data/logs/heading/tests2_20261213_055303/) |
-| experiments/nav_pipeline_follow_localizer_test.py | killed with TERM at 05:52 (exit 143); rerun queued (same folder) |
+| experiments/nav_pipeline_follow_test.py, heading (default) | exit 1: 5 of 14 checks. PLAN_FAILED at t = 66 s, segment 1 (CREEP_IN): "after the creep correction the base is still 11.1 mm / 0.18 deg off". Run at CAP_GB=6 (data/logs/heading/queue2_20261213_065614/). Failing checks include the episode outcome, the plan finish, the beaker on the hotplate, grounding and the world-model beaker entry. |
+| experiments/nav_pipeline_follow_test.py, 2d (wrapper data/logs/heading/tests2_planner2d/run_2d.py, same test file, NAV_CFG planner "2d") | exit 0: 14 of 14 checks. Episode SUCCESS. Same stance (Dec 11 sampled stance, x 1.0314, y 1.1156, -123 deg). Matches the Dec 11 report. |
+| experiments/nav_pipeline_follow_localizer_test.py, heading (default) | exit 1 at the replay check: ReplayMismatch at settle ("state after the settle differs from the live run's: qpos max diff 2.703e-06"). Same failure as recorded in docs/reports/20261212_0700_nav_nopeeking_job11_final.md, which calls it pre-existing and not caused by Job 11. Not run with the 2d planner, so I cannot say whether the planner matters here. |
 
- Both reruns were stopped with TERM within 50 s of admission (the first pair at 05:38 and 05:52, the rerun of the pipeline test at 06:22). The test code has no signal handling, and the kill came from outside the test; the cause is not known. My one pattern kill (pkill -f) matched only my own shell and stopped nothing else. These two tests are NOT counted as passed. The rerun of nav_pipeline_follow_localizer_test is queued behind the budget (data/logs/heading/tests2_20261213_055303/).
+Earlier tries of the first two tests (05:38, 05:52, 06:22) were killed by the kernel OOM killer (journal: "The kernel OOM killer killed some processes in this unit"), not by a test failure. Those exit-143 results are superseded by the CAP_GB=6 runs above. My one pattern kill (pkill -f) matched only my own shell and stopped nothing else.
 
 ## Pipeline seeds 1-3 (before and after)
 
@@ -76,16 +78,6 @@ Reading:
 - Both planners fail seeds 1 and 3 at the same place, the first DRIVE, with "can't line up". That message comes from `plan_route` before any A* search runs (no lead-in fits and the in-place turn at the goal is not clear), so it is a geometry check the planner choice does not touch. Both succeed on seed 2. Net: 1 of 3 for each planner.
 - The fallback with follow on is therefore not better than the scripted DRIVE for these seeds (Job 11 reported SUCCESS for seeds 1-3 with the scripted DRIVE; follow on is a different drive).
 
-## Tests of the pipeline-type follow tests
-
-| test | planner | result |
-|---|---|---|
-| nav_pipeline_follow_test.py | heading (default) | exit 1: 5 of 14 checks. PLAN_FAILED at t = 66 s in segment 1 (CREEP_IN): "after the creep correction the base is still 11.1 mm / 0.18 deg off". Stance of the run: the Dec 11 sampled stance (x 1.0314, y 1.1156, -123 deg). |
-| nav_pipeline_follow_test.py | 2d | RUNNING (queued in tmux heading_2d; wrapper data/logs/heading/tests2_planner2d/run_2d.py sets NAV_CFG planner "2d" and runs the unchanged test). The Dec 11 report recorded 14 of 14 for this test with the 2-D planner. |
-| nav_pipeline_follow_localizer_test.py | heading | queued in tmux heading_queue2 (not finished at this writing) |
-
-The OOM kills (05:38, 05:52, 06:22; journal entries "The kernel OOM killer killed some processes in this unit") were memory, not test failures. The exit-143 results of those tries are superseded by the CAP_GB=6 runs above.
-
 ## PROVISIONAL values
 
 - `heading_count` 16 (NAV-21); `turn_cost_m_per_rad` 0.2 (NAV-22): not tested against other values yet (the sweep is in the timing script with `--turn-costs`; not run).
@@ -95,7 +87,7 @@ The OOM kills (05:38, 05:52, 06:22; journal entries "The kernel OOM killer kille
 
 1. Turn cost (NAV-22): the sampled case's route has 4 to 5 in-place turns. A higher turn cost may cut them (fewer cusps for the spline) or may cost the spawn turn. Options: keep 0.2; run the sweep (0.05, 0.5, 1.0, 2.0) and pick; or forbid turns away from the lead-out and lead-in.
 2. Spline failure at the sampled stance: accept the corner fallback there, or change the smoother to take in-place turns (a design change in the route smoother, not built).
-3. Default planner (NAV-20): "heading" is the default now. Before a push, confirm the pipeline results below; "2d" is one line in NAV_CFG.
+3. Default planner (NAV-20): "heading" is the default now, but the pipeline-type follow test fails with it (5 of 14) and passes with "2d" (14 of 14), and the pipeline seeds are 1 of 3 for each. Recommendation: keep "2d" as the default until the CREEP_IN offset with the heading route is diagnosed. Changing the default is one line in NAV_CFG (`planner`). Not changed here; your call.
 4. Grid conservatism at lead-in starts (NAV-23 (c)): the grid's footprint is conservative, so a lead-in start can read "goal blocked" when the exact check would pass. Options: accept (shorter lead-ins), or add an exact-heading check at the start of the lead-in.
 
 Rows NAV-20 to NAV-23 are in docs/mpvi_decisions.md. Commit 937db9b.

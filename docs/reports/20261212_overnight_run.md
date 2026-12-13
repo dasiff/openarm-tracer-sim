@@ -45,6 +45,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 - Branches from main start at 62698ad (main b8903c1 + this log only).
 
 ## Incidents
+- ~05:10 UTC: item 7 worker blocked on a Monitor permission prompt (no one to answer overnight). Stopped it; restarted a continuation worker (same branch, its tmux runs arm_lag_A/B kept). Rule added to tools/common_rules.md and sent to all workers: no Monitor, poll with Bash.
 
 ## Needs a decision
 

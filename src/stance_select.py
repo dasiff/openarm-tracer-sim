@@ -37,8 +37,6 @@ from src.grounding import resolve
 from src.support import SupportError, band_points, check_band, stance_method, step_support, support_chain, top_of
 from src.task_config import BEAKER_CFG, BENCH_STANCE_CFG, FULLCHECK_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, TASK_CFG
 from src.arm_collision import bench_geoms
-from src.stance_passes import ArmPoses, classify, evaluate_cell
-from src.world_collision import bench_boxes, boxes_from_world
 from src.task_beaker_hotplate import bench_top_z
 from src.fixture_map import fixtures                                  # Part 2 (task aa62 follow-up): the bench top is a fixed fixture, read from the lab map
 from src.task_points import CARRY_LIFT_M, plate_top_z

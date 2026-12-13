@@ -30,7 +30,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | 11 | stance no-peeking | stance-nopeeking, ../ot-stance-nopeeking | step 1 DONE 00a829d BYTE-IDENTICAL (06:07). Steps 2-4 DONE ~06:45 (S6 switched, equal 4/4; S5 NOT switched: catalogue hotplate box 8 mm changes a view margin; S4 built; N2/N3 built, 57/57 exact compares equal; rows M580-585); byte check of 8fcdaa9 queued (040). Step 5 (N5) not started | 00a829d, 34f17fd, f17aef5, 95d892a, 8fcdaa9, 5d49a8b | docs/reports/20261213_0435_stance_nopeeking_step1.md, docs/reports/20261213_0641_stance_nopeeking_steps2_4.md |
 | 12 | heading planner | nav-heading-planner, ../ot-heading-planner | RUNNING (Haiku build, ~04:33; NAV-20s) | | |
 | 13 | filter calibration | localizer-calibration, ../ot-loc-calib | RUNNING (Haiku, ~04:33; NAV-50s) | | |
-| 14 | replay tolerance | replay-tolerance | not started | | |
+| 14 | replay tolerance | replay-tolerance, ../ot-replay-tol | RUNNING (Haiku, 06:50; NAV-30s) | | |
 | 15 | test runner | runner-time-limits, ../ot-runner | DONE ~04:45: limit max(3x median, 600 s floor PROVISIONAL), guest run time only (VM gaps > 30 s PROVISIONAL not counted), capture + TERM/KILL, TIMEOUT rerun alone, HUNG carry-on; selftest 29/29; full suite not run | b874081, 6bada83 | docs/reports/20261213_0440_runner_time_limits.md |
 | 16 | forward creep (build) | nav-forward-creep, ../ot-forward-creep | RUNNING (Haiku, ~04:34; NAV-40s). Manager choice: new switch allow_creep_while_lost=True (lidar-checked creep only); retry drive stays under N7; 3 variants measured |  | |
 | 17 | certainty drive-in | perception-certainty-drivein | not started | | |

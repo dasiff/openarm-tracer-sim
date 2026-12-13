@@ -35,6 +35,8 @@ Outputs (written atomically, tmp file then os.replace):
                         k3 = max(1, r997/3) (position and heading), the raw r95/2 and r997/3 (below 1 means over-cautious), and the honest shares
                         (error <= 2 x spread, error <= 3 x spread). "one_factor_fits": max/min of k2 and k3 across conditions and across phase tags.
                         "calibrated_reference": what a perfectly calibrated filter gives under the same definitions (see its note).
+Pass line (CONFIG["pass_sd"], David 2026-12-12, row NAV-50): the shares with error <= 2.45 sd (position, 95 %) and <= 3.41 sd (position, 99.7 %),
+and <= 2 sd and <= 3 sd (heading). Reported as pass_cov_95 and pass_cov_997 in each group (the columns pass95 and pass997 in the table).
 A table is printed at the end.
 """
 
@@ -87,6 +89,11 @@ CONFIG = {
     "two_sd_coverage": 95.0,
     "three_sd_multiple": 3.0,
     "three_sd_coverage": 99.7,
+    # THE PASS LINE (David, 2026-12-12; row NAV-50). Position is 2-D, so its multiples are larger than the 1-D heading ones: a calibrated 2-D
+    # Gaussian needs 2.45 sd for 95 percent (sqrt(-2 ln 0.05) = 2.448) and 3.41 sd for 99.7 percent (sqrt(-2 ln 0.003) = 3.408), the Mahalanobis
+    # radius with 2 degrees of freedom. Heading is 1-D: 2 sd for 95 percent and 3 sd for 99.7 percent. Units: sd multiples. The old two_sd /
+    # three_sd lines above are kept for the comparison with the Job 7C report.
+    "pass_sd": {"pos": {"sd_95": 2.45, "sd_997": 3.41}, "head": {"sd_95": 2.0, "sd_997": 3.0}},
     # A tick with less motion than this (metres or radians) counts as no motion, for the phase tags. A numerical guard, not a value of the robot.
     "motion_eps": 1e-9,
 }
@@ -203,6 +210,9 @@ def group_stats(rows):
                      "raw_k2": raw_k2, "raw_k3": raw_k3, "k2": max(1.0, raw_k2), "k3": max(1.0, raw_k3),
                      "honest_2sd": float(np.mean(err <= CONFIG["two_sd_multiple"] * spread)),
                      "honest_3sd": float(np.mean(err <= CONFIG["three_sd_multiple"] * spread)),
+                     "pass_mult_95": CONFIG["pass_sd"][kind]["sd_95"], "pass_mult_997": CONFIG["pass_sd"][kind]["sd_997"],
+                     "pass_cov_95": float(np.mean(rat <= CONFIG["pass_sd"][kind]["sd_95"])),
+                     "pass_cov_997": float(np.mean(rat <= CONFIG["pass_sd"][kind]["sd_997"])),
                      "zero_spread_rows": int(np.sum(spread <= 0))}
     if n_updates < len(rows):
         out["updates_only"] = group_stats([r for r in rows if r["source"] == "update"])
@@ -225,13 +235,18 @@ def calibrated_reference():
     head_r997 = nd.inv_cdf((1.0 + p3) / 2.0)
     head_median = nd.inv_cdf(0.75)
     pos_median = math.sqrt(2.0 * math.log(2.0))
+    pp, hp = CONFIG["pass_sd"]["pos"], CONFIG["pass_sd"]["head"]
+    pos_pass = {"pass_mult_95": pp["sd_95"], "pass_mult_997": pp["sd_997"], "pass_cov_95": 1.0 - math.exp(-pp["sd_95"] ** 2 / 2.0),
+                "pass_cov_997": 1.0 - math.exp(-pp["sd_997"] ** 2 / 2.0)}
+    head_pass = {"pass_mult_95": hp["sd_95"], "pass_mult_997": hp["sd_997"], "pass_cov_95": 2.0 * nd.cdf(hp["sd_95"]) - 1.0,
+                 "pass_cov_997": 2.0 * nd.cdf(hp["sd_997"]) - 1.0}
     return {
         "position": {"median_ratio": pos_median, "r95": pos_r95, "r997": pos_r997, "raw_k2": pos_r95 / 2.0, "raw_k3": pos_r997 / 3.0,
                      "k2": max(1.0, pos_r95 / 2.0), "k3": max(1.0, pos_r997 / 3.0), "honest_2sd": 1.0 - math.exp(-2.0),
-                     "honest_3sd": 1.0 - math.exp(-4.5)},
+                     "honest_3sd": 1.0 - math.exp(-4.5), **pos_pass},
         "heading": {"median_ratio": head_median, "r95": head_r95, "r997": head_r997, "raw_k2": head_r95 / 2.0, "raw_k3": head_r997 / 3.0,
                     "k2": max(1.0, head_r95 / 2.0), "k3": max(1.0, head_r997 / 3.0), "honest_2sd": 2.0 * nd.cdf(2.0) - 1.0,
-                    "honest_3sd": 2.0 * nd.cdf(3.0) - 1.0},
+                    "honest_3sd": 2.0 * nd.cdf(3.0) - 1.0, **head_pass},
         "note": "position: 2-D isotropic Gaussian, spread = one sd. heading: 1-D Gaussian. Compare the measured numbers with these.",
     }
 
@@ -321,13 +336,14 @@ def _line(label, g, kind):
         return f"{label:<30}{'-':>7}"
     k = g[kind]
     return (f"{label:<30}{g['n']:>7}{g['n_updates']:>6}{_fmt(k['median_ratio'], 8)}{_fmt(k['r95'], 8)}{_fmt(k['r997'], 8)}"
-            f"{_fmt(k['raw_k2'], 8)}{_fmt(k['k2'], 7)}{_fmt(k['raw_k3'], 8)}{_fmt(k['k3'], 7)}{_fmt(k['honest_2sd'], 8, 3)}{_fmt(k['honest_3sd'], 8, 3)}")
+            f"{_fmt(k['raw_k2'], 8)}{_fmt(k['k2'], 7)}{_fmt(k['raw_k3'], 8)}{_fmt(k['k3'], 7)}{_fmt(k['honest_2sd'], 8, 3)}{_fmt(k['honest_3sd'], 8, 3)}"
+            f"{_fmt(k['pass_cov_95'], 9, 3)}{_fmt(k['pass_cov_997'], 9, 3)}")
 
 
 def print_table(summary):
     """The readable table: one block per kind (position, heading)."""
     head = (f"{'group':<30}{'n':>7}{'upd':>6}{'median':>8}{'r95':>8}{'r997':>8}{'r95/2':>8}{'k2':>7}{'r997/3':>8}{'k3':>7}"
-            f"{'<=2sd':>8}{'<=3sd':>8}")
+            f"{'<=2sd':>8}{'<=3sd':>8}{'pass95':>9}{'pass997':>9}")
     ref = summary["calibrated_reference"]
     for kind, title in (("pos", "POSITION: ratio = true position error / reported position spread"),
                         ("head", "HEADING: ratio = true heading error / reported heading spread")):
@@ -343,7 +359,7 @@ def print_table(summary):
         r = ref["position" if kind == "pos" else "heading"]
         print(f"{'calibrated reference':<30}{'':>7}{'':>6}{_fmt(r['median_ratio'], 8)}{_fmt(r['r95'], 8)}{_fmt(r['r997'], 8)}"
               f"{_fmt(r['raw_k2'], 8)}{_fmt(r['k2'], 7)}{_fmt(r['raw_k3'], 8)}{_fmt(r['k3'], 7)}{_fmt(r['honest_2sd'], 8, 3)}"
-              f"{_fmt(r['honest_3sd'], 8, 3)}")
+              f"{_fmt(r['honest_3sd'], 8, 3)}{_fmt(r['pass_cov_95'], 9, 3)}{_fmt(r['pass_cov_997'], 9, 3)}")
     print("\none factor fits? max/min across conditions and across phase tags (1.00 = the same factor everywhere):")
     for kind in ("pos", "head"):
         for key in ("k2", "k3"):
@@ -405,6 +421,12 @@ def selftest():
     check("standing ticks are 10 s at 0.02 s", STANDING_TICKS == 500, f"{STANDING_TICKS} ticks")
     cal = calibrated_reference()
     check("calibrated reference is written with both coverage levels", "r997" in cal["position"] and "r997" in cal["heading"])
+    check("calibrated reference at the pass line: position 2.45 sd covers 95 percent, 3.41 sd covers 99.7 percent (2-D)",
+          abs(cal["position"]["pass_cov_95"] - 0.95) < 0.002 and abs(cal["position"]["pass_cov_997"] - 0.997) < 0.001,
+          f"{cal['position']['pass_cov_95']:.4f} and {cal['position']['pass_cov_997']:.4f}")
+    check("calibrated reference at the pass line: heading 2 and 3 sd cover 95.4 and 99.7 percent (1-D)",
+          abs(cal["heading"]["pass_cov_95"] - 0.9545) < 0.001 and abs(cal["heading"]["pass_cov_997"] - 0.9973) < 0.001,
+          f"{cal['heading']['pass_cov_95']:.4f} and {cal['heading']['pass_cov_997']:.4f}")
     ok = len(fails) == 0
     print("SELFTEST " + ("PASS" if ok else f"FAIL ({', '.join(fails)})"), flush=True)
     return 0 if ok else 1

@@ -275,7 +275,7 @@ ODOMETRY_SPECS = {
 
 # The particle filter (navigation stage 4; src/localizer.py; design plan 13.1). It starts from a KNOWN pose given by the test harness (through the oracle):
 # a stage 4 test stand-in that stage 5 (self-orientation) replaces. The filter reads only the lidar scan's measured ranges and states and the odometry's
-# reported motion, and the localization map. Every value is PROVISIONAL. Rows: NAV-4 (build choices, values) and NAV-3 (the baseline floor, David 2026-12-08).
+# reported motion, and the localization map. Every value is PROVISIONAL. Rows: NAV-4 (build choices, values), NAV-3 (the baseline floor, David 2026-12-08) and NAV-50 (believed odometry error factor 1, 2026-12-12).
 LOCALIZER_SPECS = {
     "particle_count": 500,                # particles (pose guesses). A count. Fixed for stage 4; the adaptive count comes with stage 5. [row NAV-4]
     "start_spread_xy_m": 0.05,            # m: standard deviation of the start guesses in x and y, around the given start pose. [row NAV-4]
@@ -288,7 +288,7 @@ LOCALIZER_SPECS = {
     "baseline_floor_weight": 0.1,         # the baseline floor's share (AMCL's z_rand): every beam always gets a small score, even when its endpoint is far from the map (e.g. a beam hitting loose furniture, which the map leaves out). A weight, no unit. PROVISIONAL. [row NAV-3]
     "max_distance_m": 2.0,                # m: the distance value used for a beam endpoint outside the map (a maximum distance; the Gaussian is then almost zero). [row NAV-4]
     "resample_below_fraction": 0.5,       # resample only when the effective particle count falls below this share of the particle count (systematic resampling). A fraction. [row NAV-4]
-    "believed_error_factor": 2.0,         # the filter believes this many times the injected realistic random error (the filter does not know the biases, so its allowance must cover them; M329, 2025-11-25). A factor, no unit. [row NAV-4]
+    "believed_error_factor": 1.0,         # the filter believes this many times the injected realistic random error. 1 = the believed error equals the injected error (David, 2026-12-12, row NAV-50: the filter's assumed odometry noise equals the injected noise; this supersedes the Nov 25 factor 2 of row M329). Unit: a factor, no unit. Why 1: the 2-D position coverage check (Job 7C, 2026-12-12) found the filter over-cautious at factor 2. [row NAV-50]
     "believed_cross_turn_position_m": 0.01,   # m: a 90 degree turn in place, done in updates of 3 degrees, adds this much believed position spread (cross term, PROVISIONAL). Re-derived at the update spacing 2026-12-08 (NAV-4 update). [row NAV-4]
     "believed_cross_drive_heading_deg": 0.5,  # degrees: a 1 m drive, done in updates of 5 cm, adds this much believed heading spread (cross term, PROVISIONAL). Re-derived at the update spacing 2026-12-08 (NAV-4 update). [row NAV-4]
     "cross_term_turn_deg": 90.0,              # degrees: the reference turn in place for the cross-term derivation (a quarter turn). A reference motion, not a tuning value. [row NAV-4]

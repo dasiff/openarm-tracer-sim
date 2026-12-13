@@ -15,7 +15,7 @@ The estimate is LOGGED ONLY: it is not written into the world model and nothing 
 Method, as AMCL (ROS 2 nav2_amcl) does it:
   * Motion: the odometry motion model. The odometry motion since the last update is split into a first rotation, a translation and a second
     rotation; each particle receives each part with its own Gaussian noise. The four alphas are derived in code (believed_alphas): the believed
-    random error is the believed_error_factor (2) times the injected realistic random error at the update spacing, and the cross terms are the
+    random error is the believed_error_factor (1 since NAV-50; was 2) times the injected realistic random error at the update spacing, and the cross terms are the
     small PROVISIONAL values of LOCALIZER_SPECS. The believed model is separate from the injected odometry error, on purpose.
   * Correction: the likelihood-field model. Each usable beam's endpoint is placed in the room as seen from each particle, and the distance grid
     is read there (outside the map: the maximum distance). Per beam: pz = hit_weight * exp(-d^2 / (2 hit_sd^2)) + baseline_floor_weight / max_range
@@ -77,8 +77,8 @@ def _heading_coefficient(motions, share):
 def believed_alphas(odometry_specs=None, localizer_specs=None):
     """The four AMCL odometry-model alphas the filter believes in (NAV-4, cross-term fix of 2026-12-08).
 
-    One rule for all four. The filter believes the realistic odometry error TIMES believed_error_factor (2; it does not know the biases, so its
-    allowance covers them). For each reference motion, the believed spread is the target, and the alpha is the target squared over the coefficient
+    One rule for all four. The filter believes the realistic odometry error TIMES believed_error_factor (1 since NAV-50; was 2, which covered the biases
+    the filter does not know). For each reference motion, the believed spread is the target, and the alpha is the target squared over the coefficient
     that AMCL's model gives for the REAL update sequence of that motion. The update sequence is made with AMCL's split of each update (motion_split:
     first rotation, translation, second rotation), at the update spacing (0.05 m, 3 degrees).
 

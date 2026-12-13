@@ -251,8 +251,8 @@ def believed_model_spreads(motions):
 
 
 def test_believed_model_spreads():
-    """The believed model alone, over four reference motions made of real update sequences. Targets are written from the config (twice the
-    injected odometry targets, and the two cross-term targets), not from the derivation. Each measured value must be within 10 percent."""
+    """The believed model alone, over four reference motions made of real update sequences. Targets are written from the config (the believed
+    factor, believed_error_factor, times the injected odometry targets, and the two cross-term targets), not from the derivation. Each measured value must be within 10 percent."""
     od, ls = robot_specs.ODOMETRY_SPECS, robot_specs.LOCALIZER_SPECS
     d_u = float(ls["update_after_moved_m"])
     t_u = math.radians(float(ls["update_after_turned_deg"]))
@@ -260,8 +260,8 @@ def test_believed_model_spreads():
     turn90 = localizer._turn_in_place_motions(math.radians(float(od["turn_angle_deg"])), t_u)
     drive1 = localizer._straight_drive_motions(float(ls["cross_term_drive_m"]), d_u)
     targets = [
-        ("3 m straight drive, 5 cm updates: position spread", 2.0 * float(od["straight_error_sd_m"]), "m", "pos", drive3),
-        ("90 degree turn in place, 3 degree updates: heading spread", 2.0 * float(od["turn_error_sd_deg"]), "deg", "head", turn90),
+        ("3 m straight drive, 5 cm updates: position spread", float(ls["believed_error_factor"]) * float(od["straight_error_sd_m"]), "m", "pos", drive3),
+        ("90 degree turn in place, 3 degree updates: heading spread", float(ls["believed_error_factor"]) * float(od["turn_error_sd_deg"]), "deg", "head", turn90),
         ("90 degree turn in place, 3 degree updates: position spread (cross term)", float(ls["believed_cross_turn_position_m"]), "m", "pos", turn90),
         ("1 m drive, 5 cm updates: heading spread (cross term)", float(ls["believed_cross_drive_heading_deg"]), "deg", "head", drive1),
     ]

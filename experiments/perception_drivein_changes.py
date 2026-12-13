@@ -185,7 +185,7 @@ def main():
           f"Shift is the 3-D estimate change; shrink is 100 x (sigma before - after) / before. "
           f"A 'sighting update' is any log row where the claimed sightings went up; a 'changing update' also moved the estimate or sigma.\n")
     print("## Per run (DRIVE and CREEP_IN only)\n")
-    print("| run | sighting updates | changing updates | new viewpoints | moved events | births before the drive | shift mm med / p90 / max (changing) | "
+    print("| run | sighting updates | changing updates | sigma shrank (= new viewpoint in the fusion) | moved events | births before the drive | shift mm med / p90 / max (changing) | "
           "shrink % med / p90 / max (changing) | sigma mm before to after, med (changing) |")
     print("|---|---|---|---|---|---|---|---|---|")
     for p in per_run:
@@ -194,7 +194,7 @@ def main():
         kr = _stats([u["shrink_pct"] for u in ch])
         sb = _stats([1000 * u["sigma_before"] for u in ch])[0]
         sa = _stats([1000 * u["sigma_after"] for u in ch])[0]
-        print(f"| {p['name']} | {len(p['ups'])} | {len(ch)} | {sum(u['new_vp'] for u in p['ups'])} | "
+        print(f"| {p['name']} | {len(p['ups'])} | {len(ch)} | {sum(u['shrink_pct'] > 0 for u in p['ups'])} | "
               f"{sum(u['moved_event'] for u in p['ups'])} | {len(p['early'])} | {_fmt(sm[0])} / {_fmt(sm[1])} / {_fmt(sm[2])} | "
               f"{_fmt(kr[0])} / {_fmt(kr[1])} / {_fmt(kr[2])} | {_fmt(sb)} to {_fmt(sa)} |")
 
@@ -210,8 +210,8 @@ def main():
     print(f"Estimate shift (mm), changing updates: median {_fmt(sm[0])}, p90 {_fmt(sm[1])}, max {_fmt(sm[2])}.")
     print(f"Sigma shrink (%), changing updates (a moved event can grow sigma: negative): median {_fmt(kr[0])}, p90 {_fmt(kr[1])}, max {_fmt(kr[2])}.")
     mismatch = sum(1 for u in pooled if (u["shrink_pct"] > 0) != u["new_vp"])
-    print(f"Check: changing updates where 'sigma shrank' and 'new viewpoint' disagree: {mismatch} of {len(pooled)} "
-          "(the fusion shrinks sigma on a new viewpoint; the mismatch is the base-pose approximation at the 0.3 m edge).")
+    print(f"Check of the base-pose viewpoint test (approximate, not used for any count): it disagrees with the fusion's sigma shrink on "
+          f"{mismatch} of {len(pooled)} changing updates. The log has no camera pose and the newborn's viewpoints are unlogged (a moved event hands them over).")
 
     print("\n## Thresholds: changing updates that would trigger the fast check, per drive-in\n")
     print("| trigger | median | range (min to max) | per run |")

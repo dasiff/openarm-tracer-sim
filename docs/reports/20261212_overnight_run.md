@@ -18,16 +18,16 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | # | Item | Branch / worktree | Status | Commits | Report |
 |---|---|---|---|---|---|
 | 1 | perception bias | perception-bias-diagnosis (main checkout) | DONE (earlier session) | 2119fa7..8c6ae24 | docs/reports/20261213_0326_perception_bias_diagnosis.md |
-| 2 | base clearance | base-clearance-diagnosis | not started | | |
-| 3 | exact-check profile | exact-check-profile | not started | | |
-| 4 | N7 relaxed (read) | nav-forward-creep | not started | | |
-| 5 | score misses | score-miss-diagnosis | not started | | |
-| 6 | creep drift | creep-drift-diagnosis | not started | | |
-| 7 | arm lag | arm-lag-diagnosis | not started | | |
-| 8 | test hang (read) | runner-time-limits | not started | | |
-| 9 | docs + rows | neck-docs-rows | not started | | |
-| 10 | place records | place-records | not started | | |
-| 11 | stance no-peeking | stance-nopeeking | not started | | |
+| 2 | base clearance | base-clearance-diagnosis, ../ot-base-clearance | RUNNING (Haiku, 04:35) | | |
+| 3 | exact-check profile | exact-check-profile, ../ot-exact-check | RUNNING (Haiku, 04:35) | | |
+| 4 | N7 relaxed (read) | nav-forward-creep, ../ot-forward-creep | RUNNING (Haiku, 04:35) | | |
+| 5 | score misses | score-miss-diagnosis, ../ot-score-miss | RUNNING (Haiku, 04:35) | | |
+| 6 | creep drift | creep-drift-diagnosis, ../ot-creep-drift | RUNNING (Haiku, 04:35) | | |
+| 7 | arm lag | arm-lag-diagnosis, ../ot-arm-lag | RUNNING (Haiku, 04:35) | | |
+| 8 | test hang (read) | runner-time-limits, ../ot-runner | RUNNING (Haiku, 04:35) | | |
+| 9 | docs + rows | neck-docs-rows, ../ot-neck-docs | RUNNING (Haiku, 04:40; rows M560-569) | | |
+| 10 | place records | place-records, ../ot-place-records | RUNNING (Haiku, 04:40; rows M570-579) | | |
+| 11 | stance no-peeking | stance-nopeeking, ../ot-stance-nopeeking | step 1 RUNNING (Haiku, 04:42; rows M580-599) | | |
 | 12 | heading planner | nav-heading-planner | not started | | |
 | 13 | filter calibration | localizer-calibration | not started | | |
 | 14 | replay tolerance | replay-tolerance | not started | | |
@@ -38,7 +38,11 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | 19 | hang repro, transit crash | | only if 1-18 done | | |
 
 ## Running now
-(none)
+- Haiku agents: items 2-8 (Phase 1, started 04:35), 9, 10, 11 step 1 (04:40). Sims through run_capped with SIM_MAX_JOBS=2 CAP_GB=4 (at most two at once).
+- Queue lane A: 010_byteref_main (byte reference on main 62698ad: manual bench CSV + stance_select_pipeline_test + edge_sampling_test stdout) -> ~/runs/dec12_queue/byte/main_62698ad.
+  Tools: tools/byte_check.sh <wt> <outdir>, tools/byte_compare.sh <before> <after>. Scratch worktree ../ot-byteref (branch byte-ref-scratch, throwaway, no commits).
+- Row id ranges per branch (avoid collisions): item 9 M560-569, 10 M570-579, 11 M580-599, 15 M630-639; nav branches NAV-20+ (12: NAV-20s, 14: NAV-30s, 16: NAV-40s, 13: NAV-50s).
+- Branches from main start at 62698ad (main b8903c1 + this log only).
 
 ## Incidents
 

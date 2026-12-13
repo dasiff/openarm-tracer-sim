@@ -61,20 +61,30 @@ Reading:
 | experiments/nav_pipeline_follow_test.py | killed with TERM at 05:38 (exit 143 after 27 s, no traceback); rerun queued (data/logs/heading/tests2_20261213_055303/) |
 | experiments/nav_pipeline_follow_localizer_test.py | killed with TERM at 05:52 (exit 143); rerun queued (same folder) |
 
-The two exit-143 results came from outside the test (the run_capped wrapper's TERM trap); no traceback was printed. Both reruns were stopped with TERM within 50 s of admission (the first pair at 05:38 and 05:52, the rerun of the pipeline test at 06:22). The test code has no signal handling, and the kill came from outside the test; the cause is not known. My one pattern kill (pkill -f) matched only my own shell and stopped nothing else. These two tests are NOT counted as passed. The rerun of nav_pipeline_follow_localizer_test is queued behind the budget (data/logs/heading/tests2_20261213_055303/).
+ Both reruns were stopped with TERM within 50 s of admission (the first pair at 05:38 and 05:52, the rerun of the pipeline test at 06:22). The test code has no signal handling, and the kill came from outside the test; the cause is not known. My one pattern kill (pkill -f) matched only my own shell and stopped nothing else. These two tests are NOT counted as passed. The rerun of nav_pipeline_follow_localizer_test is queued behind the budget (data/logs/heading/tests2_20261213_055303/).
 
 ## Pipeline seeds 1-3 (before and after)
 
-Runner: pipeline_pick_place_run.py --seed N --follow --planner {2d,heading} (follow on, the route planner drives the DRIVE; without `--follow` the DRIVE is the scripted one and the planner is not used). Order 2d seeds 1-3, then heading seeds 1-3, one at a time through run_capped CAP_GB=4. Folder data/logs/heading/pipeline_20261213_054938/, summary.txt there.
-
-Status at 06:55 UTC: NOT RUN. Each run is queued in tmux session heading_pipeline behind the shared 8 GB budget (other workers held 4 to 8 GB; MemAvailable stayed under the 5 GB that run_capped needs for a 4 GB cap). The first job (2d, seed 1) had not started. The runner continues on its own; its summary will be in data/logs/heading/pipeline_20261213_054938/summary.txt (lines "<planner> seed <N> exit <code>"), per-run folders in data/logs/heading/pipeline_runs/<planner>_seed<N>/ (summary.json there holds the outcome, parking and place offset, and the nav block: follow, planner).
+Runner: `experiments/pipeline_pick_place_run.py --seed N --follow --planner {2d,heading} --out data/logs/heading/pipeline_runs/<planner>_seed<N>`, one at a time, `CAP_GB=6` (the manager's OOM rule: the episodes peak above 4 GB; the first attempts at 4 GB were OOM-killed). Queue: tmux `heading_queue2`, folder data/logs/heading/queue2_20261213_065614/ (summary.txt). Each run's summary.json and episode_summary.json are under data/logs/heading/pipeline_runs/. Without `--follow` the DRIVE is the scripted one and the planner is not used; the default run is unchanged.
 
 | planner | seed 1 | seed 2 | seed 3 |
 |---|---|---|---|
-| 2d (before) | not run | not run | not run |
-| heading (after) | not run | not run | not run |
+| 2d (before) | PLAN_FAILED: DRIVE "no route from (0.71, 3.41): can't line up" | SUCCESS: handoff 101.9 s, parking 0.40 cm, place offset 6.53 mm | PLAN_FAILED: same message as seed 1 |
+| heading (after) | PLAN_FAILED: same message | SUCCESS: handoff 98.8 s, parking 0.62 cm, place offset 6.10 mm | PLAN_FAILED: same message as seed 1 |
 
-Nothing is reported about pipeline outcomes until those rows are filled from the summary files. The normal pipeline (no --follow) is unchanged in code: its default NAV_CFG follow is False, so the planner is not used there.
+Reading:
+- Both planners fail seeds 1 and 3 at the same place, the first DRIVE, with "can't line up". That message comes from `plan_route` before any A* search runs (no lead-in fits and the in-place turn at the goal is not clear), so it is a geometry check the planner choice does not touch. Both succeed on seed 2. Net: 1 of 3 for each planner.
+- The fallback with follow on is therefore not better than the scripted DRIVE for these seeds (Job 11 reported SUCCESS for seeds 1-3 with the scripted DRIVE; follow on is a different drive).
+
+## Tests of the pipeline-type follow tests
+
+| test | planner | result |
+|---|---|---|
+| nav_pipeline_follow_test.py | heading (default) | exit 1: 5 of 14 checks. PLAN_FAILED at t = 66 s in segment 1 (CREEP_IN): "after the creep correction the base is still 11.1 mm / 0.18 deg off". Stance of the run: the Dec 11 sampled stance (x 1.0314, y 1.1156, -123 deg). |
+| nav_pipeline_follow_test.py | 2d | RUNNING (queued in tmux heading_2d; wrapper data/logs/heading/tests2_planner2d/run_2d.py sets NAV_CFG planner "2d" and runs the unchanged test). The Dec 11 report recorded 14 of 14 for this test with the 2-D planner. |
+| nav_pipeline_follow_localizer_test.py | heading | queued in tmux heading_queue2 (not finished at this writing) |
+
+The OOM kills (05:38, 05:52, 06:22; journal entries "The kernel OOM killer killed some processes in this unit") were memory, not test failures. The exit-143 results of those tries are superseded by the CAP_GB=6 runs above.
 
 ## PROVISIONAL values
 

@@ -61,6 +61,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - 09:17-09:28 UTC: starvation in the single 6 GB slot (back-to-back queues kept winning; item 7 waiting since 06:56). Fair-sharing rule (150 s between a worker's runs) and tools/prio.sh: SIGSTOPs the other WAITING run_capped wrappers (polling only) until the target is admitted, then SIGCONTs them. Used for item 7 at 09:28 (log ~/runs/dec12_queue/logs/prio_ot-arm-lag.log).
 
+- 11:08-11:17 UTC: admission deadlock. prio.sh paused the item 17 waiter (pid 599757) while it held the run_capped admission lock, so every other waiter blocked on flock with the slice empty (about 9 min lost). Released it (CONT until lock free, then STOP again); the item 11 step 5 byte check was admitted at 11:17. prio.sh now pauses a waiter only when it and its children hold no admit.lock (safe_stop). Item 7 no-beaker rerun now at cap 8 (killed at 6), waiting its turn in prio order.
+
 ## Needs a decision
 
 ## Next

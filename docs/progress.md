@@ -1,3 +1,5 @@
+DONE 2026-12-13 07:50 UTC (base clearance diagnosis, branch base-clearance-diagnosis): all nine replays exit 0; report docs/reports/20261213_0612_base_clearance_diagnosis.md; commit "Report: base clearance diagnosis complete". Not pushed (read-only item).
+
 TASK 2026-12-11 (David's answers A-D, pasted after Step 0, before Job 1; on main). A: re-freeze sequential_push hand_vs_box_link7 / hand_link7_vs_box_converges only if every behavior check passes. B: sampler clock fallbacks -> constant 20261211 fresh generator (edge_sampling x2, stance_sampling x1). C: delete stray "3.3". D: JOB 2d on nav-nopeeking after 2b (follower vs -45 deg route) -- QUEUED, not started: the Job 1/2b brief and the nav-nopeeking branch are not in this session/repo.
   DONE: C (3.3 deleted); A measured, NOT re-frozen (behavior changed; Needs a decision; log data/logs/shabbat_A_sp_frozen_diag.log); B M548 built, edge_sampling ALL PASS, gaussian 33/33. D -> Job 2d.
   Shabbat run (Jobs 1-14) follows: brief docs/reports/20261211_shabbat_brief.md, running log docs/reports/20261211_shabbat_run.md.

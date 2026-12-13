@@ -47,6 +47,10 @@ from src.perception.source import PerceptionSource, _forward  # noqa: E402
 from src.task_beaker_hotplate import bench_top_z, load_task  # noqa: E402
 from src.task_config import BEAKER_CFG, PERCEPTION_CFG, TASK_CFG  # noqa: E402
 from src.world_model import SimGroundTruthSource, WorldModel  # noqa: E402
+from src import base_pose_source as _base_pose_source  # noqa: E402
+# No localizer runs in a kinematic view, so the world's own base pose is pinned to the simulator's truth (the stand-in), as the other
+# kinematic experiments do. The views' BELIEVED base pose is set explicitly by _BelievedWorld (zero error, or the logged localizer error).
+_base_pose_source.set_setting("sim_truth_stand_in")
 
 OUT_DIR = PROJECT_ROOT / "data" / "perception_bias_diagnosis"
 K_DRAWS = 20                                   # detector draws per view (each draw = a new steady offset, wobble, blur, misses)

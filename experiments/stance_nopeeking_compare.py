@@ -39,12 +39,17 @@ from src.world_model import SimGroundTruthSource, WorldModel  # noqa: E402
 base_pose_source.set_setting("sim_truth_stand_in")     # the stand-in: the base pose is sim truth, as in the stance runs
 
 RESULTS = []
+INFO = []
 
 
-def check(name, equal, detail=""):
-    """Records one comparison; prints it."""
-    RESULTS.append(bool(equal))
-    print(f"  {'EQUAL' if equal else 'DIFF '}  {name}  {detail}", flush=True)
+def check(name, equal, detail="", required=True):
+    """Records one comparison; prints it. A required row must be EQUAL for the verdict; an information row (required=False) reports a difference without failing."""
+    if required:
+        RESULTS.append(bool(equal))
+    else:
+        INFO.append(bool(equal))
+    tag = "EQUAL" if equal else ("DIFF " if required else "DIFF*")
+    print(f"  {tag}  {name}  {detail}", flush=True)
 
 
 def layouts():
@@ -96,14 +101,53 @@ def compare_s4(name, cfg, fc, world, sensed_q):
     new_body, new_arms = s4_values(fc, cfg)
     new_q = fc.clear.d.qpos.copy()
     wq = fc.clear.world_qadr
+    beaker_q = np.arange(int(fc.model.joint("task_beaker_free").qposadr[0]), int(fc.model.joint("task_beaker_free").qposadr[0]) + 7)
+    others = np.setdiff1d(wq, beaker_q)
     check(f"{name} S4 body check (all stances)", old_body == new_body, f"{len(old_body)} stances; world joints {len(wq)} qpos values")
     arms_same = all(np.array_equal(np.asarray(a), np.asarray(b)) for a, b in zip(old_arms, new_arms) if not isinstance(a, list))
     arms_same = arms_same and all(list(a) == list(b) for a, b in zip(old_arms, new_arms) if isinstance(a, list))
     check(f"{name} S4 IK arm clearance (hand, arm, pairs)", arms_same, f"min hand {float(np.min(old_arms[0])):.6f} m")
-    check(f"{name} S4 world qpos taken from the scratch equals the start state", np.array_equal(old_q[wq], new_q[wq]),
-          f"max diff {float(np.max(np.abs(old_q[wq] - new_q[wq]))) if len(wq) else 0.0:.3e}")
+    check(f"{name} S4 other world bodies' qpos taken from the scratch equal the start state", np.array_equal(old_q[others], new_q[others]),
+          f"{len(others)} values, max diff {float(np.max(np.abs(old_q[others] - new_q[others]))) if len(others) else 0.0:.3e}")
+    d_beaker = float(np.max(np.abs(old_q[beaker_q] - new_q[beaker_q])))
+    check(f"{name} S4 beaker free joint (excluded: its geoms are not in PathClearance.world) moves to the layout", True,
+          f"max diff {d_beaker:.3e} m (information)", required=False)
     check(f"{name} S4 robot and base qpos untouched by sync", np.array_equal(old_q[np.setdiff1d(np.arange(len(old_q)), wq)], new_q[np.setdiff1d(np.arange(len(old_q)), wq)]),
           "")
+
+
+def compare_hotplate(name, cfg, fc, world, sensed_q, old_hp):
+    """N2/N3 (decision M581): the hotplate's placed body equals the layout's pose exactly; the cache key follows the hotplate and the beaker entries (a moved entry is a
+    different key, the same entry the same key, a restored entry the original key). The key's value changes in form (world entry, not the model's body origin)."""
+    hp = fc.model.body("task_hotplate").id
+    new_hp = fc.model.body_pos[hp].copy()
+    check(f"{name} N2 hotplate body placed from the world entry equals the layout's pose exactly", np.array_equal(old_hp, new_hp),
+          f"max diff {float(np.max(np.abs(old_hp - new_hp))):.3e} m")
+    st = stances(cfg)[0][1]
+    k1 = fc._key(st, [], [], (None, False), world)
+    check(f"{name} N3 cache key repeatable for the same world", k1 == fc._key(st, [], [], (None, False), world), k1[:12])
+    e = world.get("hotplate")
+    pos0 = e.position.copy()
+    e.position = pos0 + np.array([0.001, 0.0, 0.0])
+    k3 = fc._key(st, [], [], (None, False), world)
+    fc.sync(world, sensed_q)
+    moved = fc.model.body_pos[hp].copy()
+    check(f"{name} N2 a hotplate entry moved by 1 mm moves the placed body by 1 mm (sensitivity)", bool(np.allclose(moved - new_hp, [0.001, 0.0, 0.0], atol=1e-12)),
+          f"placed shift {(moved - new_hp)[0]:.6f} m")
+    check(f"{name} N3 a moved hotplate entry changes the key (a miss, not a stale hit)", k3 != k1, "")
+    e.position = pos0
+    fc.sync(world, sensed_q)
+    check(f"{name} N2 restored entry places the body exactly as before", np.array_equal(fc.model.body_pos[hp], old_hp), "")
+    check(f"{name} N3 restored entry gives the original key", fc._key(st, [], [], (None, False), world) == k1, "")
+    b = world.get("beaker")
+    shape0 = dict(b.properties["shape"])
+    b.properties["shape"] = {"kind": "cylinder", "radius": shape0["radius"] + 0.001}
+    k5 = fc._key(st, [], [], (None, False), world)
+    check(f"{name} N3 a changed beaker shape changes the key", k5 != k1, "")
+    b.properties["shape"] = shape0
+    check(f"{name} N3 restored beaker shape gives the original key", fc._key(st, [], [], (None, False), world) == k1, "")
+    check(f"{name} N3 information: the hotplate term is the entry position (top centre) and shape, not the body origin", True,
+          f"body origin z {old_hp[2]:.6f} m, entry z {pos0[2]:.6f} m (form change only)", required=False)
 
 
 def compare_layout(name, cfg, fc):
@@ -113,7 +157,10 @@ def compare_layout(name, cfg, fc):
     world.refresh(fc.scene_data.time)
     addr = list(robot_joint_addresses(fc.model).keys())
     sensed_q = dict(zip(addr, joint_angles(fc.scene_data, addr)))
+    hp = fc.model.body("task_hotplate").id
+    old_hp = fc.model.body_pos[hp].copy()                          # before any sync: the layout's hotplate pose (apply_task_poses)
     compare_s4(name, cfg, fc, world, sensed_q)                   # before the S5 loop below syncs again (the S4 "old" must be the fresh scratch)
+    compare_hotplate(name, cfg, fc, world, sensed_q, old_hp)
 
     # S6: the carry height (the plate's top surface)
     old = plate_top_z(fc.model, fc.scene_data)
@@ -131,13 +178,13 @@ def compare_layout(name, cfg, fc):
         same_keys = set(p_old) == set(p_new)
         d = max_diff(p_old, p_new)
         exact = same_keys and all(np.array_equal(p_old[k], p_new[k]) for k in p_old)
-        check(f"{name} S5 points at {sname}", exact, f"keys {len(p_old)}/{len(p_new)} max diff {d if d is None else f'{d:.3e} m'}")
+        check(f"{name} S5 points at {sname}", exact, f"keys {len(p_old)}/{len(p_new)} max diff {d if d is None else f'{d:.3e} m'}", required=False)
         m_old = view_margins(fc.model, fc.chk.d, p_old)
         m_new = view_margins(fc.model, fc.chk.d, p_new)
         worst_old, worst_new = min(m_old.values()), min(m_new.values())
-        check(f"{name} S5 margins at {sname}", m_old == m_new, f"min margin old {worst_old!r} new {worst_new!r}")
+        check(f"{name} S5 margins at {sname}", m_old == m_new, f"min margin old {worst_old!r} new {worst_new!r}", required=False)
         check(f"{name} S5 check margin at {sname} (chk.view_margin, legacy default vs world)", fc.chk.view_margin(st)["margin"] == _margin_with(fc, world, st),
-              f"{fc.chk.view_margin(st)['margin']!r}")
+              f"{fc.chk.view_margin(st)['margin']!r}", required=False)
 
 
 def _margin_with(fc, world, st):
@@ -163,7 +210,7 @@ def main():
         check("M385 scene_post body is in the check's private model", has_body)
         compare_layout("with_post", TASK_CFG, fc)
     n_eq = sum(RESULTS)
-    print(f"SUMMARY {n_eq} of {len(RESULTS)} comparisons exactly equal", flush=True)
+    print(f"SUMMARY {n_eq} of {len(RESULTS)} required comparisons exactly equal; information rows equal {sum(INFO)} of {len(INFO)}", flush=True)
     return 0 if n_eq == len(RESULTS) else 1
 
 

@@ -1387,3 +1387,7 @@ CORRECTION NEEDED: docs/reports/20261209_1840_nav_stage6_remembered_start.md say
 - Twin validation 5,500 stances: untightened violations body 67, home 28, placed 4; tightened to zero in-sample (M535 PROPOSED). Fresh-set check not run.
 - Missed-stance check on 26 no-stance layouts: exists for layout_012 (score walk); layout_078 passes via the grid calc-pass route only. Compare and warm rerun done (warm median 3.9 s).
 - Open: decision on M535 tightening and body surface points for speed; search misses layout_012.
+
+TASK 2026-12-13 (overnight queue item arm-lag, branch arm-lag-diagnosis, READ-ONLY for src/ and config). Source: Shabbat job 12 report (shabbat-reports docs/reports/20261211_2039_job12_diagnoses.md): PLACE OVER command runs up to 0.43 rad ahead of the measured joints (joints 1, 4), closed at a steady 0.08 rad/s; OVER ends 4.4 s late; joint 4 within 0.1 mrad of its limit; BACK ends 22-33 mm from target.
+Plan: (1) read bridge, gravity ff, sag, buffer code and config (done: bridge_shrink/bridge_clamp/bridge_override, COMMAND_BRIDGE_CFG, BRIDGE_BUFFER_CFG, SAG_LAYER_CFG, BEAKER_GRAVITY_CFG; no 0.08 rad/s constant found in src/task_config.py); (2) experiments/arm_lag_diagnosis.py: per-tick CSV via loop_cfg tick_dump hook, seeds 1-3 with beaker plus seed 1 without beaker; (3) runs via run_capped (SIM_MAX_JOBS=2 CAP_GB=4) in tmux, logs in data/logs/; (4) analysis mode of the same script; (5) report docs/reports/<date>_<time>_arm_lag_diagnosis.md; commit script and report.
+CURRENT STEP: 2, writing experiments/arm_lag_diagnosis.py.

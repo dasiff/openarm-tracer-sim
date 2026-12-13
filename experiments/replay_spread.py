@@ -25,7 +25,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT / "experiments"))
 
-ARM_JOINTS = [f"{s}_joint{i}" for s in ("left", "right") for i in range(1, 8)]
+ARM_JOINTS = [f"openarm_{s}_joint{i}" for s in ("left", "right") for i in range(1, 8)]
 
 
 def decode(model, qpos):

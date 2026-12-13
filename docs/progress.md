@@ -1387,3 +1387,9 @@ CORRECTION NEEDED: docs/reports/20261209_1840_nav_stage6_remembered_start.md say
 - Twin validation 5,500 stances: untightened violations body 67, home 28, placed 4; tightened to zero in-sample (M535 PROPOSED). Fresh-set check not run.
 - Missed-stance check on 26 no-stance layouts: exists for layout_012 (score walk); layout_078 passes via the grid calc-pass route only. Compare and warm rerun done (warm median 3.9 s).
 - Open: decision on M535 tightening and body surface points for speed; search misses layout_012.
+
+## 2026-12-13 overnight queue: score-miss-diagnosis (READ-ONLY on src/ and config)
+- Task: why the stance score rejects exact-pass stances (Dec 3: 13 rows, Shabbat: 10 of 11). Per missed stance: which hard rule, by how much, what the exact check measured. Per-rule summary. Sample of never-checked Shabbat candidates (421) if cheap (estimate on 3 first; skip if over ~1 h). Hand-point mismatch flip counts (routine points, script only).
+- Data: branch shabbat-reports, docs/reports/20261211_1815_stance_score_vs_exact.md; ~/runs/stance_score_vs_exact_{dec3,shabbat}/rows.csv; records ~/runs/layouts30, ~/runs/layouts30_shabbat.
+- Plan: 1) experiments/score_miss_diagnosis.py part A (no MuJoCo: margins, exact records, bins, hand-point rescore). 2) part B sample (MuJoCo, run_capped, tmux). 3) report docs/reports/<date>_score_miss_diagnosis.md, commit.
+- Current step: 1, writing the script.

@@ -69,6 +69,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - 13:17 UTC: item 6 seeds 1-5 all exit 0 (12:31-12:59), worker resumed to finalize. Item 14 spread runs all exit 0 (live_B 12:08), worker resumed for steps 2-4. Item 17 drive-in seed 3 admitted 13:02 (running); next item 13 harsh staging (594804), then item 18 full look run (643260).
 
+- 13:47 UTC: item 13 physics runs all exit 0 (staging harsh 13:22; self-orientation study/test 13:42); worker resumed to finish the report. Item 18 full look-coverage run admitted ~13:22 (running). Item 14 tolerance check job (tmux tolcheck) waiting for its slot.
+
 ## Needs a decision
 
 ## Next

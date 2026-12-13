@@ -48,7 +48,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | F6 | arm lag: the cross-arm push during OVER | f6-cross-arm-push (arm-lag-diagnosis da775e9) | ../ot-f6 | RUNNING (Haiku, 23:08) |
 | F7 | perception: ray what-ifs on recorded detections | f7-ray-whatif (perception-bias-diagnosis 8c6ae24) | ../ot-f7 | RUNNING (Haiku, 23:08) |
 | F8 | base clearance: true vs estimated at the stool foot | f8-stool-clearance (base-clearance-diagnosis 92d1814) | ../ot-f8 | RUNNING (Haiku, 23:08) |
-| F9 | exact check: cheapest-first timing what-if | f9-check-order (exact-check-profile e7c61e8) | ../ot-f9 | RUNNING (Haiku, 23:08) |
+| F9 | exact check: cheapest-first timing what-if | f9-check-order (exact-check-profile e7c61e8) | ../ot-f9 | DONE 23:12 (8241c1b; report docs/reports/20261213_2304_check_order_whatif.md; offline). Today (clearance>body>view>occlusion>ik>place): fail 2.27/0.46 s mean/median, pass 40.97 s, weighted 2.99 s. Cheapest-first (view first) = fastest of 360 valid orders: fail 1.97/0.01 s, weighted 2.69 s (saves 0.30 s/candidate, ~4.6 min over 911); today ranks 17th; runners-up within 0.04 s. Caveats: 98 of 894 failures sampled, 29 layouts, place must follow ik, untested in a real run. Decision: move view to the front of GROUPS (M398) |
 | F10 | transit crash: fixes A/B and occlusion counts | f10-segfix-count (transit-crash-fix 109115b) | ../ot-f10 | RUNNING (Haiku, 23:08) |
 
 ## Running now

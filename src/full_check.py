@@ -113,6 +113,25 @@ class PathClearance:
                 self.d.qpos[m.jnt_qposadr[j]] = STAGING_CFG["finger_open"]
         self.home_left = [float(v) for v in TASK_CFG["home_q_left"]]      # body_distance puts the left arm back here (arm_distances leaves it at the last joint vector it was given)
         self.slot_geoms = [g for g in range(m.ngeom) if (m.geom(g).name or "").startswith("fc_slot")]
+        # S4 (no-peeking plan row S4): the qpos addresses of the bodies that are not the robot's (the base's free joint excluded): the world's objects. sync() takes them from the
+        # check's scratch state; the robot's own joints and the base are set by place() and body_distance, as before.
+        self.world_qadr = []
+        for j in range(m.njnt):
+            if under(int(m.jnt_bodyid[j]), root):
+                continue
+            a = int(m.jnt_qposadr[j])
+            n = {int(mujoco.mjtJoint.mjJNT_FREE): 7, int(mujoco.mjtJoint.mjJNT_BALL): 4}.get(int(m.jnt_type[j]), 1)
+            self.world_qadr += list(range(a, a + n))
+        self.world_qadr = np.asarray(self.world_qadr, int)
+
+    def sync(self, q):
+        """Takes the world's objects (the free joints of the non-robot bodies: the beaker, loose furniture, test objects) from the check's scratch state q (the qpos of
+        scratch_state.scratch_state, the same scratch the stance checks use; no simulator read). The robot's joints and the base are not taken.
+
+        Args:
+            q (numpy.ndarray): The scratch state's qpos (one value per model qpos).
+        """
+        self.d.qpos[self.world_qadr] = np.asarray(q, float)[self.world_qadr]
 
     def place(self, stance):
         d = self.d
@@ -359,6 +378,7 @@ class FullCheck:
         if q.shape != self.chk.q_scene.shape:
             raise ValueError("the scratch state has another size than the check's model")
         self.chk.q_scene = q.copy()
+        self.clear.sync(q)                                          # S4: the body check and the IK arm clearance read the same world (their own robot pose is set by them)
 
     def set_objects(self, objects):
         """Puts the unknown objects of the table into the model's slots (the bounding box of each outline, its height range), parks the unused slots.

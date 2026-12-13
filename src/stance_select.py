@@ -455,6 +455,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         from src.scratch_state import robot_joint_addresses
         _addr = list(robot_joint_addresses(fc.model).keys())
         sensed_q = dict(zip(_addr, joint_angles(fc.scene_data, _addr)))             # the full check's scene starts from these joints and the world model (four-doors rule)
+        fc.sync(world, sensed_q)                                                     # S4: the sampler's gate (body check) reads this world too, before any full check
         obstacles = obstacles_from_model(fc.model, fc.scene_data)                      # the scene's static geoms (walls, furniture, legs)
         tops = furniture_tops(obstacles)                                              # M300: floor-standing rectangular tops
         usable = usable_segments(tops, obstacles, base_length(fc.model, fc.scene_data))   # the open parts of their edges (the strip out from each edge, as deep as the base is long)

@@ -20,9 +20,11 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
+sys.path.insert(0, str(PROJECT_ROOT / "experiments"))
 if not os.environ.get("DISPLAY"):
     os.environ.setdefault("MUJOCO_GL", "egl")
 
+import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 
 from src import base_pose_source  # noqa: E402
@@ -77,13 +79,41 @@ def max_diff(a, b):
     return max((float(np.max(np.abs(np.asarray(a[k], float) - np.asarray(b[k], float)))) for k in a), default=0.0)
 
 
+def s4_values(fc, cfg):
+    """The body check (every stance) and the arm clearance (two joint vectors) of the PathClearance scratch, as the full check computes them."""
+    body = [(sname, fc.clear.body_distance(st)) for sname, st in stances(cfg)]
+    Q = np.asarray(fc.clear.home_left, float) + np.array([[0.0] * 7, [0.03] * 7])
+    arms = fc.clear.arm_distances(stances(cfg)[0][1], Q)
+    return body, arms
+
+
+def compare_s4(name, cfg, fc, world, sensed_q):
+    """S4: the body check and the IK arm clearance before FullCheck.sync (the scratch state at the model's start, as before) and after it (the world's objects
+    from the check's scratch state). Exact equality of every number, pair name and the world's qpos addresses."""
+    old_body, old_arms = s4_values(fc, cfg)
+    old_q = fc.clear.d.qpos.copy()
+    fc.sync(world, sensed_q)
+    new_body, new_arms = s4_values(fc, cfg)
+    new_q = fc.clear.d.qpos.copy()
+    wq = fc.clear.world_qadr
+    check(f"{name} S4 body check (all stances)", old_body == new_body, f"{len(old_body)} stances; world joints {len(wq)} qpos values")
+    arms_same = all(np.array_equal(np.asarray(a), np.asarray(b)) for a, b in zip(old_arms, new_arms) if not isinstance(a, list))
+    arms_same = arms_same and all(list(a) == list(b) for a, b in zip(old_arms, new_arms) if isinstance(a, list))
+    check(f"{name} S4 IK arm clearance (hand, arm, pairs)", arms_same, f"min hand {float(np.min(old_arms[0])):.6f} m")
+    check(f"{name} S4 world qpos taken from the scratch equals the start state", np.array_equal(old_q[wq], new_q[wq]),
+          f"max diff {float(np.max(np.abs(old_q[wq] - new_q[wq]))) if len(wq) else 0.0:.3e}")
+    check(f"{name} S4 robot and base qpos untouched by sync", np.array_equal(old_q[np.setdiff1d(np.arange(len(old_q)), wq)], new_q[np.setdiff1d(np.arange(len(old_q)), wq)]),
+          "")
+
+
 def compare_layout(name, cfg, fc):
-    """The step 2 comparisons on one layout: the scene copy and the world model built from it, as apply_stance_selection does."""
+    """The comparisons on one layout: the scene copy and the world model built from it, as apply_stance_selection does."""
     print(f"layout {name}: beaker {cfg['beaker_xy']}, hotplate {cfg['hotplate_xy']}", flush=True)
     world = WorldModel([SimGroundTruthSource(fc.model, fc.scene_data, cfg)])
     world.refresh(fc.scene_data.time)
     addr = list(robot_joint_addresses(fc.model).keys())
     sensed_q = dict(zip(addr, joint_angles(fc.scene_data, addr)))
+    compare_s4(name, cfg, fc, world, sensed_q)                   # before the S5 loop below syncs again (the S4 "old" must be the fresh scratch)
 
     # S6: the carry height (the plate's top surface)
     old = plate_top_z(fc.model, fc.scene_data)
@@ -125,6 +155,13 @@ def main():
     for name, cfg in layouts():
         fc = FullCheck(task_cfg=cfg, maps_dir=None, failure_log_dir=None)
         compare_layout(name, cfg, fc)
+    # M385: a test-added object (a static post, body scene_post) reaches the check's private model through the load_task patch of posts_scene
+    from sampler_scene import posts_scene          # experiments/ helper (the same route the sampler test uses)
+    with posts_scene([{"name": "post", "xy": (1.0, 0.8), "radius": 0.03, "height": 0.2}]):
+        fc = FullCheck(task_cfg=TASK_CFG, maps_dir=None, failure_log_dir=None)
+        has_body = mujoco.mj_name2id(fc.model, mujoco.mjtObj.mjOBJ_BODY, "scene_post") >= 0
+        check("M385 scene_post body is in the check's private model", has_body)
+        compare_layout("with_post", TASK_CFG, fc)
     n_eq = sum(RESULTS)
     print(f"SUMMARY {n_eq} of {len(RESULTS)} comparisons exactly equal", flush=True)
     return 0 if n_eq == len(RESULTS) else 1

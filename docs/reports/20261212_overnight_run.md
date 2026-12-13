@@ -73,6 +73,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - 14:17 UTC: item 13 (ecf8cdf) and item 14 (c85df69) byte checks both identical to main 62698ad. Item 18 full look run at layout 12 of 30 (~80 min left, 4 GB); item 14 tolcheck (6 GB, prio) starts after it.
 
+- 15:47 UTC: item 18 full look run exit 0 (15:40, 8282 s); worker resumed to finish the report. Item 14 tolcheck exit 0 (15:42); worker resumed for the three targeted tests at 6 GB (slot free) and the comment fix. Item 19 waits until 14 and 18 are done.
+
 ## Needs a decision
 
 ## Next

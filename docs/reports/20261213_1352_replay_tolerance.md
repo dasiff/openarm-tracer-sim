@@ -1,7 +1,7 @@
 # Replay tolerance for localizer recordings (NAV-30, PROVISIONAL)
 
 Branch replay-tolerance (from nav-nopeeking), worktree ot-replay-tol. Not pushed.
-Status: step 1 (measurement) DONE; step 2 (tolerance mode, config, records) BUILT but its tests are NOT YET RUN; step 3 tests QUEUED (memory admission). See "Test results" below.
+Status: step 1 (measurement) DONE; step 2 (tolerance mode, config, records) BUILT; step 3: two of three targeted tests PASS, mpvi_pipeline_test (exact) PENDING (memory admission). See "Test results" below.
 
 ## 1. What was asked
 
@@ -56,12 +56,17 @@ Event timing is not checked by replay (the phases come from the recording); the 
 
 ## 5. Test results
 
-Pending. At 13:52 UTC the copy-check (`replay_verify.py` on the measured recording with the key added, log `data/logs/replay_spread_tolcheck.log`) was waiting for a 6 GB slot: two other jobs hold 8 GB. Not yet run:
-- nav_pipeline_follow_localizer_test (replay check through the tolerance mode);
-- nav_pipeline_follow_test (truth; the exact check on a fresh truth recording);
-- mpvi_pipeline_test (truth replay, exact).
+Run through run_capped at CAP_GB=6, one at a time, 150 s apart (driver log `data/logs/replay_tests_20261213_1547.driver.txt`).
 
-Each is a pipeline episode and runs at CAP_GB=6, alone, 150 s apart.
+| Test | Exit | Key line |
+|---|---|---|
+| nav_pipeline_follow_localizer_test | 0 (16:08:58) | 14/14 checks passed (follow on, localizer). Replay check: "the replay is bit-identical  22889 ticks, mismatch None" (it ran in tolerance mode; the label text is now untrue for localizer runs) |
+| nav_pipeline_follow_test (truth) | 0 (16:30:23) | 14/14 checks passed (follow on). Replay check, exact: "the replay is bit-identical  21566 ticks, mismatch None" |
+| mpvi_pipeline_test (truth, exact) | PENDING | Waiting for a 6 GB slot since 16:32 (a 4 GB job holds part of the 8 GB budget; 17:27 still waiting) |
+
+Before the tests: the tolerance copy-check on the measured recording (recording with the source key added) passed: exit 0, 22889 ticks, "every checked state within the localizer replay tolerance (NAV-30)", log `data/logs/replay_spread_tolcheck.log` (admitted 15:41, exit 0 at 15:42).
+
+Byte check (reported by the coordinator): commit c85df69 is byte-identical to main 62698ad on the manual CSV, ssp and edge outputs. The later comment-only commit 30747ee changes no value.
 
 ## 6. Needs David's decision
 
@@ -71,6 +76,7 @@ Each is a pipeline episode and runs at CAP_GB=6, alone, 150 s apart.
 4. Velocities and the rest of the state are not compared in tolerance mode. Add a limit, or leave them out?
 5. The check text "the replay is bit-identical" in mpvi_pipeline_test.py is now not true for localizer runs. The test file is unchanged (rules: do not change what a test checks); the text needs a decision.
 6. The truth recording from 2026-10-20 cannot be replayed (neck camera). Regenerate or retire it.
+7. The check label "the replay is bit-identical" in the pipeline tests now prints for a tolerance-mode replay too. Decide the label text (the test files stay unchanged).
 
 ## 7. Commits
 

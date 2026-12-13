@@ -40,16 +40,16 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 ## Follow-up queue F1-F10 (David, 22:55; starts after 19a; all read-only: experiments/ and one report each; what-ifs only inside scripts)
 | F | Item | Branch (from) | Worktree | Status |
 |---|---|---|---|---|
-| F1 | heading planner: why follow test 14/14 -> 5/14 | f1-heading-follow (nav-heading-planner 8bd3335) | ../ot-f1 | QUEUED |
-| F2 | filter: bias vs noise, Part C a/b/c, realistic + harsh, factor 1 | f2-filter-bias (localizer-calibration 60931fa) | ../ot-f2 | QUEUED |
-| F3 | forward creep: second switch, false-confidence case | f3-creep-false-conf (nav-forward-creep efe7efe) | ../ot-f3 | QUEUED |
-| F4 | N5: why the 7 readers were not switched | f4-n5-readers (stance-nopeeking 49c92ca) | ../ot-f4 | QUEUED |
-| F5 | creep drift: where the DRIVE bias builds up | f5-drive-bias (creep-drift-diagnosis 0ff608a) | ../ot-f5 | QUEUED |
-| F6 | arm lag: the cross-arm push during OVER | f6-cross-arm-push (arm-lag-diagnosis da775e9) | ../ot-f6 | QUEUED |
-| F7 | perception: ray what-ifs on recorded detections | f7-ray-whatif (perception-bias-diagnosis 8c6ae24) | ../ot-f7 | QUEUED |
-| F8 | base clearance: true vs estimated at the stool foot | f8-stool-clearance (base-clearance-diagnosis 92d1814) | ../ot-f8 | QUEUED |
-| F9 | exact check: cheapest-first timing what-if | f9-check-order (exact-check-profile e7c61e8) | ../ot-f9 | QUEUED |
-| F10 | transit crash: fixes A/B and occlusion counts | f10-segfix-count (transit-crash-fix 109115b) | ../ot-f10 | QUEUED |
+| F1 | heading planner: why follow test 14/14 -> 5/14 | f1-heading-follow (nav-heading-planner 8bd3335) | ../ot-f1 | RUNNING (Haiku, 23:08) |
+| F2 | filter: bias vs noise, Part C a/b/c, realistic + harsh, factor 1 | f2-filter-bias (localizer-calibration 60931fa) | ../ot-f2 | RUNNING (Haiku, 23:08) |
+| F3 | forward creep: second switch, false-confidence case | f3-creep-false-conf (nav-forward-creep efe7efe) | ../ot-f3 | RUNNING (Haiku, 23:08) |
+| F4 | N5: why the 7 readers were not switched | f4-n5-readers (stance-nopeeking 49c92ca) | ../ot-f4 | RUNNING (Haiku, 23:08) |
+| F5 | creep drift: where the DRIVE bias builds up | f5-drive-bias (creep-drift-diagnosis 0ff608a) | ../ot-f5 | RUNNING (Haiku, 23:08) |
+| F6 | arm lag: the cross-arm push during OVER | f6-cross-arm-push (arm-lag-diagnosis da775e9) | ../ot-f6 | RUNNING (Haiku, 23:08) |
+| F7 | perception: ray what-ifs on recorded detections | f7-ray-whatif (perception-bias-diagnosis 8c6ae24) | ../ot-f7 | RUNNING (Haiku, 23:08) |
+| F8 | base clearance: true vs estimated at the stool foot | f8-stool-clearance (base-clearance-diagnosis 92d1814) | ../ot-f8 | RUNNING (Haiku, 23:08) |
+| F9 | exact check: cheapest-first timing what-if | f9-check-order (exact-check-profile e7c61e8) | ../ot-f9 | RUNNING (Haiku, 23:08) |
+| F10 | transit crash: fixes A/B and occlusion counts | f10-segfix-count (transit-crash-fix 109115b) | ../ot-f10 | RUNNING (Haiku, 23:08) |
 
 ## Running now
 - Haiku agents: items 2-8 (Phase 1, started 04:35), 9, 10, 11 step 1 (04:40). Sims through run_capped with SIM_MAX_JOBS=2 CAP_GB=4 (at most two at once).

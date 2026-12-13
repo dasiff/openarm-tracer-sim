@@ -52,6 +52,12 @@ def main():
     from src.furniture_map import geom_points_world
     from src.task_config import FURNITURE_CFG
     import src.staging_source as staging_source
+    from src import base_pose_source
+    # NAV-12: the frozen code's default base pose is the localizer, and a run that asks for it without a registered localizer
+    # fails. This replay registers none (the physics is replayed from the recorded commands; the localizer only feeds the world
+    # model's pose, which the clearance measure below does not use). So the stand-in (sim truth) is pinned, and the output says so.
+    base_pose_source.set_setting("sim_truth_stand_in")
+    print(f"base_pose_source pinned to: {base_pose_source.setting()}")
 
     run_dir = Path(args.runs).expanduser() / f"layout_{args.layout:02d}" / "recording"
     summary_path = run_dir.parent / "episode" / "episode_summary.json"
@@ -199,7 +205,7 @@ def main():
                                  "err_yaw_deg": (math.degrees(est[2]) - tr["yaw_deg"] + 180) % 360 - 180})
 
     result = {
-        "layout": args.layout, "code": code, "recording": str(run_dir), "replay_ok": ok_replay.get("ok"),
+        "layout": args.layout, "code": code, "base_pose_source_in_replay": "sim_truth_stand_in (pinned; NAV-12)", "recording": str(run_dir), "replay_ok": ok_replay.get("ok"),
         "replay_mismatch": ok_replay.get("mismatch"), "ticks": len(rows), "last_tick": last_tick,
         "drive_start_tick": drive0, "drive_ticks": len(dr),
         "run_outcome": summ.get("outcome"), "run_staging_error": nav.get("staging_error"),

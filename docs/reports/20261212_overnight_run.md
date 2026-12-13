@@ -37,6 +37,20 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | 18 | look coverage | look-coverage, ../ot-look-coverage | DONE 22:25 (bd9ed1c..b6e4d56; only docs/experiments). Valid run look_coverage_20261213_1550 (18,487 s); 12:04 run invalid (camera pose not refreshed, fixed b346083) | docs/reports/20261213_1205_look_coverage.md | Spawn: bench coverage 3.05 %, neither object visible in any layout (bench outside pan limit in 672/704 coarse cells). Approach: mean per candidate 85.9 % (brief tilt) / 85.1 % (config tilt); union per layout 95.1-99.1 %. Both visible at first look 4,335/5,111 (84.8 %), at some brief-range pose 98.7 %; 12/30 layouts all candidates; worst layout 26 (29 %). Never seen: 3.1 % of approach cells (599 other furniture in front of bench, 44 left arm, 8 torso, 3 right arm; none from pan/tilt limits). Brief range covers slightly more; 82 deg end adds nothing. Decisions: tilt range; single spawn pose; approach set; tally the furniture blockers (needs a run) |
 | 19 | (a) hang reproduction; (b) transit_clearance crash | (a) hang-repro from runner-time-limits 6bada83, ../ot-hang-repro; (b) transit-crash-fix from main 81a5577, ../ot-transit-crash | (a) RUNNING (22:30). (b) DONE 22:45, NOT a plain bug, no code change (4a93340, 109115b) | (b) docs/reports/20261213_2236_transit_crash.md | (b) Crash is inside MuJoCo classic Renderer (renderer.py:241 segid2output[segimage]): table sized scene.ngeom+1 = 258 (257 geoms in the scene list); the occlusion meter model has 295 geoms (289 episode scene + 6 fc_slot spares); 38 left out (alpha 0 or group >= 3); pixel id 282 = geom 281 task_beaker_wall_37, not in the scene list. Test before: exit 1, 14/15 checks (full run with post fails). Fix options (all change occlusion counts, need David + baseline): A decode raw segmentation ourselves; B keep unused slots/hidden geoms out of the occluder model; (C patch MuJoCo, D skip frames: rejected) |
 
+## Follow-up queue F1-F10 (David, 22:55; starts after 19a; all read-only: experiments/ and one report each; what-ifs only inside scripts)
+| F | Item | Branch (from) | Worktree | Status |
+|---|---|---|---|---|
+| F1 | heading planner: why follow test 14/14 -> 5/14 | f1-heading-follow (nav-heading-planner 8bd3335) | ../ot-f1 | QUEUED |
+| F2 | filter: bias vs noise, Part C a/b/c, realistic + harsh, factor 1 | f2-filter-bias (localizer-calibration 60931fa) | ../ot-f2 | QUEUED |
+| F3 | forward creep: second switch, false-confidence case | f3-creep-false-conf (nav-forward-creep efe7efe) | ../ot-f3 | QUEUED |
+| F4 | N5: why the 7 readers were not switched | f4-n5-readers (stance-nopeeking 49c92ca) | ../ot-f4 | QUEUED |
+| F5 | creep drift: where the DRIVE bias builds up | f5-drive-bias (creep-drift-diagnosis 0ff608a) | ../ot-f5 | QUEUED |
+| F6 | arm lag: the cross-arm push during OVER | f6-cross-arm-push (arm-lag-diagnosis da775e9) | ../ot-f6 | QUEUED |
+| F7 | perception: ray what-ifs on recorded detections | f7-ray-whatif (perception-bias-diagnosis 8c6ae24) | ../ot-f7 | QUEUED |
+| F8 | base clearance: true vs estimated at the stool foot | f8-stool-clearance (base-clearance-diagnosis 92d1814) | ../ot-f8 | QUEUED |
+| F9 | exact check: cheapest-first timing what-if | f9-check-order (exact-check-profile e7c61e8) | ../ot-f9 | QUEUED |
+| F10 | transit crash: fixes A/B and occlusion counts | f10-segfix-count (transit-crash-fix 109115b) | ../ot-f10 | QUEUED |
+
 ## Running now
 - Haiku agents: items 2-8 (Phase 1, started 04:35), 9, 10, 11 step 1 (04:40). Sims through run_capped with SIM_MAX_JOBS=2 CAP_GB=4 (at most two at once).
 - Queue lane A: 010_byteref_main (byte reference on main 62698ad: manual bench CSV + stance_select_pipeline_test + edge_sampling_test stdout) -> ~/runs/dec12_queue/byte/main_62698ad.

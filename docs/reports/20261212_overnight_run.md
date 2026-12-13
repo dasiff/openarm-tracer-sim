@@ -77,6 +77,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - 17:17 UTC: item 18 rerun (camera fix) ~2.5x slower per layout than the invalid run (layout 2: 2147 s vs 868 s; the sweep now really moves the camera); 3 of 30 layouts after 1 h, ETA ~23:00. Item 14 tests: localizer test exit 0 (16:09), truth test exit 0 (16:30), exact test running. Item 19 waits for 1-18 per the brief.
 
+- 17:35 UTC: correction: item 14 mpvi_pipeline_test (exact) is WAITING since 16:32, not running (needs 6 GB; the item 18 rerun holds 4 GB). It runs after item 18 (~23:00). Item 14 commits so far c85df69, 30747ee (comment fix), b454693 (results); tolcheck, localizer test 14/14, truth test 14/14 (bit-identical) all pass.
+
 ## Needs a decision
 
 ## Next

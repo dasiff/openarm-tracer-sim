@@ -637,7 +637,7 @@ REPLAY_TOL = {
     "base_pos_m": 1.0e-3,          # m: largest difference of the base position (x or y) allowed between a localizer replay and the live run; measured 1.28e-7 m, so the floor applies [row NAV-30 PROVISIONAL]
     "heading_rad": 1.0e-3,         # rad: largest difference of the base heading (yaw) allowed; measured 6.24e-7 rad, so the floor applies (0.06 deg) [row NAV-30 PROVISIONAL]
     "arm_joints_rad": 2.32e-2,     # rad: largest difference of any of the 14 arm joints allowed; measured 2.32e-3 rad, x 10 = 0.0232 rad (1.3 deg) [row NAV-30 PROVISIONAL]
-    "objects_m": 1.14e-2,          # m: largest difference of any object's position (x, y or z) allowed; measured 1.14e-3 m, x 10 = 0.0114 m (11 mm; the 6 mm placing check is looser than this) [row NAV-30 PROVISIONAL]
+    "objects_m": 1.14e-2,          # m: largest difference of any object's position (x, y or z) allowed; measured 1.14e-3 m, x 10 = 0.0114 m (11 mm; the 6 mm placing check is tighter than this) [row NAV-30 PROVISIONAL]
     "event_ticks": 1,              # control ticks: largest shift allowed of an event (phase label) against the recording; measured 0 ticks, so the floor of 1 tick applies (6.7 ms at 150 Hz). Events are not checked by replay itself (the phases come from the recording) [row NAV-30 PROVISIONAL]
 }
 

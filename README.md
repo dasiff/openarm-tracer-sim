@@ -91,6 +91,8 @@ more inset updates cost real time. All the switches (`CC_*` environment variable
 
 `bash experiments/run_tests_lanes.sh <reference_tag> <new_tag> [<extra_reference_tag> ...]` runs the full suite in two lanes (start it in a detached tmux session; the results go to `data/logs/suite_<new_tag>_summary.txt`). The reference is a finished serial run whose durations and peak memory plan the lanes. Extra tags (e.g. a 6 GB rerun) replace its peaks for the tests they cover; `<new_tag>` is required when extra tags are given. The serial runner is `bash experiments/run_tests.sh [TAG]`; known failures are listed in `experiments/known_failing.txt`.
 
+**Time limits (M630, PROVISIONAL values).** Each test runs through `experiments/run_timed.py` under a limit of max(3 x its median, 600 s); the medians are in `experiments/test_medians.csv` (rebuild with `python experiments/test_medians.py`), and a test with no record gets 600 s. Only guest time counts: a VM stop (a clock gap over 30 s) is logged to `data/logs/suite_<TAG>_runner.log` and not counted. On a timeout the runner captures the evidence to `data/logs/suite_<TAG>/hang_<test>_<HHMMSS>/`, stops the test (TERM, then KILL) and marks it TIMEOUT. At the end of the run each timed-out test is rerun once alone (`experiments/run_timeout_reruns.sh`); both results stay in the summary. A process that survives KILL is marked HUNG (reboot needed) and the run carries on. The self-test is `experiments/runner_limits_selftest.py` (in the list).
+
 ## Project Structure
 
 ```

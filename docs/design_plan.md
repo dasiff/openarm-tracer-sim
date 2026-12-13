@@ -1158,3 +1158,8 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - X study: no value in {85, 90, 95} % leaves no grid scene without a stance under the decided voxel rule. Cause: the place targets at 'above', 'set_down', 'release_retreat' have no reachable voxel in the level-grasp maps (M516 finding). Open for David.
 - D rerun on set C (pick targets, X = 95 % provisional): the over-extension ratio does not separate good from bad (AUC 0.21 on new stances); camera 0.91; voxel 0.84. Start condition (hard rules reject < 25 % of good): 23.0 % at X = 95 %, 41.5 % at 90 %.
 - Optimizer: NOT started. Spec not found in the workspace; needs David's definition and the decisions above.
+
+## 20. Test runner time limits [BUILT 2026-12-13, M630; all numbers PROVISIONAL, not yet David's]
+- Per-test limit max(3 x recorded median, 600 s floor); no record gets the floor. VM stop: a clock gap over 30 s is not counted.
+- On timeout: capture, TERM then KILL, TIMEOUT; one rerun alone at the end. Survivor of KILL: HUNG, reboot needed, run carries on.
+- Built and self-tested (`experiments/runner_limits_selftest.py`, 29 checks). Not yet run on a real suite. Open: the values (floor, VM-stop gap) and whether the HUNG path should also stop the run; see the report.

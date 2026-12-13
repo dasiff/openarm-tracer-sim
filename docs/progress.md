@@ -1397,3 +1397,5 @@ CORRECTION NEEDED: docs/reports/20261209_1840_nav_stage6_remembered_start.md say
 - 04:45 UTC step 2 DONE: commit 34f17fd (S6 switched, exact; S5 compared, NOT switched: hotplate box 8 mm off, view margin moves on moved layout). Records M580-M585 in docs/mpvi_decisions.md; status block in docs/design_plan.md section 18.8.
 - 05:32 UTC step 3 (S4) code in f17aef5 (WIP). RUNNING: tmux nopeek_cmp3, log data/logs/stance_nopeeking_compare_s4_20261213_053227.log (compare script, S4 + S5 + S6 + M385 post layout; queued behind other sims, may wait long).
 - Next after the run: step 3 commit, step 4 (N2/N3) and its compare run, report docs/reports/<date>_stance_nopeeking_steps2_4.md.
+- 05:45 UTC step 3 run 1 (log data/logs/stance_nopeeking_compare_s4_20261213_053227.log, code f17aef5): S4 body check and IK clearance EQUAL in all 4 layouts; the beaker's joint differs (excluded geoms); M385 post in private model: yes (posts_scene patches src.full_check.load_task).
+- 05:50 UTC step 4 code WIP committed; RUNNING tmux nopeek_cmp4, log data/logs/stance_nopeeking_compare_s4b_20261213_053846.log (waits for budget).

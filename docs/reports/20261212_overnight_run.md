@@ -97,6 +97,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - 22:45 UTC: David: the optional item 5 sample of the 421 never-checked candidates is not needed; the diagnosis of the 10 discarded stances is enough to move forward. Not run.
 
+- ~23:10 UTC: API connection error (self-signed certificate) ended the F1, F3, F6 and F10 workers mid-task; their queued jobs (f3_trace, f6_analysis, f10_probe) kept running. All four resumed 23:15 with instructions not to restart their jobs. Memory queue now holds 4 GB jobs from F2, F3, F6, F8, F10 and the 6 GB F5 seeds; F1 adds 6 GB runs: watch for 6 GB starvation (prio.sh if needed).
+
 ## Needs a decision
 
 ## Next

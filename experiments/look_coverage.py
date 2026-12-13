@@ -223,6 +223,7 @@ class Scene:
         d.qpos[self.adr_pan] = math.radians(pan_deg)
         d.qpos[self.adr_tilt] = math.radians(head.tilt_joint_from_below_level(tilt_below_deg))
         mujoco.mj_kinematics(self.model, d)
+        mujoco.mj_camlight(self.model, d)          # camera poses are NOT updated by mj_kinematics (fix 2026-12-13: the sweep used the first-look camera)
         C = np.array(d.cam_xpos[self.cam_id], float)
         R = np.array(d.cam_xmat[self.cam_id], float).reshape(3, 3)
         return C, R

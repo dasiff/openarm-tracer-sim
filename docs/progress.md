@@ -1,3 +1,7 @@
+TASK F8 (2026-12-13, queue dec12; worktree /home/vboxuser/projects/ot-f8, branch f8-stool-clearance from base-clearance-diagnosis; read-only). Stool-foot clearance at the closest moment (layouts 1, 3, 4, 5, 7, 11, 19; foot stool_base_3): true vs localizer estimate, base speed, planner map and route clearance.
+PLAN: 1 read base clearance report and records (data in ~/projects/ot-base-clearance/data/base_clearance, git-ignored). 2 experiments/stool_clearance_check.py: true pose recomputed on the run's scene, estimate from episode_log.csv, planner map and footprint along the drive route (no replay of the full episode). 3 run it once through run_capped (CAP_GB=4). 4 report docs/reports/<date>_stool_clearance.md, commit.
+CURRENT: step 2 done (script written, compiles); step 3 next.
+
 DONE 2026-12-13 07:50 UTC (base clearance diagnosis, branch base-clearance-diagnosis): all nine replays exit 0; report docs/reports/20261213_0612_base_clearance_diagnosis.md; commit "Report: base clearance diagnosis complete". Not pushed (read-only item).
 
 TASK 2026-12-11 (David's answers A-D, pasted after Step 0, before Job 1; on main). A: re-freeze sequential_push hand_vs_box_link7 / hand_link7_vs_box_converges only if every behavior check passes. B: sampler clock fallbacks -> constant 20261211 fresh generator (edge_sampling x2, stance_sampling x1). C: delete stray "3.3". D: JOB 2d on nav-nopeeking after 2b (follower vs -45 deg route) -- QUEUED, not started: the Job 1/2b brief and the nav-nopeeking branch are not in this session/repo.

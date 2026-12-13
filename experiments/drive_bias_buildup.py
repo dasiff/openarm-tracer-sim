@@ -142,16 +142,18 @@ def make_extra(model, data):
     return {"drive log": {"name": "drive log", "step": step}}
 
 
-def motion_at(T, F, W, t):
-    """Speed (m/s) and yaw rate (rad/s) at time t, averaged over the +-MOTION_HALF_S window of the runtime rows (T sorted, F and W per tick)."""
+def motion_at(T, TX, TY, TH, t):
+    """Speed (m/s) and yaw rate (rad/s) at time t, from the TRUE pose (oracle) over the +-MOTION_HALF_S window: the displacement and the heading
+    change between the window's ends over its length. (The odometry was not used: its forward reading has spikes inside turns.)"""
     lo = int(np.searchsorted(T, t - MOTION_HALF_S, side="left"))
-    hi = int(np.searchsorted(T, t + MOTION_HALF_S, side="right"))
+    hi = int(np.searchsorted(T, t + MOTION_HALF_S, side="right")) - 1
     if hi - lo < 2:
         return 0.0, 0.0
-    dur = float(T[hi - 1] - T[lo])
+    dur = float(T[hi] - T[lo])
     if dur <= 0:
         return 0.0, 0.0
-    return float(F[lo:hi].sum() / dur), float(W[lo:hi].sum() / dur)
+    speed = math.hypot(TX[hi] - TX[lo], TY[hi] - TY[lo]) / dur
+    return float(speed), float(wrap_angle(TH[hi] - TH[lo]) / dur)
 
 
 def label_of(speed, w):
@@ -210,17 +212,18 @@ def analyse(runtime, goal, out_stem_dir, stem):
     gx, gy = goal
     rows = list(runtime.rows)
     T = np.array([r["t"] for r in rows], float)
-    F = np.array([r["odo_forward_m"] for r in rows], float)
-    W = np.array([r["odo_turn_rad"] for r in rows], float)
+    TX = np.array([r["tx"] for r in rows], float)
+    TY = np.array([r["ty"] for r in rows], float)
+    TH = np.array([r["th"] for r in rows], float)
     win = [r for r in rows if CTX2["t0"] - 1e-9 <= r["t"] <= CTX2["t_last"] + 1e-9]
     ticks = []
     for r in win:
         tx, ty, th = r["tx"], r["ty"], r["th"]
         ex, ey = r["x"] - tx, r["y"] - ty
-        e_lat, e_along = cdd.creep_frame(ex, ey)
-        e_tow, e_alo = cdd.frame(ex, ey)
-        spd, w = motion_at(T, F, W, r["t"])
-        g_lat, g_along = cdd.creep_frame(tx - gx, ty - gy)
+        e_along, e_lat = cdd.creep_frame(ex, ey)     # creep_frame returns (along the heading, lateral to it)
+        e_tow, e_alo = cdd.frame(ex, ey)             # frame returns (toward the bench, along the bench)
+        spd, w = motion_at(T, TX, TY, TH, r["t"])
+        g_along, g_lat = cdd.creep_frame(tx - gx, ty - gy)
         ticks.append({"t": r["t"], "phase": r["phase"], "label": label_of(spd, w), "speed_m_s": spd, "turn_rate_deg_s": math.degrees(w),
                       "true_x": tx, "true_y": ty, "true_h_deg": math.degrees(th), "est_x": r["x"], "est_y": r["y"],
                       "est_h_deg": math.degrees(r["h"]), "sd_xy_mm": 1000 * r["sd_xy_m"],
@@ -239,7 +242,7 @@ def analyse(runtime, goal, out_stem_dir, stem):
     # updates: motion at the update, segment, features
     ups = cdd.CTX["updates"]
     for u in ups:
-        spd, w = motion_at(T, F, W, u["t"])
+        spd, w = motion_at(T, TX, TY, TH, u["t"])
         u["speed_m_s"] = spd
         u["turn_rate_deg_s"] = math.degrees(w)
         u["label"] = label_of(spd, w)

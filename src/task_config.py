@@ -625,6 +625,22 @@ NAV_CFG = {
                                            # (the arc's sagitta, the chord's gap, is 1.9 % of the radius: the same size). 16 keeps the excess under 6 mm at a 0.3 m radius. Not a robot value. PROVISIONAL [row NAV-14]
 }
 
+# Replay tolerance for localizer recordings (NAV-30, PROVISIONAL). A recording made with the robot's own localizer as the base pose source
+# (meta "base_pose_source": "localizer") is replayed with a localizer rebuilt from its seed, and its states are compared within these limits instead of
+# bit for bit. Truth-pose recordings and recordings with no source key keep the exact check. Measured 2026-12-13 (experiments/replay_spread.py,
+# data/replay_spread/20261213_0656/compare.json, one 152.6 s pipeline run): two live runs with the same seed were identical; three replays were identical
+# to each other and differed from the live run by these largest values over the whole run: base position 1.28e-7 m, heading 6.24e-7 rad, arm joints
+# 2.32e-3 rad, objects 1.14e-3 m. Each limit is max(floor, safety_factor x measured value). The floors are plain resolutions: 1 mm for a position, 0.001 rad
+# (0.06 deg) for a heading or a joint, 1 control tick for an event. The measured gap is from one recording, so these limits are provisional.
+REPLAY_TOL = {
+    "safety_factor": 10.0,         # count: the factor on the measured difference (a 10x margin for recordings not yet measured) [row NAV-30 PROVISIONAL]
+    "base_pos_m": 1.0e-3,          # m: largest difference of the base position (x or y) allowed between a localizer replay and the live run; measured 1.28e-7 m, so the floor applies [row NAV-30 PROVISIONAL]
+    "heading_rad": 1.0e-3,         # rad: largest difference of the base heading (yaw) allowed; measured 6.24e-7 rad, so the floor applies (0.06 deg) [row NAV-30 PROVISIONAL]
+    "arm_joints_rad": 2.32e-2,     # rad: largest difference of any of the 14 arm joints allowed; measured 2.32e-3 rad, x 10 = 0.0232 rad (1.3 deg) [row NAV-30 PROVISIONAL]
+    "objects_m": 1.14e-2,          # m: largest difference of any object's position (x, y or z) allowed; measured 1.14e-3 m, x 10 = 0.0114 m (11 mm; the 6 mm placing check is looser than this) [row NAV-30 PROVISIONAL]
+    "event_ticks": 1,              # control ticks: largest shift allowed of an event (phase label) against the recording; measured 0 ticks, so the floor of 1 tick applies (6.7 ms at 150 Hz). Events are not checked by replay itself (the phases come from the recording) [row NAV-30 PROVISIONAL]
+}
+
 
 # ----------------------------------------------------------------------------------------------------------
 # The VLA's instruction (src/vla_instruction.py; David 2026-10-23, row M169)

@@ -31,7 +31,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | 12 | heading planner | nav-heading-planner, ../ot-heading-planner | RUNNING (Haiku build, 04:50; NAV-20s) | | |
 | 13 | filter calibration | localizer-calibration, ../ot-loc-calib | RUNNING (Haiku, 04:50; NAV-50s) | | |
 | 14 | replay tolerance | replay-tolerance | not started | | |
-| 15 | test runner | runner-time-limits, ../ot-runner | RUNNING (Haiku, 05:05; M630s). Manager choice: limit counts only guest run time (VM stops detected and logged), PROVISIONAL | | |
+| 15 | test runner | runner-time-limits, ../ot-runner | DONE 05:25: limit max(3x median, 600 s floor PROVISIONAL), guest run time only (VM gaps > 30 s PROVISIONAL not counted), capture + TERM/KILL, TIMEOUT rerun alone, HUNG carry-on; selftest 29/29; full suite not run | b874081, 6bada83 | docs/reports/20261213_0440_runner_time_limits.md |
 | 16 | forward creep (build) | nav-forward-creep, ../ot-forward-creep | RUNNING (Haiku, 04:58; NAV-40s). Manager choice: new switch allow_creep_while_lost=True (lidar-checked creep only); retry drive stays under N7; 3 variants measured |  | |
 | 17 | certainty drive-in | perception-certainty-drivein | not started | | |
 | 18 | look coverage | look-coverage | not started | | |

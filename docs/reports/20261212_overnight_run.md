@@ -64,6 +64,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 ## Needs a decision
 
 ## Next
+- Item 13: when tmux calib_phys2 ends, resume its worker (stopped polling to save tokens) to finish staging + self-orientation and the report.
 - Item 6: when tmux creep_drift ends, resume its worker to add seeds and finalize.
 - Item 14: when tmux replayspread ends, resume its worker to finish steps 2-4.
 - Optional at the end (if time): item 5 sample of the 421 never-checked candidates (command in the item 5 report).

@@ -19,7 +19,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 |---|---|---|---|---|---|
 | 1 | perception bias | perception-bias-diagnosis (main checkout) | DONE (earlier session) | 2119fa7..8c6ae24 | docs/reports/20261213_0326_perception_bias_diagnosis.md |
 | 2 | base clearance | base-clearance-diagnosis, ../ot-base-clearance | RUNNING (Haiku, 04:35) | | |
-| 3 | exact-check profile | exact-check-profile, ../ot-exact-check | RUNNING (Haiku, 04:35) | | |
+| 3 | exact-check profile | exact-check-profile, ../ot-exact-check | PARTIAL ~06:00: '6/29' = navigation planner routes found spawn->approach (23 fail 'can't line up', nav_smooth.py:270), not the exact check. Part table pending: seeded sample of 100 (+15 passers) queued in tmux ecp_run (~85 s each); FINISH: `python experiments/exact_check_profile.py --summary data/exact_check/sample100.jsonl` then complete report | 35a9e4c, 62f2aef, 504e263, 2ed3b08, a4ec64d | docs/reports/20261213_0540_exact_check_profile.md (partial) |
 | 4 | N7 relaxed (read) | nav-forward-creep, ../ot-forward-creep | DONE ~04:31 | ce12514 | docs/reports/20261213_0427_n7_forward_read.md |
 | 5 | score misses | score-miss-diagnosis, ../ot-score-miss | DONE ~05:25: misses come from the voxel reach rule testing only the base-to-beaker bin (11/13 Dec 3, 7/10 Shabbat); corridor 2/1; hand-point mismatch causes false passes (routine points reject 17/27, 6/10 exact fails) but rescues no misses. Sample of 421 never-checked NOT run (memory queue): optional at end | 211ff6f, 80e24d1, 6b7c329, dc1ecc6 | docs/reports/20261213_0453_score_miss_diagnosis.md |
 | 6 | creep drift | creep-drift-diagnosis, ../ot-creep-drift | RUNNING (Haiku, 04:35) | | |
@@ -52,5 +52,6 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 ## Needs a decision
 
 ## Next
+- Item 3: when tmux ecp_run ends, a worker runs the summary and completes the report (same branch).
 - Optional at the end (if time): item 5 sample of the 421 never-checked candidates (command in the item 5 report).
 Phase 1 items 2-8 (read-only), dispatched to Haiku subagents.

@@ -216,15 +216,33 @@ def main():
         n_stray = int((stray & (seg_ids >= 0)).sum())
         return seg_ids, n_stray
 
-    def first_hit(cam_t, d):
-        """The first geom the ray from the true camera meets, and the point (metres)."""
-        geomid = np.zeros(1, dtype=np.int32)
-        dist = mujoco.mj_ray(model, data, np.asarray(cam_t, float), np.asarray(d, float), None, 1, -1, geomid)
-        g = int(geomid[0])
-        if g < 0 or dist < 0:
-            return None, None
-        name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g) or ""
-        return name, np.asarray(cam_t, float) + dist * np.asarray(d, float)
+    beaker_geom_set = set(beaker_geoms)
+
+    def first_beaker_hit(cam_t, d):
+        """Where the ray from the true camera first meets the BEAKER (its front surface): the ray steps past every other geom it meets
+        (the camera's own housing, the neck, the arms). Returns (geom name, point) or (None, None) if it never meets the beaker."""
+        pnt = np.asarray(cam_t, float).copy()
+        dd = np.asarray(d, float)
+        for _ in range(16):
+            geomid = np.zeros(1, dtype=np.int32)
+            dist = mujoco.mj_ray(model, data, pnt, dd, None, 1, -1, geomid)
+            if dist < 0:
+                return None, None
+            g = int(geomid[0])
+            hit = pnt + dist * dd
+            if g in beaker_geom_set:
+                return mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g), hit
+            pnt = hit + 1e-4 * dd
+        return None, None
+
+    def project(p, cam_p, cam_R):
+        """Pixel (u, v) of a world point with the same pinhole convention as the locator (the model's vertical fovy, 640 x 360)."""
+        f = 0.5 * H / math.tan(math.radians(FOVY) / 2.0)
+        q = np.asarray(cam_R, float).T @ (np.asarray(p, float) - np.asarray(cam_p, float))
+        return W / 2.0 + f * q[0] / (-q[2]), H / 2.0 - f * q[1] / (-q[2])
+
+    BEAKER_H = float(BEAKER_CFG["height"])
+    BEAKER_R = float(BEAKER_CFG["outer_diameter"]) / 2.0
 
     def sighting_xy(world, det, fr):
         s = psrc._sighting(world, det, fr)
@@ -285,17 +303,27 @@ def main():
         geo_bel = hit_bench((cu, cv), fr.cam_pos, fr.cam_R, BENCH_TOP, FOVY, W, H)
         d_ctr = ray_dir(R_t, (cu, cv), FOVY, W, H)
         alpha_deg = math.degrees(math.asin(min(1.0, -d_ctr[2])))
-        hit_name, P = first_hit(cam_t, d_ctr)
+        hit_name, P = first_beaker_hit(cam_t, d_ctr)
         z_hit = float(P[2] - truth[2]) if P is not None else float("nan")
         u_h = (truth[:2] - cam_t[:2]) / np.linalg.norm(truth[:2] - cam_t[:2])
         drop_h = z_hit / math.tan(math.radians(alpha_deg)) if P is not None else float("nan")
         front_along = float((P[:2] - truth[:2]) @ u_h) if P is not None else float("nan")
+        # the axis height whose projection is the box centre's row (the centre pixel's height on the beaker's axis, 0 = base)
+        zs_axis = np.linspace(0.0, BEAKER_H + 0.03, 601)
+        v_axis = np.array([project(truth + np.array([0.0, 0.0, z]), cam_t, R_t)[1] for z in zs_axis])
+        z_eq = float(zs_axis[int(np.argmin(np.abs(v_axis - cv)))])
+        # the base centre's own pixel, and the ray through it (zero by construction: the check that the locator's plane is right)
+        ub_px, vb_px = project(truth, cam_t, R_t)
 
         def ea(p):
             e = p[:2] - truth[:2]
             return along_side(e, cam_t, truth)
 
         E = {k: ea(p) for k, p in geo.items()}
+        E_basepix = ea(hit_bench((ub_px, vb_px), cam_t, R_t, BENCH_TOP, FOVY, W, H))           # zero by construction (the plane and the camera are right)
+        # candidate (b): the box centre, with the ray moved back toward the camera by half the catalog height along the ray (horizontal shift)
+        E_mid_corr_along = E["centre"][0] - (BEAKER_H / 2.0) / math.tan(math.radians(alpha_deg))
+        resid = E["centre"][0] - (front_along + drop_h) if P is not None else float("nan")   # check: front offset + height drop = centre error
         E_pipe = ea(est_pipe)
         E_bel_geom = ea(geo_bel)
         cam_err = np.asarray(fr.cam_pos, float) - cam_t
@@ -343,6 +371,11 @@ def main():
             dist_h_m=round(cam_dist_h, 4), dist_3d_m=round(float(np.linalg.norm(truth - cam_t)), 4), alpha_deg=round(alpha_deg, 2),
             px=int(px), px_full=int(px_full), visible_frac=round(px / px_full, 4), edge_truncated=trunc, detect_prob=round(1.0 - miss_chance(px, PERCEPTION_CFG), 3),
             hit_geom=hit_name or "", z_hit_mm=round(1000 * z_hit, 2), front_along_cm=round(100 * front_along, 3), drop_pred_cm=round(100 * drop_h, 3),
+            resid_cm=round(100 * resid, 4), z_eq_axis_mm=round(1000 * z_eq, 2), box_centre_px=f"{cu:.1f} {cv:.1f}", box_bottom_px=f"{cu:.1f} {v1:.1f}",
+            base_centre_px=f"{ub_px:.1f} {vb_px:.1f}", E_basepix_along_cm=round(100 * E_basepix[0], 4), E_basepix_side_cm=round(100 * E_basepix[1], 4),
+            E_mid_corr_along_cm=round(100 * E_mid_corr_along, 3), E_mid_corr_side_cm=round(100 * E["centre"][1], 3),
+            pred_axis_along_cm=round(100 * z_eq / math.tan(math.radians(alpha_deg)), 3),          # the bias if the ray passed the beaker's axis at the box centre's height
+            pred_mid_along_cm=round(100 * (BEAKER_H / 2.0) / math.tan(math.radians(alpha_deg)), 3),   # the same with the height exactly mid-height (h/2)
             cam_pos_err_mm=round(1000 * float(np.linalg.norm(cam_err)), 3), cam_err_xyz_mm=" ".join(f"{1000 * c:+.3f}" for c in cam_err_cam),
             cam_ang_err_deg=round(ang_err, 4),
             E_pipe_off_norm_cm=round(100 * float(np.linalg.norm(est_pipe[:2] - truth[:2])), 3), E_pipe_off_along_cm=round(100 * E_pipe[0], 3), E_pipe_off_side_cm=round(100 * E_pipe[1], 3),

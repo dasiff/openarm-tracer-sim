@@ -67,6 +67,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - 12:25-12:32 UTC: prio.sh marked item 13, 17 and 14 targets "admitted" when short side jobs of the same worktrees started; their long waiters stayed queued. prio.sh now follows the exact waiting pid (optional 2nd arg); chain restarted 12:47 with pids: replay-tol 642318, certainty 599757, loc-calib 594804, look-coverage 643260, then creep-drift.
 
+- 13:17 UTC: item 6 seeds 1-5 all exit 0 (12:31-12:59), worker resumed to finalize. Item 14 spread runs all exit 0 (live_B 12:08), worker resumed for steps 2-4. Item 17 drive-in seed 3 admitted 13:02 (running); next item 13 harsh staging (594804), then item 18 full look run (643260).
+
 ## Needs a decision
 
 ## Next

@@ -1402,3 +1402,4 @@ CORRECTION NEEDED: docs/reports/20261209_1840_nav_stage6_remembered_start.md say
 - 06:41 UTC steps 3 and 4 DONE (code in f17aef5 and 95d892a, both WIP-labelled; final commit below carries guard labels, design plan status and the report docs/reports/20261213_0641_stance_nopeeking_steps2_4.md). Compare log data/logs/stance_nopeeking_compare_s4b_20261213_053846.log: 57 of 57 required EQUAL. S5 NOT switched (8 mm hotplate box). M385: post reaches the private model.
 - Not run: manager's byte check (manual bench CSV, stance_select_pipeline_test, edge_sampling_test). Step 5 not done.
 - Next (manager): byte check per commit; decisions in the report's "Needs a decision".
+- Commit ids: step 2 34f17fd; step 3 code f17aef5 (WIP), step 4 code 95d892a (WIP), steps 3 and 4 final 8fcdaa9 (guard, status, report). Not pushed.

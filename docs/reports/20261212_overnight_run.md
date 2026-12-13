@@ -59,6 +59,8 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 
 - Workers for items 2, 3 and 6 each disclosed one or two `pkill -f` uses on their own script names before the no-pattern-kill rule (04:37, 04:44, 05:29, 05:37); the 143 kills that day match kernel OOM entries, so no cross-kill is shown, but it cannot be excluded.
 
+- 09:17-09:28 UTC: starvation in the single 6 GB slot (back-to-back queues kept winning; item 7 waiting since 06:56). Fair-sharing rule (150 s between a worker's runs) and tools/prio.sh: SIGSTOPs the other WAITING run_capped wrappers (polling only) until the target is admitted, then SIGCONTs them. Used for item 7 at 09:28 (log ~/runs/dec12_queue/logs/prio_ot-arm-lag.log).
+
 ## Needs a decision
 
 ## Next

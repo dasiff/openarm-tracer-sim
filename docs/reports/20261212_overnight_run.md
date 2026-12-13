@@ -27,7 +27,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | 8 | test hang (read) | runner-time-limits, ../ot-runner | DONE 04:41: most likely a ~73 min whole-VM stop (16:26-17:39 UTC), not a test deadlock (~85 %) | a4785c4 | docs/reports/20261213_0431_shabbat_hang_read.md |
 | 9 | docs + rows | neck-docs-rows, ../ot-neck-docs | code DONE; byte check queued (020_byte_item9) | 25880d4, 17a5c8a, 4e24268, c2a9c47, f550582 (manager: design plan/README no-neck marked superseded) | docs/reports/20261213_0430_neck_docs_rows.md |
 | 10 | place records | place-records, ../ot-place-records | code DONE; byte check queued (020_byte_item10) | b438a67 (DEBUG logger line), 733473a | docs/reports/20261213_0430_place_records.md |
-| 11 | stance no-peeking | stance-nopeeking, ../ot-stance-nopeeking | step 1 RUNNING (Haiku, 04:42; rows M580-599) | | |
+| 11 | stance no-peeking | stance-nopeeking, ../ot-stance-nopeeking | step 1 DONE 00a829d (byte check queued 030); steps 2-4 + rows M580-585 + shape question RUNNING (Haiku, 05:20); step 5 not started | 00a829d | docs/reports/20261213_0435_stance_nopeeking_step1.md |
 | 12 | heading planner | nav-heading-planner, ../ot-heading-planner | RUNNING (Haiku build, 04:50; NAV-20s) | | |
 | 13 | filter calibration | localizer-calibration, ../ot-loc-calib | RUNNING (Haiku, 04:50; NAV-50s) | | |
 | 14 | replay tolerance | replay-tolerance | not started | | |
@@ -40,7 +40,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 ## Running now
 - Haiku agents: items 2-8 (Phase 1, started 04:35), 9, 10, 11 step 1 (04:40). Sims through run_capped with SIM_MAX_JOBS=2 CAP_GB=4 (at most two at once).
 - Queue lane A: 010_byteref_main (byte reference on main 62698ad: manual bench CSV + stance_select_pipeline_test + edge_sampling_test stdout) -> ~/runs/dec12_queue/byte/main_62698ad.
-  Tools: tools/byte_check.sh <wt> <outdir>, tools/byte_compare.sh <before> <after>. Scratch worktree ../ot-byteref (branch byte-ref-scratch, throwaway, no commits).
+  Tools: tools/byte_check_commit.sh <commit> <outdir> (detached snapshot), tools/byte_check.sh <wt> <outdir>, tools/byte_compare.sh <before> <after>. Scratch worktree ../ot-byteref (branch byte-ref-scratch, throwaway, no commits).
 - Row id ranges per branch (avoid collisions): item 9 M560-569, 10 M570-579, 11 M580-599, 15 M630-639; nav branches NAV-20+ (12: NAV-20s, 14: NAV-30s, 16: NAV-40s, 13: NAV-50s).
 - Branches from main start at 62698ad (main b8903c1 + this log only).
 

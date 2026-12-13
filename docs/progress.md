@@ -4,6 +4,7 @@ STEP 1 done: script committed 7714838 (experiments/perception_drivein_changes.py
 CURRENT step 2 (2026-12-13 09:12 UTC): runs. tmux drivein_q (script data/logs/drivein/queue_20261213.sh, CAP_GB=6, one at a time).
   seed 1: done 09:12 (TIMEOUT, exit 1; perception_log.csv and episode_log.csv byte-identical to job13 on_seed1_shared, same code).
   seed 2 ABORTED at t=42 s (09:17): I stopped my queue shell (its PID only) to honour the 150 s gap rule, and the tmux session closed with the child episode. Kept as data/logs/drivein/seed2_ABORTED_0917_killed_by_my_queue_stop and log_seed2_ABORTED_0917.log; not used.
+  seed 2 rerun done 09:39 (exit 1, TIMEOUT; data/logs/drivein/seed2_20261213_092030). Script: viewpoint counts now from sigma shrink (base-pose test is approximate, mismatch on seed 1 and 2).
   queue3 (tmux drivein_q3, data/logs/drivein/queue3_20261213.sh, status queue3_20261213.status): 150 s gap, then seed 2, 150 s gap, seed 3, CAP_GB=6.
   Layouts: none (pipeline_pick_place_run.py takes no layout argument). Runner has no stop-after-drive flag: whole episodes.
 

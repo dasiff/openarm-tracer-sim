@@ -484,15 +484,92 @@ def selftest():
     return 0 if ok else 1
 
 
+# ---------- part B (MuJoCo): exact check of a seeded sample of the never-checked draws ----------
+
+def wilson(k, n, z=1.959964):
+    """95 % Wilson score interval for k successes in n trials (fractions)."""
+    if n == 0:
+        return None, None
+    p = k / n
+    den = 1.0 + z * z / n
+    c = (p + z * z / (2 * n)) / den
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
+    return max(0.0, c - h), min(1.0, c + h)
+
+
+def part_b(n, seed, partial):
+    """Exact check (pick IK and place window, the optimizer's exact() of stance_optimizer_exact.py) of n seeded draws of the Shabbat run that the
+    score rejects and the search never checked. Environment: stance_calc.build (the study world). Partial results per draw (atomic), so a restart
+    skips the finished ones."""
+    import gc
+    import random
+    import time
+    import stance_calc as SC                      # noqa: E402  (the study world; changes the working directory: absolute paths only)
+    import grid_neck as G                         # noqa: E402  (stance_of only)
+    from stance_optimizer_exact import exact      # noqa: E402  (the two exact groups, as used for the optimizer's stances)
+    from src import scratch_state                 # noqa: E402
+    rows = read_rows(RUNS["shabbat"]["rows"])
+    pool = sorted((r for r in rows if r["class"] == "exact-not-run" and r["score_pass"] == "False"), key=lambda r: (int(r["layout"]), r["stance_id"]))
+    sample = sorted(random.Random(seed).sample(pool, min(n, len(pool))), key=lambda r: (int(r["layout"]), r["stance_id"]))
+    done = json.loads(partial.read_text())["results"] if partial.exists() else []
+    seen = {(d["layout"], d["stance"]) for d in done}
+    env, env_idx, t_build = None, None, 0.0
+    t_all = time.perf_counter()
+    for r in sample:
+        idx = int(r["layout"])
+        key = (idx, r["stance_id"])
+        if key in seen:
+            continue
+        if env_idx != idx:
+            env = None
+            gc.collect()
+            scratch_state._HEAD_SCRATCH.clear()
+            lxy = json.loads((RUNS["shabbat"]["layouts"] / f"layout_{idx:02d}" / "result.json").read_text())["layout_xy"]
+            t0 = time.perf_counter()
+            env = SC.build({"beaker_xy": lxy["beaker"], "hotplate_xy": lxy["hotplate"]})
+            t_build = round(time.perf_counter() - t0, 2)
+            env_idx = idx
+        num = int(r["stance_id"].split()[1])
+        so = S.Stance(float(r["base_x"]), float(r["base_y"]), math.radians(float(r["heading_deg"])), float(r["pedestal_m"]))
+        st = G.stance_of(env, so.x, so.y, so.heading, so.pedestal)
+        t0 = time.perf_counter()
+        ex = exact(env, st, idx, num)
+        secs = round(time.perf_counter() - t0, 2)
+        done.append({"layout": idx, "stance": r["stance_id"], "x": so.x, "y": so.y, "heading_deg": float(r["heading_deg"]), "pedestal_m": so.pedestal,
+                     "path_in_ok": r["path_in_ok"], "ik_ok": ex["ik"]["ok"], "place_ok": ex["place"]["ok"], "exact_pass": ex["ik"]["ok"] and ex["place"]["ok"],
+                     "ik_reason": ex["ik"]["reason"], "ik_failed": ex["ik"]["failed"][:3], "place_reason": ex["place"]["reason"],
+                     "seconds_check": secs, "seconds_build": t_build, "wall_total_s": round(time.perf_counter() - t_all, 1)})
+        write_atomic(partial, json.dumps({"results": done}, indent=1))
+        print(f"layout {idx} draw {num}: ik {ex['ik']['ok']} place {ex['place']['ok']} ({secs} s; build {t_build} s)", flush=True)
+    k = sum(1 for d in done if d["exact_pass"])
+    m = len(done)
+    lo, hi = wilson(k, m)
+    summary = {"pool_score_rejected_never_checked": len(pool), "pool_score_pass_never_checked": sum(1 for r in rows if r["class"] == "exact-not-run" and r["score_pass"] == "True"),
+               "seed": seed, "n": m, "exact_pass_ik_and_place": k, "rate": (k / m if m else None), "wilson95": [lo, hi],
+               "estimated_misses_in_pool": (len(pool) * k / m if m else None),
+               "estimated_misses_95": [len(pool) * lo, len(pool) * hi] if m else None,
+               "wall_s_total": round(time.perf_counter() - t_all, 1), "results": done,
+               "scope": "pick IK and place window only (FullCheck groups ik and place, stance_calc environment); not the body, path-in, dry-run or calc checks: "
+                        "a pass here is an upper bound on an exact pass"}
+    return summary
+
+
 # ---------- main ----------
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--only", nargs="*", help="run names (dec3 shabbat); default both")
+    ap.add_argument("--sample", type=int, default=0, help="part B: exact check of this many seeded never-checked Shabbat draws (MuJoCo)")
+    ap.add_argument("--seed", type=int, default=20261213)
     args = ap.parse_args()
     if args.selftest:
         sys.exit(selftest())
+    if args.sample:
+        summary = part_b(args.sample, args.seed, OUT / "part_b_partial.json")
+        write_atomic(OUT / "part_b.json", json.dumps(summary, indent=1, default=str))
+        print(json.dumps({k: v for k, v in summary.items() if k != "results"}, indent=1, default=str), flush=True)
+        return
     maps = load_maps()
     res = part_a(maps, args.only)
     write_atomic(OUT / "part_a.json", json.dumps(res, indent=1, default=str))

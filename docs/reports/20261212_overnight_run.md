@@ -34,7 +34,7 @@ perception-standin cd63ed3; docs-update 0b27cfc. Nothing else running at 04:25 U
 | 15 | test runner | runner-time-limits, ../ot-runner | DONE ~04:45: limit max(3x median, 600 s floor PROVISIONAL), guest run time only (VM gaps > 30 s PROVISIONAL not counted), capture + TERM/KILL, TIMEOUT rerun alone, HUNG carry-on; selftest 29/29; full suite not run | b874081, 6bada83 | docs/reports/20261213_0440_runner_time_limits.md |
 | 16 | forward creep (build) | nav-forward-creep, ../ot-forward-creep | DONE ~07:50: new switch allow_creep_while_lost=True (lidar-only, re-checked every scan); retry drive stays under N7. 30 starts: (a) build 23/30 (17/20, 4/5, 2/5), 0 false conf.; (b) strict N7 22/30; (c) both on 28/30, 1 false conf. (start 25, 15.5 cm). Tests: nav_n7_forward_gate 17/17, self_orientation, nav_follow_localizer pass | c2d5661, d94859c, bc33517, efe7efe | docs/reports/20261213_0746_forward_creep_build.md |
 | 17 | certainty drive-in | perception-certainty-drivein, ../ot-certainty | RUNNING (Haiku, 07:52) | | |
-| 18 | look coverage | look-coverage, ../ot-look-coverage | RUNNING (Haiku, 07:52) | | |
+| 18 | look coverage | look-coverage, ../ot-look-coverage | WAITING FOR SLOT: script done (bd9ed1c, 42c9a11), no numbers yet; worker ended 12:05; manager queued quick + full run 12:04 (tmux look_cov, logs data/logs/look_cov*_20261213_1204.log), next in prio chain | docs/reports/20261213_1205_look_coverage.md (interim) | Decisions: tilt range brief (10 up..65 down) vs HEAD_CFG (0..82 down), both scored; spawn is one fixed pose for all 30 layouts; approach points = all 5,111 candidate spots |
 | 19 | hang repro, transit crash | | only if 1-18 done | | |
 
 ## Running now

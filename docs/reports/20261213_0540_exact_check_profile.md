@@ -1,6 +1,6 @@
 # Exact-check profile and catch rates (overnight item, Dec 13)
 
-Status: DRAFT, run in progress. Branch exact-check-profile (worktree ot-exact-check), from main. Read-only on src/ and config: no change there.
+Status: PARTIAL. The timing run is queued but blocked by the memory admission (see Not run). No part table yet. Branch exact-check-profile (worktree ot-exact-check), from main. Read-only on src/ and config: no change there.
 Script: experiments/exact_check_profile.py. Data (git-ignored): data/exact_check/sample100.jsonl, data/exact_check/passers.jsonl. Logs: data/logs/exact_check/.
 
 ## Decided design (David's text, word for word)
@@ -32,3 +32,10 @@ Not about the exact check. It is the navigation planner's route from the spawn t
 - The 23 failures carry the reason "can't line up": src/nav_smooth.py line 270 (`return _empty("can't line up")`). It is returned when no lead-in is possible: the candidate lead-ins run from lead_in_m down to lead_in_min_m in 0.1 m steps, and each needs a clear straight segment (_straight_clear) into the approach spot; the turn-hit check adds a 0.0 candidate. If none is clear, the route cannot line up with the goal heading. Most approach spots lie within 0.30 m of the bench, so there is no straight run into them.
 - Result: 6 found (layouts 000, 004, 006, 008, 010, 030), 23 "can't line up". Data: data/commit_rule/planner.json (n 29, n_ok 6).
 
+## Run status and what is not run
+
+- Planned: 100 random records (numpy default_rng(20261213), without replacement, record order) plus the 15 other full-check passers (the trial run needs passers). The driver is in tmux session ecp_run (data/exact_check/driver.sh), output data/exact_check/sample100.jsonl and passers.jsonl, logs data/logs/exact_check/sample_*.log.
+- Blocked: run_capped admission needs MemAvailable >= cap + 1 GB; with CAP_GB=4 (measured peak RSS 3.7 GB, so 4 is the lowest safe cap) the job waited from 04:45 to 06:00 UTC because two other 4 GB jobs held the VM's 8 GB budget. Not started, not killed. Nothing was run on a smaller cap.
+- Not run: the full 911 (about 21 h at 85 s per candidate); the sample table (median, max, fails, fails alone) and the dry-run numbers. To fill this in when the driver has run: `python experiments/exact_check_profile.py --summary data/exact_check/sample100.jsonl` (and the passers file).
+- Not measured: the stance-search gates (path-in, body gate); the trial run on candidates that failed the full check (no approach angles exist for them, so it cannot run); occlusion is timed with the method in OCCLUSION_RAY_CFG (ray), as the check runs it; the trial run is timed with trace off.
+- Needs a decision (David): whether the full exact check should run every part (as here, about 85 s) or stop at the first failure (the real check does, about 30 s on a pass and a few seconds on a failure). Any change to the tiers is David's.

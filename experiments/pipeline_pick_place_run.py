@@ -31,7 +31,7 @@ from src.episode_runner import run_episode  # noqa: E402
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.stance_select import StanceSelectionError  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
-from src.task_config import TASK_CFG  # noqa: E402
+from src.task_config import NAV_CFG, TASK_CFG  # noqa: E402
 
 
 def write_json(path, obj):
@@ -48,8 +48,16 @@ def main():
     ap.add_argument("--out", required=True, help="the run folder (created)")
     ap.add_argument("--level", default=None, choices=sorted(robot_specs.ODOMETRY_SPECS["levels"]),
                     help="the odometry error level (default: robot_specs' level, realistic)")
+    ap.add_argument("--follow", action="store_true",
+                    help="NAV_CFG follow on for this run: the navigation core plans the DRIVE and the follower drives it (default: NAV_CFG as set, the scripted DRIVE)")
+    ap.add_argument("--planner", choices=("heading", "2d"), default=None,
+                    help="NAV_CFG planner for this run: heading = A* over position and heading (NAV-20), 2d = the plain 2-D A* (default: NAV_CFG as set)")
     args = ap.parse_args()
     out = Path(args.out)
+    if args.follow:
+        NAV_CFG["follow"] = True                                  # the flag only; the default NAV_CFG is unchanged
+    if args.planner is not None:
+        NAV_CFG["planner"] = args.planner
     out.mkdir(parents=True, exist_ok=True)
 
     # count the localizer's answers to the base-pose reads (the normal path must never reach the stand-in)
@@ -117,6 +125,8 @@ def main():
         "fallback_warning": reads["errors"] > 0,
         "chosen_stance": chosen,
     }
+    if args.follow or args.planner is not None:                  # the key only for the planner comparison runs: a default run's summary keeps its bytes
+        report["nav"] = {"follow": NAV_CFG["follow"], "planner": NAV_CFG["planner"], "heading_count": NAV_CFG["heading_count"], "turn_cost_m_per_rad": NAV_CFG["turn_cost_m_per_rad"]}
     write_json(out / "summary.json", report)
     print(json.dumps({k: report[k] for k in ("seed", "outcome", "handoff_time_s", "parking_truth", "place_offset_mm", "fallback_warning")}, default=str), flush=True)
     return summary.get("outcome") == "SUCCESS"

@@ -1399,3 +1399,6 @@ CORRECTION NEEDED: docs/reports/20261209_1840_nav_stage6_remembered_start.md say
 - Next after the run: step 3 commit, step 4 (N2/N3) and its compare run, report docs/reports/<date>_stance_nopeeking_steps2_4.md.
 - 05:45 UTC step 3 run 1 (log data/logs/stance_nopeeking_compare_s4_20261213_053227.log, code f17aef5): S4 body check and IK clearance EQUAL in all 4 layouts; the beaker's joint differs (excluded geoms); M385 post in private model: yes (posts_scene patches src.full_check.load_task).
 - 05:50 UTC step 4 code WIP committed; RUNNING tmux nopeek_cmp4, log data/logs/stance_nopeeking_compare_s4b_20261213_053846.log (waits for budget).
+- 06:41 UTC steps 3 and 4 DONE (code in f17aef5 and 95d892a, both WIP-labelled; final commit below carries guard labels, design plan status and the report docs/reports/20261213_0641_stance_nopeeking_steps2_4.md). Compare log data/logs/stance_nopeeking_compare_s4b_20261213_053846.log: 57 of 57 required EQUAL. S5 NOT switched (8 mm hotplate box). M385: post reaches the private model.
+- Not run: manager's byte check (manual bench CSV, stance_select_pipeline_test, edge_sampling_test). Step 5 not done.
+- Next (manager): byte check per commit; decisions in the report's "Needs a decision".

@@ -1064,10 +1064,12 @@ Plan: docs/reports/20261211_1558_stance_nopeeking_plan.md (branch shabbat-report
 |---|---|---|
 | S6 plate top (carry height) | DONE step 2: stance_select reads plate_top_z_world(world); exactly equal to the legacy read in the stand-in | src/stance_select.py step_target; experiments/stance_nopeeking_compare.py |
 | S5 view points | NOT SWITCHED (step 2): view_points_world differs from the legacy points by up to 8 mm (the hotplate box is 8 mm higher) and moves the view margin on a moved layout (0.2153 to 0.2107); needs David's choice of the hotplate box | experiments/stance_nopeeking_compare.py; report docs/reports/20261213_stance_nopeeking_steps2_4.md |
-| S4 body check and IK clearance scratch | OPEN (step 3) | src/full_check.py PathClearance |
-| S2, S3, S7, S14 hotplate and beaker from the world model | OPEN (step 4, N2/N3) | - |
+| S4 body check and IK clearance scratch | DONE step 3: PathClearance.sync takes the world's objects from the scratch; compare EQUAL | src/full_check.py PathClearance.sync, FullCheck.sync |
+| S2 hotplate pose in the full check's copy | DONE step 4 (N2): placed from the world entry at each sync, exactly equal. StanceChecks copy and staging watch (S2 there, S14): OPEN | src/full_check.py _place_hotplate |
+| S3 cache key hotplate term | DONE step 4 (N3): hashes the hotplate and beaker entries; key string changes in form | src/full_check.py _key |
+| S7 placed-beaker clearance from the world (stance_checks.py:274-282) | OPEN | - |
 | N1 look-first search | DECIDED, NOT BUILT (M580) | - |
-| N2 and N3 exact shapes as catalogue shape | DECIDED (M581): private model and cache key in step 4; the catalogue shape of the safety filter waits for David's choice | - |
+| N2 and N3 exact shapes as catalogue shape | DECIDED (M581): private model and cache key done (step 4); the catalogue shape (it changes the safety filter) waits for David's choice of shape (report docs/reports/20261213_0641_stance_nopeeking_steps2_4.md) | - |
 | N4 occlusion from the world model | RECORD, NOT BUILT (M583) | - |
 | N5 fixtures through the map door | DECIDED, NOT BUILT (M582) | - |
 | N6 uncertainty (k = 2 PROVISIONAL) | RECORD, NOT BUILT (M584) | - |

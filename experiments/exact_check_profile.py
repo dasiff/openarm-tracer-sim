@@ -45,6 +45,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src import base_pose_source                                  # noqa: E402
 from src import bench_stance as bs                                 # noqa: E402
 from src import stance_failure_log as sfl                          # noqa: E402
 from src.approach_angle import choose_approach_angle, choose_place_angle   # noqa: E402
@@ -73,7 +74,13 @@ def canon(x):
 
 
 def restore_scene(fc, rec):
-    """The simulation state of the record's start, as stance_failure_replay.py restores it (the full MuJoCo state when saved)."""
+    """The simulation state of the record's start, as stance_failure_replay.py restores it (the full MuJoCo state when saved).
+
+    The hotplate's position is a body position of the model, not part of the saved joints: each layout puts the hotplate somewhere else
+    (the stance search's task config). The record saves it (object_positions.hotplate_body_pos), so it is set here before the state is restored.
+    Without it the replay checks the default scene and the view answer differs from the record (found 2026-12-13 on the 3-stance estimate).
+    """
+    fc.model.body_pos[fc.model.body("task_hotplate").id] = np.asarray(rec["object_positions"]["hotplate_body_pos"], float)
     fc.rng = np.random.default_rng(rec["seed"])
     fc.chk.q_scene = np.asarray(rec["scene_before"]["q_scene"], float).copy()
     if "sim_state" in rec["scene_before"]:
@@ -149,6 +156,9 @@ def profile_one(fc, rec):
 
 
 def run(args):
+    # The checks were run by the stance search on the sim-truth stand-in for the base pose (its world is SimGroundTruthSource). This run has no localizer,
+    # so the stand-in is pinned here (NAV-12 has no silent fallback; the pin is said here, not hidden).
+    base_pose_source.set_setting(base_pose_source.SIM_TRUTH)
     recs = load_records(args.records)
     if args.ids_file:
         keep = {ln.strip() for ln in open(args.ids_file) if ln.strip()}

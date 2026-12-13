@@ -1390,3 +1390,7 @@ CORRECTION NEEDED: docs/reports/20261209_1840_nav_stage6_remembered_start.md say
 - Twin validation 5,500 stances: untightened violations body 67, home 28, placed 4; tightened to zero in-sample (M535 PROPOSED). Fresh-set check not run.
 - Missed-stance check on 26 no-stance layouts: exists for layout_012 (score walk); layout_078 passes via the grid calc-pass route only. Compare and warm rerun done (warm median 3.9 s).
 - Open: decision on M535 tightening and body surface points for speed; search misses layout_012.
+
+TASK 2026-12-13 (overnight queue, forward-creep build, worktree ot-forward-creep, branch nav-forward-creep; David's decision, brief item 16, row NAV-40): split SELF_ORIENTATION_SPECS allow_forward_before_confident into allow_creep_while_lost (True: the lidar-checked creep to clear space before confidence) and allow_forward_before_confident (False: retry drive only). Distance creep_max_m 1.0 m and margin creep_clearance_m 0.10 m are PROVISIONAL.
+PLAN: 1 code + config + NAV-40 row, py_compile, commit | 2 existing self-orientation tests via run_capped | 3 study x3 (a new build, b N7 strict via new flag --strict-n7, c --allow-forward), tmux, one at a time, CAP_GB=4 | 4 design plan N7 entry, README line, progress, report docs/reports/<date>_<time>_forward_creep_build.md, commit.
+CURRENT STEP: 1 (code edit).

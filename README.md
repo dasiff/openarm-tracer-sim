@@ -144,6 +144,7 @@ openarm-tracer-sim/
 │   ├── nav_follower_corner_test.py       # pure test (no simulator): the route follower brakes to rest at each stop-and-turn corner (in run_tests.sh)
 │   ├── stance_start_independence_check.py   # measurement (MuJoCo, not a suite test): the stance search with the remembered start vs the true start (NAV-13, N4)
 │   ├── viewer_profile.py          # Where the wall-clock time of a viewer run goes (cProfile)
+│   ├── localizer_uncertainty_honesty_check.py   # navigation Part C: does the localizer's reported spread cover its true error? Kinematic, 20 seeds. Run: `.venv/bin/python experiments/localizer_uncertainty_honesty_check.py --out <folder> [--quick]`; `--selftest` for the arithmetic checks (report docs/reports/20261212_0115_localizer_uncertainty_honesty.md)
 │   ├── camera_snapshot.py         # Render the simulated cameras once to PNGs
 │   ├── run_basic_sim.py, test_controller.py
 │   └── visualize_workspace.py, ...      # seven obsolete scripts were retired 2026-10-26: see docs/retired_scripts.md (tag before-script-cleanup)

@@ -41,7 +41,7 @@ import lidar_test as lt  # noqa: E402
 from experiments.depth_camera_standin import SimDepthCamera  # noqa: E402
 from src import head, robot_specs  # noqa: E402
 from src.depth_check import DepthChecker, agreement, camera_pose, expected_depth  # noqa: E402
-from src.localization_map import base_rest_height, load_or_build_localization_map  # noqa: E402
+from src.localization_map import base_rest_height, load_or_build_localization_map, robot_body_ids  # noqa: E402
 from src.odometry import wrap_angle  # noqa: E402
 
 TICK_S = SOC.TICK_S
@@ -68,19 +68,27 @@ def _view(dc, depth):
 
 
 def _ray_geoms(model, data, pos, R, dirs_flat, idx):
-    """The scene geom each sampled pixel hits (mj_ray from the camera on the robot's posed scene); the body name and the geom name."""
+    """The scene object each sampled pixel really hits: mj_ray from the camera on the robot's posed scene, stepping past the robot's own geoms
+    (the camera's housing and the arms, as the self mask does), so the first non-robot geom along the ray is named. Returns body names."""
+    own = set(int(b) for b in robot_body_ids(model))
     names = []
     for i in idx:
         d = dirs_flat[i] @ R.T
         d = d / np.linalg.norm(d)
-        gid = np.zeros(1, dtype=np.int32)
-        mujoco.mj_ray(model, data, np.asarray(pos, float), d, None, 1, -1, gid)
-        g = int(gid[0])
-        if g < 0:
-            names.append("none")
-            continue
-        body = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, int(model.geom_bodyid[g])) or "?"
-        names.append(body)
+        origin = np.asarray(pos, float).copy()
+        name = "none"
+        for _ in range(12):
+            gid = np.zeros(1, dtype=np.int32)
+            dist = mujoco.mj_ray(model, data, origin, d, None, 1, -1, gid)
+            if dist < 0 or int(gid[0]) < 0:
+                break
+            body = int(model.geom_bodyid[int(gid[0])])
+            if body in own:
+                origin = origin + d * (dist + 1e-3)
+                continue
+            name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, body) or "?"
+            break
+        names.append(name)
     return names
 
 

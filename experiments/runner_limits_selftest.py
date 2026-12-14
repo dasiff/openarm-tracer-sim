@@ -52,6 +52,8 @@ def main():
     shutil.rmtree(WORK, ignore_errors=True)
     os.makedirs(WORK, exist_ok=True)
     fresh_runner_log()
+    # the usual-time history of the runner goes to a scratch file: the self-test must never write the real one
+    os.environ["RUN_TIMED_HISTORY"] = os.path.join(WORK, "history.csv")
 
     # A. sleeper over a tiny limit: TIMEOUT, captured, stopped
     rc, out, script = run_cli("sleeper", 3, "import time\ntime.sleep(600)\n")
@@ -171,6 +173,61 @@ def main():
     for sh in ("run_tests.sh", "run_tests_lanes.sh", "run_timeout_reruns.sh"):
         r = subprocess.run(["bash", "-n", os.path.join(HERE, sh)], capture_output=True, text=True)
         check("G bash -n %s" % sh, r.returncode == 0, r.stderr.strip()[:120])
+
+    # H. automatic usual time (M650): the median of the last HISTORY_N successful runs, recorded by the runner after each exit 0
+    hist = os.environ["RUN_TIMED_HISTORY"]
+    H = rt.read_history(hist)
+    check("H1 timed-out sleeper is not recorded", "sleeper" not in H)
+    check("H2 timed-out stubborn is not recorded", "stubborn" not in H)
+    check("H3 a passing quick run is recorded once", len(H.get("quick", [])) == 1, "%s" % H.get("quick"))
+    check("H4 the flaky test: timed-out first run not recorded, the passing rerun recorded once", len(H.get("flaky", [])) == 1, "%s" % H.get("flaky"))
+    check("H5 HUNG test is not recorded", "hung" not in H)
+    check("H6 a test with no history and no seed uses the floor", rt.limit_for("never_run_test", path=hist)[0] == rt.FLOOR_S)
+    lim, how = rt.limit_for("stance_select_pipeline_test", path=hist)
+    check("H7 no history yet: the M630 seed median is the usual time", abs(lim - max(3 * 777.2, rt.FLOOR_S)) < 1.0 and "seed" in how, how)
+    # the median is over the last HISTORY_N runs, not over all of them: rows 300 x5 then 1000 x3 -> last five = 300 300 1000 1000 1000,
+    # median 1000; the median of all eight rows would be 300
+    for sec in (300, 300, 300, 300, 300, 1000, 1000, 1000):
+        rt.record_success("medtest", sec, TAG, hist)
+    med, how = rt.usual_time("medtest", hist)
+    check("H8 median of the last %d runs (not all runs): 1000 s" % rt.HISTORY_N, med == 1000.0 and "last %d" % rt.HISTORY_N in how, how)
+    check("H9 limit = 3 x that median", abs(rt.limit_for("medtest", path=hist)[0] - 3000.0) < 1e-6)
+    rt.record_success("fewtest", 300, TAG, hist)
+    rt.record_success("fewtest", 600, TAG, hist)
+    lim_f, how_f = rt.limit_for("fewtest", path=hist)
+    check("H10 two runs on record: their median (450 s), limit 1350 s", abs(lim_f - 1350.0) < 1e-6, how_f)
+    rt.record_success("fewtest", 3000, TAG, hist)
+    check("H11 a recorded run moves the usual time: median of 300, 600, 3000 = 600 s", abs(rt.usual_time("fewtest", hist)[0] - 600.0) < 1e-6)
+    # concurrency: six processes append five rows each at the same time; no row may be lost or torn
+    conc = [sys.executable, "-c", "import sys; sys.path.insert(0, %r); import run_timed as rt\n"
+            "for i in range(5): rt.record_success('conc', 10.0 + i, 'c%%s' %% sys.argv[1], %r)" % (HERE, hist)]
+    procs = [subprocess.Popen(conc + [str(k)]) for k in range(6)]
+    rcs = [p.wait() for p in procs]
+    cn = rt.read_history(hist).get("conc", [])
+    check("H12 six concurrent writers: 30 rows, none lost", rcs == [0] * 6 and len(cn) == 30, "rc %s rows %d" % (rcs, len(cn)))
+    # crash safety: the rename fails; the old history stays byte-identical and no row is added
+    before = open(hist, "rb").read()
+    real_replace = os.replace
+    def boom(a, b):
+        raise OSError("simulated crash before the rename")
+    os.replace = boom
+    try:
+        rt.record_success("crashtest", 1.0, TAG, hist)
+        crashed = False
+    except OSError:
+        crashed = True
+    finally:
+        os.replace = real_replace
+    check("H13 a failed rename leaves the history byte-identical", crashed and open(hist, "rb").read() == before)
+    # the in-process path records a pass and not a fail (exit 1)
+    log = rt.make_logger(os.path.join(LOGS, "suite_%s_runner.log" % TAG))
+    fail_script = write(os.path.join(WORK, "autofail.py"), "import sys\nsys.exit(1)\n")
+    rc_f = rt.run_limited([sys.executable, fail_script], "autofail", 30.0, TAG, LOGS, log)
+    pass_script = write(os.path.join(WORK, "autopass.py"), "print('ok')\n")
+    rc_p = rt.run_limited([sys.executable, pass_script], "autopass", 30.0, TAG, LOGS, log)
+    H2 = rt.read_history(hist)
+    check("H14 an exit-1 run is not recorded; an exit-0 run is", rc_f == 1 and "autofail" not in H2 and rc_p == 0 and len(H2.get("autopass", [])) == 1)
+    check("H15 the runner log says what was recorded", "HISTORY autopass recorded" in runner_log_text() and "usual time now" in runner_log_text())
 
     n_fail = sum(1 for _, ok in results if not ok)
     print("SELFTEST %s: %d of %d checks passed" % ("PASS" if n_fail == 0 else "FAIL", len(results) - n_fail, len(results)), flush=True)

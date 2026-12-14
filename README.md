@@ -316,7 +316,10 @@ reads the robot's own camera pose and encoders.
   truth column is for the chart only):
   `MUJOCO_GL=egl python experiments/pipeline_pick_place_run.py --seed S --out <run folder> --perception`
   Without `--perception` nothing changes (the summary and the log are the same as before).
-- Tests (pure, no scene): `experiments/perception_switch_test.py`, `experiments/perception_no_peek_test.py`; the step-1 tests
+- The log also holds the camera pose of each detection frame (design plan 18.10, row M670; logging only): the believed position and forward
+  direction (`camera_x_m` ... `camera_fwd_z`, `camera_capture_t_s` = the frame's time), then the TRUE pose in ORACLE columns
+  (`oracle_camera_*`) at the end of each row. The columns are blank before the first frame.
+- Tests (pure, no scene): `experiments/perception_switch_test.py`, `experiments/perception_no_peek_test.py`, `experiments/perception_camera_log_test.py`; the step-1 tests
   `perception_detector_test.py`, `perception_locator_test.py`, `perception_fusion_test.py`.
 - Open items and the interim choices are in design plan section 18.8 (the locator's box-centre bias for oblique views is the first one to decide).
 

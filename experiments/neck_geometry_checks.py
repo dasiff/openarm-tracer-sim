@@ -350,13 +350,34 @@ def worst_pose_check(m, rs, ids, pan_adr, tilt_adr):
                 fg[sp["id"]] = mm(fgap(pl, ids, "eagle_cam_body_box", sp["id"]))
         fg_sorted = sorted(fg.items(), key=lambda kv: kv[1])
         # mesh distance of the camera hull to each arm link group, to see which link the closest approach is on
-        per_link = {}
+        per_link, bulge = {}, {}
         for gname, shape_ids in arm.items():
             g = mujoco.mj_name2id(m, OBJ.mjOBJ_GEOM, gname)
-            per_link[gname] = min(mesh_dist(m, d, c, g)[0] for c in cam_geoms)
+            hits = [mesh_dist(m, d, c, g) for c in cam_geoms]
+            hit = min(hits, key=lambda h: h[0])
+            per_link[gname] = hit[0]
+            if gname in ("openarm_%s_link0_collision" % s, "openarm_%s_link1_collision" % s, "openarm_%s_link2_collision" % s):
+                # the capsules of this arm group, at the mesh's closest point on the group: distance to each segment minus radius
+                fr = [sp for sp in rs.specs if sp["arm"] == s and gname in sp["geoms"]]
+                fb = mujoco.mj_name2id(m, OBJ.mjOBJ_BODY, fr[0]["frame"])
+                pl_loc = (d.xmat[fb].reshape(3, 3).T @ (hit[2] - d.xpos[fb]))
+                rows = []
+                for sp in fr:
+                    if sp["kind"] != "capsule":
+                        continue
+                    e0, e1 = np.asarray(sp["ends_local"][0], float), np.asarray(sp["ends_local"][1], float)
+                    t0, t1 = sp.get("t_range", [0.0, 1.0])
+                    A, Bp = e0 + t0 * (e1 - e0), e0 + t1 * (e1 - e0)
+                    ab = Bp - A
+                    t = np.clip(((pl_loc - A) @ ab) / max(float(ab @ ab), 1e-18), 0.0, 1.0)
+                    dseg = float(np.linalg.norm(pl_loc - (A + t * ab)))
+                    rows.append({"capsule": sp["id"], "dist_to_segment_mm": mm(dseg), "radius_mm": mm(sp["radius"]),
+                                 "dist_minus_radius_mm": mm(dseg - sp["radius"])})
+                bulge[gname] = {"mesh_closest_point_in_frame_mm": [mm(x) for x in pl_loc], "capsules": rows}
         out[s] = {"pose": {"pan_deg": pan_deg, "tilt_below_level_deg": tilt, "arms": "zombie", "pedestal_m": float(TASK_CFG["pedestal_q"])},
                   "mesh_closest": best,
                   "mesh_min_per_arm_geom_mm": {k: mm(v) for k, v in sorted(per_link.items(), key=lambda kv: kv[1])},
+                  "capsule_check_at_mesh_closest_point": bulge,
                   "filter_gap_eagle_vs_arm_shapes_mm": dict(fg_sorted[:6]),
                   ("filter_gap_eagle_vs_left_link1_2_mm" if s == "left" else "filter_gap_eagle_vs_right_link2_mm"):
                       mm(fgap(pl, ids, "eagle_cam_body_box", "left_link1_2" if s == "left" else "right_link2"))}
@@ -462,6 +483,9 @@ def main():
             print(f"    full turn {k}: min {v['full_turn_min_mm']} mm at pan {v['full_turn_min_at_pan']:+.1f}; pan-range min "
                   f"{v['pan_range_min_mm']} mm at {v['pan_range_min_at_pan']:+.1f}; outside pan range min {v['outside_pan_range_min_mm']}")
     rb = radial_bound(rs, m, ids, pan_adr, tilt_adr)
+    delta = np.radians(0.5)                  # half of the 1 deg pan grid: the largest distance from a grid pan to the nearest grid pan
+    rb["half_step_lipschitz"] = {"half_step_deg": 0.5, "filter_grid_min_mm": num["grid_zombie"]["left"]["min_mm"],
+                                 "filter_bound_mm_all_pan": mm(num["grid_zombie"]["left"]["min_mm"] / 1000.0 - rb["pan_part_R_P_mm_from_axis"] / 1000.0 * delta)}
     print(f"  radial: R_P {rb['pan_part_R_P_mm_from_axis']} mm; bounds {rb['left']['bound_mm_any_pan_any_tilt']} / "
           f"{rb['right']['bound_mm_any_pan_any_tilt']} mm")
     print("item 1c: mesh distance, head_pan_part hulls vs shoulder mount collision mesh")

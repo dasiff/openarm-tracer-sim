@@ -14,7 +14,7 @@ Contents and readers:
     BASE_CONTACT_SPECS: the six low-friction floor contact spheres of the base, added by src/base_contacts.py.
     BATTERY_SPECS: the battery pack (Anker SOLIX C800) strapped to the Tracer deck, a box with mass and collisions, added by
         src/battery.py. PLACEHOLDER: the mount is unconfirmed.
-    EAGLE_BODY_SPECS, HEAD_CFG, EAGLE_FOVY_DEG, EAGLE_RESOLUTION: the eagle camera, fixed to the torso (no neck, M153): its body and collision box (Orbbec Gemini 335 stand-in, M158),
+    EAGLE_BODY_SPECS, HEAD_CFG, EAGLE_FOVY_DEG, EAGLE_RESOLUTION: the eagle camera, on the left lens of a pan-tilt neck on top of the torso (HEAD_CFG, rows M456 and M466; it was fixed to the torso with no neck until M153, replaced by the neck in M456): its body and collision box (Orbbec Gemini 335 stand-in, M158),
         the colour sensor's optics; added by src/cameras.add_eagle_body on the tilt link of the head (HEAD_CFG, row M436).
     ARM_ACTUATOR_SPECS: per-joint motor, armature, gains and torque limits of the arms, the finger actuator gains and the gravity
         compensation bodies, read by src/arm_actuators.py and legacy/controller.py. The gains are PLACEHOLDERS.
@@ -188,7 +188,7 @@ ARM_ACTUATOR_SPECS = {
 ORBBEC_RESOLUTION = (640, 480)  # (width, height) [row M100]
 ORBBEC_FOVY_DEG = 58.0  # [row M100]
 
-# The eagle camera (David, 2026-10-22, M153, M158): fixed to the torso, no neck. STAND-IN: the Orbbec Gemini 335, values from Orbbec's page
+# The eagle camera (David, 2026-10-22, M153, M158): was fixed to the torso with no neck (M153); the pan-tilt neck replaced that (M456, below). STAND-IN: the Orbbec Gemini 335, values from Orbbec's page
 # https://www.orbbec.com/products/stereo-vision-camera/gemini-335/ (read 2026-10-22): colour field of view H 86 x V 55 degrees (16:9), body W x H x D 90 x 25 x 30 mm, weight 97 g.
 EAGLE_HFOV_DEG = 100.0            # horizontal colour field of view, degrees (David, 2026-12-08; replaces the 55 degree vertical of the Orbbec stand-in) [row M460]
 EAGLE_FOVY_DEG = 67.67            # vertical field of view, degrees: 2 atan(tan(50 deg) x 360/640), the 100 degree horizontal at 16:9 [row M460]

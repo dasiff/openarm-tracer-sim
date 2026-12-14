@@ -71,7 +71,7 @@ The viewer shows the three simulated cameras (eagle and both wrists) along the b
 operator webcam in teleop mode. Camera poses, field of view and resolution are placeholders until
 the real mounting and Orbbec model are known (`src/robot_specs.py`).
 
-**Eagle camera (fixed, no neck).** Since 2026-10-22 (decisions-log M153) the eagle camera is FIXED to the torso, on a small body on top of it (`EAGLE_BODY_SPECS`, `EAGLE_MOUNT` in `src/robot_specs.py`),
+**Eagle camera (fixed, no neck; SUPERSEDED 2026-12-08: the camera now sits on a pan-tilt neck, M456, see design plan 14.5; the text below is the history).** Since 2026-10-22 (decisions-log M153) the eagle camera is FIXED to the torso, on a small body on top of it (`EAGLE_BODY_SPECS`, `EAGLE_MOUNT` in `src/robot_specs.py`),
 and there is no neck. The model is the Orbbec Gemini 335 as a stand-in (M158: colour field of view 86 x 55 degrees, rendered 640 x 360; the body, 90 x 25 x 30 mm, is a collision box); the mount (a
 small mast on top of the torso, looking 50 degrees down) was chosen by a search (`experiments/camera_mount_search.py`, M166) and is a placeholder until the hardware team decides. The view moves only
 with the pedestal height. Every camera check is "inside the fixed view": the targets inside the image with a 10 % margin (`src/eagle_view.py`) and not hidden (`src/stance_checks.OcclusionMeter`).

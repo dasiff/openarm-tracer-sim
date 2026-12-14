@@ -111,11 +111,46 @@ class OcclusionMeter:
             self._renderers[key] = r
         return self._renderers[key]
 
+    def _segmentation(self, r):
+        """The object id and object type of every pixel of the renderer's scene (fix A, decisions-log M660).
+
+        MuJoCo's classic renderer maps each raw pixel id through a table sized scene.ngeom + 1 and raises IndexError when a pixel carries a larger id. In the transit
+        scene the occluder model's ids reach 282 against a table of 258 (docs/reports/20261213_2236_transit_crash.md). So the raw ids are read here, from the same
+        pass the classic renderer makes (mjr_render and mjr_readPixels, flipped as render() does on EGL), and mapped through the scene's own geom list with a table
+        sized from the data. A pixel whose id the scene list does not hold gets type -1 and counts as nothing. For every id the scene holds the result is the
+        classic renderer's (checked on stances that do not crash). Uses the renderer's internal scene, context and viewport (mujoco 3.13.0).
+
+        Args:
+            r (mujoco.Renderer): A segmentation renderer with update_scene() already called.
+
+        Returns:
+            tuple: (object id, object type) int arrays of shape (height, width); -1 where the pixel holds no listed id.
+        """
+        scn = r._scene
+        original_flags = scn.flags.copy()
+        try:
+            scn.flags[mujoco.mjtRndFlag.mjRND_SEGMENT] = True
+            scn.flags[mujoco.mjtRndFlag.mjRND_IDCOLOR] = True
+            mujoco.mjr_render(r._rect, scn, r._mjr_context)
+            img = np.empty((self.height, self.width, 3), np.uint8)
+            mujoco.mjr_readPixels(img, None, r._rect, r._mjr_context)
+        finally:
+            np.copyto(scn.flags, original_flags)
+        if r._gl_context:
+            img = np.flipud(img)
+        raw = img[:, :, 0].astype(np.int64) + 256 * img[:, :, 1].astype(np.int64) + 65536 * img[:, :, 2].astype(np.int64)
+        top = max(scn.ngeom + 1, int(raw.max()) + 1)
+        obj, typ = np.full(top, -1, np.int64), np.full(top, -1, np.int64)
+        for i in range(scn.ngeom):
+            g = scn.geoms[i]
+            if g.segid != -1:                                                   # the pixel id is segid + 1 (0 is the background)
+                obj[int(g.segid) + 1], typ[int(g.segid) + 1] = int(g.objid), int(g.objtype)
+        return obj[raw], typ[raw]
+
     def _count(self, key, data):
         r = self._renderer(key)
         r.update_scene(posed_data(self.model, data), camera=self.camera)       # the camera at the head's encoder readings (src/head.py)
-        seg = r.render()
-        ids, types_ = seg[:, :, 0], seg[:, :, 1]
+        ids, types_ = self._segmentation(r)
         is_geom = types_ == int(mujoco.mjtObj.mjOBJ_GEOM)
         geom_body = np.asarray(self.model.geom_bodyid)
         gids = np.where(is_geom, ids, 0)

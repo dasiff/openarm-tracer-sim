@@ -388,8 +388,12 @@ DEPTH_CHECK_SPECS = {
                                           # neck's reach is not seen (a recorded limit). PROVISIONAL. [row NAV-70]
     "aim_pans_deg": (-60.0, -30.0, 0.0, 30.0, 60.0),  # deg: the candidate pans for the camera confirmation's aim (level tilt). PROVISIONAL. [row NAV-72]
     "aim_jump_m": 0.10,                   # m: a depth jump between neighbouring samples that counts as depth structure for the aim. PROVISIONAL. [row NAV-72]
-    "confirm_tol_m": 0.10,                # m: a measured and an expected depth agree when they differ by at most this. PROVISIONAL. [row NAV-71]
-    "confirm_share": 0.80,                # no unit: the share of comparable samples that must agree for the camera to confirm ("most pixels"). PROVISIONAL. [row NAV-71]
+    "confirm_tol_m": 0.05,                # m: a measured and an expected depth agree when they differ by at most this. Chosen from the calibration of item 3g
+                                          # (docs/reports, camera_confirm_calibration.py: 12 calibration poses, none of the study's starts). PROVISIONAL. [row NAV-71]
+    "confirm_occlusion_m": 0.10,          # m: a measured depth nearer than the map's by more than this is an object in front of the fixture (loose furniture): not compared.
+                                          # Without it the loose furniture lowers the share at the true pose (0.56 to 0.9 in the calibration). PROVISIONAL. [row NAV-71]
+    "confirm_share": 0.90,                # no unit: the share of comparable samples that must agree for the camera to confirm ("most pixels"). 0.90 passes the
+                                          # 12 calibration poses at the true pose (lowest 0.99) and catches a 10 cm along or heading error in all 12. PROVISIONAL. [row NAV-71]
     "confirm_min_samples": 300,           # count: fewest comparable samples; fewer means the view is not enough to confirm. PROVISIONAL. [row NAV-71]
 }
 

@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT / "experiments"))
 
 import lidar_test as lt  # noqa: E402
 import localizer_test as LT  # noqa: E402
+from experiments.depth_camera_standin import SimDepthCamera  # noqa: E402  (item 3g: the neck camera stand-in)
 from src import robot_specs  # noqa: E402
 from src.lidar import Lidar  # noqa: E402
 from src.localization_map import base_rest_height, load_or_build_localization_map  # noqa: E402
@@ -112,18 +113,30 @@ def sample_starts_parking_rule(sim, base_z, maps, clear_radius_m, count, seed):
     return accepted, refused
 
 
+_CAMERAS = {}
+
+
+def _camera_for(sim):
+    """One camera stand-in per simulator (its renderers are made once; the study runs 30 starts on one simulator)."""
+    if id(sim) not in _CAMERAS:
+        _CAMERAS[id(sim)] = (sim, SimDepthCamera(sim.model, sim.data, robot_specs.DEPTH_CHECK_SPECS["stride_px"]))
+    return _CAMERAS[id(sim)][1]
+
+
 class Rig:
     """The robot, kinematic: its true pose, its odometry sensor, its lidar and the procedure. step() moves it one control tick.
-    timed holds (phase, seconds) for each filter update: the phase the update ran in (lost or located)."""
+    timed holds (phase, seconds) for each filter update: the phase the update ran in (lost or located).
+    With camera=True (item 3g) the procedure has the neck camera stand-in (the depth check and the camera confirmation)."""
 
-    def __init__(self, sim, maps, base_z, start, seeds, level="realistic", so_specs=None):
+    def __init__(self, sim, maps, base_z, start, seeds, level="realistic", so_specs=None, camera=False):
         self.sim, self.maps, self.base_z = sim, maps, base_z
         self.x, self.y, self.h = start
         odo_seed, lidar_seed, filter_seed = seeds
         self.sensor = OdometrySensor(None, seed=odo_seed, specs=level_specs(level))
         self.sensor.reset(self.x, self.y, self.h)
         self.lidar = Lidar(sim.model, seed=lidar_seed, noise=True)
-        self.so = SelfOrientation(self.lidar, maps, sim.model, seed=filter_seed, so_specs=so_specs)
+        cam = _camera_for(sim) if camera else None
+        self.so = SelfOrientation(self.lidar, maps, sim.model, seed=filter_seed, so_specs=so_specs, camera=cam)
         self.t = 0
         self.true_turn = 0.0
         self.true_forward = 0.0
@@ -162,8 +175,9 @@ class Rig:
         tick = self.sensor.step_true(self.t * TICK_S, odo[0], odo[1], odo[2])
         self.so.on_tick(tick)
         scan_now = self.t % SCAN_TICKS == 0
+        # the simulator is put at the true pose every tick (kinematics only): the camera stand-in renders from it at any tick (item 3g)
+        lt.place(self.sim, self.x, self.y, self.h, self.base_z, TASK_CFG["pedestal_q"])
         if scan_now:
-            lt.place(self.sim, self.x, self.y, self.h, self.base_z, TASK_CFG["pedestal_q"])
             self.so.on_scan(self.lidar.scan(self.sim.data))
         self.so.after_tick(scan_now)
         self.t += 1
@@ -188,9 +202,9 @@ def phase_timing(timed):
     return out
 
 
-def run_random(sim, maps, base_z, index, level, start, seeds, clear_radius_m):
+def run_random(sim, maps, base_z, index, level, start, seeds, clear_radius_m, camera=False):
     """One self-orientation run from a start (no tracking afterwards). The error at confidence and at the handover are scored by the ORACLE."""
-    rig = Rig(sim, maps, base_z, start, seeds, level=level, so_specs=None)
+    rig = Rig(sim, maps, base_z, start, seeds, level=level, so_specs=None, camera=camera)
     while rig.t < MAX_TICKS and rig.so.state not in ("confident", "stopped"):
         rig.step()
     so = rig.so
@@ -229,6 +243,11 @@ def run_random(sim, maps, base_z, index, level, start, seeds, clear_radius_m):
         "max_clusters": max([n for _, _, n, _ in so.cluster_log], default=0),
         "search": None if so.search is None else {k: v for k, v in so.search.items() if k != "picks"},
         "timing": phase_timing(rig.timed),
+        "camera": bool(camera),
+        "camera_log": [(t, st, {k: v for k, v in res.items() if k != "aim_jumps"}) for t, st, res in so.camera_log],
+        "confirm_rejects": so.confirm_rejects,
+        "upper_blocks": so.upper_blocks,
+        "camera_renders": 0 if so.depth is None else so.depth.reads,
     }
     if so.state == "stopped" and so.guess_snapshot is not None:
         out = Path(ARGS.out) / f"guesses_{level}_{index:02d}.npz"
@@ -377,6 +396,9 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--skip-kidnap", action="store_true")
     ap.add_argument("--skip-timing", action="store_true")
+    ap.add_argument("--no-camera", action="store_true",
+                    help="item 3g: run without the neck camera (the lidar-only procedure, the earlier builds); default is WITH the camera")
+    ap.add_argument("--skip-blocked", action="store_true", help="item 3g: skip the test-box runs (the 30 starts only)")
     ap.add_argument("--allow-forward", action="store_true",
                     help="comparison only (NAV-15, NAV-40): run with allow_forward_before_confident True (the retry drive allowed) in this process; "
                          "with the creep on (the build) this is the old both-on behaviour; the config is not changed")
@@ -384,6 +406,7 @@ def main():
                     help="comparison only (NAV-40): run with allow_creep_while_lost False and allow_forward_before_confident False (the N7 strict "
                          "behaviour: no creep, no retry drive); the config is not changed")
     ARGS = ap.parse_args()
+    ARGS.camera = not ARGS.no_camera
     if ARGS.allow_forward and ARGS.strict_n7:
         raise SystemExit("--allow-forward and --strict-n7 cannot be combined")
     if ARGS.allow_forward:
@@ -418,7 +441,7 @@ def main():
                          for k, level, s in plan],
               "rows": [], "summary": {}, "kidnap": None, "blocked": None, "timing": None}
     for k, level, s in plan:
-        row = run_random(sim, maps, base_z, k, level, s["pose"], (7000 + k, 8000 + k, 9000 + k), clear_radius)
+        row = run_random(sim, maps, base_z, k, level, s["pose"], (7000 + k, 8000 + k, 9000 + k), clear_radius, camera=ARGS.camera)
         report["rows"].append(row)
         print(f"{level:9s} {k:02d}: success {row['success']} tries {row['tries']} confirmed {row['confirmed']} "
               f"time {row['time_to_confidence_s']}/{row['time_to_handover_s']} s creep {row['creep_m']} m; "
@@ -438,7 +461,7 @@ def main():
             report["kidnap"]["start_index"] = winner["index"]
             print("kidnap:", {k: v for k, v in report["kidnap"].items() if k != "note"}, flush=True)
     report["blocked"] = {}
-    for place in ("ahead", "left"):
+    for place in (() if ARGS.skip_blocked else ("ahead", "left")):
         copy = make_box_scene(accepted[0]["pose"], place)
         try:
             sim_box = lt.load_task(cfg={**TASK_CFG, "scene": str(copy.relative_to(ROOT))})
@@ -456,6 +479,11 @@ def main():
             timing[str(n)] = {"phase_timing": phase_timing(rig.timed), "state": rig.so.state}
             print(f"timing {n} guesses: {timing[str(n)]}", flush=True)
         report["timing"] = timing
+    report["camera"] = bool(ARGS.camera)
+    report["camera_summary"] = {"starts_with_camera_refusal": sum(1 for r in report["rows"] if r["confirm_rejects"]),
+                                "confirm_rejects": sum(r["confirm_rejects"] for r in report["rows"]),
+                                "upper_body_refusals": sum(len(r["upper_blocks"]) for r in report["rows"]),
+                                "renders": sum(r["camera_renders"] for r in report["rows"])}
     report["time_s"] = round(time.time() - t0, 1)
     target = out / "self_orientation_check.json"
     tmp = target.with_name(target.stem + ".tmp.json")

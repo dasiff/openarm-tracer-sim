@@ -36,7 +36,7 @@ VARIANTS = (("truth", 0.0, 0.0, 0.0), ("along +10 cm", 0.10, 0.0, 0.0), ("along 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
-    ap.add_argument("--poses", type=int, default=8)
+    ap.add_argument("--poses", type=int, default=12)
     ap.add_argument("--seed", type=int, default=4242)
     args = ap.parse_args()
     out = Path(args.out)
@@ -68,13 +68,20 @@ def main():
                          "share": res["share"], "comparable": res["comparable"], "expected_hits": res["expected_hits"],
                          "aim_pan_deg": res["aim_pan_deg"], "aim_jumps": res["aim_jumps"]})
             print(f"pose {k} {name:15s} share {res['share']} comparable {res['comparable']} aim {res['aim_pan_deg']}", flush=True)
+    thresholds = {}
+    truth = [r["share"] for r in rows if r["variant"] == "truth" and r["share"] is not None]
+    for thr in (0.80, 0.85, 0.90, 0.95):
+        thresholds[str(thr)] = {"truth passes": sum(v >= thr for v in truth), "of": len(truth),
+                                "errors caught": {name: sum(1 for r in rows if r["variant"] == name and r["share"] is not None and r["share"] < thr)
+                                                  for name, *_ in VARIANTS[1:]}}
     summary = {}
     for name, *_ in VARIANTS:
         vals = [r["share"] for r in rows if r["variant"] == name and r["share"] is not None]
         summary[name] = {"n": len(vals), "min": round(min(vals), 4) if vals else None, "median": round(float(np.median(vals)), 4) if vals else None,
                          "max": round(max(vals), 4) if vals else None}
-    report = {"seed": args.seed, "poses": args.poses, "tol_m": checker.s["confirm_tol_m"], "stride_px": checker.s["stride_px"],
-              "rows": rows, "summary": summary, "renders": cam.renders, "time_s": round(time.time() - t0, 1)}
+    report = {"seed": args.seed, "poses": args.poses, "tol_m": checker.s["confirm_tol_m"], "occlusion_m": checker.s["confirm_occlusion_m"],
+              "stride_px": checker.s["stride_px"], "share_used": checker.s["confirm_share"], "rows": rows, "summary": summary,
+              "thresholds": thresholds, "renders": cam.renders, "time_s": round(time.time() - t0, 1)}
     target = out / "camera_confirm_calibration.json"
     tmp = target.with_name(target.stem + ".tmp.json")
     tmp.write_text(json.dumps(report, indent=1))

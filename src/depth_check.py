@@ -104,13 +104,15 @@ def depth_jumps(depth, jump_m):
     return count
 
 
-def agreement(expected, measured, self_mask, tol_m):
+def agreement(expected, measured, self_mask, tol_m, occlusion_m):
     """The share of the comparable samples whose measured and expected depths agree within tol_m. Comparable: the expected depth is a fixture hit,
-    the measured depth is finite, and the sample is not the robot's own body. Returns (share or None, comparable count, expected-hit count)."""
+    the measured depth is finite, the sample is not the robot's own body, and the measured depth is not nearer than the map predicts by more than
+    occlusion_m (a nearer surface is an object in front of the fixture, such as loose furniture; the map does not hold it, so it is not compared).
+    Returns (share or None, comparable count, expected-hit count)."""
     e = np.asarray(expected, float)
     m = np.asarray(measured, float)
     hits = np.isfinite(e)
-    comparable = hits & np.isfinite(m) & ~np.asarray(self_mask, bool)
+    comparable = hits & np.isfinite(m) & ~np.asarray(self_mask, bool) & (m >= e - float(occlusion_m))
     n = int(np.count_nonzero(comparable))
     if n == 0:
         return None, 0, int(np.count_nonzero(hits))
@@ -216,8 +218,8 @@ class DepthChecker:
         pos, R = camera_pose(self.model, believed_pose, (math.radians(aim), self.level_rad), self.base_z)
         expected = expected_depth(self.names, pos, R, self.dirs)
         depth, self_mask = self._view(math.radians(aim))
-        share, n, hits = agreement(expected, depth, self_mask, float(self.s["confirm_tol_m"]))
+        share, n, hits = agreement(expected, depth, self_mask, float(self.s["confirm_tol_m"]), float(self.s["confirm_occlusion_m"]))
         passed = share is not None and n >= int(self.s["confirm_min_samples"]) and share >= float(self.s["confirm_share"])
         return {"passed": bool(passed), "share": None if share is None else round(share, 4), "comparable": n, "expected_hits": hits,
                 "aim_pan_deg": aim, "aim_jumps": scores, "tol_m": float(self.s["confirm_tol_m"]),
-                "share_needed": float(self.s["confirm_share"])}
+                "occlusion_m": float(self.s["confirm_occlusion_m"]), "share_needed": float(self.s["confirm_share"])}

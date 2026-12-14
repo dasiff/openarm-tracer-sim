@@ -44,6 +44,15 @@ Navigation stage 5 (NAV-8, NAV-9):
   * Every drive while lost (the creep and the retry drive) runs at lost_drive_speed_mps (0.15 m/s).
   * Raw returns: a TOO_CLOSE beam (an object nearer than the lidar's minimum range, 0.15 m, from the mount) counts as points along its beam
     within that range of the mount. Such an object blocks the circle and the creep forward.
+  * Item 3g (David, 2026-12-14; rows NAV-70 to NAV-76), only with a camera given (camera=None keeps the lidar-only procedure above):
+    - UPPER BODY before a move while lost: the clear circle also needs the neck camera's depth to show no point above the lidar's scan plane
+      inside the circle (the neck pans -90, 0, 90 at level tilt); the creep's forward strip and the retry corridor are checked the same way at
+      pan 0. The lidar blocks moves into bench legs as before. Limits (not seen): the sector behind the neck's reach, and anything above the camera.
+    - A turn after the first (the next try) and the face turn start only when the circle is clear; the retry drive starts only when its corridor is clear.
+    - CAMERA CONFIRMATION before confidence (src/depth_check.py): when the lidar tests confirm, the depth the camera should see from the believed
+      pose (the lab map's fixtures only) is compared with the measured depth at the aimed pan. A refusal keeps the robot lost (confirm_run is reset
+      and the search goes on); it is counted in confirm_rejects and logged in camera_log.
+    - allow_checked_moves_while_lost (True in the build) lets the retry drive run when a camera is given; without one the N7 rule stands.
   * Reported pose (NAV-9): the pose handed over is the filter's reported pose, the last update's estimate carried forward by the odometry.
     A stop forces one filter update on the next scan (base_stop_dwell_s after moving), as in robot_specs LOCALIZER_SPECS.
 """

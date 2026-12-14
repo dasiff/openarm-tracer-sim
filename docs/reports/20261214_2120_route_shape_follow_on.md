@@ -2,7 +2,7 @@
 
 Branch `p3b-route-shape` (worktree ot-p3b, from main). Not pushed, not merged. Planner default stays "2d" (item 3c is the manager's call). Every new number is PROVISIONAL in `NAV_CFG` with rows NAV-60 to NAV-65 in `docs/mpvi_decisions.md`.
 
-Status: WIP report. Sections marked PENDING are filled when the queued runs finish (see progress log).
+Status: all runs in the brief finished (22:48 UTC). Result: follow on, route curves and creep S built; nav_follow_sim 5/5; pipeline 14/14 with 2d and 14/14 with heading; localizer 7/14 (see below). Not merged, not pushed.
 
 ## What changed
 

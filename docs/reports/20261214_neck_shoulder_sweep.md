@@ -74,7 +74,7 @@ Information only: the pan servo case (head_pan_servo) vs the shoulder mount at 1
 - The gaps are the filter's capsule and box approximations, not the mesh distances of the neck study (experiments/neck_fixed_sweep.py, M470). The filter's approximations are the ones its checks use, so they are the right numbers for the filter's margin.
 - The verdict is about the 30 mm margin. Contact (distance at or below 0) occurs in one place: camera box vs left upper arm (link1_2), at 82 deg down, pans about +20 to +40 deg.
 - Peak memory of the script: 2.24 GB (measured with /usr/bin/time -v on a direct run). A run at CAP_GB=1.5 was OOM-killed (journal: run-p923791 oom-kill), so the cap was raised to 3.3 GB.
-- The run through experiments/run_capped.sh at 3.3 GB was queued behind a 6 GB job when this report was written; the direct run (same script, same output) is the one reported. The queued run's log is data/logs/neck_shoulder_sweep_20261214_220107.log; its result should match.
+- The run through experiments/run_capped.sh did not get a slot in time (queued behind 6 GB jobs; the queued attempts at 21:50, 21:58, 22:00 and 22:01 were stopped or OOM-killed at 1 to 1.5 GB). The numbers in this report come from a direct run of the same script (python experiments/neck_shoulder_sweep.py, MUJOCO_GL=egl), not from run_capped. Rerun through run_capped at CAP_GB=3.3 when a slot is free, to get the log.
 
 ## Needs a decision (David)
 

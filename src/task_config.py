@@ -1066,4 +1066,23 @@ PERCEPTION_CFG = {
     "moved_empty_sightings": 5,      # count: the old spot counts as seen empty after this many expected sightings in a row with nothing there. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M481]
     "seed_offset": 7001,             # count: the detector's random seed is the run seed plus this, so its numbers differ from other random streams in a run. Why: a fixed number; any value works. [M549 PROVISIONAL, David to review]
     "box_bias_coef": 0.25,           # count (times the object's radius, over the range): the box centre of a round object is pulled along the line of sight by about this x radius / range (the silhouette's top and bottom rims differ in perspective). It is added to the sigma of a known kind, in quadrature with the pixel part. Why: the largest value in a cylinder model at 10 deg grazing (0.23 x r / R at R 0.3 to 1.8 m; docs/reports/20261214_locator_uncertainty.md). PROVISIONAL. [row M710]
+    # ---- Item 2c (Dec 14 run, David): the detector reports every object of a KNOWN kind in view, like an open-vocabulary detector (GroundingDINO-like), with per-kind errors. PROVISIONAL. ----
+    "known_kinds": ("beaker", "hotplate"),   # the kinds the stand-in detector reports (its open-vocabulary prompt set): every object of these kinds in view is reported; unknown things are not. The kinds are the scene's labelled objects that map to OBJECT_CATALOG kinds (bench_top is a surface, not an object, so it is not one). Why: the scene bodies that have a kind (src/perception/camera_frames.py). PROVISIONAL, for David to decide (the prompt set is open). [row M720]
+    "kind_bodies": {"hotplate": "task_hotplate"},   # the scene body of each known kind other than the beaker (the beaker's body is BEAKER_CFG["body"]). Why: the hotplate's body name in models/objects/hotplate.xml. [row M720]
+    # Per-kind errors (row M721): the same keys as the top-level values above (offset_px, wobble_px, miss_full_px, miss_none_px). A kind not listed uses the top-level values.
+    # The beaker's entries equal the top-level values (checked by experiments/perception_kinds_test.py); the hotplate's are PROVISIONAL guesses.
+    "per_kind": {
+        "beaker": {
+            "offset_px": 3,          # px: steady error (sd), the same as the top-level offset_px (David's Dec 8 value; clear glass). [row M721]
+            "wobble_px": 2,          # px: error drawn each frame (sd), the same as the top-level wobble_px (David's Dec 8 value). [row M721]
+            "miss_full_px": 400,     # px: always seen at this many pixels, the same as the top-level miss_full_px. [row M721]
+            "miss_none_px": 50,      # px: never seen below this many pixels, the same as the top-level miss_none_px. [row M721]
+        },
+        "hotplate": {
+            "offset_px": 2,          # px: steady error (sd) for the hotplate. Why (PROVISIONAL guess): the hotplate is an opaque box (alpha 1, no see-through) with straight edges, so its edges are sharper than the glass beaker's; two thirds of the beaker's 3 px. To be measured on the real network. [row M721]
+            "wobble_px": 1,          # px: error drawn each frame (sd) for the hotplate. Why (PROVISIONAL guess): half the beaker's 2 px, the frame-to-frame jitter of a crisp edge. [row M721]
+            "miss_full_px": 200,     # px: always seen at this many pixels for the hotplate. Why (PROVISIONAL guess): an opaque plate is easier to see, so the rise is half the beaker's 400 px. [row M721]
+            "miss_none_px": 25,      # px: never seen below this many pixels for the hotplate. Why (PROVISIONAL guess): half the beaker's 50 px. [row M721]
+        },
+    },
 }

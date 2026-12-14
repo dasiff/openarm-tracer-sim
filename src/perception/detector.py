@@ -18,8 +18,13 @@ Error model (per detection, per object, per axis; sd in pixels):
   sigma_px = scale * glass * sqrt(offset_px^2 + wobble_px^2 + blur_sd^2) (the total sd per axis);
   offset_sigma_px = scale * glass * offset_px (the steady part only; fusion uses it as the floor).
 
+Known kinds (item 2c, rows M720, M721; PROVISIONAL): the detector reports every object in view whose kind is in cfg["known_kinds"] (the
+open-vocabulary prompt set) and nothing else: an unknown label in boxes is not reported. Each kind takes its own error values from
+cfg["per_kind"][kind] (offset_px, wobble_px, miss_full_px, miss_none_px); a kind not listed uses the top-level values. The beaker has its
+own random stream (the run's seed, as before); every other kind has a separate one, so adding a kind does not change the beaker's draws.
+
 Misses: an object of px >= miss_full_px pixels is always detected; px < miss_none_px never; between them the chance rises
-linearly (miss_curve "linear"). False alarms are not built: false_alarm_rate must stay 0.
+linearly (miss_curve "linear"). False alarms are not built: false_alarm_rate must stay 0 (for every kind).
 Rate and delay: detect() runs at most rate_hz times per second of sim time (due(t) says so); each detection is ready
 delay_s after its frame (ready(t) returns the ones that are ready and removes them).
 The random numbers come from np.random.default_rng(run seed + seed_offset), so a run repeats exactly.
@@ -28,9 +33,12 @@ The random numbers come from np.random.default_rng(run seed + seed_offset), so a
 from __future__ import annotations
 
 import math
+import zlib
 from dataclasses import dataclass
 
 import numpy as np
+
+PER_KIND_KEYS = ("offset_px", "wobble_px", "miss_full_px", "miss_none_px")   # the error values that can differ by kind (row M721)
 
 
 @dataclass
@@ -70,7 +78,7 @@ def boxes_from_segmentation(seg_geom_ids, geom_to_object):
 
 
 def miss_chance(px, cfg):
-    """Chance that a visible object of px pixels is NOT detected this frame (linear between the two limits)."""
+    """Chance that a visible object of px pixels is NOT detected this frame (linear between the two limits). cfg: the object's values (its kind's)."""
     full, none = cfg["miss_full_px"], cfg["miss_none_px"]
     if px >= full:
         return 0.0
@@ -92,7 +100,17 @@ class StandInDetector:
             raise ValueError("miss_full_px must be larger than miss_none_px")
         self.cfg = cfg
         self.glass = set(glass_objects)
-        self.rng = np.random.default_rng(int(seed) + int(cfg["seed_offset"]))
+        self.kinds = tuple(cfg.get("known_kinds", ("beaker",)))       # the open-vocabulary prompt set (row M720): the only kinds reported
+        self.per_kind = cfg.get("per_kind", {})
+        for kind, values in self.per_kind.items():
+            unknown = set(values) - set(PER_KIND_KEYS)
+            if unknown:
+                raise ValueError(f"per_kind[{kind!r}] has keys that cannot differ by kind: {sorted(unknown)}")
+            if kind not in self.kinds:
+                raise ValueError(f"per_kind[{kind!r}] is set for a kind that is not in known_kinds")
+        self.seed = int(seed) + int(cfg["seed_offset"])
+        self.rng = np.random.default_rng(self.seed)                  # the beaker's stream (as before the kinds; row M722)
+        self._kind_rngs = {}                                         # label -> its own stream, for the other kinds (row M722)
         self._period = 1.0 / float(cfg["rate_hz"])
         self._last_t = None
         self._offsets = {}          # label -> (steady offset in reference pixels (2,), camera position, camera forward)
@@ -104,26 +122,29 @@ class StandInDetector:
 
     def detect(self, boxes, cam_pos, cam_forward, cam_speed_mps, t):
         """Run one frame. boxes: {name: (u0, v0, u1, v1, px)} from boxes_from_segmentation. Returns the new detections
-        (they are also queued for ready()). Returns [] if the frame is not due."""
+        (they are also queued for ready()). Returns [] if the frame is not due. A label that is not a known kind is skipped (row M720)."""
         if not self.due(t):
             return []
         self._last_t = t
-        cfg = self.cfg
         pos = np.asarray(cam_pos, dtype=float)
         fwd = np.asarray(cam_forward, dtype=float)
         fwd = fwd / np.linalg.norm(fwd)
         out = []
         for label in sorted(boxes):                  # sorted: the same draw order every run
+            if label not in self.kinds:
+                continue                             # not a known kind: not reported
+            cfg = self._kind_cfg(label)              # this kind's values (row M721)
+            rng = self._rng_of(label)
             u0, v0, u1, v1, px = boxes[label]
-            if self.rng.random() < miss_chance(px, cfg):
+            if rng.random() < miss_chance(px, cfg):
                 continue                             # missed this frame
             scale = max(u1 - u0, v1 - v0) / float(cfg["ref_box_px"])
             glass = float(cfg["glass_factor"]) if label in self.glass else 1.0
             k = scale * glass
-            steady = self._steady_offset(label, pos, fwd)
+            steady = self._steady_offset(label, pos, fwd, rng, cfg)
             blur_sd = float(cfg["blur_px_per_mps"]) * max(float(cam_speed_mps), 0.0)
-            wobble = self.rng.normal(0.0, float(cfg["wobble_px"]), 2)
-            blur = self.rng.normal(0.0, blur_sd, 2)
+            wobble = rng.normal(0.0, float(cfg["wobble_px"]), 2)
+            blur = rng.normal(0.0, blur_sd, 2)
             err = (steady + wobble + blur) * k
             du, dv = float(err[0]), float(err[1])
             box = (u0 + du, v0 + dv, u1 + du, v1 + dv)
@@ -148,11 +169,25 @@ class StandInDetector:
         self._queue = [d for d in self._queue if d.t_ready > t]
         return ready
 
-    def _steady_offset(self, label, pos, fwd):
-        """The object's steady offset (reference pixels), drawn again only past the redraw thresholds."""
+    def _kind_cfg(self, label):
+        """The values for one kind: the top-level PERCEPTION_CFG values, with the kind's own per_kind entries over them (row M721)."""
+        return {**self.cfg, **self.per_kind.get(label, {})}
+
+    def _rng_of(self, label):
+        """The random stream of one kind: the beaker's stream, or the kind's own stream (made once from the run's seed and the kind's name; row M722)."""
+        if label == "beaker":
+            return self.rng
+        if label not in self._kind_rngs:
+            self._kind_rngs[label] = np.random.default_rng([self.seed, zlib.crc32(label.encode("utf-8"))])
+        return self._kind_rngs[label]
+
+    def _steady_offset(self, label, pos, fwd, rng=None, cfg=None):
+        """The object's steady offset (reference pixels), drawn again only past the redraw thresholds. rng and cfg: the kind's (default: the beaker's)."""
+        rng = self.rng if rng is None else rng
+        cfg = self.cfg if cfg is None else cfg
         rec = self._offsets.get(label)
         if rec is None or self._viewpoint_changed(rec, pos, fwd):
-            rec = (self.rng.normal(0.0, float(self.cfg["offset_px"]), 2), pos.copy(), fwd.copy())
+            rec = (rng.normal(0.0, float(cfg["offset_px"]), 2), pos.copy(), fwd.copy())
             self._offsets[label] = rec
         return rec[0]
 

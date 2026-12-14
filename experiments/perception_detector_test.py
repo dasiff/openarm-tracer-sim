@@ -19,6 +19,9 @@ sys.path.insert(0, str(ROOT))
 
 from src.perception.detector import StandInDetector, boxes_from_segmentation  # noqa: E402
 from src.task_config import PERCEPTION_CFG as CFG  # noqa: E402
+# Item 2c (row M720): the generic opaque object of these checks is "cup", a known kind for this test only (an unknown label is not reported now).
+# The labels, the checks and their expected values are unchanged; "cup" has no per_kind entry, so it uses the top-level values.
+CFG = {**CFG, "known_kinds": ("beaker", "cup", "hotplate")}   # hotplate: so the per_kind entries of CFG pass the detector check; no test box is a hotplate
 
 FAILS = []
 

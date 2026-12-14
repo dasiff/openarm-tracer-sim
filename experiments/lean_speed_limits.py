@@ -386,9 +386,13 @@ def summarize():
         if not files:
             print(f"{pose}: no full run")
             continue
-        rows[pose] = json.loads(Path(files[-1]).read_text())
-        print(f"{pose}: {Path(files[-1]).name} outcome={rows[pose]['episode_outcome']} finished={rows[pose]['finished']} "
-              f"beaker_mass={rows[pose]['beaker_mass_kg']} staging_error={rows[pose]['staging_error']}")
+        done = [f for f in files if json.loads(Path(f).read_text())["finished"]]
+        if not done:
+            print(f"{pose}: no finished full run (newest: {Path(files[-1]).name}, {json.loads(Path(files[-1]).read_text())['staging_error']})")
+            continue
+        rows[pose] = json.loads(Path(done[-1]).read_text())
+        print(f"{pose}: {Path(done[-1]).name} outcome={rows[pose]['episode_outcome']} finished={rows[pose]['finished']} "
+              f"beaker_mass={rows[pose]['beaker_mass_kg']} staging_error={rows[pose]['staging_error']} arms_tol={rows[pose].get('arms_tol_used_rad')}")
     print()
     print("| pose | profile | peak true lean deg | stop (ramp down) deg | tilt sensor peak deg | ticks > 1.0 true | ticks > 1.0 sensor |")
     print("|---|---|---|---|---|---|---|")

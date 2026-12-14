@@ -164,9 +164,12 @@ def main():
     sim = load_task(TASK_CFG, cameras=True)
     m = sim.model
     rg = robot_geometry(m)
-    chk = StanceChecks(m, None, rg["base_z"], occluders="all")
+    # the stance data starts from the simulator's own state: with None it starts from the XML's qpos0, which leaves the beaker (a free body)
+    # at the origin under the bench, out of the picture (found 2026-12-14; the first runs had no beaker pixels for that reason)
+    chk = StanceChecks(m, sim.data, rg["base_z"], occluders="all")
     chk.place(CANDIDATE)
     mujoco.mj_forward(m, chk.d)
+    print(f"beaker body at {np.round(chk.d.xpos[m.body('task_beaker').id], 3).tolist()} m, hotplate at {np.round(chk.d.xpos[m.body('task_hotplate').id], 3).tolist()} m", flush=True)
     m.vis.global_.fovy = fovy                                        # the free camera (right lens) uses the model's vis fovy
     cid = m.camera("eagle_cam").id
     geom_cat = geom_category_table(m)

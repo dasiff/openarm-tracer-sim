@@ -284,6 +284,10 @@ TILT_SPECS = {
 # a stage 4 test stand-in that stage 5 (self-orientation) replaces. The filter reads only the lidar scan's measured ranges and states and the odometry's
 # reported motion, and the localization map. Every value is PROVISIONAL. Rows: NAV-4 (build choices, values), NAV-3 (the baseline floor, David 2026-12-08) and NAV-50 (believed odometry error factor 1, 2026-12-12).
 LOCALIZER_SPECS = {
+    "camera_position_check": True,        # switch (David 2026-12-14, NAV-75, ON BY DEFAULT): the neck camera's depth check runs in the live localizer, so the lost robot
+                                          # confirms its position with the camera before it declares itself confident (src/depth_check.py, NAV-71). False: no camera is built and
+                                          # the run is the lidar-only procedure as before (for comparison runs only). Neck motion is NOT enabled by this switch (the sweep
+                                          # said not clear; docs/reports/20261214_neck_shoulder_sweep.md, NAV-81). [row NAV-80]
     "particle_count": 500,                # particles (pose guesses). A count. Fixed for stage 4; the adaptive count comes with stage 5. [row NAV-4]
     "start_spread_xy_m": 0.05,            # m: standard deviation of the start guesses in x and y, around the given start pose. [row NAV-4]
     "start_spread_heading_deg": 2.0,      # degrees: standard deviation of the start guesses' headings. [row NAV-4]
@@ -395,6 +399,20 @@ DEPTH_CHECK_SPECS = {
     "confirm_share": 0.90,                # no unit: the share of comparable samples that must agree for the camera to confirm ("most pixels"). 0.90 passes the
                                           # 12 calibration poses at the true pose (lowest 0.99) and catches a 10 cm along or heading error in all 12. PROVISIONAL. [row NAV-71]
     "confirm_min_samples": 300,           # count: fewest comparable samples; fewer means the view is not enough to confirm. PROVISIONAL. [row NAV-71]
+}
+
+# NAV-81 to NAV-83 (David 2026-12-14): the neck's allowed (pan, tilt) while the base drives (src/neck_drive.py). The table is written by
+# experiments/neck_allowed_angles.py (geometry only, zombie pose, the filter's shapes) into src/neck_allowed_angles.json. The variant in force is
+# "without_pan_part_shoulder": the pair head_pan_part vs the shoulder mounts is left out because it is on the filter's never-close list
+# (src/safety_filter/config.py, M470, source "decided") and its gap depends on pan only (docs/reports/20261214_2233_neck_geometry_checks.md).
+# "with_pan_part_shoulder" (every pair counts) is kept in the table for comparison: it allows no pan at any tilt. The clamp uses the filter's
+# shapes, so it is conservative against the real meshes (real mesh gaps 58.7 mm left, 66.3 mm right at the 82 deg pose). The live filter does
+# NOT see the neck's real angles (RobotState has no neck; src/safety_filter/shapes.py): this clamp is the only geometric guard for the neck
+# while driving. Every value PROVISIONAL. [rows NAV-81, NAV-82, NAV-83]
+NECK_DRIVE_SPECS = {
+    "table_file": "src/neck_allowed_angles.json",   # the table (per whole degree of tilt: pan intervals [lo, hi] in deg). [row NAV-82]
+    "variant_in_force": "without_pan_part_shoulder",   # which table variant the clamp reads: "without_pan_part_shoulder" (in force, M470 never-close pair left out) or "with_pan_part_shoulder" (all pairs, comparison). [row NAV-81]
+    "margin_m": 0.03,                               # m: the clearance the table keeps (the filter's robot_robot_m, 30 mm; copied here for the report, the table holds the value it was made with). PROVISIONAL. [row NAV-81]
 }
 
 # All camera poses are PLACEHOLDERS until mounting info arrives.

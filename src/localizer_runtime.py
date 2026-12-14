@@ -54,7 +54,7 @@ class LocalizerRuntime:
     """One robot's localization for one episode (see the module docstring). Create it before the episode; the staging source calls begin() at its
     START phase and step(t) every control tick; the world model reads base_pose() and the base motion is command()."""
 
-    def __init__(self, model, data, maps, odometry, lidar, remembered_pose, seed, truth=None, tilt=None):
+    def __init__(self, model, data, maps, odometry, lidar, remembered_pose, seed, truth=None, tilt=None, camera=None):
         """Args:
             model (mujoco.MjModel): The compiled model (the robot's footprint and home sweep are read from it, as in the procedure).
             data (mujoco.MjData): The live state. Read only through the odometry sensor and the lidar.
@@ -65,11 +65,14 @@ class LocalizerRuntime:
             seed (int): The seed of the procedure's guesses (each full procedure after a lost-again takes the next seed).
             truth (callable or None): ORACLE, log only: returns the true (x, y, heading).
             tilt (TiltSensor or None): the simulated IMU (NAV-16) the staging's lean check reads in localizer mode. Not used by the filter.
+            camera (object or None): the neck camera's depth stand-in (src/depth_camera.py SimDepthCamera), given to every procedure (NAV-75).
+                None: no depth check (the lidar-only procedure). make_localizer_runtime builds it from the switch LOCALIZER_SPECS camera_position_check.
         """
         self.model, self.data, self.maps = model, data, maps
         self.odometry, self.lidar = odometry, lidar
         self.truth = truth
         self.tilt = tilt
+        self.camera = camera
         self.seed = int(seed)
         self.base_z = base_rest_height(model)
         self.remembered_pose = tuple(float(v) for v in remembered_pose)
@@ -77,7 +80,7 @@ class LocalizerRuntime:
         self.n = 0                      # control ticks stepped
         self.t = 0.0
         self.phase = WAITING
-        self.so = SelfOrientation(lidar, maps, model, seed=self.seed, remembered_pose=self.remembered_pose)
+        self.so = SelfOrientation(lidar, maps, model, seed=self.seed, remembered_pose=self.remembered_pose, camera=self.camera)
         self.procedures = 1             # procedures made (the first is the remembered start)
         self.relocations = []           # one record per lost-again: lost at, reported pose, relocated at, pose, turn, duration
         self.events = []                # every occurrence: (time s, event name, detail)
@@ -179,7 +182,8 @@ class LocalizerRuntime:
         """The base is at rest: the full procedure (the whole-map start) from here, with the next seed."""
         self.procedures += 1
         self._held = True               # the pose is held until the new procedure hands over
-        self.so = SelfOrientation(self.lidar, self.maps, self.model, seed=self.seed + 1000 * (self.procedures - 1), remembered_pose=None)
+        self.so = SelfOrientation(self.lidar, self.maps, self.model, seed=self.seed + 1000 * (self.procedures - 1), remembered_pose=None,
+                                  camera=self.camera)
         self.phase = RELOCATING
         self.events.append((self.t, "relocation started (full self-orientation)", {"procedure": self.procedures}))
 

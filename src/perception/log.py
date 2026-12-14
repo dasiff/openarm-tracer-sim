@@ -4,6 +4,12 @@ make_perception_log(model, data, path) is a source for run_episode(extra_sources
 frame (1 / rate_hz), it appends one row to the CSV file at path (flushed at once, so a crash keeps every row written before it). It reads the
 registered perception source (src/perception_source.active()); if none is registered the status column says "absent".
 
+CAMERA (design plan 18.8; decided Dec 14, logging only): the camera_* columns are the camera pose the ROBOT BELIEVES at the latest detection frame
+(position in metres, world frame, and the forward direction: a unit vector, world frame). camera_capture_t_s is that frame's simulator time; it equals
+sim_time_s when the frame ran on this row's tick, and is earlier otherwise (rows are written at the log's rate, the frames at the detector's rate).
+The oracle_camera_* columns are the TRUE camera pose of that same frame (src/oracle.camera_pose), ORACLE like the beaker truth. Blank until the first
+detection frame, and blank in every row when no perception source is registered.
+
 ORACLE: the column oracle_* and error_m are the TRUE beaker position (src/oracle.beaker_position) and its distance from the estimate. They are for the
 chart only. Nothing in the robot's software reads this file or those columns.
 """
@@ -15,8 +21,24 @@ import numpy as np
 from src import oracle, perception_source
 from src.task_config import PERCEPTION_CFG
 
-COLUMNS = ("sim_time_s", "status", "held", "detections_ready", "frames_total", "beaker_est_x_m", "beaker_est_y_m", "beaker_est_z_m", "beaker_sigma_m",
-           "beaker_moved_flag", "beaker_sightings", "oracle_beaker_x_m", "oracle_beaker_y_m", "oracle_beaker_z_m", "error_m")
+BEAKER_COLUMNS = ("sim_time_s", "status", "held", "detections_ready", "frames_total", "beaker_est_x_m", "beaker_est_y_m", "beaker_est_z_m", "beaker_sigma_m",
+                  "beaker_moved_flag", "beaker_sightings", "oracle_beaker_x_m", "oracle_beaker_y_m", "oracle_beaker_z_m", "error_m")
+CAMERA_COLUMNS = ("camera_capture_t_s", "camera_x_m", "camera_y_m", "camera_z_m", "camera_fwd_x", "camera_fwd_y", "camera_fwd_z",
+                  "oracle_camera_x_m", "oracle_camera_y_m", "oracle_camera_z_m", "oracle_camera_fwd_x", "oracle_camera_fwd_y", "oracle_camera_fwd_z")
+COLUMNS = BEAKER_COLUMNS + CAMERA_COLUMNS                 # the camera columns come last, so the earlier columns keep their places
+
+
+def _camera_cells(src):
+    """The CAMERA_COLUMNS cells of one row: the latest detection frame's camera (the robot's belief, then the ORACLE truth), or blanks when there is none."""
+    cap = None if src is None else src.last_capture
+    if cap is None:
+        return [""] * len(CAMERA_COLUMNS)
+    believed = [float(v) for v in cap["cam_pos"]] + [float(v) for v in cap["forward"]]
+    if cap["oracle_cam_pos"] is None:
+        truth = [""] * 6
+    else:
+        truth = [float(v) for v in cap["oracle_cam_pos"]] + [float(v) for v in cap["oracle_forward"]]
+    return [cap["t"]] + believed + truth
 
 
 def _status(src):
@@ -68,7 +90,7 @@ def make_perception_log(model, data, path):
                 err = float(np.linalg.norm(np.asarray(e, float) - np.array([ox, oy, oz])))
                 row = [t, status, held, det_now, src.stats["frames"], float(e[0]), float(e[1]), float(e[2]), float(o.sigma_m),
                        o.moved_flag or "", o.n_sightings, ox, oy, oz, err]
-        writer.writerow(row)
+        writer.writerow(row + _camera_cells(src))
         f.flush()
         state["rows"] += 1
 

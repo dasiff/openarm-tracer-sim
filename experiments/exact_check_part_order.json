@@ -1,0 +1,71 @@
+{
+ "order": [
+  "view",
+  "clearance",
+  "occlusion",
+  "body",
+  "ik",
+  "place"
+ ],
+ "method": "mean_s / fail_rate ascending (failing parts); never-failed parts last by mean_s (PROVISIONAL)",
+ "generated": "2026-12-14 17:10:42",
+ "stats": {
+  "clearance": {
+   "ran": 115,
+   "fails": 14,
+   "median_s": 0.10876627400284633,
+   "mean_s": 0.11239504065243122,
+   "fail_rate": 0.12173913043478261
+  },
+  "body": {
+   "ran": 115,
+   "fails": 9,
+   "median_s": 0.33386438101297244,
+   "mean_s": 0.3477909606400594,
+   "fail_rate": 0.0782608695652174
+  },
+  "view": {
+   "ran": 115,
+   "fails": 72,
+   "median_s": 0.008252988976892084,
+   "mean_s": 0.009432523971443754,
+   "fail_rate": 0.6260869565217392
+  },
+  "occlusion": {
+   "ran": 115,
+   "fails": 17,
+   "median_s": 0.4653348079882562,
+   "mean_s": 0.6358225979325969,
+   "fail_rate": 0.14782608695652175
+  },
+  "ik": {
+   "ran": 115,
+   "fails": 79,
+   "median_s": 1.459764136990998,
+   "mean_s": 5.2258663546471125,
+   "fail_rate": 0.6869565217391305
+  },
+  "place": {
+   "ran": 115,
+   "fails": 42,
+   "median_s": 26.33803462499054,
+   "mean_s": 26.35799489645743,
+   "fail_rate": 0.3652173913043478
+  }
+ },
+ "ratio": {
+  "clearance": 0.9232449767878279,
+  "body": 4.443995608178536,
+  "view": 0.015065836898833772,
+  "occlusion": 4.301152868367567,
+  "ik": 7.607273807397695,
+  "place": 72.17070031172868
+ },
+ "meta": {
+  "records": 115,
+  "profile_files": [
+   "experiments/exact_check_records/sample100.jsonl",
+   "experiments/exact_check_records/passers.jsonl"
+  ]
+ }
+}

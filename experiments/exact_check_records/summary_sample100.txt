@@ -1,0 +1,49 @@
+candidates 100
+whole check recorded ok: 2
+| part | ran | median s | max s | fails | fails alone |
+|---|---|---|---|---|---|
+| clearance | 100 | 0.11 | 0.29 | 14 | 0 |
+| body | 100 | 0.34 | 1.16 | 9 | 1 |
+| view | 100 | 0.01 | 0.03 | 72 | 10 |
+| occlusion | 100 | 0.45 | 4.42 | 17 | 0 |
+| ik | 100 | 1.38 | 39.75 | 77 | 5 |
+| place | 100 | 26.09 | 49.20 | 42 | 4 |
+| dry_run | 2 | 22.81 | 22.94 | 0 | 0 |
+
+failing sets (part names that failed together: count)
+  view,ik: 32
+  view: 10
+  view,ik,place: 10
+  ik,place: 7
+  view,occlusion,ik,place: 7
+  ik: 5
+  place: 4
+  clearance,view,ik,place: 3
+  (none): 2
+  view,occlusion,ik: 2
+  clearance,body,view,occlusion,ik,place: 2
+  clearance,body,view,ik: 1
+  clearance,ik: 1
+  body: 1
+  clearance,place: 1
+  clearance,body,occlusion,ik,place: 1
+  body,ik,place: 1
+  body,place: 1
+  clearance,occlusion,ik,place: 1
+  body,view: 1
+  clearance,view,ik: 1
+  view,place: 1
+  occlusion,ik,place: 1
+  clearance,body: 1
+  occlusion,place: 1
+  clearance,view,occlusion,ik: 1
+  clearance,view,occlusion,ik,place: 1
+
+consistency with the saved check
+  all parts pass, as the record = True: 2
+  first failing part alone reproduces the record = True: 98
+  state = False: 8
+  state = True: 306
+
+parts that raised: 0
+wall per candidate: median 29.7 s, max 78.6 s, total 53.4 min

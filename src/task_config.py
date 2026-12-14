@@ -582,6 +582,12 @@ STANCE_LOG_CFG = {
     "full_state": True,                     # on/off: save the whole simulation state in each record (MuJoCo's full-physics state: warm start, ctrl, act, time, mocap, plus the derived kinematics and mass matrix); about 2 to 3 KB more per record (M282)
 }
 
+# The exact check's part order and its stop (Dec 14 run, item 1a; decisions-log M640 to M643). Kept apart from FULLCHECK_CFG on purpose: that dict feeds the check's cache key.
+FULLCHECK_PART_CFG = {
+    "run_all_parts": False,                 # on/off, ANALYSIS MODE (off in normal runs, row M642). Off: a normal check stops at its first failed part, so the parts after it do not run. On: every part runs in the order, and the answer also lists each part's own result (res["parts"]); for studies only. The verdict and the first failed part are the same as with the stop (the proof: experiments/exact_check_early_stop_test.py and _live.py). No cache is read or written in this mode.
+    "order_file": "experiments/exact_check_part_order.json",   # file, relative to the project, COMMITTED so every checkout runs the same order: the part order computed from the profile records (experiments/exact_check_records/) by experiments/exact_check_order_regen.py (row M640). Missing or invalid: the fallback is today's order, FullCheck GROUPS (row M641), and the run says which one it used.
+}
+
 # The stance search logs (decisions-log M312 to M316, David 2026-11-11): the three JSON files written for each stance search. Logging only: no draw, check or answer changes.
 STANCE_SEARCH_LOG_CFG = {
     "dir": "data/demo_record/stance_search",  # folder: a search that is not called from a run writes its files into a new folder here (time and a random id in the name); a search called from a run writes into the run's folder [row M312]

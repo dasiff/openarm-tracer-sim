@@ -4,7 +4,7 @@
     pts = task_points(fc.model, fc.scene_data, task_cfg)                  # the 12 points of the skill paths of the current scene (or the points of the next step)
     r = fc.check((x, y, heading, q), pts, objects=[...], world=world, robot_q=sensed_q)      # r["ok"], r["failed"], r["reason"], r["seconds"], r["ik"], ...
 
-What it checks, cheapest first so that a stance fails early (the order is GROUPS; decided 2026-12-03, row M398):
+What it checks, in the order of the computed part order (src/check_order.py, row M640; GROUPS is the fallback, decided 2026-12-03, row M398; a normal run stops at the first failed part, row M642):
   1. the zombie pose clearance and the clearance to a beaker placed on the hotplate, at 3 pedestal heights (the middle, +2 cm, -2 cm: R2a), objects on the table included (R2i);
   2. the whole robot clear of the bench and the objects at the nominal stance and at each error stance (the body check);
   3. at each of the 3 heights: the targets inside the fixed eagle camera's view with the 10 % margin, then the pixel occlusion (anything that hides a target counts, R2i); the camera is fixed to the torso (M153), so it
@@ -48,14 +48,15 @@ from src.task_beaker_hotplate import bench_top_z, load_task
 from src.robot_specs import HEAD_CFG
 from src.task_points import task_points  # noqa: F401  (moved to src/task_points.py; kept importable from here)
 from src import stance_failure_log as sfl
-from src.task_config import BEAKER_CFG, FULLCHECK_CFG, PICK_PLACE_CFG, STAGING_CFG, STANCE_LOG_CFG, STANCE_REQUIREMENTS, TASK_CFG
+from src.check_order import load_part_order
+from src.task_config import BEAKER_CFG, FULLCHECK_CFG, FULLCHECK_PART_CFG, PICK_PLACE_CFG, STAGING_CFG, STANCE_LOG_CFG, STANCE_REQUIREMENTS, TASK_CFG
 from src.task_points import expand_pick_points
 
 SIDE = "left"
 SLOT_PARK = (0.0, 0.0, -5.0)
 HAND_BODIES = ("openarm_left_hand", "openarm_left_right_finger", "openarm_left_left_finger")
 # The check groups, in the order check() runs them, and the group that answers each failed-check name (M281: a failed check also gets every group run on its own).
-# Cheapest first (M398, 2026-12-03; measured per candidate in the 2026-12-03 runs: clearance 0.07 s, body 0.14 s, view 0.00 s, occlusion 0.6 s, IK 3.7 s, place window 26 s).
+# The fallback order (M398, 2026-12-03). The check runs the parts in the computed order (rows M640-M641, src/check_order.py); this order is used only when that file is missing or invalid.
 GROUPS = ("clearance", "body", "view", "occlusion", "ik", "place")
 GROUP_OF = {"home_clearance": "clearance", "placed_beaker": "clearance", "body": "body", "ik": "ik", "place_angle_window": "place", "view": "view", "occlusion": "occlusion"}
 
@@ -288,7 +289,7 @@ class FullCheck:
         seconds (dict): Seconds spent per part in the last check.
     """
 
-    def __init__(self, cfg=FULLCHECK_CFG, maps=None, task_cfg=TASK_CFG, say=print, maps_dir=None, failure_log_dir=STANCE_LOG_CFG["dir"]):
+    def __init__(self, cfg=FULLCHECK_CFG, maps=None, task_cfg=TASK_CFG, say=print, maps_dir=None, failure_log_dir=STANCE_LOG_CFG["dir"], run_all_parts=None):
         """Loads the simulation (once), builds the checks.
 
         Args:
@@ -298,8 +299,11 @@ class FullCheck:
             say (callable): Where progress lines go. Defaults to print.
             maps_dir (str or None): The folder the maps were read from, saved in each log record so a replay can load the same maps. Defaults to None.
             failure_log_dir (str or None): Where the stance check logs go (M281, STANCE_LOG_CFG). None writes nothing (the replay uses this). Defaults to the configured folder, if logging is on.
+            run_all_parts (bool or None): Analysis mode (FULLCHECK_PART_CFG run_all_parts, row M642): every part runs. None: the configured value.
         """
         self.cfg, self.maps, self.say = cfg, maps or {}, say
+        self.run_all_parts = FULLCHECK_PART_CFG["run_all_parts"] if run_all_parts is None else bool(run_all_parts)     # row M642
+        self.part_order, self.part_order_source = load_part_order(FULLCHECK_PART_CFG["order_file"], GROUPS, say=say)   # rows M640-M641: the computed order, else GROUPS
         self.pose_ik_log = []                                  # one entry per IK batch of a skill stop (see _log_ik)
         t0 = time.perf_counter()
         self.sim = load_task(task_cfg, cameras=True, extra_hooks=[lambda spec: add_object_slots(spec, cfg["object_slots"])])
@@ -775,6 +779,10 @@ class FullCheck:
     def check(self, stance, points, objects=(), world=None, robot_q=None, approach_bin=None, use_cache=True, all_angles=False, only=None, seed=None, rng_state=None):
         """The full check of a stance candidate.
 
+        The parts (GROUPS: clearance, body, view, occlusion, ik, place) run in the order self.part_order (the computed order of src/check_order.py, row M640;
+        GROUPS when the file is missing). A normal check stops at its first failed part: the parts after it do not run (row M642). With self.run_all_parts
+        (analysis mode, FULLCHECK_PART_CFG) every part runs, the answer also lists each part's own result ("parts"), and no cache is read or written.
+
         Args:
             stance (tuple): (x, y, heading, pedestal command): the middle pedestal height of the candidate.
             points (list of dict): The task points (task_points()).
@@ -793,7 +801,7 @@ class FullCheck:
 
         Returns:
             dict: "ok", "failed" (names), "reason", "heights" (per height: the clearances, the view margin and the occlusion numbers), "ik" (per error stance: ok, the failed point, sources), "seconds"
-            (per part), "stats" (IK counters), "cached" (bool), "key" (the first 12 hex digits).
+            (per part), "stats" (IK counters), "cached" (bool), "key" (the first 12 hex digits); "parts" (analysis mode only: each part's ok, failed and reason).
         """
         t_all = time.perf_counter()
         points_all = points                  # the caller's points, all of them (the place points are split off below; the log keeps the whole list)
@@ -802,7 +810,8 @@ class FullCheck:
         self.sync(world, robot_q or {})
         self.set_objects(list(objects))
         key = self._key(stance, points, objects, (approach_bin, all_angles), world)
-        if only is None and use_cache and key in self.cache:
+        analysis = self.run_all_parts and only is None           # analysis mode (row M642): every part runs; no cache
+        if only is None and use_cache and not analysis and key in self.cache:
             r = dict(self.cache[key])
             r.update(cached=True, seconds={"total": round(time.perf_counter() - t_all, 4)})
             return r
@@ -817,11 +826,13 @@ class FullCheck:
                                           "stance_raw": [float(v) for v in stance]})
         self.stats, self.seconds = {}, {}
         self._measure = {}
+        self._part_results = {}
         start = self._snapshot() if only is None and self.failure_log_dir is not None else None
-        early = only is None                 # the whole check stops at its first failing item (as it always did); a single group runs every item, for the diagnostic
+        early = only is None and not analysis      # a normal whole check stops at its first failed part; a single group runs every item (the diagnostic); analysis runs every part
         x, y, th, q0 = stance
         heights = [float(np.clip(q0 + off, 0.0, robot_specs.PEDESTAL_SPECS["range"][1])) for off in cfg["height_offsets"]]
-        res = {"ok": False, "failed": [], "reason": "", "heights": [], "ik": [], "cached": False, "key": key[:12], "stance": [float(v) for v in stance], "seed": seed}
+        row_keys = ("q", "home_clearance_mm", "home_pair", "placed_beaker_mm", "view_margin", "beaker_hidden", "hotplate_hidden", "arm_frac")     # the order of a height's row in the answer
+        res = {"ok": False, "failed": [], "reason": "", "heights": [{"q": h} for h in heights], "ik": [], "cached": False, "key": key[:12], "stance": [float(v) for v in stance], "seed": seed}
         group_rng = {}                       # M400: the generator state at the start of each group of a whole check (logging only; a group run keeps it empty)
 
         def mark(name):
@@ -832,10 +843,13 @@ class FullCheck:
             res.update(ok=not failed, failed=failed, reason=reason, stats=dict(self.stats))
             self.seconds["total"] = time.perf_counter() - t_all
             res["seconds"] = {k: round(v, 3) for k, v in self.seconds.items()}
-            if only is None:
+            res["heights"] = [{k: row[k] for k in row_keys if k in row} for row in res["heights"]]
+            if analysis:
+                res["parts"] = {p: self._part_results[p] for p in self.part_order if p in self._part_results}
+            if only is None and not analysis:
                 self.cache[key] = res
-                if start is not None:
-                    self._log_computed(stance, points_all, objects, approach_bin, all_angles, key, res, start, group_rng)
+            if start is not None:
+                self._log_computed(stance, points_all, objects, approach_bin, all_angles, key, res, start, {g: group_rng[g] for g in GROUPS if g in group_rng})
             return res
 
         def timed(name, fn, *a, **k):
@@ -843,37 +857,39 @@ class FullCheck:
             out = fn(*a, **k)
             self.seconds[name] = self.seconds.get(name, 0.0) + time.perf_counter() - t0
             return out
-        fails = []                           # a single group: its failing items in order (the first one is its answer)
-        # 1. clearances at the heights
-        if only in (None, "clearance"):
+        # The parts share these. Each one appends its failures to `fails` (in a normal check it returns at its first failing item, so it has at most one).
+        stances = self._error_stances((x, y, th, q0))
+        place_pts = [pt for pt in points if pt.get("pose") == "place"]
+        points = [pt for pt in points if pt.get("pose") != "place"]      # the place points are tested over the hand turns (the place part, P3 part 5, M183)
+        bins = [approach_bin] if approach_bin is not None else list(range(self.C["n_bins"]))
+        task_lists = []                      # M279: the approach angles that pass each task (the pick tasks from the ik part, the place tasks from the place part)
+        pick_tasks = _ordered_tasks(points)
+        place_tasks = _ordered_tasks(place_pts)
+        fails = []
+
+        def part_clearance():
+            # 1. clearances at the heights: the arms at home, and a beaker placed on the hotplate
             mark("clearance")
             meas = []
-            for h in heights:
+            for h, row in zip(heights, res["heights"]):
                 st = (x, y, th, h)
                 hc = timed("clearance", chk.home_clearance, st)
                 pb = timed("clearance", chk.beaker_on_hotplate_clearance, st)
-                row = {"q": h, "home_clearance_mm": 1000 * hc["arms"], "home_pair": hc["arms_pair"], "placed_beaker_mm": None if pb is None else 1000 * pb}
-                res["heights"].append(row)
+                row.update(home_clearance_mm=1000 * hc["arms"], home_pair=hc["arms_pair"], placed_beaker_mm=None if pb is None else 1000 * pb)
                 meas.append({"q": h, "home_clearance_mm": row["home_clearance_mm"], "home_pair": hc["arms_pair"], "limit_mm": 1000 * STANCE_REQUIREMENTS["home_min_clearance"],
                              "placed_beaker_mm": row["placed_beaker_mm"], "placed_limit_mm": 1000 * STANCE_REQUIREMENTS["placed_beaker_min_clearance"]})
                 if hc["arms"] < STANCE_REQUIREMENTS["home_min_clearance"]:
-                    f = (["home_clearance"], f"at pedestal {h:.3f} the arms at home are {1000 * hc['arms']:.0f} mm from {hc['arms_pair']} (the limit is {1000 * STANCE_REQUIREMENTS['home_min_clearance']:.0f} mm)")
+                    fails.append((["home_clearance"], f"at pedestal {h:.3f} the arms at home are {1000 * hc['arms']:.0f} mm from {hc['arms_pair']} (the limit is {1000 * STANCE_REQUIREMENTS['home_min_clearance']:.0f} mm)"))
                     if early:
-                        return finish(*f)
-                    fails.append(f)
+                        return
                 if pb is not None and pb < STANCE_REQUIREMENTS["placed_beaker_min_clearance"]:
-                    f = (["placed_beaker"], f"at pedestal {h:.3f} the arms at home are {1000 * pb:.0f} mm from a beaker placed on the hotplate")
+                    fails.append((["placed_beaker"], f"at pedestal {h:.3f} the arms at home are {1000 * pb:.0f} mm from a beaker placed on the hotplate"))
                     if early:
-                        return finish(*f)
-                    fails.append(f)
+                        return
             self._measure["clearance"] = meas
-            if fails:
-                return finish(*fails[0])
-        # 4. the IK path check: the nominal stance and each error on its own (after the view and occlusion, M398)
-        stances = self._error_stances((x, y, th, q0))
-        place_pts = [pt for pt in points if pt.get("pose") == "place"]
-        points = [pt for pt in points if pt.get("pose") != "place"]      # the place points are tested over the hand turns below (P3 part 5, M183)
-        if only in (None, "body"):
+
+        def part_body():
+            # 2. the whole robot clear of the bench and the objects, at the nominal stance and at each error stance
             mark("body")
             meas = []
             for name, s in stances:
@@ -881,56 +897,45 @@ class FullCheck:
                 meas.append({"stance": name, "body_m": bd, "pair": pair, "limit_m": cfg["body_clearance"]})
                 if bd <= cfg["body_clearance"]:
                     res["ik"].append({"stance": name, "ok": False, "failed_point": None})
-                    f = (["body"], f"at the stance '{name}' the robot touches {pair}")
+                    fails.append((["body"], f"at the stance '{name}' the robot touches {pair}"))
                     if early:
-                        return finish(*f)
-                    fails.append(f)
+                        return
             self._measure["body"] = meas
-            if fails:
-                return finish(*fails[0])
-        # 3. the fixed view, then the occlusion, at each height (M398, 2026-12-03). Both use only the stance and the heights (no random draws, no IK), and the view is
-        #    the cheaper one (~0.00 s per candidate; occlusion ~0.6 s). They run before the IK path check and the place window, so a stance that fails here pays for neither.
-        rows = res["heights"] if only is None else [{"q": h} for h in heights]         # the rows the clearance above made (the view and occlusion numbers go into them)
-        if only in (None, "view"):
+
+        def part_view():
+            # 3. the fixed view, then the occlusion, at each height (M398, 2026-12-03). Both use only the stance and the heights (no random draws, no IK)
             mark("view")
             vmeas = []
-            for h, row in zip(heights, rows):
+            for h, row in zip(heights, res["heights"]):
                 st = (x, y, th, h)
                 vm = timed("view", chk.view_margin, st)
                 row["view_margin"] = vm["margin"]
                 vmeas.append({"q": h, "margin": vm["margin"], "limit": STANCE_REQUIREMENTS["view_min_margin"], "limit_what": vm["limit"]})
                 if vm["margin"] < STANCE_REQUIREMENTS["view_min_margin"]:
-                    f = (["view"], f"at pedestal {h:.3f} {vm['limit']} is {100 * vm['margin']:.1f} % from the nearest edge of the eagle image (limit {100 * STANCE_REQUIREMENTS['view_min_margin']:.0f} %)")
+                    fails.append((["view"], f"at pedestal {h:.3f} {vm['limit']} is {100 * vm['margin']:.1f} % from the nearest edge of the eagle image (limit {100 * STANCE_REQUIREMENTS['view_min_margin']:.0f} %)"))
                     if early:
-                        return finish(*f)
-                    fails.append(f)
+                        return
             self._measure["view"] = vmeas
-            if fails:
-                return finish(*fails[0])
-        if only in (None, "occlusion"):
+
+        def part_occlusion():
             mark("occlusion")
             omeas = []
-            for h, row in zip(heights, rows):
+            for h, row in zip(heights, res["heights"]):
                 st = (x, y, th, h)
                 oc = timed("occlusion", chk.occlusion, st)
                 row.update(beaker_hidden=oc["beaker_hidden_frac"], hotplate_hidden=oc["hotplate_hidden_frac"], arm_frac=oc["arm_frac"])
                 lim = STANCE_REQUIREMENTS["occlusion_max_hidden"]
                 omeas.append({"q": h, "beaker_hidden": oc["beaker_hidden_frac"], "limit_beaker": lim["beaker"], "hotplate_hidden": oc["hotplate_hidden_frac"], "limit_hotplate": lim["hotplate"]})
                 if oc["beaker_hidden_frac"] > lim["beaker"] or oc["hotplate_hidden_frac"] > lim["hotplate"]:
-                    f = (["occlusion"], f"at pedestal {h:.3f} something hides {100 * oc['beaker_hidden_frac']:.1f} % of the beaker and {100 * oc['hotplate_hidden_frac']:.1f} % of the hotplate in the eagle image")
+                    fails.append((["occlusion"], f"at pedestal {h:.3f} something hides {100 * oc['beaker_hidden_frac']:.1f} % of the beaker and {100 * oc['hotplate_hidden_frac']:.1f} % of the hotplate in the eagle image"))
                     if early:
-                        return finish(*f)
-                    fails.append(f)
+                        return
             self._measure["occlusion"] = omeas
-            if fails:
-                return finish(*fails[0])
-        # M279 (David, 2026-11-08): each task is solved on its own. A pick task (one pick step) is tried along every approach angle (the bins, or the one given); its
-        # list is the bins that pass its whole path at every error stance (the nominal stance first; a later stance starts from the nominal solution, as before).
-        # The stance passes only if every task has at least one passing angle (approach_angle.combine_task_lists). The lists go to the stance selection and to execution.
-        bins = [approach_bin] if approach_bin is not None else list(range(self.C["n_bins"]))
-        task_lists = []
-        pick_tasks = _ordered_tasks(points)
-        if only in (None, "ik"):
+
+        def part_ik():
+            # 4. M279 (David, 2026-11-08): each task is solved on its own. A pick task (one pick step) is tried along every approach angle (the bins, or the one given); its
+            # list is the bins that pass its whole path at every error stance (the nominal stance first; a later stance starts from the nominal solution, as before).
+            # The stance passes only if every task has at least one passing angle (approach_angle.combine_task_lists). The lists go to the stance selection and to execution.
             mark("ik")
             ik_meas = {}
             for t in pick_tasks:
@@ -967,16 +972,13 @@ class FullCheck:
                     name, i_pt = fail
                     pt = as_k[i_pt]
                     res["task_angle_lists"] = task_lists
-                    f = (["ik"], f"task {t} (pick): at the stance '{name}' point {i_pt} ({pt.get('path')}, {np.round(pt['p'], 3).tolist()}) has no collision-free solution in any approach direction (furthest: bin {k}); the stance needs every task to pass")
+                    fails.append((["ik"], f"task {t} (pick): at the stance '{name}' point {i_pt} ({pt.get('path')}, {np.round(pt['p'], 3).tolist()}) has no collision-free solution in any approach direction (furthest: bin {k}); the stance needs every task to pass"))
                     if early:
-                        return finish(*f)
-                    fails.append(f)
+                        return
             self._measure["ik"] = ik_meas
-            if fails:
-                return finish(*fails[0])
-        # 5. the place tasks: the hand turns (M183), after the IK path check: they share its random starts
-        place_tasks = _ordered_tasks(place_pts)
-        if only in (None, "place"):
+
+        def part_place():
+            # 5. the place tasks: the hand turns (M183), after the IK path check: they share its random starts
             mark("place")
             place_wins = {}
             meas = {}
@@ -989,14 +991,25 @@ class FullCheck:
                 if win["theta_deg"] is None:
                     res["task_angle_lists"] = task_lists
                     res["place"] = win
-                    f = (["place_angle_window"], f"task {t} (place): {win['reason']}")
+                    fails.append((["place_angle_window"], f"task {t} (place): {win['reason']}"))
                     if early:
-                        return finish(*f)
-                    fails.append(f)
+                        return
             self._measure["place"] = meas
             res["task_angle_lists"] = task_lists
             if place_tasks:
                 res["place"] = place_wins[place_tasks[0]]
-            if fails:
+
+        parts = {"clearance": part_clearance, "body": part_body, "view": part_view, "occlusion": part_occlusion, "ik": part_ik, "place": part_place}
+        for name in self.part_order:                              # the computed order (row M640), or GROUPS
+            if only is not None and name != only:
+                continue
+            n0 = len(fails)
+            parts[name]()
+            if analysis:
+                new = fails[n0:]
+                self._part_results[name] = {"ok": not new, "failed": list(new[0][0]) if new else [], "reason": new[0][1] if new else ""}
+            if len(fails) > n0 and early:                         # a normal check stops at its first failed part (row M642)
                 return finish(*fails[0])
+        if fails:
+            return finish(*fails[0])
         return finish([], "")

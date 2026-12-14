@@ -57,7 +57,7 @@ Sims (CAP_GB=6, one at a time):
 | nav_follow_sim_test | 5/5 PASS (`data/logs/p3b/sims_20261214_1902/follow_sim.log`; run before the fc2b95f degree-1 fix, which only touches a 2-point piece) |
 | nav_pipeline_follow_test, planner 2d | 14/14 PASS, outcome SUCCESS (`data/logs/p3b/sims_20261214_1902/pipeline_2d.log`) |
 | nav_pipeline_follow_test, planner heading | 14/14 PASS, outcome SUCCESS (`data/logs/p3b/sims_20261214_1902/pipeline_heading.log`; was 5/14 before this item, Dec 13 F1) |
-| nav_pipeline_follow_localizer_test | PENDING (queued after the heading run) |
+| nav_pipeline_follow_localizer_test | 7/14 (follow on). Episode TIMEOUT: the pick closed on nothing ("empty grasp", 2.7 mm finger travel, t=88.5 s), the recovery opened, the place then failed (beaker 419 mm off the hotplate). Failed checks: outcome, plan finished, pick/place events, arm home (0.23 rad), beaker on the hotplate, beaker entry, replay bit-identical (mismatch at tick 13200, objects 22.8 mm). Log `data/logs/p3b/sims_20261214_1902/localizer.log`, run dir `keep_localizer/`. |
 
 ### Sideways error (sim numbers)
 
@@ -69,6 +69,8 @@ Sims (CAP_GB=6, one at a time):
 
 | nav_pipeline_follow_test, planner heading | 6.4 mm, one back-off, S started at -5.7 mm over 0.31 m | along 3.8 mm, lateral 2.6 mm, yaw 0.33 deg (arrival 6.9 mm, 0.19 deg; arrival and handoff checks pass) |
 
+Localizer run: creep start 3.4 mm lateral, no back-off, S over 0.21 m with 1.4 deg max; creep end 2.5 mm along, 0.07 mm lateral, yaw 0.26 deg. Its pick was at base pose (1.033, 1.118, -122.7 deg); the truth-pose 2d run picked at (1.031, 1.120, -122.7 deg) and succeeded. Whether the localizer failure comes from this change or from the pick's small margin is NOT established; a run of the same test on main (follow on, old creep) is the check needed.
+
 Both planners end the creep at 2.6 mm lateral. The pipeline creep ends with 2.6 mm lateral, larger than the kinematic sweep (0.0 mm, 21 cases). Not investigated in this item; noted for David.
 
 ## Needs a decision
@@ -77,7 +79,8 @@ Both planners end the creep at 2.6 mm lateral. The pipeline creep ends with 2.6 
 2. Back-off threshold (5 mm) and distance (0.10 m): values chosen by me, PROVISIONAL. The 2d run needed the back-off once (6.2 mm at creep start).
 3. `nav_follow_test` check 6 asserts follow=False. It conflicts with 3a. Update the check (David or manager); not changed by this worker.
 4. Follow on, and the new creep S, also change CREEP_IN with follow off and the normal pipeline outputs. Byte-identity baselines will change; the manager runs the byte check and decides.
-5. Planner default stays "2d" until nav_pipeline_follow_test passes 14/14 with heading (item 3c).
+5. Planner default stays "2d" until nav_pipeline_follow_test passes 14/14 with heading (item 3c). Heading now passes 14/14 with this branch's code (the default change is the manager's call, item 3c).
+6. The localizer test is 7/14 with follow on (it was 14/14 on Dec 13 with follow on and the old creep). Options: (a) rerun the localizer test on main with follow on to see whether the change causes it; (b) accept follow on only after the localizer test passes; (c) investigate the pick margin at a 2 to 3 mm base offset. Not chosen here: I did not change any test or the design.
 
 ## Commits
 

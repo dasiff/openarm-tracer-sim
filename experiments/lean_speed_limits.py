@@ -66,34 +66,31 @@ HARD_DECEL = 1.0                                      # PROVISIONAL: hard stop d
 WELD_NAME = "lean_beaker_weld"
 POSES = ("zombie", "out_empty", "out_beaker")
 
-# (name, kind, peak, accel, decel): straight peak in m/s; spin peak in rad/s; arc peak = linear speed v (the yaw rate is w, see ARCS)
-STRAIGHT = [
-    ("straight v0.3 a0.1 dec0.15 (follower)", 0.3, 0.1, 0.15),
-    ("straight v0.3 a0.1 hard stop", 0.3, 0.1, HARD_DECEL),
-    ("straight v0.5 a0.1 dec0.15 (follower)", 0.5, 0.1, 0.15),
-    ("straight v0.5 a0.1 hard stop", 0.5, 0.1, HARD_DECEL),
-    ("straight v0.5 a0.4 hard stop", 0.5, 0.4, HARD_DECEL),
-    ("straight v0.8 a0.4 hard stop", 0.8, 0.4, HARD_DECEL),
-    ("straight v1.0 a0.4 hard stop", 1.0, 0.4, HARD_DECEL),
-    ("straight v0.8 a0.4 dec0.15", 0.8, 0.4, 0.15),
-    ("straight v1.0 a0.4 dec0.15", 1.0, 0.4, 0.15),
+# Distance budget: each profile is run forward then back (sign +1 then -1), so the robot returns to its start. The staging's base clearance
+# (50 mm to anything) stopped the first full run when a forward straight of about 2.6 m was started (the free space ahead of the spawn is about 1 m);
+# every profile below travels at most about 1.0 m in one direction (cruise times set per profile). Spins turn in place.
+STRAIGHT = [  # (name, speed m/s, accel m/s^2, decel m/s^2, cruise s)
+    ("straight v0.3 a0.1 dec0.15 (follower)", 0.3, 0.1, 0.15, 0.5),
+    ("straight v0.3 a0.1 hard stop", 0.3, 0.1, HARD_DECEL, 0.5),
+    ("straight v0.5 a0.4 dec0.4", 0.5, 0.4, 0.4, 0.3),
+    ("straight v0.5 a0.3 hard stop", 0.5, 0.3, HARD_DECEL, 0.3),
+    ("straight v0.8 a0.8 hard stop", 0.8, 0.8, HARD_DECEL, 0.2),
+    ("straight v1.0 a1.0 hard stop", 1.0, 1.0, HARD_DECEL, 0.0),
 ]
-SPIN = [  # (name, yaw rate, angular accel, angular decel)
+SPIN = [  # (name, yaw rate rad/s, angular accel rad/s^2, angular decel rad/s^2)
     ("spin w0.4 alpha0.2 (follower)", 0.4, 0.2, 0.2),
     ("spin w0.4 alpha0.2 hard stop", 0.4, 0.2, HARD_DECEL),
     ("spin w0.8 alpha0.4 hard stop", 0.8, 0.4, HARD_DECEL),
-    ("spin w1.2 alpha0.8 hard stop", 1.2, 0.8, HARD_DECEL),
     ("spin w0.8 alpha0.2 dec0.2", 0.8, 0.2, 0.2),
+    ("spin w1.2 alpha0.8 hard stop", 1.2, 0.8, HARD_DECEL),
 ]
-ARCS = [  # (name, v, w, accel of v, decel of v)
-    ("arc v0.3 w0.4 (a_lat 0.12)", 0.3, 0.4, 0.1, 0.15),
-    ("arc v0.5 w0.4 (a_lat 0.20)", 0.5, 0.4, 0.1, 0.15),
-    ("arc v0.5 w0.8 (a_lat 0.40)", 0.5, 0.8, 0.1, 0.15),
-    ("arc v0.8 w0.8 (a_lat 0.64)", 0.8, 0.8, 0.4, HARD_DECEL),
-    ("arc v1.0 w1.0 (a_lat 1.00)", 1.0, 1.0, 0.4, HARD_DECEL),
-    ("arc v0.8 w0.4 (a_lat 0.32)", 0.8, 0.4, 0.4, 0.15),
-    ("arc v1.0 w0.6 (a_lat 0.60)", 1.0, 0.6, 0.4, 0.15),
-    ("arc v1.0 w0.8 (a_lat 0.80)", 1.0, 0.8, 0.4, 0.15),
+ARCS = [  # (name, v m/s, w rad/s, accel of v, decel of v, cruise s)
+    ("arc v0.3 w0.4 (a_lat 0.12)", 0.3, 0.4, 0.1, 0.15, 0.5),
+    ("arc v0.5 w0.4 (a_lat 0.20)", 0.5, 0.4, 0.3, 0.4, 0.3),
+    ("arc v0.5 w0.8 (a_lat 0.40)", 0.5, 0.8, 0.3, 0.4, 0.3),
+    ("arc v0.8 w0.4 (a_lat 0.32)", 0.8, 0.4, 0.8, 0.8, 0.0),
+    ("arc v0.8 w0.8 (a_lat 0.64)", 0.8, 0.8, 0.8, 0.8, 0.0),
+    ("arc v1.0 w1.0 (a_lat 1.00)", 1.0, 1.0, 1.0, 1.0, 0.0),
 ]
 
 
@@ -129,24 +126,29 @@ def scalar_at(t, peak, a, dec, t_up, t_c, T):
 
 
 def build_profiles():
-    """All profiles of the sweep, in order. Each: dict with name, kind, the scripted parameters and the segment times."""
-    out = []
-    for name, v, a, dec in STRAIGHT:
-        t_up, t_c, T = segment_peak("straight", v, a, dec, CRUISE_S)
-        out.append(dict(name=name, kind="straight", v=v, w=0.0, a=a, dec=dec, a_lat=0.0, peak=v, t_up=t_up, t_c=t_c, T=T))
+    """All profiles of the sweep, in order: each straight, spin and arc forward (sign +1) then back (sign -1). Each: a dict with the name,
+    kind, the scripted parameters, the segment end times (t_up, t_c, T) and the sign of the run."""
+    base = []
+    for name, v, a, dec, cr in STRAIGHT:
+        t_up, t_c, T = segment_peak("straight", v, a, dec, cr)
+        base.append(dict(name=name, kind="straight", v=v, w=0.0, a=a, dec=dec, a_lat=0.0, peak=v, t_up=t_up, t_c=t_c, T=T))
     for name, w, al, de in SPIN:
         ramp = w * w / (2 * al) + w * w / (2 * de)
         cruise = max(0.0, (SPIN_TURN_RAD - ramp) / w)
         t_up, t_c, T = segment_peak("spin", w, al, de, cruise)
-        out.append(dict(name=name, kind="spin", v=0.0, w=w, a=al, dec=de, a_lat=0.0, peak=w, t_up=t_up, t_c=t_c, T=T))
-    for name, v, w, a, dec in ARCS:
-        t_up, t_c, T = segment_peak("arc", v, a, dec, CRUISE_S)
-        out.append(dict(name=name, kind="arc", v=v, w=w, a=a, dec=dec, a_lat=v * w, peak=v, t_up=t_up, t_c=t_c, T=T))
+        base.append(dict(name=name, kind="spin", v=0.0, w=w, a=al, dec=de, a_lat=0.0, peak=w, t_up=t_up, t_c=t_c, T=T))
+    for name, v, w, a, dec, cr in ARCS:
+        t_up, t_c, T = segment_peak("arc", v, a, dec, cr)
+        base.append(dict(name=name, kind="arc", v=v, w=w, a=a, dec=dec, a_lat=v * w, peak=v, t_up=t_up, t_c=t_c, T=T))
+    out = []
+    for p in base:
+        out.append(dict(p, sign=1.0))
+        out.append(dict(p, sign=-1.0))
     return out
 
 
 def twist_of(p, s, sign):
-    """The (linear, angular) command for the scalar s of profile p (sign alternates between profiles)."""
+    """The (linear, angular) command for the scalar s of profile p (sign: the run's direction, +1 forward or -1 back)."""
     if p["kind"] == "straight":
         return (sign * s, 0.0)
     if p["kind"] == "spin":
@@ -260,7 +262,7 @@ def run_pose(pose, smoke=False, trace=False):
     def fake_pose_controller(cfg, goal, *a, **k):
         S = {"leg": "LEAN_SWEEP", "twist": (0.0, 0.0), "ok_since": None, "reapproach": 0, "line": None, "first_turn": None, "final_turn": None,
              "fail": None, "aim_missed": False}
-        st = {"i": 0, "t0": None, "phase": "rest", "placed": False, "sign": 1.0, "seg": None, "peaks": None, "tilt_hist": []}
+        st = {"i": 0, "t0": None, "phase": "rest", "placed": False, "seg": None}
 
         def reset(x, y, yaw):
             st.update(i=0, t0=None, phase="rest")
@@ -293,13 +295,12 @@ def run_pose(pose, smoke=False, trace=False):
             if el >= p["T"] + TAIL_S:
                 done = {k: v for k, v in p.items() if k in ("name", "kind", "v", "w", "a", "dec", "a_lat")}
                 done.update(peak_lean_true_deg=st["seg"], peak_lean_sensor_deg=st["sensor"], ticks_over_limit_true=st["n_true_trip"],
-                            ticks_over_limit_sensor=st["n_sensor_trip"], duration_s=p["T"], sign=st["sign"])
+                            ticks_over_limit_sensor=st["n_sensor_trip"], duration_s=p["T"], sign=p["sign"])
                 rec["results"].append(done)
                 print(f"  {pose} {p['name']}: true peak {max(st['seg'].values()):.3f} deg (stop {st['seg']['down']:.3f}), "
                       f"sensor peak {max(st['sensor'].values()):.3f} deg, ticks over 1.0 deg: true {st['n_true_trip']} sensor {st['n_sensor_trip']}",
                       file=sys.__stdout__, flush=True)
                 st["i"] += 1
-                st["sign"] = -st["sign"]
                 st["phase"] = "rest"
                 st["t0"] = t
                 return [{"mode": "base", "twist": (0.0, 0.0)}], "running"
@@ -312,7 +313,7 @@ def run_pose(pose, smoke=False, trace=False):
             else:
                 seg = "tail"
             s = scalar_at(el, p["peak"], p["a"], p["dec"], p["t_up"], p["t_c"], p["T"])
-            tw = twist_of(p, s, st["sign"])
+            tw = twist_of(p, s, p["sign"])
             # per tick: true lean and the tilt sensor's reading
             tl = true_tilt()
             sr = tilt_sensor.read(data)

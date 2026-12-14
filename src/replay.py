@@ -13,6 +13,13 @@ the parts of the state that differ; the replay stops at the next 1 s state check
 itself a checkpoint). Bit-exact reproduction is only guaranteed on the same machine, MuJoCo version and central processing unit
 (CPU) architecture; on another one the replay adds a warning to the report and still reports any mismatch.
 
+Localizer recordings (meta "base_pose_source": "localizer", NAV-30): the base pose the settle reads is the robot's own localizer, so the replay
+rebuilds the localizer with the recording's seed ("localizer_seed") and registers it (src/base_pose_source). The states are then compared within
+the replay tolerance of config REPLAY_TOL instead of bit for bit: at the settle and at every 1 s checkpoint, the base position, heading, arm joints and
+object positions must each be within their limit (a checkpoint is the only place a full state is stored; the per-tick hashes are still counted, and
+the first tick where one differs is reported as information). Event timing is not compared: the phase labels come from the recording. A mismatch
+names each quantity over its limit, with the tick, the size and the limit. Recordings with any other source keep the exact check.
+
 Cameras: every `hz` (30 by default; it must be a whole divisor of the physics rate) all selected cameras (default: all recorded)
 are rendered from the state at that physics step, with the policy cameras' own settings by default (each camera's "shadows" flag
 as in robot_specs.CAMERA_SPECS). The argument `video` says what is written:
@@ -41,7 +48,9 @@ import cv2
 import mujoco
 import numpy as np
 
-from src import robot_specs
+from src import base_pose_source, robot_specs
+from src.localizer_setup import make_localizer_runtime
+from src.task_config import REPLAY_TOL
 from src.base_control import base_yaw
 from src.cameras import CameraRig
 from src.control_loop import _headless_context, run_loop
@@ -148,6 +157,75 @@ def open_video(path, fps, size, codec="mp4v", quality=None):
     if quality is not None:
         w.set(cv2.VIDEOWRITER_PROP_QUALITY, quality)
     return w
+
+
+ARM_JOINT_NAMES = [f"openarm_{side}_joint{i}" for side in ("left", "right") for i in range(1, 8)]     # the robot's arm joints (src/robot_helpers.py names)
+TOLERANCE_UNITS = {"base_pos_m": "m", "heading_rad": "rad", "arm_joints_rad": "rad", "objects_m": "m"}   # the quantities with a limit in REPLAY_TOL
+
+
+def tolerance_index(model):
+    """The qpos addresses that the replay tolerance compares: the base (the first free joint), the other free joints (the objects) and the arm joints.
+
+    Args:
+        model (mujoco.MjModel): The rebuilt model.
+
+    Returns:
+        dict: "base" (int, qpos address of the base's x), "objects" (list of int, the qpos address of each other free joint) and "arms" (list of int,
+        the qpos address of each arm joint).
+
+    Raises:
+        ValueError: If the model has no free joint (no base).
+    """
+    import mujoco
+    free = [j for j in range(model.njnt) if model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE]
+    if not free:
+        raise ValueError("the model has no free joint: no base to compare for the replay tolerance")
+    return {"base": int(model.jnt_qposadr[free[0]]), "objects": [int(model.jnt_qposadr[j]) for j in free[1:]],
+            "arms": [int(model.jnt_qposadr[model.joint(n).id]) for n in ARM_JOINT_NAMES]}
+
+
+def tolerance_differences(index, qpos, ref):
+    """The largest difference of each quantity with a limit, between two qpos vectors.
+
+    Args:
+        index (dict): From tolerance_index().
+        qpos (numpy.ndarray): The replayed generalised positions.
+        ref (numpy.ndarray): The recorded generalised positions (same length).
+
+    Returns:
+        dict: "base_pos_m" (m, the larger of the x and y differences), "heading_rad" (rad, the yaw difference wrapped to -pi..pi), "arm_joints_rad"
+        (rad, the largest of the arm joints) and "objects_m" (m, the largest component of any object's position; 0 with no object).
+    """
+    b = index["base"]
+
+    def yaw(q):
+        qw, qx, qy, qz = (float(v) for v in q[b + 3:b + 7])
+        return math.atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz))
+
+    dyaw = yaw(qpos) - yaw(ref)
+    return {"base_pos_m": float(np.max(np.abs(qpos[b:b + 2] - ref[b:b + 2]))),
+            "heading_rad": abs(math.atan2(math.sin(dyaw), math.cos(dyaw))),
+            "arm_joints_rad": float(np.max(np.abs(qpos[index["arms"]] - ref[index["arms"]]))),
+            "objects_m": max((float(np.max(np.abs(qpos[a:a + 3] - ref[a:a + 3]))) for a in index["objects"]), default=0.0)}
+
+
+def tolerance_violations(diffs):
+    """The quantities whose difference is over its REPLAY_TOL limit, as text: name, size and limit with units.
+
+    Args:
+        diffs (dict): From tolerance_differences().
+
+    Returns:
+        list of str: one entry per quantity over its limit; empty if all are within.
+    """
+    return [f"{name} {diffs[name]:.3g} {unit} (limit {REPLAY_TOL[name]:.3g} {unit})"
+            for name, unit in TOLERANCE_UNITS.items() if diffs[name] > REPLAY_TOL[name]]
+
+
+def _keep_max(tolerance_report, diffs):
+    """Records the largest difference seen for each quantity in the report's "max" entry."""
+    for name, value in diffs.items():
+        tolerance_report["max"][name] = max(tolerance_report["max"].get(name, 0.0), value)
 
 
 class ReplayMismatch(RuntimeError):
@@ -301,6 +379,11 @@ def replay_run(run_dir, out_dir=None, cameras=None, video="preview", hz=30.0, si
     if mujoco.__version__ != meta["mujoco"] or meta["machine"] != __import__("platform").machine():
         report["warnings"].append(f"recorded with MuJoCo {meta['mujoco']} on {meta['machine']}; bit-exact replay is not guaranteed here")
     reset(model, data)
+    localizer_rec = meta.get("base_pose_source") == base_pose_source.LOCALIZER      # NAV-30: recorded with the localizer as the base pose source
+    tol_index = tolerance_index(model) if localizer_rec else None
+    if localizer_rec:
+        report["tolerance"] = {"mode": "localizer", "limits": {k: REPLAY_TOL[k] for k in TOLERANCE_UNITS}, "max": {}, "settle": None,
+                               "first_exact_hash_difference_tick": None}
 
     spt = meta["steps_per_tick"]
     physics_hz = 1.0 / model.opt.timestep
@@ -382,7 +465,14 @@ def replay_run(run_dir, out_dir=None, cameras=None, video="preview", hz=30.0, si
             ReplayMismatch: If `verify` is True and the state differs from the recorded initial state.
         """
         get_state(model_, data_, buf)
-        if verify and not np.array_equal(buf, rec["initial_state"]):
+        if verify and localizer_rec:
+            diffs = tolerance_differences(tol_index, buf[1:1 + model.nq], rec["initial_state"][1:1 + model.nq])
+            report["tolerance"]["settle"] = diffs
+            _keep_max(report["tolerance"], diffs)
+            bad = tolerance_violations(diffs)
+            if bad:
+                raise ReplayMismatch("the state after the settle differs from the live run's by more than the replay tolerance (tick 0, NAV-30): " + "; ".join(bad))
+        elif verify and not np.array_equal(buf, rec["initial_state"]):
             raise ReplayMismatch("the state after the settle differs from the live run's: " + "; ".join(describe_state_diff(model_, buf, rec["initial_state"])))
         if composite is not None and intro:
             static = (meta.get("task") or {}).get("panel") or {}
@@ -496,6 +586,18 @@ def replay_run(run_dir, out_dir=None, cameras=None, video="preview", hz=30.0, si
         if not verify:
             return
         get_state(model, data_, buf)
+        if localizer_rec:
+            tol = report["tolerance"]
+            if tol["first_exact_hash_difference_tick"] is None and state_hash(buf) != int(rec["hashes"][frame]):
+                tol["first_exact_hash_difference_tick"] = frame                       # information only: the limit is the tolerance
+            if st["mismatch"] is None and frame in rec["checkpoints"]:
+                diffs = tolerance_differences(tol_index, buf[1:1 + model.nq], rec["checkpoints"][frame][1:1 + model.nq])
+                _keep_max(tol, diffs)
+                bad = tolerance_violations(diffs)
+                if bad:
+                    st["mismatch"] = {"tick": frame, "sim_time": data_.time, "differs": [f"at checkpoint tick {frame}: " + b for b in bad]}
+                    st["stop"] = True
+            return
         if st["mismatch"] is None and state_hash(buf) != int(rec["hashes"][frame]):
             st["mismatch"] = {"tick": frame, "sim_time": data_.time}
             if frame in rec["checkpoints"]:
@@ -512,9 +614,16 @@ def replay_run(run_dir, out_dir=None, cameras=None, video="preview", hz=30.0, si
            "replay": {"ctrl": rec["ctrl"], "basevel": rec["basevel"], "gripforce": rec["gripforce"], "heldmass": rec["heldmass"], "n_ticks": n_ticks, "on_start": on_start, "on_step": on_step,
                       "on_tick_end": on_tick_end, "stop": lambda: st["stop"]}}
     cfg["claimed_ids"] = list(cfg.get("claimed_ids") or ())
+    restore_localizer = None
+    if localizer_rec:                                    # the rebuilt localizer, registered for this replay only (the settle reads it, as the live run did)
+        restore_localizer = (base_pose_source.setting(), base_pose_source.swap(make_localizer_runtime(model, data, seed=meta.get("localizer_seed"))))
+        base_pose_source.set_setting(base_pose_source.LOCALIZER)
     try:
         result = run_loop(model, data, {}, cfg, viewer=None)
     finally:
+        if restore_localizer is not None:
+            base_pose_source.swap(restore_localizer[1])
+            base_pose_source.set_setting(restore_localizer[0])
         for w in writers.values():
             w.release()
         if frames_csv is not None:
@@ -538,7 +647,7 @@ def replay_run(run_dir, out_dir=None, cameras=None, video="preview", hz=30.0, si
         (out / (f"{name}_report.json" if video == "viewer" else "replay_report.json")).write_text(json.dumps(jsonable(report), indent=1))
     if not quiet:
         if verify:
-            print(("VERIFIED: " + f"{report['ticks']} ticks ({report['ticks'] / meta['source_hz']:.1f} s sim), every state bit-identical to the live run")
+            print(("VERIFIED: " + f"{report['ticks']} ticks ({report['ticks'] / meta['source_hz']:.1f} s sim), " + ("every checked state within the localizer replay tolerance (NAV-30)" if localizer_rec else "every state bit-identical to the live run"))
                   if report["ok"] else f"MISMATCH: {report['mismatch']}")
         for w in report["warnings"]:
             print("warning:", w)

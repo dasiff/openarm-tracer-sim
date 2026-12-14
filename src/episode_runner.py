@@ -290,6 +290,8 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
     if record_dir is not None:      # src/run_record.py: replayable with src/replay.py (labels = the phases)
         cfg.update(record_run=str(record_dir),
                    record_meta={"model": task["recipe"], "mode": mode, "handoff_label": task.get("handoff_label", "DONE"),
+                                # NAV-30: where the base pose came from, and the localizer's seed, so a replay can rebuild the localizer (src/replay.py)
+                                "base_pose_source": base_pose_source.setting(), "localizer_seed": task.get("localizer_seed"),
                                 "task": {"name": task["name"], "limits": lim, **task.get("meta", {})},
                                 # 2026-11-30 (logging only, David's request): the stance search's seeds, so that a run can be reproduced. None: no stance search in this task
                                 "stance_search": {"sampler_seed": ((task.get("stance_selection") or {}).get("sampler") or {}).get("seed"),

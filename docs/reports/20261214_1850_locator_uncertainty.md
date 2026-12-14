@@ -112,7 +112,26 @@ Tests: `perception_locator_test.py` exit 0 (all old and new checks); `perception
 
 ## 5. Pre-drive ghost (seeds 1 to 3)
 
-GHOST_SECTION_PENDING
+Runs: `experiments/locator_ghost_run.py --seed S --until-s 60` with `--perception` on, the real pipeline cut at 60 s of sim time. "After" is this branch; "before" is the snapshot of the pre-change code (src as of 39229ae). Logs `data/logs/ghost_{before,after}_seedS_*.log`, outputs `data/ghost/{before,after}_seedS/`. The runs share the 6 GB budget with other jobs and run one at a time, so only some are done at the time of writing (table).
+
+| run | status | ghost estimate at t = 1.4 s | error | sigma before, after (cm) | ghost leaves |
+|---|---|---|---|---|---|
+| seed 1, after | done, exit 0, peak RSS 4.4 GB | (0.051, 4.173) m | 3.64 m | 1.98 (derived), 2.11 | tentative until t = 34.8 s, then the real beaker (moved) |
+| seed 2, after | done, exit 0 | (0.428, 4.579) m | 3.96 m | 1.98 (derived), 2.11 | tentative until t = 43.2 s, then the real beaker (moved) |
+| seed 3, after | queued | | | | |
+| seeds 1 to 3, before | queued | | | | |
+
+The "before" sigma above is derived, not measured: the change moves only the sigma (the hit point is unchanged, tested in `perception_locator_test.py`), so before = sqrt(after² − bias²) with bias = 0.25 x 0.035 / t and t = 1.24 m (the ghost's range from the believed camera). The queued before runs will confirm it.
+
+What the numbers say:
+
+1. **The ghost does not disappear, and it does not carry honest large uncertainty.** Its reported sigma is 2.1 cm both ways. The error is 3.6 to 4.0 m, which no pixel sigma of 2 cm can cover. The bias term moves sigma by 0.1 cm. The honest sigma is honest about the pixel noise of a sighting; it cannot represent a sighting that is not of the beaker.
+2. **It stays tentative.** Only a confirmed beaker is written to the world model (M483), so the ghost was not used by the planner in these seeds. The real beaker replaced it when it was seen (seed 1 at 34.8 s, seed 2 at 43.2 s), and the estimate then converged to the oracle (within 1 cm from t = 40.6 s in seed 1 and t = 48.4 s in seed 2).
+3. **The camera pose is not the cause.** The believed camera is 15 cm (seed 1) and 22 cm (seed 2) from the true one (the oracle columns), and the forward vectors agree to about 1 degree (seed 1).
+4. **The beaker is not in view.** At t = 1.4 s the true beaker centre is 2.9 m from the true camera, 115 degrees off its optical axis (behind it). So the beaker-labelled box in that frame is not a view of the beaker. The ghost lies 1.2 to 1.4 m in front of the camera in both seeds, at about the same image position, so this is a stable image feature, not random error.
+5. **The cause is not isolated.** The box comes from the segmentation of the camera frames (`src/perception/camera_frames.py`, `boxes_from_segmentation` with the beaker body's geoms). A static probe with the model's default pose (`load_task`) finds no geometry on the ray from the true camera toward the ghost point, and the robot's posture at t = 1.4 s is not reproduced there, so the probe does not settle it. The next step is a dump of the first frame's segmentation in one run (the state at t = 1.4 s is needed).
+
+Consequence for the question in the brief: the ghost is a wrong-object sighting at the first frame, which the locator's sigma cannot express. Correcting the sigma does not remove it, and it does not make it honest either. It is held back only by the tentative status. See section 6, item 5.
 
 ## 6. Needs a decision (David)
 
@@ -120,7 +139,7 @@ GHOST_SECTION_PENDING
 2. **2-D covariance in the fusion (M711).** Options: (a) keep one number (today; conservative across by 2.5 to 6 at 10 to 25 deg); (b) the fusion takes the along and across sd (interface change in `PerceptionFusion`).
 3. **Angle-dependent bias bound (section 3.4).** Options: (a) the constant 0.25 (built; over-conservative at steep near views, sigma doubles there); (b) the model's value per angle (a table in config; coverage 93.6 %, below 95 % without the occlusion term).
 4. **The coefficient 0.25 (M710).** The value is the model's largest pull at 10 deg, rounded up. It needs David's review; the sim sightings show 0.25 gives 95.7 % (2-D) overall.
-5. **The ghost (section 5).** Options are in that section.
+5. **The ghost (section 5).** The sigma fix does not remove it (2.1 cm before and after; the error is 3.6 to 4.0 m). Options: (a) first find its source: dump the first frame's segmentation for seed 1 (one run, state at t = 1.4 s) and check which geom gives the beaker label; this is a detector or render question, not a sigma question, and I recommend it first; (b) a plausibility gate in the source: refuse a sighting whose estimate lies far outside the room's known bench area (the robot knows the bench from the lab map; a beaker cannot be 1.2 m in front of the camera on open floor, unless the map says there is a bench there); (c) leave it: the ghost stays tentative and the planner uses confirmed objects only (M483), so it did not affect the pick in seeds 1 and 2. Also needed: whether a tentative ghost should be shown in the logs as "tentative with a 3.6 m error" (it is honest only in the sense that it is tentative).
 
 ## 7. Not done and limits
 
@@ -133,3 +152,5 @@ GHOST_SECTION_PENDING
 
 - Study, before and after (one run): `data/locator_uncertainty/samples_after.csv`, `bins_after.json` (git-ignored); log `data/logs/locator_uncertainty_after_20261214.log`. The first attempt (before) crashed on a noise-off row (a divide by zero in the study, not in src) and was rerun as the combined study.
 - Summary recomputed from the samples with `--from-csv` after a variable-order bug in the summary was fixed (no second simulator run).
+- Ghost runs (section 5): `data/ghost/after_seed1`, `data/ghost/after_seed2` (done); `data/ghost/after_seed3` and the three `data/ghost/before_seed*` folders are queued in tmux `p2b_ghost_after` and `p2b_ghost_before` (logs `data/logs/ghost_*_chain.out`). When they finish, the derived before sigma in section 5 should be checked against `beaker_sigma_m` in `data/ghost/before_seed1/perception_log.csv`.
+- Scratch probes (not in the repo): `/home/vboxuser/scratch/p2b/ghost_probe.py` (ray cast from the logged true camera toward the ghost point, default model pose: no geometry hit), `ghost_probe2.py` (beaker model-default position: origin, not in front of the camera).

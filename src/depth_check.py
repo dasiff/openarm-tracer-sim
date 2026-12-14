@@ -169,10 +169,14 @@ class DepthChecker:
         self.s = dict(DC if specs is None else specs)
         lens = next(c for c in robot_specs.CAMERA_SPECS if c["name"] == "eagle_cam")
         width, height = (int(v) for v in lens["resolution"])
+        self.width, self.height, self.fovy = width, height, float(lens["fovy"])
         self.dirs, self.rows, self.cols = pixel_rays(width, height, float(lens["fovy"]), int(self.s["stride_px"]))
         self.names = fixtures().exact_names()
         self.level_rad = math.radians(float(head.tilt_joint_from_below_level(0.0)))
         self.reads = 0                      # the measurements taken (renders), for the report
+        self._cache = {}                    # the camera pose per pan (base frame), computed once
+        self.last_checked = None            # NAV-76: (points in the checked volume, points the camera did not see) of the last upper-body check
+        self.last_reason = None             # NAV-76: why the last upper-body check was not clear: "band point", "unseen" or None
 
     def _view(self, pan_rad, tilt_rad=None):
         """The camera's measurement at the neck angles (the stand-in's render), counted."""
@@ -182,28 +186,127 @@ class DepthChecker:
         depth = np.where(np.asarray(depth, float) >= float(self.s["max_depth_m"]), np.nan, depth)    # no return beyond the range (the background)
         return depth, self_mask
 
-    def band_points(self, pan_rad):
-        """The measured points of the upper band (at least upper_band_low_m above the floor), in the BASE frame, at one neck pan (level tilt),
-        with the robot's own body removed. The camera pose is the robot model's, at the base origin (the base frame)."""
-        depth, self_mask = self._view(pan_rad)
-        pos, R = camera_pose(self.model, (0.0, 0.0, 0.0), (float(pan_rad), self.level_rad), self.base_z)
-        pts, heights = upper_points(depth, self_mask, self.dirs, pos, R, self.base_z)
+    def _pose_for_pan(self, pan_rad):
+        """The camera's position and axes (base frame, the base origin at the base's rest height) for a neck pan at level tilt. Cached per pan."""
+        key = round(float(pan_rad), 9)
+        if key not in self._cache:
+            self._cache[key] = camera_pose(self.model, (0.0, 0.0, 0.0), (float(pan_rad), self.level_rad), self.base_z)
+        return self._cache[key]
+
+    def views(self, pans_deg):
+        """The camera's measurement at each pan (level tilt), counted: a list of dicts with the pan (rad), the depth on the sampled grid (no
+        return at or beyond the range is NaN) and the robot's own-body mask."""
+        out = []
+        for p in pans_deg:
+            pan = math.radians(float(p))
+            depth, mask = self._view(pan)
+            out.append({"pan": pan, "depth": depth, "mask": mask})
+        return out
+
+    def _band_of(self, view):
+        """The points of one view in the upper band (at least upper_band_low_m above the floor), in the BASE frame, own body removed."""
+        pos, R = self._pose_for_pan(view["pan"])
+        pts, heights = upper_points(view["depth"], view["mask"], self.dirs, pos, R, self.base_z)
         return band_points(pts, heights, float(self.s["upper_band_low_m"]))
+
+    def band_points(self, pan_rad):
+        """The measured points of the upper band at one neck pan (level tilt), in the BASE frame. The camera pose is the robot model's, at the base origin."""
+        depth, mask = self._view(float(pan_rad))
+        return self._band_of({"pan": float(pan_rad), "depth": depth, "mask": mask})
 
     def sweep_points(self, pans_deg):
         """The band points of every pan in pans_deg, stacked (base frame)."""
-        out = [self.band_points(math.radians(p)) for p in pans_deg]
+        out = [self._band_of(v) for v in self.views(pans_deg)]
         return np.vstack(out) if out else np.zeros((0, 3))
 
-    def circle_blocked(self, radius_m, pans_deg=None):
-        """The upper-body check over a circle: True when a band point lies within radius_m of the base origin in any sweep pan. Returns
-        (blocked, nearest xy distance m or None)."""
-        pts = self.sweep_points(self.s["upper_check_pans_deg"] if pans_deg is None else pans_deg)
-        return blocked_in_circle(pts, radius_m)
+    def checked_grid(self, kind, radius_m=None, inner_m=0.0, x_lo=None, x_hi=None, half_width=None, footprint=None):
+        """NAV-76 / NAV-77: the points of the checked volume (base frame): a grid every area_step_m in x and y over the area, at every
+        z_step_m from the band's floor (upper_band_low_m) up to the camera's height (the top of the robot; the camera sees nothing above it).
+        kind "circle": the disc of radius_m, minus the robot's own sweep (radius below inner_m). kind "strip": x_lo < x <= x_hi, |y| <= half_width,
+        minus the robot's own footprint (|x| < footprint[0] and |y| < footprint[1]) when given. Returns an (N, 3) array."""
+        step = float(self.s["area_step_m"])
+        if kind == "circle":
+            g = np.arange(-float(radius_m) + step / 2, float(radius_m), step)
+            X, Y = np.meshgrid(g, g)
+            X, Y = X.ravel(), Y.ravel()
+            rr = np.hypot(X, Y)
+            keep = (rr <= float(radius_m)) & (rr >= float(inner_m))
+        else:
+            xs = np.arange(float(x_lo) + step / 2, float(x_hi), step)
+            ys = np.arange(-float(half_width) + step / 2, float(half_width), step)
+            X, Y = np.meshgrid(xs, ys)
+            X, Y = X.ravel(), Y.ravel()
+            keep = (X > float(x_lo)) & (X <= float(x_hi)) & (np.abs(Y) <= float(half_width))
+            if footprint is not None:
+                keep &= ~((np.abs(X) < float(footprint[0])) & (np.abs(Y) < float(footprint[1])))
+        xy = np.stack([X[keep], Y[keep]], axis=1)
+        pos, _ = self._pose_for_pan(0.0)
+        zs = np.arange(float(self.s["upper_band_low_m"]) - self.base_z, float(pos[2]) + 1e-9, float(self.s["area_z_step_m"]))
+        if xy.shape[0] == 0 or zs.size == 0:
+            return np.zeros((0, 3))
+        return np.hstack([np.repeat(xy, zs.size, axis=0), np.tile(zs, xy.shape[0])[:, None]])
 
-    def forward_blocked(self, x_lo, x_hi, half_width):
-        """The upper-body check over the forward strip (neck at pan 0): True when a band point lies in it. Returns (blocked, count)."""
-        return blocked_in_corridor(self.band_points(0.0), x_lo, x_hi, half_width)
+    def _seen_empty(self, pts, view):
+        """NAV-78: which points the view sees as EMPTY space: the point's pixel is in the image, not the robot's own body, the ray reaches the point
+        (no return nearer than the point less seen_tol_m) and the point is within the range. A pixel with no return within the range is empty
+        space (the ray passes the point). Returns a boolean array."""
+        pos, R = self._pose_for_pan(view["pan"])
+        c = (np.asarray(pts, float) - pos) @ R                       # the points in the camera's axes (x right, y up, z = -depth)
+        r = -c[:, 2]
+        f = 0.5 * float(self.height) / math.tan(math.radians(self.fovy) / 2.0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            u = self.width / 2.0 + f * c[:, 0] / r
+            v = self.height / 2.0 - f * c[:, 1] / r
+        maxd = float(self.s["max_depth_m"])
+        inside = (r > 0.0) & (r <= maxd) & (u >= 0.0) & (u < self.width) & (v >= 0.0) & (v < self.height)
+        stride = int(self.s["stride_px"])
+        rows_n, cols_n = view["depth"].shape
+        row = np.clip(np.round((np.where(inside, v, 0.5) - 0.5) / stride).astype(int), 0, rows_n - 1)
+        col = np.clip(np.round((np.where(inside, u, 0.5) - 0.5) / stride).astype(int), 0, cols_n - 1)
+        dm = np.asarray(view["depth"], float)
+        dm = np.where(np.isfinite(dm), dm, np.inf)
+        return inside & ~np.asarray(view["mask"], bool)[row, col] & (dm[row, col] >= r - float(self.s["seen_tol_m"]))
+
+    def unseen_count(self, pts, views):
+        """NAV-76: how many of the points no view sees as empty space (outside the views' fields, behind the neck's reach, hidden by a nearer
+        return or by the robot's own body, or beyond the range)."""
+        seen = np.zeros(pts.shape[0], bool)
+        for v in views:
+            seen |= self._seen_empty(pts, v)
+        return int(np.count_nonzero(~seen))
+
+    def circle_blocked(self, radius_m, pans_deg=None, inner_m=0.0):
+        """The upper-body check over a circle: True when a band point lies within radius_m of the base origin in any sweep pan, or (NAV-76,
+        unseen_counts_as_blocked) when any point of the checked circle volume is not seen by the sweep. Returns (blocked, nearest band point
+        xy distance m or None). inner_m: the robot's own sweep radius, not checked."""
+        views = self.views(self.s["upper_check_pans_deg"] if pans_deg is None else pans_deg)
+        pts = np.vstack([self._band_of(v) for v in views]) if views else np.zeros((0, 3))
+        blocked, nearest = blocked_in_circle(pts, radius_m)
+        self.last_checked, self.last_reason = None, ("band point" if blocked else None)
+        if bool(self.s["unseen_counts_as_blocked"]):
+            grid = self.checked_grid("circle", radius_m=radius_m, inner_m=inner_m)
+            unseen = self.unseen_count(grid, views)
+            self.last_checked = (int(grid.shape[0]), unseen)
+            if unseen > 0 and not blocked:
+                self.last_reason = "unseen"
+            blocked = blocked or unseen > 0
+        return bool(blocked), nearest
+
+    def forward_blocked(self, x_lo, x_hi, half_width, footprint=None):
+        """The upper-body check over the forward strip (neck at pan 0): True when a band point lies in it, or (NAV-76) when any point of the checked
+        strip is not seen. Returns (blocked, band point count in the strip). footprint: the robot's own (half length, half width), not checked."""
+        views = self.views([0.0])
+        pts = self._band_of(views[0])
+        blocked, count = blocked_in_corridor(pts, x_lo, x_hi, half_width)
+        self.last_checked, self.last_reason = None, ("band point" if blocked else None)
+        if bool(self.s["unseen_counts_as_blocked"]):
+            grid = self.checked_grid("strip", x_lo=x_lo, x_hi=x_hi, half_width=half_width, footprint=footprint)
+            unseen = self.unseen_count(grid, views)
+            self.last_checked = (int(grid.shape[0]), unseen)
+            if unseen > 0 and not blocked:
+                self.last_reason = "unseen"
+            blocked = blocked or unseen > 0
+        return bool(blocked), count
 
     def confirm(self, believed_pose):
         """The camera confirmation at the BELIEVED pose (x, y, heading): the neck is aimed at the candidate pan with the most depth structure in

@@ -372,6 +372,7 @@ SELF_ORIENTATION_SPECS = {
     # a failed full turn is not made (the start stops with "full turn failed: N7 forbids the retry drive"). True allows it, for David's comparison.
     "allow_forward_before_confident": False,
     # NAV-70 (David, 2026-12-14, item 3g): while lost, a move (the creep, the retry drive, a turn) is allowed when the depth check and the lidar
+    # DECIDED David 2026-12-14: stays on (NAV-70).
     # check show it clear, upper body included (src/depth_check.py). True lets the retry drive run when a camera is given to the procedure
     # (the study and any run that supplies one); without a camera the retry gate is allow_forward_before_confident (False: the N7 rule).
     "allow_checked_moves_while_lost": True,
@@ -395,6 +396,15 @@ DEPTH_CHECK_SPECS = {
     "confirm_share": 0.90,                # no unit: the share of comparable samples that must agree for the camera to confirm ("most pixels"). 0.90 passes the
                                           # 12 calibration poses at the true pose (lowest 0.99) and catches a 10 cm along or heading error in all 12. PROVISIONAL. [row NAV-71]
     "confirm_min_samples": 300,           # count: fewest comparable samples; fewer means the view is not enough to confirm. PROVISIONAL. [row NAV-71]
+    # NAV-76 (David, 2026-12-14): an upper-body check (the clear circle, the creep strip, the retry corridor) counts any part of its checked volume that
+    # the camera did not see as NOT clear. True (the build of this item): a point not seen as empty space by the sweep blocks the move. With no camera
+    # nothing changes. False: only band points block (the NAV-70 build). Behind the neck's reach (the sector the pans -90..90 do not cover) and below
+    # the camera's view at level tilt, the clear circle always has unseen points, so the check cannot pass as built (see the report, Needs a decision).
+    "unseen_counts_as_blocked": True,
+    "area_step_m": 0.05,                  # m: grid step (x and y) of the checked volume's points: the sample of the area the camera must see. PROVISIONAL. [row NAV-77]
+    "area_z_step_m": 0.10,                # m: height step of the checked volume's points, from the band's floor (upper_band_low_m) up to the camera's height. PROVISIONAL. [row NAV-77]
+    "seen_tol_m": 0.05,                   # m: a point is seen as empty space when the measured depth at its pixel is at least its own depth less this (a surface
+                                          # at the point or beyond it). PROVISIONAL. [row NAV-78]
 }
 
 # All camera poses are PLACEHOLDERS until mounting info arrives.

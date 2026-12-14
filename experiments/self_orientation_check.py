@@ -16,6 +16,7 @@ The ORACLE (this script only) reads the true pose to score the results. The proc
 """
 
 import argparse
+import ast
 import json
 import math
 import sys
@@ -407,6 +408,9 @@ def main():
     ap.add_argument("--no-camera", action="store_true",
                     help="item 3g: run without the neck camera (the lidar-only procedure, the earlier builds); default is WITH the camera")
     ap.add_argument("--skip-blocked", action="store_true", help="item 3g: skip the test-box runs (the 30 starts only)")
+    ap.add_argument("--depth-spec", action="append", default=[], metavar="KEY=VALUE",
+                    help="item 3g follow-up (NAV-79): override one robot_specs DEPTH_CHECK_SPECS value for this process only (the threshold sweep); "
+                         "the config is not changed. Repeatable. Booleans as True/False, numbers as numbers.")
     ap.add_argument("--allow-forward", action="store_true",
                     help="comparison only (NAV-15, NAV-40): run with allow_forward_before_confident True (the retry drive allowed) in this process; "
                          "with the creep on (the build) this is the old both-on behaviour; the config is not changed")
@@ -415,6 +419,15 @@ def main():
                          "behaviour: no creep, no retry drive); the config is not changed")
     ARGS = ap.parse_args()
     ARGS.camera = not ARGS.no_camera
+    overrides = {}
+    for item in ARGS.depth_spec:
+        key, _, raw = item.partition("=")
+        if key not in robot_specs.DEPTH_CHECK_SPECS or not raw:
+            raise SystemExit(f"--depth-spec: unknown key or no value: {item!r} (keys: {sorted(robot_specs.DEPTH_CHECK_SPECS)})")
+        value = ast.literal_eval(raw) if raw not in ("True", "False") else raw == "True"
+        overrides[key] = value
+        robot_specs.DEPTH_CHECK_SPECS[key] = value        # the shared dict, read when each DepthChecker is built (NAV-79)
+    print(f"depth-spec overrides (this process only): {overrides}", flush=True)
     if ARGS.allow_forward and ARGS.strict_n7:
         raise SystemExit("--allow-forward and --strict-n7 cannot be combined")
     if ARGS.allow_forward:
@@ -488,6 +501,8 @@ def main():
             print(f"timing {n} guesses: {timing[str(n)]}", flush=True)
         report["timing"] = timing
     report["camera"] = bool(ARGS.camera)
+    report["depth_spec_overrides"] = overrides
+    report["depth_check_specs"] = dict(robot_specs.DEPTH_CHECK_SPECS)
     report["camera_summary"] = {"starts_with_camera_refusal": sum(1 for r in report["rows"] if r["confirm_rejects"]),
                                 "confirm_rejects": sum(r["confirm_rejects"] for r in report["rows"]),
                                 "upper_body_refusals": sum(len(r["upper_blocks"]) for r in report["rows"]),

@@ -53,6 +53,8 @@ Navigation stage 5 (NAV-8, NAV-9):
       pose (the lab map's fixtures only) is compared with the measured depth at the aimed pan. A refusal keeps the robot lost (confirm_run is reset
       and the search goes on); it is counted in confirm_rejects and logged in camera_log.
     - allow_checked_moves_while_lost (True in the build) lets the retry drive run when a camera is given; without one the N7 rule stands.
+    - NAV-76 (David, 2026-12-14): with a camera, a point of the checked volume that the camera does not see as empty space counts as blocked too
+      (robot_specs DEPTH_CHECK_SPECS unseen_counts_as_blocked, True in the build). The robot's own sweep and footprint are not checked.
   * Reported pose (NAV-9): the pose handed over is the filter's reported pose, the last update's estimate carried forward by the odometry.
     A stop forces one filter update on the next scan (base_stop_dwell_s after moving), as in robot_specs LOCALIZER_SPECS.
 """
@@ -539,7 +541,7 @@ class SelfOrientation:
                                             remembered_pose=self.remembered_pose)
         self.depth = None if camera is None else DepthChecker(model, camera, base_rest_height(model))   # item 3g (NAV-70 to NAV-73)
         self.camera_log = []            # (time s, state, the confirmation's result) at each camera confirmation (item 3g)
-        self.upper_blocks = []          # (time s, where, nearest band point m or None) at each upper-body refusal (item 3g)
+        self.upper_blocks = []          # (time s, where, nearest band point m or None, reason "band point"/"unseen", (checked points, unseen)) at each upper-body refusal (item 3g, NAV-76)
         self.confirm_rejects = 0        # confidence declared by the lidar tests but refused by the camera (item 3g)
         self.radius_m, self.radius_detail = home_sweep_radius_m(model)
         self.clear_radius_m = self.radius_m + float(self.so["clear_circle_margin_m"])
@@ -750,7 +752,7 @@ class SelfOrientation:
             step, clearance = float(self.so["creep_step_m"]), float(self.so["creep_clearance_m"])
             blocked, _ = self.depth.forward_blocked(self.half_length_m, self.half_length_m + step + clearance, self.half_width_m + clearance)
             if blocked:
-                self.upper_blocks.append((round(self.time_s, 3), "creep strip", None))
+                self.upper_blocks.append((round(self.time_s, 3), "creep strip", None, self.depth.last_reason, self.depth.last_checked))
                 self._stop("no clear space to turn: upper body in the strip (item 3g)")
 
     # ---- item 3g: the depth check before a move while lost (src/depth_check.py); with no camera these return the lidar-only answer
@@ -760,9 +762,9 @@ class SelfOrientation:
         clear, nearest = clear_circle(self.lidar, self._latest_scan(), self.clear_radius_m)
         if not clear or self.depth is None:
             return clear, nearest
-        blocked, band_nearest = self.depth.circle_blocked(self.clear_radius_m)
+        blocked, band_nearest = self.depth.circle_blocked(self.clear_radius_m, inner_m=self.radius_m)   # NAV-76: the own sweep is not checked
         if blocked:
-            self.upper_blocks.append((round(self.time_s, 3), "circle", band_nearest))
+            self.upper_blocks.append((round(self.time_s, 3), "circle", band_nearest, self.depth.last_reason, self.depth.last_checked))
             return False, nearest
         return True, nearest
 
@@ -781,9 +783,10 @@ class SelfOrientation:
         robot faces the open direction, so the depth check looks straight ahead."""
         if self.depth is not None:
             length = float(self.so["open_check_drive_m"]) + float(self.so["open_check_margin_m"]) + self.half_length_m
-            blocked, _ = self.depth.forward_blocked(0.0, length, self.half_width_m + float(self.so["open_check_margin_m"]))
+            blocked, _ = self.depth.forward_blocked(0.0, length, self.half_width_m + float(self.so["open_check_margin_m"]),
+                                                    footprint=(self.half_length_m, self.half_width_m))   # NAV-76: the own footprint is not checked
             if blocked:
-                self.upper_blocks.append((round(self.time_s, 3), "retry corridor", None))
+                self.upper_blocks.append((round(self.time_s, 3), "retry corridor", None, self.depth.last_reason, self.depth.last_checked))
                 self._stop("retry drive blocked: upper body in the corridor (item 3g)")
                 return
         self.state = "drive"

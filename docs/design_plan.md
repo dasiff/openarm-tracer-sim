@@ -1100,6 +1100,26 @@ Interim choices (all PROVISIONAL; each is a candidate for David's decision):
   0.07 m wide) seen from 0.3 to 0.6 m above the bench at 0.4 to 0.5 m, that is 4.5 to 8 cm, larger than the beaker. Options: trace the bottom edge of the
   box, or the box centre with the object's known height. Not changed: this is David's design.
 
+### 18.9 Stance no-peeking: status of the plan rows (2026-12-13)
+
+Plan: docs/reports/20261211_1558_stance_nopeeking_plan.md (branch shabbat-reports). Rows S1 to S14 (what the robot does) and U1 to U8 (tests, logs, dead code). Status markers, updated by each step's commit:
+
+| Row | Status | Where |
+|---|---|---|
+| S6 plate top (carry height) | DONE step 2: stance_select reads plate_top_z_world(world); exactly equal to the legacy read in the stand-in | src/stance_select.py step_target; experiments/stance_nopeeking_compare.py |
+| S5 view points | NOT SWITCHED (step 2): view_points_world differs from the legacy points by up to 8 mm (the hotplate box is 8 mm higher) and moves the view margin on a moved layout (0.2153 to 0.2107); needs David's choice of the hotplate box | experiments/stance_nopeeking_compare.py; report docs/reports/20261213_stance_nopeeking_steps2_4.md |
+| S4 body check and IK clearance scratch | DONE step 3: PathClearance.sync takes the world's objects from the scratch; compare EQUAL | src/full_check.py PathClearance.sync, FullCheck.sync |
+| S2 hotplate pose in the full check's copy | DONE step 4 (N2): placed from the world entry at each sync, exactly equal. StanceChecks copy and staging watch (S2 there, S14): OPEN | src/full_check.py _place_hotplate |
+| S3 cache key hotplate term | DONE step 4 (N3): hashes the hotplate and beaker entries; key string changes in form | src/full_check.py _key |
+| S7 placed-beaker clearance from the world (stance_checks.py:274-282) | OPEN | - |
+| N1 look-first search | DECIDED, NOT BUILT (M580) | - |
+| N2 and N3 exact shapes as catalogue shape | DECIDED (M581): private model and cache key done (step 4); the catalogue shape (it changes the safety filter) waits for David's choice of shape (report docs/reports/20261213_0641_stance_nopeeking_steps2_4.md) | - |
+| N4 occlusion from the world model | RECORD, NOT BUILT (M583) | - |
+| N5 fixtures through the map door | PARTIAL (step 5): the map door carries each fixture's exact geom (schema 3, `FixtureMap.exact`, M586), compared == against the private model; NO reader switched (M587): the readers are whole-scene geom scans and mj_geomDistance on model geoms, so a switch changes the geometry engine (David to choose, options in M587) | tools/survey_lab_map.py, src/fixture_map.py, experiments/stance_nopeeking_compare.py (compare_fixtures); report docs/reports/20261213_0838_stance_nopeeking_step5.md |
+| N6 uncertainty (k = 2 PROVISIONAL) | RECORD, NOT BUILT (M584) | - |
+| N7 M266 superseded for the stance search | OPEN: David to confirm | docs/mpvi_decisions.md M266 |
+| N8 stance twins | DECIDED: leave them until the fast tier is chosen (M585) | src/stance_twins.py |
+
 ## 19. Heuristic stance score [DECIDED 2026-12-08, NOT WIRED INTO THE ROBOT; numbers PROVISIONAL]
 
 Decision rows M487 to M504 (docs/mpvi_decisions.md). Builds on section 17 ("Stance selection with an approximate world model", DECIDED 2026-12-03, NOT BUILT): this section is the scoring rule that section 17 asks the stance search to use. It is the build spec for src/stance_score.py. Nothing calls the score yet: the pipeline, the stance search and every test are unchanged.

@@ -113,6 +113,25 @@ class PathClearance:
                 self.d.qpos[m.jnt_qposadr[j]] = STAGING_CFG["finger_open"]
         self.home_left = [float(v) for v in TASK_CFG["home_q_left"]]      # body_distance puts the left arm back here (arm_distances leaves it at the last joint vector it was given)
         self.slot_geoms = [g for g in range(m.ngeom) if (m.geom(g).name or "").startswith("fc_slot")]
+        # S4 (no-peeking plan row S4): the qpos addresses of the bodies that are not the robot's (the base's free joint excluded): the world's objects. sync() takes them from the
+        # check's scratch state; the robot's own joints and the base are set by place() and body_distance, as before.
+        self.world_qadr = []
+        for j in range(m.njnt):
+            if under(int(m.jnt_bodyid[j]), root):
+                continue
+            a = int(m.jnt_qposadr[j])
+            n = {int(mujoco.mjtJoint.mjJNT_FREE): 7, int(mujoco.mjtJoint.mjJNT_BALL): 4}.get(int(m.jnt_type[j]), 1)
+            self.world_qadr += list(range(a, a + n))
+        self.world_qadr = np.asarray(self.world_qadr, int)
+
+    def sync(self, q):
+        """Takes the world's objects (the free joints of the non-robot bodies: the beaker, loose furniture, test objects) from the check's scratch state q (the qpos of
+        scratch_state.scratch_state, the same scratch the stance checks use; no simulator read). The robot's joints and the base are not taken.
+
+        Args:
+            q (numpy.ndarray): The scratch state's qpos (one value per model qpos).
+        """
+        self.d.qpos[self.world_qadr] = np.asarray(q, float)[self.world_qadr]
 
     def place(self, stance):
         d = self.d
@@ -359,6 +378,30 @@ class FullCheck:
         if q.shape != self.chk.q_scene.shape:
             raise ValueError("the scratch state has another size than the check's model")
         self.chk.q_scene = q.copy()
+        self.clear.sync(q)                                          # S4: the body check and the IK arm clearance read the same world (their own robot pose is set by them)
+        self._place_hotplate(world)                                 # N2 (M581): the hotplate from its world entry, its geoms kept
+
+    def _place_hotplate(self, world):
+        """N2 (no-peeking plan rows S2, S3, S7, S14; decision M581): the hotplate's body is placed from its world-model entry at each sync, its geoms kept.
+
+        The entry's position is the centre of the hotplate's top face (the site "hotplate_top", in the body's frame at the body origin). The body has no
+        rotation and no free joint, so its position is written into this check's own model, as the object slots are (set_objects). In the stand-in the entry
+        is the simulator's own site, so the body lands where the layout put it (experiments/stance_nopeeking_compare.py checks it to the bit). With no
+        hotplate entry the model's position stays as it is.
+
+        Args:
+            world (WorldModel): The world model the check is given.
+        """
+        try:
+            entry = world.get("hotplate")
+        except KeyError:
+            return
+        m = self.model
+        hp = m.body("task_hotplate").id
+        if int(m.body_parentid[hp]) != 0 or not np.array_equal(m.body_quat[hp], np.array([1.0, 0.0, 0.0, 0.0])):
+            raise ValueError("the hotplate body is not an unrotated body on the world: its placement from the world entry needs that")
+        offset = np.asarray(m.site_pos[m.site("hotplate_top").id], float)
+        m.body_pos[hp] = np.asarray(entry.position, float) - offset
 
     def set_objects(self, objects):
         """Puts the unknown objects of the table into the model's slots (the bounding box of each outline, its height range), parks the unused slots.
@@ -389,7 +432,7 @@ class FullCheck:
             self.chk.extra_boxes.append({"kind": "box", "centre": np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (z0 + z1) / 2]),
                                          "R": np.eye(3), "half": np.array([(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (z1 - z0) / 2])})
 
-    def _key(self, stance, points, objects, approach_bin):
+    def _key(self, stance, points, objects, approach_bin, world):
         h = hashlib.sha256()
         h.update(np.round(np.asarray(stance, float), 6).tobytes())
         for pt in points:
@@ -398,8 +441,16 @@ class FullCheck:
             h.update(np.round(np.asarray(o["outline"], float), 6).tobytes() + np.round(np.asarray(o["height_range"], float), 6).tobytes() + str(o.get("id")).encode())
         h.update(repr(approach_bin).encode() + repr(sorted(self.cfg.items(), key=lambda kv: kv[0])).encode() + repr(sorted(STANCE_REQUIREMENTS.items())).encode() + repr(sorted(HEAD_CFG.items())).encode())      # the head's bracket and pivot are part of the answer (they set the view)
         h.update(np.round(self.chk.q_scene[self._beaker_free:self._beaker_free + 7], 6).tobytes())                    # the beaker's pose
-        hp = self.model.body("task_hotplate").id
-        h.update(np.round(self.model.body_pos[hp], 6).tobytes())
+        try:                                                                                  # N2/N3 (M581): the hotplate's world entry (position and shape), in place of the model's hotplate position
+            e = world.get("hotplate")
+            h.update(np.round(np.asarray(e.position, float), 6).tobytes() + repr(e.properties.get("shape")).encode() + repr(e.properties.get("catalog_geometry")).encode())
+        except KeyError:
+            pass
+        try:                                                                                  # N3 (M581): the beaker's shape from its world entry
+            b = world.get("beaker")
+            h.update(repr(b.properties.get("shape")).encode() + repr(b.properties.get("catalog_geometry")).encode())
+        except KeyError:
+            pass
         return h.hexdigest()
 
     # ------------------------------------------------------------------ IK
@@ -750,7 +801,7 @@ class FullCheck:
             world, robot_q = self._scene_world()          # M425: no world given: this check's own scene, through the world model (stand-in truth)
         self.sync(world, robot_q or {})
         self.set_objects(list(objects))
-        key = self._key(stance, points, objects, (approach_bin, all_angles))
+        key = self._key(stance, points, objects, (approach_bin, all_angles), world)
         if only is None and use_cache and key in self.cache:
             r = dict(self.cache[key])
             r.update(cached=True, seconds={"total": round(time.perf_counter() - t_all, 4)})

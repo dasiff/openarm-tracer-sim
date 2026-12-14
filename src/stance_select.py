@@ -37,11 +37,9 @@ from src.grounding import resolve
 from src.support import SupportError, band_points, check_band, stance_method, step_support, support_chain, top_of
 from src.task_config import BEAKER_CFG, BENCH_STANCE_CFG, FULLCHECK_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, TASK_CFG
 from src.arm_collision import bench_geoms
-from src.stance_passes import ArmPoses, classify, evaluate_cell
-from src.world_collision import bench_boxes, boxes_from_world
-from src.task_beaker_hotplate import bench_top_z
+from src.task_beaker_hotplate import bench_top_z, plate_top_z_world
 from src.fixture_map import fixtures                                  # Part 2 (task aa62 follow-up): the bench top is a fixed fixture, read from the lab map
-from src.task_points import CARRY_LIFT_M, plate_top_z
+from src.task_points import CARRY_LIFT_M
 from src.task_points import ABOVE_M
 
 
@@ -212,7 +210,7 @@ def step_target(ctx, world, seg, index, say=print):
         # function plan_pick uses. The stance's own heading is used there, not the staging yaw.
         band = [{"p": [float(xy[0]), float(xy[1]), float(z)], "arm": "either", "bin": None, "path": "grasp"} for z in z_pts]
         spec = {"beaker_xy": [float(xy[0]), float(xy[1])], "grasp_z": float(zm), "height": float(H_obj), "bench_top": float(bench_top_z(ctx.model)),
-                "carry_z_ref": plate_top_z(ctx.model, ctx.data), "band": band, "task": index}
+                "carry_z_ref": plate_top_z_world(world), "band": band, "task": index}          # no-peeking plan row S6: the plate top from the world model, not the simulator's scene copy (exactly equal in the stand-in: experiments/stance_nopeeking_compare.py)
         pts = [dict(b, pick_path=spec) for b in band]
     else:
         pv = [float(xy[0]), float(xy[1])]
@@ -458,6 +456,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         from src.scratch_state import robot_joint_addresses
         _addr = list(robot_joint_addresses(fc.model).keys())
         sensed_q = dict(zip(_addr, joint_angles(fc.scene_data, _addr)))             # the full check's scene starts from these joints and the world model (four-doors rule)
+        fc.sync(world, sensed_q)                                                     # S4: the sampler's gate (body check) reads this world too, before any full check
         obstacles = obstacles_from_model(fc.model, fc.scene_data)                      # the scene's static geoms (walls, furniture, legs)
         tops = furniture_tops(obstacles)                                              # M300: floor-standing rectangular tops
         usable = usable_segments(tops, obstacles, base_length(fc.model, fc.scene_data))   # the open parts of their edges (the strip out from each edge, as deep as the base is long)

@@ -6,7 +6,9 @@ A check (the full check, the stance checks, the trial run, the occlusion ray tes
 A scratch MjData is made here, the joints are written into it, the base and the free objects are placed from the world model, and then the
 kinematics are computed. The check runs on that copy (kinematics, contacts, or a render), never on the live state.
 
-The fixed scene (walls, bench, the hotplate's body) keeps the scene file's pose: it is fixed equipment, a MAP fixture (src/lab_map.py).
+The fixed scene (walls, bench and the other lab fixtures) keeps the scene file's pose: it is fixed equipment, a MAP fixture (src/localization_map.py).
+The hotplate is not a map fixture (decision M290: it comes from perception). It has no free joint, so it keeps the scene file's pose here, a
+stand-in until its world-model entry is placed (stance no-peeking plan, rows S2 and S7).
 
     rq = robot_joint_addresses(model)                   # model metadata, read once: {qpos address: dof address}
     d = scratch_state(model, world, robot_q)            # robot_q: {qpos address: sensed angle}

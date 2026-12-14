@@ -15,13 +15,11 @@ Slow pass (only when nothing passes cheap). The candidates that failed the cheap
 
 import math
 
-import mujoco
 import numpy as np
 
-from src.arm_kinematics import arm_chain, batch_fk, solve_ik
+from src.arm_kinematics import arm_chain
 from src.gripper_geometry import grasp_cfg
-from src.grasp_rules import bin_center, joint_bounds, make_constraint
-from src.world_collision import check_boxes, robot_group_points
+from src.grasp_rules import joint_bounds
 
 POSES = ("grasp", "pre_grasp", "over")
 OVER_ABOVE_TOP_M = 0.05        # the over-the-top pose: this far above the hotplate top (provisional, stage 3)
@@ -56,50 +54,6 @@ def pose_targets(beaker_xy, zg, bin_world_angle, top_z, standoff):
     return {"grasp": np.array([G[0], G[1], zg]),
             "pre_grasp": np.array([pre[0], pre[1], zg]),
             "over": np.array([pre[0], pre[1], top_z + OVER_ABOVE_TOP_M])}
-
-
-def pose_clearance(model, data, side, boxes, margin):
-    """Smallest hand/finger/forearm distance to any box, and the same per group, for the pose now in `data` (metres; no cap)."""
-    groups = robot_group_points(model, data, side)
-    res = check_boxes(groups, boxes, margin)
-    per_group = {g: res[g]["min"] for g in res if res[g]["min"] is not None}
-    return min(per_group.values()) if per_group else None, per_group
-
-
-def evaluate_cell(model, data, arm, stance, rg, boxes, margin, bins, beaker_xy, zg, top_z, standoff, tol_m, iters):
-    """Per bin and pose: IK accepted, the joint vector, the IK error, and the raw smallest distance to the boxes (None if IK failed).
-
-    The three poses of a bin are solved in one batch (each from the zombie start, the verification's rule). Sets the robot in `data`
-    to each accepted pose in turn (kinematics only). Returns {bin: {pose: dict}}.
-    """
-    out = {}
-    for k in bins:
-        a = math.radians(30.0 * k)
-        tg = pose_targets(beaker_xy, zg, a + stance[2], top_z, standoff)
-        T = np.stack([to_torso(stance, tg[name][None], rg)[0] for name in POSES])
-        Q, _, _ = solve_ik(arm.chain, np.repeat(arm.zombie[None], len(POSES), axis=0), arm.lo, arm.hi,
-                           make_constraint(T, k, arm.C), arm.pad, iters, arm.C["ik_damping"], arm.C["ik_max_step"])
-        p, Rf = batch_fk(arm.chain, Q, arm.pad)
-        row = {}
-        for i, name in enumerate(POSES):
-            err = float(np.linalg.norm(p[i] - T[i]))
-            wa = Rf[i] @ np.array(arm.C["approach_axis"], float)
-            dang = (math.atan2(wa[1], wa[0]) - bin_center(k, arm.C) + math.pi) % (2 * math.pi) - math.pi
-            elev = math.degrees(math.asin(max(-1.0, min(1.0, wa[2]))))
-            ok = err <= tol_m and abs(dang) <= math.radians(arm.C["bin_half_deg"]) and abs(elev) <= arm.C["level_deg"]
-            d_raw = None
-            if ok:
-                data.qpos[arm_qadr(model, arm.side)] = Q[i]
-                mujoco.mj_forward(model, data)
-                d_raw, _ = pose_clearance(model, data, arm.side, boxes, margin)
-            row[name] = {"ik": bool(ok), "err_m": err, "raw_m": d_raw}
-        out[k] = row
-    return out
-
-
-def arm_qadr(model, side):
-    from src.robot_helpers import arm_ids
-    return arm_ids(model, side)["qadr"]
 
 
 def classify(row, margin):

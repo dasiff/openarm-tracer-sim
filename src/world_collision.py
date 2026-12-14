@@ -1,13 +1,13 @@
 """World-model collision check for the grasp poses: the robot's hand, fingers and forearm against one oriented box per object.
 
-The objects come only from the world model (boxes_from_world: a position, a shape and a height per entry). The robot's own
-geometry comes from its own model: each collision geom of the group's bodies, as the convex hull of its vertices, sampled on the
-hull surface (robot_group_points). Nothing here reads a simulator geom of an object. Distances are signed: negative means
-overlap, measured as the depth to the nearest face of the box.
+The objects come only from the world model (boxes_from_world: a position, a shape and a height per entry). Nothing here reads a
+simulator geom of an object. Distances are signed: negative means overlap, measured as the depth to the nearest face of the box.
+
+Status (stance no-peeking plan, step 1, U3): no caller in the robot's path. robot_group_points and bench_boxes were deleted; the rest
+stays until the stance plan decides on it.
 
     boxes = boxes_from_world(world)
-    groups = robot_group_points(model, data, "left")       # for the pose now in data
-    res = check_boxes(groups, boxes, margin)               # per group, per box, and the clearance capped at the margin
+    res = check_boxes(groups, boxes, margin)               # groups: {group: (N, 3) robot surface points}; clearance capped at the margin
 
 Exemptions: the target beaker is not checked against the fingers (finger contact is the grasp). A box that is supported by another
 (the beaker on the hotplate) is an object pair, not a robot pair, so it is never computed here.
@@ -91,55 +91,6 @@ def _hull_surface(W, subdiv):
     S = W[hull.simplices]                                            # (T, 3, 3)
     pts = np.einsum("kj,tjd->tkd", B, S).reshape(-1, 3)
     return np.vstack([W[hull.vertices], pts])
-
-
-def robot_group_points(model, data, side, subdiv=SURFACE_SUBDIV):
-    """Surface points of the robot's hand, fingers and forearm for the pose in `data` (world frame), from the robot's own collision geoms."""
-    out = {}
-    for group, names in BODY_GROUPS.items():
-        bodies = {model.body(f"openarm_{side}_{n}").id for n in names}
-        chunks = []
-        for g in range(model.ngeom):
-            if model.geom_bodyid[g] not in bodies or not (model.geom_contype[g] or model.geom_conaffinity[g]):
-                continue
-            loc = _local_vertices(model, g)
-            if loc is None or len(loc) == 0:
-                continue
-            W = (data.geom_xmat[g].reshape(3, 3) @ loc.T).T + data.geom_xpos[g]
-            chunks.append(_hull_surface(W, subdiv))
-        out[group] = np.vstack(chunks) if chunks else np.zeros((0, 3))
-    return out
-
-
-def bench_boxes(model, geoms):
-    """One oriented box per bench geom, in the world frame (M273, David 2026-11-06): the bench is a surface root, so boxes_from_world skips it.
-
-    A box geom gives its own half-sizes; a cylinder gives a square box of its radius and half-height. Positions and headings come from
-    the scene's kinematics, so the boxes are at the world position at any pedestal height (the robot moves relative to them).
-
-    Args:
-        model (mujoco.MjModel): The compiled scene.
-        geoms (iterable of int): The bench geom ids (src/arm_collision.bench_geoms).
-
-    Returns:
-        list of dict: {"id", "center" (3,), "yaw" (rad), "half" (3,)}.
-    """
-    import mujoco
-    d = mujoco.MjData(model)
-    mujoco.mj_kinematics(model, d)
-    boxes = []
-    for g in geoms:
-        t = int(model.geom_type[g])
-        size = np.asarray(model.geom_size[g], float)
-        if t == mujoco.mjtGeom.mjGEOM_BOX:
-            half = size[:3]
-        elif t == mujoco.mjtGeom.mjGEOM_CYLINDER:
-            half = np.array([size[0], size[0], size[1]])
-        else:
-            raise ValueError(f"bench geom {model.geom(g).name} has type {t}: only box and cylinder are boxed")
-        R = d.geom_xmat[g].reshape(3, 3)
-        boxes.append({"id": f"bench:{model.geom(g).name}", "center": np.array(d.geom_xpos[g], float), "yaw": float(math.atan2(R[1, 0], R[0, 0])), "half": np.array(half, float)})
-    return boxes
 
 
 def check_boxes(groups, boxes, margin, target_ids=("beaker",)):

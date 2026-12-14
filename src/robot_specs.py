@@ -284,6 +284,10 @@ TILT_SPECS = {
 # a stage 4 test stand-in that stage 5 (self-orientation) replaces. The filter reads only the lidar scan's measured ranges and states and the odometry's
 # reported motion, and the localization map. Every value is PROVISIONAL. Rows: NAV-4 (build choices, values), NAV-3 (the baseline floor, David 2026-12-08) and NAV-50 (believed odometry error factor 1, 2026-12-12).
 LOCALIZER_SPECS = {
+    "camera_position_check": True,        # switch (David 2026-12-14, NAV-75, ON BY DEFAULT): the neck camera's depth check runs in the live localizer, so the lost robot
+                                          # confirms its position with the camera before it declares itself confident (src/depth_check.py, NAV-71). False: no camera is built and
+                                          # the run is the lidar-only procedure as before (for comparison runs only). Neck motion is NOT enabled by this switch (the sweep
+                                          # said not clear; docs/reports/20261214_neck_shoulder_sweep.md, NAV-81). [row NAV-80]
     "particle_count": 500,                # particles (pose guesses). A count. Fixed for stage 4; the adaptive count comes with stage 5. [row NAV-4]
     "start_spread_xy_m": 0.05,            # m: standard deviation of the start guesses in x and y, around the given start pose. [row NAV-4]
     "start_spread_heading_deg": 2.0,      # degrees: standard deviation of the start guesses' headings. [row NAV-4]

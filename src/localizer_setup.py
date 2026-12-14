@@ -17,6 +17,7 @@ import math
 import numpy as np
 
 from src import robot_specs
+from src.depth_camera import SimDepthCamera
 from src.lidar import Lidar
 from src.localization_map import base_rest_height, load_or_build_localization_map
 from src.localizer_runtime import LocalizerRuntime
@@ -100,4 +101,8 @@ def make_localizer_runtime(model, data, seed=None, level=None, maps=None, truth=
         specs["odometry_error_level"] = level
     odometry = OdometrySensor(model, seed=seeds["odometry"], specs=specs)
     tilt = TiltSensor(model, seed=seeds["tilt"])     # the simulated IMU for the lean check (NAV-16; robot_specs.TILT_SPECS)
-    return LocalizerRuntime(model, data, maps, odometry, lidar, remembered_start(seeds["remembered"]), seed=seeds["filter"], truth=truth, tilt=tilt)
+    camera = None
+    if robot_specs.LOCALIZER_SPECS["camera_position_check"]:     # NAV-75 (switch, on by default): the neck camera's depth for the position check
+        camera = SimDepthCamera(model, data, robot_specs.DEPTH_CHECK_SPECS["stride_px"])
+    return LocalizerRuntime(model, data, maps, odometry, lidar, remembered_start(seeds["remembered"]), seed=seeds["filter"], truth=truth, tilt=tilt,
+                            camera=camera)

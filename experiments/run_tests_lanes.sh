@@ -42,9 +42,12 @@ run_job() {  # args: name cap label command...   (one job through run_capped; th
   # a cap above 4 GB (a 6 GB ALONE test) gets 0.5 GB headroom, for this job only: with 1 GB it needs 7 GB available, which this VM does not have with the editor running; 0.5 GB still leaves room and the 8 GB slice budget is unchanged
   awk -v c="$cap" 'BEGIN{exit !(c>4)}' && hr=0.5      # M543
   echo "=== $name start $(date +%T) $label" >> "$SUM"
-  SIM_ADMIT_HEADROOM_GB=$hr CAP_GB=$cap bash experiments/run_capped.sh "data/logs/suite_${TAG}_${name}.log" "$@" < /dev/null      # stdin from /dev/null: a job must not eat the job list
+  # the test runs under its time limit (experiments/run_timed.py, M630); stdin from /dev/null: a job must not eat the job list
+  SIM_ADMIT_HEADROOM_GB=$hr CAP_GB=$cap bash experiments/run_capped.sh "data/logs/suite_${TAG}_${name}.log" python experiments/run_timed.py --name "$name" --tag "$TAG" -- "$@" < /dev/null
   local code=$?
-  echo "=== $name exit $code at $(date +%T): $(grep -E 'checks passed|cases|PASS|FAIL|Error' "data/logs/suite_${TAG}_${name}.log" | tail -1 | cut -c1-160)" >> "$SUM"
+  local label=""; [ "$code" = 124 ] && label=" TIMEOUT"; [ "$code" = 125 ] && label=" HUNG: reboot needed"
+  echo "=== $name exit $code$label at $(date +%T): $(grep -E 'checks passed|cases|PASS|FAIL|Error' "data/logs/suite_${TAG}_${name}.log" | tail -1 | cut -c1-160)" >> "$SUM"
+  [ "$code" = 124 ] && echo "$name|$cap|$hr|python experiments/run_timed.py --name $name --tag $TAG -- $*" >> "data/logs/suite_${TAG}_reruns.txt"   # queued for one rerun alone at the end
 }
 T0=$(date +%s)
 # phase 1: the ALONE tests, one after the other
@@ -66,6 +69,8 @@ lane "$PLAN/lane1.txt" 1 &
 lane "$PLAN/lane2.txt" 2 &
 wait
 echo "=== PHASE lanes wall $(( $(date +%s) - L0 )) s" >> "$SUM"
+# timed-out tests: one rerun each, alone (both lanes have finished)
+bash experiments/run_timeout_reruns.sh "$TAG"
 echo "=== TOTAL wall $(( $(date +%s) - T0 )) s" >> "$SUM"
 
 # known failing tests (experiments/known_failing.txt): reported on their own lines, the failure is not hidden

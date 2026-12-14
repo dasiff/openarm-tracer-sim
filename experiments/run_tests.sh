@@ -18,9 +18,12 @@ run() {
   cap=4; hr=${SIM_ADMIT_HEADROOM_GB:-1.0}                 # half the budget per job (David, 2026-12-09) and run_capped's default headroom
   case "$BIG6" in *" $name "*) cap=6; hr=0.5 ;; esac      # a big test: 6 GB, 0.5 GB headroom (M542, M543)
   echo "=== $name start $(date +%T)" >> "$SUM"
-  SIM_ADMIT_HEADROOM_GB=$hr CAP_GB=$cap bash experiments/run_capped.sh "data/logs/suite_${TAG}_${name}.log" "$@"      # admission is run_capped's own (sim.slice budget); no extra lock
+  # the test runs under its time limit (experiments/run_timed.py, M630): a timeout is captured, stopped, and rerun alone at the end
+  SIM_ADMIT_HEADROOM_GB=$hr CAP_GB=$cap bash experiments/run_capped.sh "data/logs/suite_${TAG}_${name}.log" python experiments/run_timed.py --name "$name" --tag "$TAG" -- "$@"      # admission is run_capped's own (sim.slice budget); no extra lock
   code=$?
-  echo "=== $name exit $code at $(date +%T): $(grep -E 'checks passed|cases|PASS|FAIL|Error' "data/logs/suite_${TAG}_${name}.log" | tail -1 | cut -c1-160)" >> "$SUM"
+  label=""; [ "$code" = 124 ] && label=" TIMEOUT"; [ "$code" = 125 ] && label=" HUNG: reboot needed"
+  echo "=== $name exit $code$label at $(date +%T): $(grep -E 'checks passed|cases|PASS|FAIL|Error' "data/logs/suite_${TAG}_${name}.log" | tail -1 | cut -c1-160)" >> "$SUM"
+  [ "$code" = 124 ] && echo "$name|$cap|$hr|python experiments/run_timed.py --name $name --tag $TAG -- $*" >> "data/logs/suite_${TAG}_reruns.txt"   # queued for one rerun alone at the end
 }
 for t in env_record_test lidar_test search_timeline_test search_display_isolation_test arm_kinematics_test grasp_rules_test arm_collision_test gripper_geometry_test furniture_map_test stance_finder_test pour_scene_test home_pose_test \
          gripper_force_test grasp_lift_test beaker_hollow_test target_mode_test held_mass_ramp_test held_mass_clear_test landing_cue_test held_load_valid_test lift_weigh_test path_in_test release_relax_test script_release_feedback_test release_gripper_fixes_test sequential_policy_test beaker_hotplate_correction_test beaker_hotplate_success_test \
@@ -49,7 +52,9 @@ run safety_filter_spec_test python experiments/safety_filter_spec_test.py
 run safety_filter_kong_style_test python experiments/safety_filter_kong_style_test.py
 run safety_filter_sequential_push_test python experiments/safety_filter_sequential_push_test.py
 run safety_filter_neck_margin_test python experiments/safety_filter_neck_margin_test.py
+run runner_limits_selftest python experiments/runner_limits_selftest.py      # the runner's own time limits (M630); pure, no MuJoCo
 if [ -z "$LIST_ONLY" ]; then
+bash experiments/run_timeout_reruns.sh "$TAG"      # the timed-out tests, rerun once alone (M630); nothing else is running now
 # known failing tests (experiments/known_failing.txt): reported on their own lines, the failure is not hidden
 while IFS='|' read -r kname kreason; do
   kname=$(echo "$kname" | xargs); [ -z "$kname" ] && continue; case "$kname" in \#*) continue;; esac

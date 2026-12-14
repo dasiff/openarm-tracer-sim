@@ -206,9 +206,11 @@ def _polyline_route(path, fine, cfg):
     corners = [0]
     seg_h = [math.atan2(*(P[i + 1] - P[i])[::-1]) for i in range(len(P) - 1)]
     turns = []
+    cum = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))])
     for i in range(1, len(seg_h)):
         if abs(_wrap(seg_h[i] - seg_h[i - 1])) > math.radians(10.0):
-            turns.append({"at": P[i].tolist(), "from": seg_h[i - 1], "to": seg_h[i], "clear": not fine.turn_hit(P[i], cfg["track_tol"])})
+            turns.append({"at": P[i].tolist(), "from": seg_h[i - 1], "to": seg_h[i], "clear": not fine.turn_hit(P[i], cfg["track_tol"]),
+                          "where": "corner", "s": float(cum[i])})
     samples = []
     s = 0.0
     for i in range(len(P) - 1):
@@ -285,8 +287,93 @@ def plan_route(grid, fine, start, goal, cfg=NAV_CFG):
     return last
 
 
+def _corner_angle(V, j):
+    """The turn (rad, 0 to pi) at vertex j of the polyline V between the segments before and after it."""
+    a = V[j] - V[j - 1]
+    b = V[j + 1] - V[j]
+    return abs(_wrap(math.atan2(b[1], b[0]) - math.atan2(a[1], a[0])))
+
+
+def _piece(P, grid, fine, cfg, is_fixed):
+    """One curve between two in-place turns (or the route's ends): the vertices P resampled, smoothed (the ends and the points is_fixed keeps stay), fitted and verified.
+
+    The local refits are those of the whole-route smoother (the A* points near a failing sample are restored, a wider stretch each round, up to 3 rounds).
+
+    Returns:
+        tuple: (ok, samples (N, 5) with s from the piece's start, the failing samples' (x, y) (empty when ok), repairs).
+    """
+    pts = resample(P, grid.res)
+    fixed = np.array([is_fixed(p) for p in pts], bool)
+    fixed[0] = fixed[-1] = True
+    sm = smooth(pts, fixed, grid, cfg)
+    weights = np.where(fixed, 20.0, 1.0)
+    cur = sm.copy()
+    repairs = 0
+    for rnd in range(4):
+        spl = Spline(cur, cfg, weights)
+        smp = spl.samples(cfg)
+        bad = verify(smp, fine, cfg) | (np.abs(smp[:, 3]) > kappa_max(cfg))     # the footprint test and the curvature the regulated speed allows
+        if not bad.any():
+            return True, smp, np.zeros((0, 2)), repairs
+        if rnd == 3:
+            break
+        radius = 0.5 * (rnd + 1)
+        for b in np.nonzero(bad)[0]:
+            near = np.hypot(*(pts - smp[b, :2]).T) <= radius
+            cur[near & ~fixed] = pts[near & ~fixed]
+        repairs = rnd + 1
+    return False, smp, smp[bad, :2], repairs
+
+
+def _hybrid(V, grid, fine, cfg, is_fixed):
+    """The route as curves between in-place turns (NAV-60 to NAV-63).
+
+    The polyline V (A* points, the start and the goal, the lead-out and lead-in joints) is cut into pieces at its "hard" vertices. Each piece is a smoothed curve (_piece). A piece that
+    does not verify gets the corner nearest each of its failing samples made hard: the route turns in place there (the planner's corner, where there is no room to round it). Repeated until
+    every piece verifies or a failing piece has no corner left to turn at. A hard vertex must have its swept circle clear (the in-place turn).
+
+    Returns:
+        tuple or None: (samples (N, 5) of the whole route, junctions (the in-place turns: {"at", "from", "to", "clear", "where": "corner", "s"}), number of curve pieces, repairs),
+        or None when no curve set verifies.
+    """
+    n = len(V)
+    hard = np.zeros(n, bool)
+    hard[0] = hard[-1] = True
+    total_repairs = 0
+    for _ in range(n + 1):
+        cuts = np.nonzero(hard)[0]
+        results, harden = [], set()
+        for a, b in zip(cuts[:-1], cuts[1:]):
+            ok, smp, bad_xy, rep = _piece(V[a:b + 1], grid, fine, cfg, is_fixed)
+            total_repairs += rep
+            results.append((int(a), int(b), ok, smp))
+            if ok:
+                continue
+            for xy in bad_xy:
+                cand = [j for j in range(a + 1, b) if math.degrees(_corner_angle(V, j)) > cfg["corner_min_deg"]]
+                if cand:
+                    harden.add(min(cand, key=lambda j: float(np.hypot(*(V[j] - xy)))))
+        if all(r[2] for r in results):
+            rows, junctions, off = [], [], 0.0
+            for k, (a, b, ok, smp) in enumerate(results):
+                part = smp.copy()
+                part[:, 4] += off
+                rows.append(part)
+                off += float(smp[-1, 4])
+                if k < len(results) - 1:
+                    junctions.append({"at": V[b].tolist(), "from": float(smp[-1, 2]), "to": float(results[k + 1][3][0, 2]),
+                                      "clear": not fine.turn_hit(V[b], cfg["track_tol"]), "where": "corner", "s": float(part[-1, 4])})
+            curves = sum(1 for r in results if len(r[3]) > 0 and (r[1] - r[0]) >= 2)
+            return np.vstack(rows), junctions, curves, total_repairs
+        if not harden:
+            return None
+        for j in harden:
+            hard[j] = True
+    return None
+
+
 def _empty(reason):
-    return {"ok": False, "reason": reason, "samples": None, "turns": [], "lead_in_m": 0.0, "lead_out_m": 0.0, "smoothed": True, "repairs": 0, "max_curvature": 0.0, "length": 0.0, "astar": None}
+    return {"ok": False, "reason": reason, "samples": None, "turns": [], "lead_in_m": 0.0, "lead_out_m": 0.0, "smoothed": True, "repairs": 0, "max_curvature": 0.0, "length": 0.0, "astar": None, "corners_marked": True}
 
 
 def _route(grid, fine, start, goal, lead_in, cfg, direct=False):
@@ -346,35 +433,20 @@ def _route(grid, fine, start, goal, lead_in, cfg, direct=False):
     poly = ([p_s] if lead_out > 0 else []) + core + ([p_g] if lead_in > 0 else [])
     if lead_out == 0:
         poly[0] = p_s
-    pts = resample(np.array(poly), grid.res)
-    fixed = np.zeros(len(pts), bool)
-    for i, p in enumerate(pts):
-        if (lead_out > 0 and float(np.hypot(*(p - p_s))) <= lead_out + 1e-6) or (lead_in > 0 and float(np.hypot(*(p - p_g))) <= lead_in + 1e-6):
-            fixed[i] = True
-    fixed[0] = fixed[-1] = True
-    sm = smooth(pts, fixed, grid, cfg)
-    weights = np.where(fixed, 20.0, 1.0)
-    cur = sm.copy()
-    ok = False
-    for rnd in range(4):
-        spl = Spline(cur, cfg, weights)
-        smp = spl.samples(cfg)
-        bad = verify(smp, fine, cfg) | (np.abs(smp[:, 3]) > kappa_max(cfg))     # the footprint test and the curvature the regulated speed allows
-        if not bad.any():
-            ok = True
-            break
-        if rnd == 3:
-            break
-        radius = 0.5 * (rnd + 1)
-        for b in np.nonzero(bad)[0]:                                   # restore the A* points around the failing sample
-            near = np.hypot(*(pts - smp[b, :2]).T) <= radius
-            cur[near & ~fixed] = pts[near & ~fixed]
-        res["repairs"] = rnd + 1
-    if ok:
-        res.update(ok=True, samples=smp, lead_in_m=lead_in, lead_out_m=lead_out, turns=turns, length=spl.length, max_curvature=float(np.abs(smp[:, 3]).max()), smoothed=True)
-        return res
-    okp, smp, tr = _polyline_route([p_s] + core + [p_g], fine, cfg)
-    res.update(smoothed=False, samples=smp, turns=turns + tr, lead_in_m=lead_in, lead_out_m=lead_out, length=float(smp[-1, 4]))
+    V = np.array(poly, float)
+
+    def is_fixed(p):
+        return (lead_out > 0 and float(np.hypot(*(p - p_s))) <= lead_out + 1e-6) or (lead_in > 0 and float(np.hypot(*(p - p_g))) <= lead_in + 1e-6)
+
+    got = _hybrid(V, grid, fine, cfg, is_fixed)
+    if got is not None:
+        smp, junctions, curves, repairs = got
+        if all(t["clear"] for t in junctions):
+            res.update(ok=True, samples=smp, lead_in_m=lead_in, lead_out_m=lead_out, turns=turns + junctions, length=float(smp[-1, 4]),
+                       max_curvature=float(np.abs(smp[:, 3]).max()), smoothed=curves > 0, repairs=repairs, corners_marked=True)
+            return res
+    okp, smp, tr = _polyline_route([p_s] + core + [p_g], fine, cfg)     # no curve set verifies: every corner is an in-place turn (checked with the full swept circle)
+    res.update(smoothed=False, samples=smp, turns=turns + tr, lead_in_m=lead_in, lead_out_m=lead_out, length=float(smp[-1, 4]), corners_marked=True)
     if okp and all(t["clear"] for t in res["turns"]):
         res["ok"] = True
     else:

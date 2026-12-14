@@ -282,12 +282,16 @@ def _pose_controller(cfg, goal, max_lin, max_ang, tol_pos, tol_yaw, real_pos_tol
     return {"reset": reset, "step": step, "S": S}
 
 
-def _creep_controller(cfg, goal, tol_pos, tol_yaw, real_pos_tol, real_yaw_tol, max_pos, max_yaw):
+def _creep_controller(cfg, goal, tol_pos, tol_yaw, real_pos_tol, real_yaw_tol, max_pos, max_yaw, nav_cfg=None):
     """Makes the creep-speed base controller for the arms-out final approach (staging phase CREEP_IN).
 
-    It does a creep-speed yaw turn in place, then a creep-speed straight move along the heading (forward or back), steering away a yaw error that appears on the way. There is no turn
-    toward a bearing: a sideways error is not corrected (a differential base would have to turn about 90 degrees with the arm out), so
-    it makes the controller fail. A yaw error above max_yaw fails it at any time. The stages are "CHECK" (fail if the correction is too large or sideways), "YAW", "MOVE" and "SETTLE".
+    The stages are "CHECK", "BACK" (at most once: back off when the sideways error at the start is above creep_handover_lateral_max_mm, to get room for the S), "YAW" (a creep-speed
+    yaw turn in place when the yaw error is above tol_yaw), "MOVE" (creep-speed straight move, with a gentle S when nav_cfg is given) and "SETTLE" (at rest, the final check).
+
+    The gentle S (NAV-63): at the start of MOVE the sideways error e0 and the along distance d0 are fixed. The base then follows the line
+    e(u) = e0 (1 - smoothstep(u)) with u the progress along d0, so its heading offset from the goal heading is about e0 6 u (1 - u) / d0 (peak 1.5 e0 / d0, capped at
+    creep_s_max_deg) and it ends straight on the goal line with the goal heading. A feedback on the error to that line (creep_s_k_lat) and the steer gain give the yaw rate.
+    Without nav_cfg the MOVE steers only to the goal heading (the old creep, no sideways correction).
 
     Args:
         cfg (dict): The staging configuration (STAGING_CFG); uses drive_creep_ang, drive_creep_lin, drive_settle_s, drive_lin_accel,
@@ -295,19 +299,22 @@ def _creep_controller(cfg, goal, tol_pos, tol_yaw, real_pos_tol, real_yaw_tol, m
         goal (tuple): The goal pose (x, y, yaw) of the base in the world frame, in metres, metres and radians.
         tol_pos (float): The aimed along-heading position tolerance, in metres.
         tol_yaw (float): The aimed yaw tolerance, in radians.
-        real_pos_tol (float): The position tolerance at the end and for the sideways error, in metres.
+        real_pos_tol (float): The position tolerance at the end and the largest sideways error at the start, in metres.
         real_yaw_tol (float): The yaw tolerance at the end, in radians.
         max_pos (float): The largest along-heading error that may be corrected, in metres.
-        max_yaw (float): The largest yaw error that may be corrected, in radians.
+        max_yaw (float): The largest yaw error that may be corrected, in radians (during the S: plus creep_s_max_deg).
+        nav_cfg (dict or None): NAV_CFG (the S, the back-off). None: no sideways correction and no back-off (the old creep).
 
     Returns:
         dict: "step" (callable): step(obs, t, dt) -> (commands, status), the same two-item result as the step of _pose_controller
             ("running", "arrived" or "failed").
             "S" (dict): The controller state: "stage" (str), "twist" (the last Twist), "ok_since" (time the pose first held at rest,
-                or None) and "fail" (message or None; says why it failed).
+                or None), "fail" (message or None; says why it failed), "backoffs" (count), "plan" ((d0, e0) of the S, or None),
+                "s_max_deg" (largest heading offset from the goal heading during the S, degrees) and "lateral_start_mm" (the sideways error at the first CHECK, mm).
     """
     gx, gy, gyaw = goal
-    S = {"stage": "CHECK", "twist": (0.0, 0.0), "ok_since": None, "fail": None}
+    S = {"stage": "CHECK", "twist": (0.0, 0.0), "ok_since": None, "fail": None, "backoffs": 0, "plan": None, "s_max_deg": 0.0, "lateral_start_mm": None, "back_target": None}
+    s_max = math.radians(nav_cfg["creep_s_max_deg"]) if nav_cfg is not None else 0.0
 
     def errors(obs):
         """Gives the base pose error to the goal in the base's own frame.
@@ -327,10 +334,11 @@ def _creep_controller(cfg, goal, tol_pos, tol_yaw, real_pos_tol, real_yaw_tol, m
     def step(obs, t, dt):
         """Runs one control tick of the creep-speed correction.
 
-        Reads obs["base_pose"] and obs["applied"]["twist"]; changes S in the enclosing scope. In "CHECK" it fails if the along error is
-        above max_pos, the yaw error above max_yaw or the sideways error above real_pos_tol; "YAW" turns at the creep rate until the
-        yaw error is below tol_yaw; "MOVE" drives at the creep speed until the along error is below tol_pos; "SETTLE" waits at rest
-        for drive_settle_s and fails if the final error is outside real_pos_tol / real_yaw_tol.
+        Reads obs["base_pose"] and obs["applied"]["twist"]; changes S in the enclosing scope. In "CHECK" it fails if the along error is above max_pos, the yaw error
+        above max_yaw, the sideways error above real_pos_tol, or the sideways error cannot be taken by the S within creep_s_max_deg; it goes to "BACK" first when the sideways error is
+        above creep_handover_lateral_max_mm (once). "BACK" drives back at the creep speed until the along error has grown by creep_backoff_m. "YAW" turns at the creep rate until the
+        yaw error is below tol_yaw; "MOVE" drives at the creep speed until the along error is below tol_pos (steering on the S); "SETTLE" waits at rest for drive_settle_s and fails if the
+        final error is outside real_pos_tol / real_yaw_tol.
 
         Args:
             obs (dict): The observation; uses "base_pose" ((x, y, yaw), metres and radians) and "applied" ("twist").
@@ -344,26 +352,55 @@ def _creep_controller(cfg, goal, tol_pos, tol_yaw, real_pos_tol, real_yaw_tol, m
         _start_from_applied(S, obs)
         along, lateral, yaw_err = errors(obs)
         if S["stage"] == "CHECK":
+            if S["lateral_start_mm"] is None:
+                S["lateral_start_mm"] = 1000 * lateral
             if abs(along) > max_pos or abs(yaw_err) > max_yaw or abs(lateral) > real_pos_tol:
                 S["fail"] = (f"the correction with the arm extended would be too large or sideways (along {along * 1000:+.1f} mm, sideways {lateral * 1000:+.1f} mm, "
                              f"yaw {math.degrees(yaw_err):+.2f} deg; allowed along {max_pos * 1000:.0f} mm, sideways {real_pos_tol * 1000:.0f} mm, yaw {math.degrees(max_yaw):.1f} deg)")
                 return [], "failed"
-            S["stage"] = "YAW"
-        elif abs(yaw_err) > max_yaw:                                  # a kick or drift during the creep: the arms are out, a big turn would sweep them
+            if nav_cfg is not None and abs(lateral) > nav_cfg["creep_handover_lateral_max_mm"] / 1000 and S["backoffs"] < nav_cfg["creep_backoff_max"]:
+                S["backoffs"] += 1                                          # NAV-64: a sideways error at the hand-over above the limit: back off first, then the S has room
+                S["back_target"] = along + nav_cfg["creep_backoff_m"]
+                S["stage"] = "BACK"
+            elif nav_cfg is not None and along > 1e-3 and 1.5 * abs(lateral) / along > s_max:
+                S["fail"] = (f"the sideways error {lateral * 1000:+.1f} mm cannot be taken by the gentle S over {along * 1000:.0f} mm within {nav_cfg['creep_s_max_deg']:.1f} deg of heading")
+                return [], "failed"
+            else:
+                S["stage"] = "YAW"
+        elif S["stage"] == "BACK":
+            if along >= S["back_target"]:
+                S["stage"] = "CHECK"                                        # back at the new distance: check the sideways error again (the back-off is used up)
+                return step(obs, t, dt)
+        elif abs(yaw_err) > max_yaw + (s_max if S["plan"] is not None else 0.0):   # a kick or drift during the creep: the arms are out, a big turn would sweep them
             S["fail"] = f"the yaw error with the arms out grew to {math.degrees(yaw_err):+.2f} deg (allowed {math.degrees(max_yaw):.1f} deg)"
             return [], "failed"
         lin_t = ang_t = 0.0
+        if S["stage"] == "BACK":
+            lin_t = -cfg["drive_creep_lin"]                                 # straight back at the creep speed (no steer: the heading is the goal's)
         if S["stage"] == "YAW":
             if abs(yaw_err) < tol_yaw:
                 S["stage"] = "MOVE"
             else:
                 ang_t = math.copysign(cfg["drive_creep_ang"], yaw_err)
         if S["stage"] == "MOVE":
+            if S["plan"] is None:
+                S["plan"] = (max(along, 1e-3), -lateral)                    # the S starts here: the along distance d0 and the sideways error e0 (left +, of the base's line to the goal)
             if abs(along) < tol_pos:
                 S["stage"] = "SETTLE"
             else:
                 lin_t = math.copysign(cfg["drive_creep_lin"], along)
-                if abs(yaw_err) > tol_yaw:                                # steer while creeping: a yaw error that appears on the way is turned away at the creep rate
+                if nav_cfg is not None and along > 0:                       # NAV-63: the gentle S (forward)
+                    d0, e0 = S["plan"]
+                    u = min(max(1.0 - along / d0, 0.0), 1.0)                # progress along the S, 0 at the start, 1 at the goal line
+                    smooth_u = 3.0 * u * u - 2.0 * u ** 3
+                    e_ref = e0 * (1.0 - smooth_u)
+                    o_ff = -e0 * 6.0 * u * (1.0 - u) / d0                   # the S's heading offset from the goal heading (rad)
+                    e_left = -lateral
+                    o = wrap(yaw_err * -1.0)                                # the base's heading offset from the goal heading (rad)
+                    o_des = max(-s_max, min(s_max, o_ff - nav_cfg["creep_s_k_lat"] * (e_left - e_ref)))
+                    S["s_max_deg"] = max(S["s_max_deg"], abs(math.degrees(o)))
+                    ang_t = max(-cfg["drive_creep_ang"], min(cfg["drive_creep_ang"], nav_cfg["creep_s_steer_gain"] * (o_des - o)))
+                elif abs(yaw_err) > tol_yaw:                                # steer while creeping: a yaw error that appears on the way is turned away at the creep rate
                     ang_t = math.copysign(cfg["drive_creep_ang"], yaw_err)
         if S["stage"] == "SETTLE":
             lin, ang = S["twist"]
@@ -477,7 +514,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
     frac = cfg["correction_aim_frac"]
     drive_ctl = _pose_controller(cfg, goal0, cfg["drive_max_lin_vel"], cfg["drive_max_ang_vel"], pos_tol, yaw_tol, pos_tol, yaw_tol,
                                  cfg["drive_max_reapproach"])
-    creep_ctl = _creep_controller(cfg, goal, frac * pos_tol, frac * yaw_tol, pos_tol, yaw_tol, cfg["creep_in_max_pos"], cfg["correction_arms_max_yaw"])
+    creep_ctl = _creep_controller(cfg, goal, frac * pos_tol, frac * yaw_tol, pos_tol, yaw_tol, cfg["creep_in_max_pos"], cfg["correction_arms_max_yaw"], nav_cfg)
     loc_rt = base_pose_source.localizer_runtime()   # navigation stage 6 (NAV-10): the robot's own localizer when base_pose_source is "localizer"; None for the stand-in
     tilt = None if loc_rt is None else getattr(loc_rt, "tilt", None)   # N3 (NAV-16): the localizer's simulated IMU (localizer mode); None for the stand-in or a belief
     FIRST_DRIVE = "DRIVE" if loc_rt is None else "START"   # the phase after PEDESTAL
@@ -820,14 +857,16 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             rec["trace"].append({"along_to_go_mm": along, "base_clearance_mm": 1000 * bc, "arm_clearance_mm": 1000 * ac, "lean_deg": lean_deg(), "t": t})
             rec["_last_along"] = along
         cmds, status = creep_ctl["step"](obs, t, dt)
+        CS = creep_ctl["S"]
+        rec["sideways"] = {"start_mm": CS["lateral_start_mm"], "backoffs": CS["backoffs"], "s_max_deg": CS["s_max_deg"], "plan": CS["plan"]}   # NAV-63/64: the S and the hand-over check
         if status == "failed":
             rec["status"] = "failed"
             rec["after"] = pose_err(obs)
-            fail(t, f"CREEP_IN: {creep_ctl['S']['fail']}")
+            fail(t, f"CREEP_IN: {CS['fail']}")
             return []
         if status == "arrived":
             rec["after"] = pose_err(obs)
-            rec["status"] = "done" + (" (within the tolerance, not the aim)" if creep_ctl["S"].get("aim_missed") else "")
+            rec["status"] = "done" + (" (within the tolerance, not the aim)" if CS.get("aim_missed") else "")
             rec.pop("_last_along", None)
             finish_stage(t)
         return cmds

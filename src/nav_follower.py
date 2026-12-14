@@ -46,11 +46,11 @@ def route_controller(cfg, plan_fn, final_ctl, clearance_at=None, max_ang=0.4):
             "aim_missed", "cross_track_max" (m), "max_curvature_used" (1/m), "plan_seconds".
     """
     S = {"leg": "PLAN", "twist": (0.0, 0.0), "route": None, "routes": [], "replans": 0, "first_turn": None, "final_turn": None, "reapproach": 0, "fail": None, "fail_kind": None,
-         "aim_missed": False, "cross_track_max": 0.0, "i": 0, "rotating": False, "plan_seconds": 0.0, "line": None, "ok_since": None, "trace": [], "ticks": 0, "passed_s": -1.0, "stop_s": None}
+         "aim_missed": False, "cross_track_max": 0.0, "i": 0, "rotating": False, "plan_seconds": 0.0, "line": None, "ok_since": None, "trace": [], "ticks": 0, "passed_s": -1.0, "stop_s": None, "corner_turn": False}
 
     def reset(x, y, yaw):
         S.update(leg="PLAN", twist=(0.0, 0.0), route=None, routes=[], replans=0, first_turn=None, final_turn=None, reapproach=0, fail=None, fail_kind=None, aim_missed=False,
-                 cross_track_max=0.0, i=0, rotating=False, plan_seconds=0.0, trace=[], ticks=0, passed_s=-1.0, stop_s=None)
+                 cross_track_max=0.0, i=0, rotating=False, plan_seconds=0.0, trace=[], ticks=0, passed_s=-1.0, stop_s=None, corner_turn=False)
 
     def plan(x, y, yaw):
         import time
@@ -72,7 +72,7 @@ def route_controller(cfg, plan_fn, final_ctl, clearance_at=None, max_ang=0.4):
             a, b = P[i, :2], P[i + 1, :2]
             ab = b - a
             L2 = float(ab @ ab)
-            u = 0.0 if L2 < 1e-12 else max(0.0, min(1.0, float(((x - a[0]) * ab[0] + (y - a[1]) * ab[1]) / L2)))
+            u = 1.0 if L2 < 1e-12 else max(0.0, min(1.0, float(((x - a[0]) * ab[0] + (y - a[1]) * ab[1]) / L2)))   # a zero-length segment is an in-place turn (NAV-62): it is at its end, so the next leg's heading applies
             q = a + u * ab
             d = math.hypot(x - q[0], y - q[1])
             if best is None or d < best[2] - 1e-9:
@@ -93,9 +93,17 @@ def route_controller(cfg, plan_fn, final_ctl, clearance_at=None, max_ang=0.4):
     def next_corner(R, i, s):
         """The next stop-and-turn corner ahead on the route, as (arc length of the corner, distance from s), or None.
 
-        A corner is a heading jump between two samples above rotate_to_heading_min_angle (the unsmoothed A* polyline's corners, N7; a smoothed spline turns by about 2 degrees a sample).
+        A route from nav_smooth.plan_route states its corners (R["corners_marked"]): only its in-place turns ("turns" with "where" "corner", NAV-62) stop the base, so a
+        corner where a curve fits is driven through. A route that does not state them (a hand-made polyline, nav_follower_corner_test) keeps the old rule: a heading jump between two
+        samples above rotate_to_heading_min_angle (the unsmoothed A* polyline's corners, N7; a smoothed spline turns by about 2 degrees a sample).
         Corners already turned at (S["passed_s"]) are skipped.
         """
+        if R.get("corners_marked"):
+            for t in R["turns"]:
+                if t.get("where") == "corner" and t["s"] > S["passed_s"] + 1e-6 and t["s"] >= s - 1e-6:
+                    S["stop_to"] = t.get("to")                  # the heading of the next leg: the in-place turn goes to it
+                    return float(t["s"]), float(t["s"] - s)
+            return None
         P = R["samples"]
         for j in range(i, min(i + 60, len(P) - 2)):
             if abs(_wrap(P[j + 1, 2] - P[j, 2])) > cfg["rotate_to_heading_min_angle"] and P[j + 1, 4] > S["passed_s"] + 1e-6:
@@ -158,12 +166,18 @@ def route_controller(cfg, plan_fn, final_ctl, clearance_at=None, max_ang=0.4):
                 S["stop_s"] = corner[0]      # a stop-and-turn corner is pending until the base is at rest at it
         if S["stop_s"] is not None and abs(lin) < 0.02 and S["stop_s"] - s <= 0.02:
             S["passed_s"], S["stop_s"] = S["stop_s"], None      # at rest at the corner: its in-place turn is started below (if the heading is off by more than the limit)
+            S["corner_turn"] = bool(R.get("corners_marked"))     # a planner-marked in-place turn (NAV-62): turn to the next leg whatever the angle (above 2 degrees)
+            S["corner_to"] = S.get("stop_to")
+        err_turn = _wrap(S["corner_to"] - yaw) if (S["corner_turn"] and S.get("corner_to") is not None) else err   # at a marked corner the turn goes to the next leg's heading
         if abs(err) > cfg["rotate_to_heading_min_angle"] and abs(lin) < 0.02:
             S["rotating"] = True
-        if S["rotating"] and abs(err) < math.radians(2.0):
+        if S["corner_turn"] and abs(err_turn) > math.radians(2.0) and abs(lin) < 0.02:
+            S["rotating"] = True
+        if S["rotating"] and abs(err_turn) < math.radians(2.0):
             S["rotating"] = False
+            S["corner_turn"] = False
         if S["rotating"]:
-            lin_t, ang_t = 0.0, turn_rate(err)
+            lin_t, ang_t = 0.0, turn_rate(err_turn)
         else:
             v = cfg["desired_linear_vel"]
             L = max(cfg["min_lookahead_dist"], min(cfg["max_lookahead_dist"], abs(lin) * cfg["lookahead_time"])) if cfg["use_velocity_scaled_lookahead_dist"] else cfg["max_lookahead_dist"]

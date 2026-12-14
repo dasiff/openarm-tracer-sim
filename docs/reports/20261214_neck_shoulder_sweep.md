@@ -3,6 +3,11 @@
 Date: 2026-12-14, about 22:10 UTC. Branch p3g2-neck-wiring. Geometry only (forward kinematics, no stepping, no episode).
 Script: experiments/neck_shoulder_sweep.py. Output: data/camera_head/neck_shoulder_sweep.json (git-ignored).
 
+## Correction (2026-12-14, after the geometry checks)
+
+- The pan body vs shoulder mount pair (head_pan_part vs left/right shoulder_mount, about 21 mm in the table above and under "Problem 2") is ON the filter's never-close list (src/safety_filter/config.py, M470, source "decided"). This sweep ran with `use_never_close=False`, so it counted that pair. Its gap depends on pan only (docs/reports/20261214_2233_neck_geometry_checks.md, section 1). Under David's rule (exclude the pair if this step clears it), the allowed-angle table in force leaves it out (NAV-81).
+- The NOT CLEAR verdict stands for the other pairs: the camera box vs left_link1_2 (contact at pan +31 at 82 deg down) and camera box vs right_link2 (12.1 mm at pan -52), both filter-shape gaps (see the geometry report: real mesh gaps 58.7 mm left and 66.3 mm right, so the filter's shapes are conservative here).
+
 ## Verdict
 
 **NOT CLEAR.** The neck does not keep 30 mm from the shoulders and upper arms at every pan, at 82 deg down (or at any other tilt tested).

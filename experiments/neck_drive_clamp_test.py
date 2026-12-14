@@ -2,12 +2,12 @@
 config, no simulator, so it runs without run_capped.
 
 Checks:
-  1 the table file exists and has both variants; the variant in force is "with_pan_part_shoulder" (NAV-81, until David OKs the exclusion).
+  1 the table file exists and has both variants; the variant in force is "without_pan_part_shoulder" (NAV-81: the M470 never-close pair left out).
   2 the clamp never outputs a disallowed angle: for a grid of commanded (pan, tilt) pairs (also outside the limits), every target it returns
     is inside an allowed interval of the variant in force, its tilt is inside the tilt range, and its pan inside the pan range.
   3 an allowed command is returned unchanged (checked on an interval's midpoint: the in-force table, or the candidate when the in-force table is empty).
   4 when the table has no allowed angle at all, the clamp holds for every command (no target).
-  5 the candidate variant also loads and clamps the same way (a switch check: the variant name is the only difference).
+  5 the other variant also loads and clamps the same way (a switch check: the variant name is the only difference).
 
     python experiments/neck_drive_clamp_test.py    (exit 0 = pass)
 """
@@ -39,9 +39,9 @@ def main():
     path = nd.ROOT / spec["table_file"]
     check("1a table file exists", path.exists(), str(path))
     variant = spec["variant_in_force"]
-    check("1b variant in force is with_pan_part_shoulder", variant == "with_pan_part_shoulder", f"variant_in_force = {variant}")
+    check("1b variant in force is without_pan_part_shoulder", variant == "without_pan_part_shoulder", f"variant_in_force = {variant}")
     table = nd.load_table()
-    cand = nd.load_table(variant="without_pan_part_shoulder")
+    cand = nd.load_table(variant="with_pan_part_shoulder")
     check("1c both variants load", len(table) > 0 and len(cand) > 0, f"tilts in table {len(table)}, candidate {len(cand)}")
 
     bad = []

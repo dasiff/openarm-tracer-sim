@@ -402,12 +402,16 @@ DEPTH_CHECK_SPECS = {
 }
 
 # NAV-81 to NAV-83 (David 2026-12-14): the neck's allowed (pan, tilt) while the base drives (src/neck_drive.py). The table is written by
-# experiments/neck_allowed_angles.py (geometry only, zombie pose) into src/neck_allowed_angles.json. The variant in force is
-# "with_pan_part_shoulder" (ALL pairs count, the pan body vs the shoulder mounts included) until David OKs the never-close exclusion
-# ("without_pan_part_shoulder"). Every value PROVISIONAL. [rows NAV-81, NAV-82, NAV-83]
+# experiments/neck_allowed_angles.py (geometry only, zombie pose, the filter's shapes) into src/neck_allowed_angles.json. The variant in force is
+# "without_pan_part_shoulder": the pair head_pan_part vs the shoulder mounts is left out because it is on the filter's never-close list
+# (src/safety_filter/config.py, M470, source "decided") and its gap depends on pan only (docs/reports/20261214_2233_neck_geometry_checks.md).
+# "with_pan_part_shoulder" (every pair counts) is kept in the table for comparison: it allows no pan at any tilt. The clamp uses the filter's
+# shapes, so it is conservative against the real meshes (real mesh gaps 58.7 mm left, 66.3 mm right at the 82 deg pose). The live filter does
+# NOT see the neck's real angles (RobotState has no neck; src/safety_filter/shapes.py): this clamp is the only geometric guard for the neck
+# while driving. Every value PROVISIONAL. [rows NAV-81, NAV-82, NAV-83]
 NECK_DRIVE_SPECS = {
     "table_file": "src/neck_allowed_angles.json",   # the table (per whole degree of tilt: pan intervals [lo, hi] in deg). [row NAV-82]
-    "variant_in_force": "with_pan_part_shoulder",   # which table variant the clamp reads: "with_pan_part_shoulder" (all pairs, in force) or "without_pan_part_shoulder" (candidate). [row NAV-81]
+    "variant_in_force": "without_pan_part_shoulder",   # which table variant the clamp reads: "without_pan_part_shoulder" (in force, M470 never-close pair left out) or "with_pan_part_shoulder" (all pairs, comparison). [row NAV-81]
     "margin_m": 0.03,                               # m: the clearance the table keeps (the filter's robot_robot_m, 30 mm; copied here for the report, the table holds the value it was made with). PROVISIONAL. [row NAV-81]
 }
 

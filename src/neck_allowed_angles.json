@@ -15,7 +15,7 @@
    90
   ],
   "status": "PROVISIONAL (NAV-81 to NAV-83)",
-  "variant_in_force": "with_pan_part_shoulder (until David OKs the never-close exclusion)",
+  "variant_in_force": "without_pan_part_shoulder (the pair head_pan_part vs shoulder mounts is on the never-close list, M470; set by robot_specs NECK_DRIVE_SPECS 2026-12-14 after the geometry checks)",
   "tilts_with_any_allowed_pan": {
    "with_pan_part_shoulder": 0,
    "without_pan_part_shoulder": 75
@@ -353,6 +353,10 @@
     "with_pan_part_shoulder": -1.36,
     "without_pan_part_shoulder": -1.36
    }
+  },
+  "variants_in_file": {
+   "without_pan_part_shoulder": "in force",
+   "with_pan_part_shoulder": "comparison: every pair counts"
   }
  },
  "with_pan_part_shoulder": {

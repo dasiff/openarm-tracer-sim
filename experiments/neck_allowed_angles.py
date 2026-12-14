@@ -7,9 +7,10 @@ Same shapes, same distance and same sets as experiments/neck_shoulder_sweep.py (
 eagle_cam_body_box; the arm shapes shoulder_mount, link1_1..3, link2, link3_1..2 per side; gap_between from src/safety_filter/touch.py).
 
 Two variants, both written:
-  "with_pan_part_shoulder": every pair counts (the variant in force until David OKs the never-close exclusion, NAV-82).
+  "with_pan_part_shoulder": every pair counts (comparison only; the variant in force is the one below, NAV-81).
   "without_pan_part_shoulder": the pairs head_pan_part vs left/right shoulder_mount are left out (the pan body on the plate, about 21 mm from the
-  shoulder mounts at every pan and tilt in the sweep; the candidate exclusion).
+  shoulder mounts at every pan and tilt in the sweep). IN FORCE: the pair is on the filter's never-close list (src/safety_filter/config.py,
+  M470) and its gap depends on pan only (docs/reports/20261214_2233_neck_geometry_checks.md).
 
 Tilts: every whole degree of HEAD_CFG tilt_below_level_range_deg (0..82 below level). Pans: every whole degree of HEAD_CFG pan_range_deg
 (-90..+90). A pose is allowed when its smallest gap over the variant's pairs is at least MARGIN (robot_robot_m). Each tilt gets its list of
@@ -120,7 +121,7 @@ def main():
             "margin_m": MARGIN_M, "margin_source": "src/safety_filter/config.py MARGINS robot_robot_m (M288, PROVISIONAL)",
             "pan_step_deg": 1, "tilts_deg": [tlo, thi], "pans_deg": [int(pans[0]), int(pans[-1])],
             "status": "PROVISIONAL (NAV-81 to NAV-83)",
-            "variant_in_force": "with_pan_part_shoulder (until David OKs the never-close exclusion)",
+            "variant_in_force": "without_pan_part_shoulder (the pair is on the never-close list, M470; set in robot_specs NECK_DRIVE_SPECS, see the header note of the file)",
             "tilts_with_any_allowed_pan": {"with_pan_part_shoulder": n1, "without_pan_part_shoulder": n2},
             "worst_gap_mm_per_tilt": {str(k): {"with_pan_part_shoulder": v[0], "without_pan_part_shoulder": v[1]} for k, v in min_gap.items()},
         },

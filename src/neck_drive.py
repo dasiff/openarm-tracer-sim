@@ -6,7 +6,7 @@ the zombie pose. The clamp moves a commanded (pan, tilt) to the nearest allowed 
   * the commanded tilt (rounded to whole degrees, inside the tilt range) has allowed pans: the nearest allowed pan at that tilt;
   * it has none: the nearest allowed (tilt, pan) over all tilts that have any, by the distance sqrt(dtilt^2 + dpan^2) in degrees;
   * no tilt has any allowed pan: HOLD (the clamp returns no target; the neck keeps its setpoint).
-The variant read is NECK_DRIVE_SPECS["variant_in_force"] (robot_specs), "with_pan_part_shoulder" until David OKs the exclusion.
+The variant read is NECK_DRIVE_SPECS["variant_in_force"] (robot_specs), "without_pan_part_shoulder" (the head_pan_part vs shoulder_mount pair is already on the never-close list, M470).
 """
 
 import json

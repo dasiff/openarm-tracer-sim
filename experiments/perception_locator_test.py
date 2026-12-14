@@ -17,7 +17,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.perception.locator import known_height, locate  # noqa: E402
+from src.perception.locator import known_height, known_radius, locate  # noqa: E402
+from src.task_config import PERCEPTION_CFG  # noqa: E402
 
 FAILS = []
 W = H = 200
@@ -136,6 +137,61 @@ def main():
     # unknown kind: object_height_m 0 is the support plane exactly as before
     u0 = locate((C + 10, C - 20), 1.0, cam_top, top, FOVY, W, H, 0.0, 0.0)
     check("unknown kind (height 0): the same hit as the support-plane call", u0 is not None and np.allclose(u0[0], [0.1, 0.2, 0.0], atol=1e-12, rtol=0) and u0[1] == locate((C + 10, C - 20), 1.0, cam_top, top, FOVY, W, H, 0.0)[1])
+
+    print("box-centre bias term (row M710): radius 0 or coefficient 0 keeps the pixel-only sigma; the bias adds in quadrature")
+    check("known_radius: beaker 0.035 m from the catalogue", math.isclose(known_radius("beaker"), 0.035, rel_tol=1e-12), str(known_radius("beaker")))
+    check("known_radius: a box kind and an unknown kind give 0", known_radius("hotplate") == 0.0 and known_radius("no_such_kind") == 0.0)
+    r_pix = locate((C, C), 1.0, cam, R30, FOVY, W, H, 0.0)
+    r_coef0 = locate((C, C), 1.0, cam, R30, FOVY, W, H, 0.0, 0.0, 0.035, 0.0)
+    r_rad0 = locate((C, C), 1.0, cam, R30, FOVY, W, H, 0.0, 0.0, 0.0, 0.25)
+    check("coefficient 0: the same sigma as the pixel-only formula", math.isclose(r_coef0[1], r_pix[1], rel_tol=1e-12))
+    check("radius 0: the same sigma as the pixel-only formula", math.isclose(r_rad0[1], r_pix[1], rel_tol=1e-12))
+    r_bias = locate((C, C), 1.0, cam, R30, FOVY, W, H, 0.0, 0.0, 0.035, PERCEPTION_CFG["box_bias_coef"])
+    bias_m = PERCEPTION_CFG["box_bias_coef"] * 0.035 / 2.0            # the centre pixel's range is 2 m (cam 1 m high, 30 deg pitch)
+    check("with the bias: sigma^2 = pixel^2 + (coef x r / R)^2 at R = 2 m",
+          math.isclose(r_bias[1] ** 2, r_pix[1] ** 2 + bias_m ** 2, rel_tol=1e-12), f"{r_bias[1]:.6f} vs {math.sqrt(r_pix[1] ** 2 + bias_m ** 2):.6f}")
+    check("the bias term is added, never subtracted", r_bias[1] > r_pix[1])
+    check("the hit point is unchanged by the bias term (it only widens the sigma)", np.allclose(r_bias[0], r_pix[0], atol=0, rtol=0))
+
+    # The box centre of a beaker-sized cylinder, projected with the eagle camera's numbers (640 x 360, 67.67 deg), is pulled along the line of
+    # sight by at most coef x r / R (checked over the viewing angles 10 to 75 deg and ranges 0.3 to 1.8 m; pure numpy, no scene).
+    print("cylinder model: the box-centre pull is inside the bias bound at 10 to 75 deg grazing, 0.3 to 1.8 m")
+    W_E, H_E, FOVY_E = 640, 360, 67.67
+    F_E = 0.5 * H_E / math.tan(math.radians(FOVY_E) / 2)
+    CYL_R, CYL_H = 0.035, 0.10
+    coef = PERCEPTION_CFG["box_bias_coef"]
+
+    def cyl_pull(R_range, alpha_deg):
+        base = np.zeros(3)
+        mid = base + np.array([0, 0, CYL_H / 2])
+        a = math.radians(alpha_deg)
+        cam_e = mid + R_range * np.array([math.cos(a), 0.0, math.sin(a)])
+        zc = -(mid - cam_e) / np.linalg.norm(mid - cam_e)
+        xc = np.cross(np.array([0.0, 0.0, 1.0]), zc)
+        xc /= np.linalg.norm(xc)
+        Rm = np.column_stack([xc, np.cross(zc, xc), zc])
+        th = np.linspace(0, 2 * np.pi, 360, endpoint=False)
+        uv = []
+        for t in th:
+            for z in (0.0, CYL_H):
+                q = Rm.T @ (np.array([CYL_R * math.cos(t), CYL_R * math.sin(t), z]) - cam_e)
+                uv.append((W_E / 2 + F_E * q[0] / (-q[2]), H_E / 2 - F_E * q[1] / (-q[2])))
+        uv = np.array(uv)
+        uc = 0.5 * (uv[:, 0].min() + uv[:, 0].max())
+        vc = 0.5 * (uv[:, 1].min() + uv[:, 1].max())
+        out = locate((uc, vc), 0.0, cam_e, Rm, FOVY_E, W_E, H_E, 0.0, CYL_H, CYL_R, 0.0)
+        los = -(cam_e[:2] - base[:2]) / np.linalg.norm(cam_e[:2] - base[:2])     # from the camera to the beaker, horizontal
+        return float((out[0][:2] - base[:2]) @ los), R_range
+
+    worst = 0.0
+    for R_range in (0.3, 0.5, 0.8, 1.2, 1.8):
+        for alpha in (10, 15, 20, 30, 45, 60, 75):
+            pull, Rr = cyl_pull(R_range, alpha)
+            bound = coef * CYL_R / Rr
+            worst = max(worst, abs(pull) / bound)
+            if abs(pull) > bound:
+                check(f"pull within the bound at R {R_range} m, {alpha} deg", False, f"pull {abs(pull) * 100:.3f} cm > bound {bound * 100:.3f} cm")
+    check("pull within the bound in all 35 cylinder views", worst <= 1.0, f"largest pull / bound = {worst:.3f}")
 
     print("PASS" if not FAILS else f"FAIL: {FAILS}")
     return 1 if FAILS else 0

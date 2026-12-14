@@ -15,6 +15,16 @@ moves its hit point along the plane by that sideways move divided by sin(alpha).
     sigma_m = (R * sigma_px / f) / sin(alpha)
 A grazing ray (small alpha) therefore gives a large position error, and a far object gives a large one, with nothing added by hand.
 sin(alpha) is floored at GRAZING_SIN_FLOOR only to avoid a division by zero (a numerical guard, not a decided value).
+This is the ALONG-the-line-of-sight part (a vertical pixel error moves the hit along the line of sight). A horizontal pixel error moves it
+ACROSS the line of sight by R * sigma_px / f, i.e. sin(alpha) times the along part. sigma_m is the along part; the across part is
+sigma_m * sin(alpha) (the fusion takes sigma_m as one number, so it is conservative across).
+
+Box-centre bias (item 2b, row M710): the box centre of a round object is not exactly the projection of its axis: the top and bottom rims
+differ in perspective, so the box centre is pulled ALONG the line of sight. A cylinder model (the beaker's radius, any height) gives a
+pull of about BOX_BIAS_COEF x radius / R at grazing angles of 10 degrees and more (it changes sign near 35 degrees and is small at steep
+views). It is treated as one more error in quadrature with the pixel part: sigma_along = sqrt(pixel_along^2 + (coef x radius / R)^2).
+coef is PERCEPTION_CFG["box_bias_coef"] (PROVISIONAL); radius is the known object's radius (known_radius); both default to 0, which
+gives back the pixel-only formula exactly.
 
 Known objects (row M700, decided by David 2026-12-14): the box centre of an object of known height h is at its mid-height, so for a KNOWN
 kind the ray is traced to the plane raised by h/2 above the support surface (surface_z + h/2), and the position is that hit point dropped
@@ -49,14 +59,27 @@ def known_height(kind):
     return None
 
 
-def locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface_z, object_height_m=0.0):
+def known_radius(kind):
+    """The catalogue radius (m) of a KNOWN round kind, or 0.0 for any other kind (row M710). Read from OBJECT_CATALOG like known_height.
+
+    Only a cylinder has a radius here; a box gives 0.0 (its bias is not modelled, see the module docstring).
+    """
+    spec = OBJECT_CATALOG.get(kind)
+    if spec is None or spec["shape"] != "cylinder":
+        return 0.0
+    return float(spec["radius_m"])
+
+
+def locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface_z, object_height_m=0.0, object_radius_m=0.0, bias_coef=0.0):
     """Return (pos3, sigma_m, grazing_angle_rad) for an image point, or None if the ray does not hit the surface in front.
 
     surface_z: the height (m) of the support surface the object stands on.
     object_height_m: m, the catalogue height of a known object (known_height); 0 (the default, and the unknown kind) aims at the surface itself.
         Above 0 the ray meets the plane surface_z + object_height_m / 2 (the box centre is at mid-height, row M700).
+    object_radius_m, bias_coef: m and a count; the box-centre bias term (row M710). Both 0 (the default) give the pixel-only sigma.
     pos3: the base position (x, y, surface_z), metres, world frame: the hit point on the traced plane, dropped by object_height_m / 2.
-    sigma_m: the position's sd along the surface, metres, from sigma_px (the total pixel sd of the detection).
+    sigma_m: the position's sd along the line of sight (horizontal), metres: the pixel part (from sigma_px, the total pixel sd of the
+        detection) and the box-centre bias part (bias_coef x object_radius_m / range), in quadrature.
     grazing_angle_rad: the angle between the ray and the traced plane, radians (pi/2 = looking straight down).
     """
     u, v = float(center_uv[0]), float(center_uv[1])
@@ -75,5 +98,7 @@ def locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface
     pos[2] = float(surface_z)                # the base: the hit point dropped by half the height (zero for an unknown kind)
     sin_alpha = -d[2]                        # sin of the angle between the ray and the traced plane
     grazing = math.asin(min(1.0, sin_alpha))
-    sigma_m = (t * float(sigma_px) / f) / max(sin_alpha, GRAZING_SIN_FLOOR)
+    pixel_m = (t * float(sigma_px) / f) / max(sin_alpha, GRAZING_SIN_FLOOR)
+    bias_m = float(bias_coef) * float(object_radius_m) / t          # row M710: the box-centre pull along the line of sight
+    sigma_m = math.sqrt(pixel_m * pixel_m + bias_m * bias_m)
     return pos, sigma_m, grazing

@@ -53,12 +53,14 @@ from src.task_config import BEAKER_CFG, PERCEPTION_CFG, TASK_CFG  # noqa: E402
 from src.world_model import SimGroundTruthSource, WorldModel  # noqa: E402
 
 OUT_DIR = PROJECT_ROOT / "data" / "locator_uncertainty"
+BEAKER_R = float(BEAKER_CFG["outer_diameter"]) / 2.0   # m: the beaker's radius (0.035), the radius the bias term uses (src/perception/locator.py known_radius)
 K_DRAWS = 20                                  # detector draws per view (each draw: new steady offset, wobble, misses)
 GATE_2D = 2.45                                # the 95 % line of a 2-D Gaussian (chi-square, 2 dof: sqrt(-2 ln 0.05) = 2.448)
 DIST_M = (0.3, 0.5, 0.8, 1.2, 1.8)            # m: horizontal distance from the base to the beaker
 BEARING_DEG = (-30.0, 0.0, 30.0)              # deg: the beaker's bearing from the robot's heading (left +)
 PEDESTAL_M = (0.05, 0.25, 0.41)               # m: pedestal height (sets the camera height; the range is 0 to 0.418)
 TILT_OFFSET_DEG = (-8.0, 0.0, 8.0)            # deg: head tilt offset from aiming at the beaker's mid-height (moves it up/down the image)
+KAPPA_SWEEP = (0.0, 0.10, 0.25, 0.40)         # the box-centre bias coefficient (row M710) tried offline on the same sightings (0 = pixel only)
 R_BINS = (0.0, 0.6, 1.0, 1.5, 99.0)           # m: range bins (camera to traced point)
 A_BINS = (0.0, 15.0, 25.0, 40.0, 91.0)        # deg: grazing-angle bins (ray to the traced plane)
 BEAKER_H = float(BEAKER_CFG["height"])
@@ -93,6 +95,13 @@ def place_view(model, data, cam_id, v, arms):
     pbd.HEAD_TILT_BELOW_LEVEL_DEG = saved_tilt
 
 
+def alpha_sin(pos, h_obj, cam_p):
+    """sin of the grazing angle of the ray to the traced (raised) point of a sighting at base position pos."""
+    mid = np.array([pos[0], pos[1], pos[2] + h_obj / 2.0], float)
+    v = mid - np.asarray(cam_p, float)
+    return max(-(v[2]) / float(np.linalg.norm(v)), 1e-9)
+
+
 def sighting_geometry(pos, sigma, cam_p, h_obj):
     """The locator's own geometry for a sighting: range R to the traced (raised) point, the grazing angle, and the 2-D sd pieces (m).
     The traced point is the base position raised by half the object's height (the raised plane of row M700)."""
@@ -102,6 +111,17 @@ def sighting_geometry(pos, sigma, cam_p, h_obj):
     sin_a = max(-(v[2]) / R, 1e-9)
     alpha = math.asin(min(1.0, sin_a))
     return R, math.degrees(alpha), float(sigma) * sin_a
+
+
+def sighting_with_coef(psrc, world, det, fr, coef):
+    """The sighting of the same detection with the box-centre bias coefficient set to coef (row M710). coef 0 is the pre-change formula exactly
+    (the position does not depend on the coefficient; only the sigma does). The config value is restored afterwards."""
+    saved = psrc.cfg["box_bias_coef"]
+    psrc.cfg["box_bias_coef"] = coef
+    try:
+        return psrc._sighting(world, det, fr)
+    finally:
+        psrc.cfg["box_bias_coef"] = saved
 
 
 def main():
@@ -144,24 +164,32 @@ def main():
         u_los = horiz_cam_to_truth / dh                        # unit vector along the line of sight (horizontal)
         u_perp = np.array([-u_los[1], u_los[0]])
 
-        def record(kind, k, box_px, sigma_px, off_px, s):
+        def record(kind, k, box_px, sigma_px, off_px, det, s):
             pos = np.asarray(s.pos, float)
             e = pos[:2] - truth[:2]
             e_a, e_c = float(e @ u_los), float(e @ u_perp)
-            R, alpha_deg, sig_c = sighting_geometry(pos, s.sigma_m, fr.cam_pos, h_obj)
-            sig = float(s.sigma_m)
-            rows.append(dict(view=v["name"], dist=v["dist"], bearing=v["bearing"], pedestal=v["pedestal"], tilt_off=v["tilt_off"], kind=kind,
-                             draw=k, px=int(px), scale_px=round(scale_px, 3), sigma_px=round(sigma_px, 4), offset_sigma_px=round(off_px, 4),
-                             sigma_m=sig, sigma_across_m=sig_c, floor_m=float(s.floor_m), err_m=float(np.hypot(*e)), err_along_m=e_a,
-                             err_across_m=e_c, R_m=R, alpha_deg=alpha_deg, dh_m=dh,
-                             iso=float(np.hypot(*e)) / sig, form2=math.hypot(e_a / sig, e_c / max(sig_c, 1e-12))))
+            R, alpha_deg, _ = sighting_geometry(pos, s.sigma_m, fr.cam_pos, h_obj)
+            sig = float(s.sigma_m)                                   # AFTER: the code as it is now (row M710)
+            s_old = sighting_with_coef(psrc, base_world, det, fr, 0.0)   # BEFORE: the pre-change formula, same detection
+            sig_old = float(s_old.sigma_m)
+            sig_c_old = sig_old * alpha_sin(pos, h_obj, fr.cam_pos)     # the across sd: R sigma_px / f = the pixel part x sin alpha
+            row = dict(view=v["name"], dist=v["dist"], bearing=v["bearing"], pedestal=v["pedestal"], tilt_off=v["tilt_off"], kind=kind,
+                       draw=k, px=int(px), scale_px=round(scale_px, 3), sigma_px=round(sigma_px, 4), offset_sigma_px=round(off_px, 4),
+                       sigma_m=sig, sigma_before_m=sig_old, err_m=float(np.hypot(*e)), err_along_m=e_a, err_across_m=e_c,
+                       R_m=R, alpha_deg=alpha_deg, dh_m=dh)
+            if sig_old > 0.0:                       # the noise-off rows have no sd (sigma_px 0): they give the bias only
+                row["iso_before"] = float(np.hypot(*e)) / sig_old
+                row["form2_before"] = math.hypot(e_a / sig_old, e_c / max(sig_c_old, 1e-12))
+                row["iso_after"] = float(np.hypot(*e)) / sig
+                row["form2_after"] = math.hypot(e_a / sig, e_c / max(sig_c_old, 1e-12))
+            rows.append(row)
 
         # noise off: the exact box
         det_off = Detection(label="beaker", box=(u0, v0, u1, v1), center_uv=(cu, cv), px=int(px), t_capture=0.0, t_ready=0.0,
                             sigma_px=0.0, offset_sigma_px=0.0)
         s_off = psrc._sighting(base_world, det_off, fr)
         if s_off is not None:
-            record("off", -1, px, 0.0, 0.0, s_off)
+            record("off", -1, px, 0.0, 0.0, det_off, s_off)
         # noise on: K draws, each a new detector (its own steady offset)
         for k in range(K_DRAWS):
             seed = 100000 * (vi + 1) + k
@@ -176,7 +204,7 @@ def main():
                 rows.append(dict(view=v["name"], dist=v["dist"], bearing=v["bearing"], pedestal=v["pedestal"], tilt_off=v["tilt_off"], kind="nohit",
                                  draw=k, px=int(px)))
                 continue
-            record("on", k, px, d.sigma_px, d.offset_sigma_px, s)
+            record("on", k, px, d.sigma_px, d.offset_sigma_px, d, s)
         if vi % 15 == 0:
             print(f"view {vi + 1}/{len(views)} {v['name']} px {int(px)}", flush=True)
 
@@ -211,19 +239,43 @@ def summarize(rows):
     def stats(rs):
         if not rs:
             return None
-        iso = np.array([r["iso"] for r in rs])
-        f2 = np.array([r["form2"] for r in rs])
-        ratio = np.array([r["err_m"] / r["sigma_m"] for r in rs])
+        if "iso_before" not in rs[0]:           # noise off: bias only (no sd)
+            return dict(n=len(rs), err_med_cm=100 * float(np.median([r["err_m"] for r in rs])),
+                        bias_along_cm=100 * float(np.mean([r["err_along_m"] for r in rs])),
+                        bias_across_cm=100 * float(np.mean([r["err_across_m"] for r in rs])))
         ea = np.array([r["err_along_m"] for r in rs])
         ec = np.array([r["err_across_m"] for r in rs])
-        return dict(n=len(rs), sigma_med_cm=100 * float(np.median([r["sigma_m"] for r in rs])),
-                    err_med_cm=100 * float(np.median([r["err_m"] for r in rs])),
-                    ratio_med=float(np.median(ratio)), ratio_p90=float(np.percentile(ratio, 90)),
-                    cov_iso=float(np.mean(iso <= GATE_2D)), cov_form2=float(np.mean(f2 <= GATE_2D)),
-                    along_ratio_rms=float(np.sqrt(np.mean((ea / np.array([r["sigma_m"] for r in rs])) ** 2))),
-                    across_ratio_rms=float(np.sqrt(np.mean((ec / np.array([r["sigma_across_m"] for r in rs])) ** 2))),
-                    bias_along_cm=100 * float(np.mean(ea)), bias_across_cm=100 * float(np.mean(ec)))
+        out = dict(n=len(rs), err_med_cm=100 * float(np.median([r["err_m"] for r in rs])),
+                   bias_along_cm=100 * float(np.mean(ea)), bias_across_cm=100 * float(np.mean(ec)))
+        for tag in ("before", "after"):
+            sg = np.array([r["sigma_m" if tag == "after" else "sigma_before_m"] for r in rs])
+            iso = np.array([r[f"iso_{tag}"] for r in rs])
+            f2 = np.array([r[f"form2_{tag}"] for r in rs])
+            ratio = np.array([r["err_m"] for r in rs]) / sg
+            out.update({f"sigma_med_cm_{tag}": 100 * float(np.median(sg)), f"ratio_med_{tag}": float(np.median(ratio)),
+                        f"ratio_p90_{tag}": float(np.percentile(ratio, 90)), f"cov_iso_{tag}": float(np.mean(iso <= GATE_2D)),
+                        f"cov_form2_{tag}": float(np.mean(f2 <= GATE_2D))})
+        return out
 
+    # the bias coefficient swept offline: sigma_k = sqrt(pixel^2 + (k r / R)^2) on the same sightings (pixel = sigma_before)
+    def kappa_stats(rs, kappa):
+        if not rs:
+            return None
+        ok = []
+        for r in rs:
+            sb, R = r["sigma_before_m"], r["R_m"]
+            sk = math.sqrt(sb * sb + (kappa * BEAKER_R / R) ** 2)
+            ok.append((math.hypot(r["err_along_m"], r["err_across_m"]) <= GATE_2D * sk,
+                       math.hypot(r["err_along_m"] / sk, r["err_across_m"] / (sb * math.sin(math.radians(r["alpha_deg"])))) <= GATE_2D))
+        ok = np.array(ok)
+        return dict(n=len(rs), cov_iso=float(np.mean(ok[:, 0])), cov_form2=float(np.mean(ok[:, 1])))
+
+    out["kappa_sweep"] = {}
+    for kappa in KAPPA_SWEEP:
+        out["kappa_sweep"][f"{kappa:.2f}"] = dict(
+            all=kappa_stats(on, kappa),
+            cells={f"R{i}A{j}": kappa_stats([r for r in on if _bin_index(r["R_m"], R_BINS) == i and _bin_index(r["alpha_deg"], A_BINS) == j], kappa)
+                   for i in range(nR) for j in range(nA)})
     out["all_on"] = stats(on)
     out["all_off"] = stats(off)
     nR, nA = len(R_BINS) - 1, len(A_BINS) - 1
@@ -243,15 +295,24 @@ def summarize(rows):
 def print_tables(bins, rows, missing_views):
     print(f"\nnoise on: {bins['n_on']} sightings, misses {bins['n_miss']}, no hit {bins['n_nohit']}; noise off: {bins['n_off']} sightings")
     print(f"views with no beaker in frame: {missing_views if missing_views else 'none'}")
-    hdr = f"{'bin':>16s} {'n':>5s} {'sig med cm':>10s} {'err med cm':>10s} {'|e|/s med':>9s} {'p90':>6s} {'iso cov':>8s} {'form2 cov':>9s} {'bias a cm':>9s} {'bias c cm':>9s}"
+    hdr = (f"{'bin':>16s} {'n':>5s} | {'before: sig cm':>14s} {'iso':>6s} {'2-D':>6s} | {'after: sig cm':>13s} {'iso':>6s} {'2-D':>6s} | "
+           f"{'err med cm':>10s} {'bias a cm':>9s} {'bias c cm':>9s}")
     print(hdr)
+
+    def pct(x):
+        return f"{100 * x:5.1f}%"
 
     def line(name, s):
         if s is None:
             print(f"{name:>16s}  (no sightings)")
             return
-        print(f"{name:>16s} {s['n']:5d} {s['sigma_med_cm']:10.2f} {s['err_med_cm']:10.2f} {s['ratio_med']:9.2f} {s['ratio_p90']:6.2f} "
-              f"{100 * s['cov_iso']:7.1f}% {100 * s['cov_form2']:8.1f}% {s['bias_along_cm']:9.2f} {s['bias_across_cm']:9.2f}")
+        if "sigma_med_cm_after" not in s:
+            print(f"{name:>16s} {s['n']:5d} | {'':14s} {'':6s} {'':6s} | {'':13s} {'':6s} {'':6s} | {s['err_med_cm']:10.2f} "
+                  f"{s['bias_along_cm']:9.2f} {s['bias_across_cm']:9.2f}")
+            return
+        print(f"{name:>16s} {s['n']:5d} | {s['sigma_med_cm_before']:14.2f} {pct(s['cov_iso_before']):>6s} {pct(s['cov_form2_before']):>6s} | "
+              f"{s['sigma_med_cm_after']:13.2f} {pct(s['cov_iso_after']):>6s} {pct(s['cov_form2_after']):>6s} | {s['err_med_cm']:10.2f} "
+              f"{s['bias_along_cm']:9.2f} {s['bias_across_cm']:9.2f}")
 
     for k, s in bins["by_range"].items():
         line(k, s)
@@ -261,6 +322,12 @@ def print_tables(bins, rows, missing_views):
     print()
     line("all, noise on", bins["all_on"])
     line("all, noise off", bins["all_off"])
+    print("\nbias coefficient sweep (row M710; sigma_k = sqrt(pixel^2 + (k r / R)^2), same sightings): coverage at 2.45 sd")
+    for k, d in bins["kappa_sweep"].items():
+        cells = [c for c in d["cells"].values() if c is not None]
+        worst_i = min(c["cov_iso"] for c in cells)
+        worst_f = min(c["cov_form2"] for c in cells)
+        print(f"  k {k}: all iso {100 * d['all']['cov_iso']:5.1f}%  2-D {100 * d['all']['cov_form2']:5.1f}%   worst cell iso {100 * worst_i:5.1f}%  2-D {100 * worst_f:5.1f}%")
 
 
 if __name__ == "__main__":

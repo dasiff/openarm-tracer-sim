@@ -72,6 +72,7 @@ def _procedure(allow_forward, remembered=None, clear=True, circle_m=0.6, allow_c
     so.fallback_time_s = None
     so._whole_map_start = lambda: None                                     # the global start needs the map; not under test here
     so._latest_scan = lambda: scan
+    so.depth = None                                                       # item 3g: no camera in this fixture (the lidar-only procedure)
     so.creep_entered = 0
     real_creep = SelfOrientation._creep_tests
 

@@ -1585,3 +1585,8 @@ Runs: analysis only, via run_capped (CAP_GB=4); three attempts before the final 
 Not done: the instrumented filter rerun for the formula; FK in mm of the pre-filter target.
 
 DONE 2026-12-14 15:20 UTC (item 1g, neck limits; worktree ot-p1g, branch p1g-neck-limits, NOT pushed): real neck limits NOT FOUND on this machine (CAD STEP is geometry only; no servo datasheet). HEAD_CFG unchanged (pan -90..90 M457, tilt 0..82 below level M463). Docs: M437 marked superseded; design plan 14.5 open item added. Report docs/reports/20261214_1517_neck_limits.md. Open for David: real limits, and the look range of M580 (10 deg up is outside 0..82).
+## Item 2f (Dec 14 run, worker, branch p2f-stereo): stereo accuracy vs distance
+- Plan: (1) script experiments/stereo_accuracy_study.py (done, commit 130d9ed); (2) run it on the default layout (eagle_cam left lens, rendered right lens at 50 mm and 120 mm, oracle depth, SGBM and BM); (3) report docs/reports/<UTC>_stereo_accuracy.md, commit.
+- Run: tmux session p2f_stereo, log data/logs/stereo_accuracy_<UTC>.log (queued behind other sim jobs via run_capped CAP_GB=4). Probe run never admitted (killed by its own 15 min timeout, no output).
+- No recorded stereo pairs exist (the sim renders one lens; depth not rendered). Rendering our own pairs.
+- DONE 2026-12-14 18:02 UTC (item 2f, read-only): report docs/reports/20261214_1802_stereo_accuracy.md. Study run v4 (log data/logs/stereo_accuracy_v4_20261214_1800.log, admitted at 18:00, CAP_GB=4, ~1 min). Found and fixed: the study's stance data started from the XML state, which left the beaker at the origin (no beaker pixels in earlier runs). Not done: camera_head_pictures.py has the same start (not changed; outside this item).

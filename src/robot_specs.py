@@ -401,6 +401,16 @@ DEPTH_CHECK_SPECS = {
     "confirm_min_samples": 300,           # count: fewest comparable samples; fewer means the view is not enough to confirm. PROVISIONAL. [row NAV-71]
 }
 
+# NAV-81 to NAV-83 (David 2026-12-14): the neck's allowed (pan, tilt) while the base drives (src/neck_drive.py). The table is written by
+# experiments/neck_allowed_angles.py (geometry only, zombie pose) into src/neck_allowed_angles.json. The variant in force is
+# "with_pan_part_shoulder" (ALL pairs count, the pan body vs the shoulder mounts included) until David OKs the never-close exclusion
+# ("without_pan_part_shoulder"). Every value PROVISIONAL. [rows NAV-81, NAV-82, NAV-83]
+NECK_DRIVE_SPECS = {
+    "table_file": "src/neck_allowed_angles.json",   # the table (per whole degree of tilt: pan intervals [lo, hi] in deg). [row NAV-82]
+    "variant_in_force": "with_pan_part_shoulder",   # which table variant the clamp reads: "with_pan_part_shoulder" (all pairs, in force) or "without_pan_part_shoulder" (candidate). [row NAV-81]
+    "margin_m": 0.03,                               # m: the clearance the table keeps (the filter's robot_robot_m, 30 mm; copied here for the report, the table holds the value it was made with). PROVISIONAL. [row NAV-81]
+}
+
 # All camera poses are PLACEHOLDERS until mounting info arrives.
 # - The eagle cam is on the neck's tilt link (HEAD_CFG, row M456; PROVISIONAL).
 # - pos / look_at / up are in the parent body's frame.

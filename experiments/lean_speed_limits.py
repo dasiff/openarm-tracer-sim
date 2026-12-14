@@ -50,6 +50,7 @@ import numpy as np  # noqa: E402
 from src import base_pose_source as _base_pose_source  # noqa: E402
 from src import staging_source  # noqa: E402
 from src import robot_specs  # noqa: E402
+from src.robot_helpers import arm_ids  # noqa: E402
 from src.episode_runner import run_episode  # noqa: E402
 from src.task_beaker_hotplate import load_task, make_task  # noqa: E402
 from src.task_config import BEAKER_CFG, NAV_CFG, STAGING_CFG, TASK_CFG  # noqa: E402
@@ -206,7 +207,40 @@ def hold_beaker(model, data):
     return float(model.body_mass[b1])
 
 
-def run_pose(pose, smoke=False):
+def arm_trace_hook(rec, home_l, home_r, model, every=75):
+    """Diagnostic loop hook (cfg["tick_dump"], read only): every `every` ticks, the arms' joint errors against the ARMS targets and the contacts count."""
+    ids = {"left": arm_ids(model, "left"), "right": arm_ids(model, "right")}
+    targets = {"left": np.array(home_l), "right": np.array(home_r)}
+
+    def hook(frame, info):
+        if frame % every:
+            return
+        d = info["data"]
+        row = {"tick": int(frame), "t": round(float(d.time), 2), "ncon": int(d.ncon)}
+        for sd in ("left", "right"):
+            q = np.array([d.qpos[a] for a in ids[sd]["qadr"]])
+            row[sd + "_err_rad"] = [round(float(v), 3) for v in q - targets[sd]]
+        rec["trace"].append(row)
+    return hook
+
+
+def contact_pairs(model, data, limit=12):
+    """Body-name pairs in contact right now (arm bodies only, first few), for the diagnostics."""
+    out = []
+    for i in range(data.ncon):
+        c = data.contact[i]
+        b1 = model.body(model.geom_bodyid[c.geom1]).name
+        b2 = model.body(model.geom_bodyid[c.geom2]).name
+        if "openarm" in b1 or "openarm" in b2:
+            pair = [b1, b2]
+            if pair not in out:
+                out.append(pair)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def run_pose(pose, smoke=False, trace=False):
     """One simulator run for one arm pose. Returns the result dict."""
     home_l, home_r, beaker = arm_targets(pose)
     task_cfg = dict(TASK_CFG, home_q_left=home_l, home_q_right=home_r)
@@ -218,7 +252,7 @@ def run_pose(pose, smoke=False):
     if smoke:
         plist = [plist[0], plist[len(STRAIGHT)]]
     rec = {"pose": pose, "beaker_held": beaker, "home_q_left_rad": list(home_l), "home_q_right_rad": list(home_r),
-           "results": [], "finished": False, "beaker_mass_kg": None, "ticks": 0, "sensor_sd_deg": tilt_sensor.sd_deg}
+           "results": [], "finished": False, "beaker_mass_kg": None, "ticks": 0, "sensor_sd_deg": tilt_sensor.sd_deg, "trace": []}
 
     def true_tilt():
         return math.degrees(math.acos(max(-1.0, min(1.0, float(data.xmat[base_body][8])))))
@@ -298,9 +332,22 @@ def run_pose(pose, smoke=False):
     try:
         task = make_task(None, task_cfg=task_cfg, staging_cfg=cfg)
         with contextlib.redirect_stdout(io.StringIO()):
-            s = run_episode(task, model, data, stop_after_handoff_s=0.5)
+            loop_cfg = {"tick_dump": arm_trace_hook(rec, home_l, home_r, model)} if trace else None
+            s = run_episode(task, model, data, stop_after_handoff_s=0.5, loop_cfg=loop_cfg)
     finally:
         staging_source._pose_controller = orig
+    # diagnostics (arm tracking at the end of the run): the joints against the arm targets of the ARMS phase, and the joint limits
+    diag = {}
+    for sd, target in (("left", home_l), ("right", home_r)):
+        ids = arm_ids(model, sd)
+        q = np.array([data.qpos[a] for a in ids["qadr"]])
+        lo = np.array([model.jnt_range[j][0] for j in ids["jnt"]])
+        hi = np.array([model.jnt_range[j][1] for j in ids["jnt"]])
+        diag[sd] = {"q_rad": [round(float(v), 4) for v in q], "target_rad": [round(float(v), 4) for v in target],
+                    "err_rad": [round(float(v), 4) for v in q - np.array(target)], "at_limit": [bool(v) for v in (np.abs(q - lo) < 0.01) | (np.abs(q - hi) < 0.01)]}
+    rec["arm_diag"] = diag
+    rec["ncon_end"] = int(data.ncon)
+    rec["arm_contacts_end"] = contact_pairs(model, data)
     rec["episode_outcome"] = s.get("outcome")
     rec["staging_error"] = s.get("staging_error")
     rec["oracle_max_drive_lean_deg_staging_check"] = find_key(s, "max_base_lean_deg_by_phase")
@@ -358,13 +405,16 @@ def main():
     ap.add_argument("--pose", choices=POSES)
     ap.add_argument("--smoke", action="store_true", help="two profiles only (a timing and wiring check)")
     ap.add_argument("--summarize", action="store_true")
+    ap.add_argument("--trace", action="store_true", help="diagnostic: record the arm errors every 0.5 s during the run (tick_dump hook)")
     args = ap.parse_args()
     if args.summarize:
         summarize()
         return 0
     if not args.pose:
         ap.error("--pose or --summarize")
-    rec = run_pose(args.pose, smoke=args.smoke)
+    rec = run_pose(args.pose, smoke=args.smoke, trace=args.trace)
+    if args.trace:
+        rec["smoke"] = True                 # a diagnostic run is never a full result (the summary reads only *_full_*)
     out = save(rec)
     print(f"saved {out}")
     print(f"episode {rec['episode_outcome']} staging_error={rec['staging_error']} finished={rec['finished']} results={len(rec['results'])}")

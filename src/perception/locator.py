@@ -15,6 +15,11 @@ moves its hit point along the plane by that sideways move divided by sin(alpha).
     sigma_m = (R * sigma_px / f) / sin(alpha)
 A grazing ray (small alpha) therefore gives a large position error, and a far object gives a large one, with nothing added by hand.
 sin(alpha) is floored at GRAZING_SIN_FLOOR only to avoid a division by zero (a numerical guard, not a decided value).
+
+Known objects (row M700, decided by David 2026-12-14): the box centre of an object of known height h is at its mid-height, so for a KNOWN
+kind the ray is traced to the plane raised by h/2 above the support surface (surface_z + h/2), and the position is that hit point dropped
+straight down by h/2: (x, y, surface_z). This is a 3-D change, not a pixel shift. The same raised plane gives the sigma (the range and the
+angle are taken to the raised plane). An unknown kind passes object_height_m = 0 and keeps the support-plane ray exactly as before.
 """
 
 from __future__ import annotations
@@ -23,15 +28,36 @@ import math
 
 import numpy as np
 
+from src.safety_filter.config import OBJECT_CATALOG
+
 GRAZING_SIN_FLOOR = 1e-3    # numerical guard for sin(alpha) near 0; not a decided value
 
 
-def locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface_z):
+def known_height(kind):
+    """The catalogue height (m) of a KNOWN object kind, or None for an unknown kind (row M700).
+
+    Read from OBJECT_CATALOG (src/safety_filter/config.py): a cylinder's height is 2 x half_height_m, a box's is 2 x its z half size.
+    The caller (src/perception/source.py) passes the result to locate() as object_height_m; locate() itself does no lookup.
+    """
+    spec = OBJECT_CATALOG.get(kind)
+    if spec is None:
+        return None
+    if spec["shape"] == "cylinder":
+        return 2.0 * float(spec["half_height_m"])
+    if spec["shape"] == "box":
+        return 2.0 * float(spec["half_m"][2])
+    return None
+
+
+def locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface_z, object_height_m=0.0):
     """Return (pos3, sigma_m, grazing_angle_rad) for an image point, or None if the ray does not hit the surface in front.
 
-    pos3: the hit point (x, y, surface_z), metres, world frame.
+    surface_z: the height (m) of the support surface the object stands on.
+    object_height_m: m, the catalogue height of a known object (known_height); 0 (the default, and the unknown kind) aims at the surface itself.
+        Above 0 the ray meets the plane surface_z + object_height_m / 2 (the box centre is at mid-height, row M700).
+    pos3: the base position (x, y, surface_z), metres, world frame: the hit point on the traced plane, dropped by object_height_m / 2.
     sigma_m: the position's sd along the surface, metres, from sigma_px (the total pixel sd of the detection).
-    grazing_angle_rad: the angle between the ray and the surface, radians (pi/2 = looking straight down).
+    grazing_angle_rad: the angle between the ray and the traced plane, radians (pi/2 = looking straight down).
     """
     u, v = float(center_uv[0]), float(center_uv[1])
     f = 0.5 * float(height) / math.tan(math.radians(float(fovy_deg)) / 2.0)
@@ -41,12 +67,13 @@ def locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface
     if d[2] >= -1e-12:                       # level or pointing up: the ray never reaches the surface
         return None
     cam = np.asarray(cam_pos, dtype=float)
-    t = (float(surface_z) - cam[2]) / d[2]   # distance along the unit ray (the range R)
-    if t <= 0.0:                             # the surface is behind the camera
+    plane_z = float(surface_z) + 0.5 * float(object_height_m)    # the traced plane: the surface itself, or the mid-height plane of a known object
+    t = (plane_z - cam[2]) / d[2]            # distance along the unit ray (the range R)
+    if t <= 0.0:                             # the plane is behind the camera
         return None
     pos = cam + t * d
-    pos[2] = float(surface_z)
-    sin_alpha = -d[2]                        # sin of the angle between the ray and the surface
+    pos[2] = float(surface_z)                # the base: the hit point dropped by half the height (zero for an unknown kind)
+    sin_alpha = -d[2]                        # sin of the angle between the ray and the traced plane
     grazing = math.asin(min(1.0, sin_alpha))
     sigma_m = (t * float(sigma_px) / f) / max(sin_alpha, GRAZING_SIN_FLOOR)
     return pos, sigma_m, grazing

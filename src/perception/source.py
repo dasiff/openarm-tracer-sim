@@ -8,7 +8,7 @@ into the calling world. The chain, once per simulator time, has these steps:
   1. a detection frame when the detector is due (rate_hz): capture the camera (src/perception/camera_frames.py, PERCEPTION STAND-IN) and run the
      detector on it;
   2. every frame whose detections are ready (delay_s after its capture): locate each beaker box on the bench top, or on the hotplate top when the
-     ray hits inside the hotplate's footprint (src/perception/locator.py), and fuse the sightings (src/perception/fusion.py) with the frame's
+     ray hits inside the hotplate's footprint (src/perception/locator.py; the box centre aimed at the plane raised by half the beaker's height, row M700), and fuse the sightings (src/perception/fusion.py) with the frame's
      camera pose and its spot test (the "moved" rule, M481); a frame with no detections still counts (the empty spots);
   3. a beaker that the world says is held (world.held_by) follows the pad, from the robot's kinematics (the sensors door, never the object);
      on release the fusion puts it at the last pad position;
@@ -29,7 +29,7 @@ import numpy as np
 from src import robot_sensors as rs
 from src.perception.detector import StandInDetector
 from src.perception.fusion import PerceptionFusion, Sighting
-from src.perception.locator import locate
+from src.perception.locator import known_height, locate
 from src.scratch_state import SensedKinematics
 from src.sag_layer import _PadGeometry
 from src.task_config import BEAKER_CFG, PERCEPTION_CFG
@@ -129,13 +129,17 @@ class PerceptionSource:
         plate_z = world.plate_top_z()
         bench_z = float(world.get("bench").properties["top_z"])
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
-        hit = locate(det.center_uv, det.sigma_px, *cam, plate_z)
+        # Row M700 (David, 2026-12-14): a KNOWN kind is aimed at its box centre, which is at mid-height, so the ray meets the plane raised by half its
+        # catalogue height and the base is that point dropped by half the height. An unknown kind has no height (None): 0, the support plane as before.
+        h = known_height(det.label)
+        h = 0.0 if h is None else h
+        hit = locate(det.center_uv, det.sigma_px, *cam, plate_z, h)
         if hit is None or not _in_plate_footprint(hit[0], plate.position):
-            hit = locate(det.center_uv, det.sigma_px, *cam, bench_z)
+            hit = locate(det.center_uv, det.sigma_px, *cam, bench_z, h)
         if hit is None:
             return None
         pos, sigma_m, _ = hit
-        floor = locate(det.center_uv, det.offset_sigma_px, *cam, float(pos[2]))    # the steady-offset part only (the fusion's floor)
+        floor = locate(det.center_uv, det.offset_sigma_px, *cam, float(pos[2]), h)    # the steady-offset part only (the fusion's floor), on the same raised plane
         floor_m = floor[1] if floor is not None else 0.0
         return Sighting(BEAKER, np.asarray(pos, float), float(sigma_m), float(floor_m))
 

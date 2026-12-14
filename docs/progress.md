@@ -1576,3 +1576,7 @@ Runs: analysis only, via run_capped (CAP_GB=4); three attempts before the final 
 Not done: the instrumented filter rerun for the formula; FK in mm of the pre-filter target.
 
 DONE 2026-12-14 15:20 UTC (item 1g, neck limits; worktree ot-p1g, branch p1g-neck-limits, NOT pushed): real neck limits NOT FOUND on this machine (CAD STEP is geometry only; no servo datasheet). HEAD_CFG unchanged (pan -90..90 M457, tilt 0..82 below level M463). Docs: M437 marked superseded; design plan 14.5 open item added. Report docs/reports/20261214_1517_neck_limits.md. Open for David: real limits, and the look range of M580 (10 deg up is outside 0..82).
+
+TASK 2026-12-14 (Dec 14 run item 2b, worker; worktree /home/vboxuser/projects/ot-p2b, branch p2b-locator-sigma from main; rows M710-M719): locator sigma must be honest.
+PLAN: 1 measure: experiments/locator_uncertainty_study.py (kinematic views: distance x bearing x pedestal x head-tilt offset; 20 noise-on draws + noise-off), coverage of 2.45 sd per distance x grazing bin, iso (1-D sigma) vs 2-D form; report numbers. 2 correct the formula (geometry, 2a residual, beaker size; PROVISIONAL constants in config with rows); tests (existing untouched). 3 ghost: pipeline runs seeds 1-3 --perception before and after, short (cut after the drive starts); 4 docs: design plan 18.3/18.4, rows, report docs/reports/<UTC>_locator_uncertainty.md.
+STEP 1 IN PROGRESS: smoke run of the study (3 views) queued in run_capped (log data/logs/loc_unc_smoke.log, waiting for a 4 GB slot).

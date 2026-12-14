@@ -86,7 +86,9 @@ def _ray_geoms(model, data, pos, R, dirs_flat, idx):
             if body in own:
                 origin = origin + d * (dist + 1e-3)
                 continue
-            name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, body) or "?"
+            gname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, int(gid[0])) or "unnamed geom"
+            bname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, body) or "unnamed body"
+            name = f"{bname} / {gname}"
             break
         names.append(name)
     return names

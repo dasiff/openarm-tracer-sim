@@ -124,11 +124,38 @@ def sighting_with_coef(psrc, world, det, fr, coef):
         psrc.cfg["box_bias_coef"] = saved
 
 
+def load_rows(path):
+    """The samples CSV back as rows: numbers as floats, the names as strings, blanks left out (the same rows as the run made)."""
+    rows = []
+    with open(path, newline="") as fh:
+        for raw in csv.DictReader(fh):
+            row = {}
+            for k, v in raw.items():
+                if v in ("", None):
+                    continue
+                try:
+                    row[k] = float(v)
+                except ValueError:
+                    row[k] = v
+            for k in ("draw", "px"):
+                if k in row:
+                    row[k] = int(row[k])
+            rows.append(row)
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", default="now", help="a label for the output files (before or after the change)")
     ap.add_argument("--max-views", type=int, default=0, help="smoke test only: the first N views (0 = all)")
+    ap.add_argument("--from-csv", default="", help="only summarise an existing samples CSV (no simulator; used when a run wrote its samples and then failed in the summary)")
     args = ap.parse_args()
+    if args.from_csv:
+        rows = load_rows(args.from_csv)
+        bins = summarize(rows)
+        (OUT_DIR / f"bins_{args.tag}.json").write_text(json.dumps(bins, indent=2))
+        print_tables(bins, rows, [])
+        return 0
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     sim = load_task(cameras=True)
     model, data = sim.model, sim.data
@@ -233,6 +260,7 @@ def summarize(rows):
     """Per (range bin, grazing bin): counts, |error|/sigma (median, p90), 2-D coverage of the two tests, and the bias pieces (noise on and off)."""
     on = [r for r in rows if r["kind"] == "on"]
     off = [r for r in rows if r["kind"] == "off"]
+    nR, nA = len(R_BINS) - 1, len(A_BINS) - 1
     out = {"n_on": len(on), "n_off": len(off), "n_miss": sum(1 for r in rows if r["kind"] == "miss"), "n_nohit": sum(1 for r in rows if r["kind"] == "nohit"),
            "cells": {}, "by_range": {}, "by_angle": {}}
 
@@ -278,7 +306,6 @@ def summarize(rows):
                    for i in range(nR) for j in range(nA)})
     out["all_on"] = stats(on)
     out["all_off"] = stats(off)
-    nR, nA = len(R_BINS) - 1, len(A_BINS) - 1
     for i in range(nR):
         rs = [r for r in on if _bin_index(r["R_m"], R_BINS) == i]
         out["by_range"][f"{R_BINS[i]:.1f}-{R_BINS[i + 1]:.1f} m"] = stats(rs)

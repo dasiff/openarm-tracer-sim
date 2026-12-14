@@ -2,19 +2,24 @@
 # One test process under a time limit (the runner's per-test limit; see docs/design_plan.md and README "Test runner").
 # usage (called by run_tests.sh and run_tests_lanes.sh through run_capped.sh):
 #   python experiments/run_timed.py --name <test> --tag <suite TAG> [--limit S] -- <command...>
-# Limit = max(MULT x the test's median in experiments/test_medians.csv, FLOOR_S); a test with no record gets FLOOR_S. --limit overrides it (self-test only).
+# Limit = max(MULT x the test's usual time, FLOOR_S). The usual time is the median of the test's last HISTORY_N successful (exit 0) runs, read from
+# data/runner_history.csv; every exit-0 run appends its counted guest seconds there (automatic, David Dec 14, M650). A test with no history yet uses its
+# median in experiments/test_medians.csv (the M630 seed); a test with neither gets FLOOR_S. --limit overrides it (self-test only).
 # Only the time the guest actually ran counts (VM_STOP below): a VM stop is logged with its length and not counted.
 # On timeout: capture the evidence (capture_hang), stop the test (TERM, then KILL), and exit TIMEOUT_EXIT. If the process is still alive after KILL: HUNG_EXIT.
 # Logs: data/logs/suite_<TAG>_runner.log (one line per event); captures in data/logs/suite_<TAG>/hang_<name>_<HHMMSS>/.
 # All values below are PROVISIONAL (the manager's proposal, Dec 13), not David's decisions.
-import csv, os, signal, subprocess, sys, time
+import csv, fcntl, os, signal, statistics, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, ".."))
-MEDIANS = os.path.join(HERE, "test_medians.csv")
+MEDIANS = os.path.join(HERE, "test_medians.csv")      # the M630 seed medians, used only while a test has no history
+HISTORY_FILE = os.path.join(REPO, "data", "runner_history.csv")   # one row per exit-0 run; git-ignored (data/), so it stays on this machine
+HISTORY_HEADER = "test,guest_s,tag,finished_at\n"
 HOOK_DIR = os.path.join(HERE, "runner_hook")          # sitecustomize.py that registers the SIGUSR1 stack dump
 
-MULT = 3.0            # PROVISIONAL: limit = 3 x the recorded median run time of the test
+MULT = 3.0            # PROVISIONAL: limit = 3 x the usual run time of the test (its median, see HISTORY_N)
+HISTORY_N = 5         # PROVISIONAL: the usual time is the median of the test's last 5 successful runs (David Dec 14: "last few"; 5 chosen by the worker). With 1 to 4 runs on record the median of those runs is used.
 FLOOR_S = 600.0       # PROVISIONAL: minimum limit, seconds; also the limit of a test with no record. From the data: 239 normal runs, worst run 1.86 x its median, none over 3 x
 STOP_GAP_S = 30.0     # PROVISIONAL: VM-stop threshold, seconds. A clock gap longer than this (with a 1 s poll) is a VM stop; shorter gaps are normal load
 POLL_S = 1.0          # seconds between checks of the child
@@ -44,7 +49,13 @@ def make_logger(runner_log):
     return log
 
 
+def history_path():
+    # RUN_TIMED_HISTORY redirects the history (the self-test uses a scratch file; nothing else sets it)
+    return os.environ.get("RUN_TIMED_HISTORY") or HISTORY_FILE
+
+
 def median_for(name):
+    """The M630 seed median from test_medians.csv: (median, n) or None."""
     try:
         with open(MEDIANS, newline="") as f:
             for row in csv.DictReader(f):
@@ -55,14 +66,72 @@ def median_for(name):
     return None
 
 
-def limit_for(name, override=None):
+def read_history(path=None):
+    """test -> list of counted guest seconds of its successful runs, oldest first. A bad row is skipped."""
+    out = {}
+    try:
+        with open(path or history_path(), newline="") as f:
+            for row in csv.DictReader(f):
+                try:
+                    out.setdefault(row["test"], []).append(float(row["guest_s"]))
+                except (KeyError, TypeError, ValueError):
+                    continue
+    except OSError:
+        pass
+    return out
+
+
+def usual_time(name, path=None):
+    """(median seconds, description) of the test's usual time, or None when it has no record at all."""
+    runs = read_history(path).get(name, [])
+    if runs:
+        last = runs[-HISTORY_N:]
+        return statistics.median(last), "median of last %d successful runs (%d on record)" % (len(last), len(runs))
+    rec = median_for(name)
+    if rec is not None:
+        return rec[0], "M630 seed median (n=%d), no run recorded yet" % rec[1]
+    return None
+
+
+def limit_for(name, override=None, path=None):
     if override is not None:
         return float(override), "override"
-    rec = median_for(name)
-    if rec is None:
+    usual = usual_time(name, path)
+    if usual is None:
         return FLOOR_S, "no record: floor"
-    med, n = rec
-    return max(MULT * med, FLOOR_S), "%d x median %.1f s (n=%d)" % (MULT, med, n)
+    med, how = usual
+    return max(MULT * med, FLOOR_S), "%d x %.1f s, %s" % (MULT, med, how)
+
+
+def record_success(name, seconds, tag, path=None):
+    """Append one exit-0 run to the history. Under an exclusive lock (two lanes may finish at once), the file is rewritten to a
+    temporary file and renamed over the old one, so a crash leaves the old history intact. Returns the new (median, n_used, n_total)."""
+    path = path or history_path()
+    d = os.path.dirname(os.path.abspath(path))
+    os.makedirs(d, exist_ok=True)
+    line = "%s,%.1f,%s,%s\n" % (name, seconds, tag, stamp())
+    with open(path + ".lock", "a") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        try:
+            old = ""
+            if os.path.exists(path):
+                with open(path, errors="replace") as f:
+                    old = f.read()
+            if not old:
+                old = HISTORY_HEADER
+            elif not old.endswith("\n"):
+                old += "\n"                     # a torn last line from a crash is kept apart from the new row
+            tmp = path + ".tmp"
+            with open(tmp, "w") as f:
+                f.write(old + line)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+        finally:
+            fcntl.flock(lk, fcntl.LOCK_UN)
+    runs = read_history(path).get(name, [])
+    last = runs[-HISTORY_N:]
+    return statistics.median(last), len(last), len(runs)
 
 
 def read_file(path):
@@ -246,6 +315,12 @@ def run_limited(cmd, name, limit, tag, logs_dir, log, *, env=None, now=real_now,
         rc = proc.returncode
         code = rc if rc >= 0 else 128 - rc
         log("END %s exit %d guest seconds %.1f VM stops %d (%.0f s not counted)" % (name, code, counted, stops, stop_total))
+        if code == 0:      # only a pass counts toward the usual time (a fail or a timeout does not)
+            try:
+                med, n_used, n_total = record_success(name, counted, tag)
+                log("HISTORY %s recorded %.1f s; usual time now %.1f s (median of last %d of %d)" % (name, counted, med, n_used, n_total))
+            except Exception as e:   # the history must never stop the suite
+                log("HISTORY %s NOT recorded: %s: %s" % (name, type(e).__name__, e))
         CURRENT["proc"] = None
         return code
     log("TIMEOUT %s after %.1f guest seconds (limit %.0f s); capturing" % (name, counted, limit))

@@ -1234,10 +1234,10 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - D rerun on set C (pick targets, X = 95 % provisional): the over-extension ratio does not separate good from bad (AUC 0.21 on new stances); camera 0.91; voxel 0.84. Start condition (hard rules reject < 25 % of good): 23.0 % at X = 95 %, 41.5 % at 90 %.
 - Optimizer: NOT started. Spec not found in the workspace; needs David's definition and the decisions above.
 
-## 20. Test runner time limits [BUILT 2026-12-13, M630; all numbers PROVISIONAL, not yet David's]
-- Per-test limit max(3 x recorded median, 600 s floor); no record gets the floor. VM stop: a clock gap over 30 s is not counted.
+## 20. Test runner time limits [BUILT 2026-12-13, M630; automatic usual time BUILT 2026-12-14, M650 to M653; all numbers PROVISIONAL, not yet David's]
+- Per-test limit max(3 x usual time, 600 s floor). Usual time [DECIDED 2026-12-14, David: median of the last few successful runs, automatic; N = 5 PROVISIONAL, M650]: the median of the test's last 5 exit-0 runs, recorded in data/runner_history.csv (counted guest seconds, M651). A test with no history uses its M630 seed median (experiments/test_medians.csv) until its first run is recorded (M653, PROVISIONAL: David may prefer the floor). No record: the floor. VM stop: a clock gap over 30 s is not counted.
 - On timeout: capture, TERM then KILL, TIMEOUT; one rerun alone at the end. Survivor of KILL: HUNG, reboot needed, run carries on.
-- Built and self-tested (`experiments/runner_limits_selftest.py`, 29 checks). Not yet run on a real suite. Open: the values (floor, VM-stop gap) and whether the HUNG path should also stop the run; see the report.
+- Built and self-tested (`experiments/runner_limits_selftest.py`, 48 checks; the TERM-ignoring fixture for the KILL and HUNG paths is M652). Not yet run on a real suite. Open: the values (N, floor, VM-stop gap) and whether the HUNG path should also stop the run; see the report.
 - Optimizer: NOT started. Spec not found in the workspace; needs David's definition and the decisions above. (Superseded: experiments/stance_optimizer.py exists and was run for M530 to M535, 2026-12-10.)
 
 ## 20. Decisions of 2026-12-11 and what is on main (index, 2026-12-12)

@@ -43,12 +43,12 @@ Pure (CAP_GB=4):
 | test | result |
 |---|---|
 | nav_core_test (rerun on fc2b95f) | 27/27 PASS (`data/logs/p3b/core_after2_20261214_1928.log`). Earlier run crashed in section 6 (degree-1 spline), fixed in fc2b95f. |
-| nav_follower_corner_test | 7/7 PASS (before fc2b95f) |
-| nav_heading_planner_test | 11/11 PASS (before fc2b95f) |
-| nav_planner_map_test | 16/16 PASS (before fc2b95f) |
-| nav_follow_test | 9/10. FAILS check 6, "NAV_CFG["follow"] is False (today's DRIVE, the pipeline byte-identical)". Expected: that check asserts follow=False, and 3a sets it True. Not changed here (see Needs a decision). |
+| nav_follower_corner_test | 7/7 PASS (fc2b95f) |
+| nav_heading_planner_test | 11/11 PASS (fc2b95f) |
+| nav_planner_map_test | 16/16 PASS (fc2b95f) |
+| nav_follow_test | 9/10 (fc2b95f). FAILS check 6, "NAV_CFG["follow"] is False (today's DRIVE, the pipeline byte-identical)". Expected: that check asserts follow=False, and 3a sets it True. Not changed here (see Needs a decision). |
 
-PENDING: re-run of the four pure tests on fc2b95f (`data/logs/p3b/pure_final_20261214_2038/`, queued behind the budget).
+Pure tests were run directly (no MuJoCo import, so no run_capped slot; common_rules) on fc2b95f: logs in `data/logs/p3b/pure_final_20261214_2038/`.
 
 Sims (CAP_GB=6, one at a time):
 

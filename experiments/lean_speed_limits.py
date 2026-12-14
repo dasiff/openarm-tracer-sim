@@ -330,6 +330,11 @@ def run_pose(pose, smoke=False, trace=False):
     orig = staging_source._pose_controller
     staging_source._pose_controller = fake_pose_controller
     cfg = dict(STAGING_CFG, drive_max_lean_deg=5.0, drive_timeout=3000.0)   # the staging's own check is raised for this run only (see the docstring)
+    if pose != "zombie":
+        # MEASUREMENT ONLY (not a staging change): with the carry pose the left arm stops about 0.24 rad short of its target (joints 1, 3, 4, 5;
+        # no arm contact at the stop; the right arm reaches it). The ARMS phase then times out at its 0.03 rad tolerance. For these runs the tolerance is
+        # 0.3 rad, so the stage moves on with the arms where they stop; the arm joints are then held at the same stopped pose for the whole run.
+        cfg["arms_tol"] = 0.3
     try:
         task = make_task(None, task_cfg=task_cfg, staging_cfg=cfg)
         with contextlib.redirect_stdout(io.StringIO()):
@@ -353,6 +358,7 @@ def run_pose(pose, smoke=False, trace=False):
     rec["staging_error"] = s.get("staging_error")
     rec["oracle_max_drive_lean_deg_staging_check"] = find_key(s, "max_base_lean_deg_by_phase")
     rec["home_pose_used_rad"] = find_key(s, "home_pose_rad")
+    rec["arms_tol_used_rad"] = cfg["arms_tol"]
     rec["limit_deg"] = LIMIT_DEG
     rec["safe_deg"] = SAFE_DEG
     rec["smoke"] = smoke

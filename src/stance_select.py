@@ -91,7 +91,7 @@ class StanceContext:
         self.maps = {k: v for k, v in maps.items() if k[0] == cfg["arm"]}
         from src.scratch_state import scratch_state
         from src.world_model import SimGroundTruthSource, WorldModel
-        self.world = WorldModel([SimGroundTruthSource(model, data, task_cfg)])      # the object positions of this scene, read from the simulator (M266)
+        self.world = WorldModel([SimGroundTruthSource(model, data, task_cfg)])      # the object positions of this scene, read from the simulator (M266); the stance search keeps truth under the perception switch (Job 13 step 2)
         self.world.refresh(data.time)
         # the loose furniture at the world model's poses (four-doors rule: a scratch state from the world model, not a blank MjData at the scene file's pose)
         furn = FurnitureMap.from_model(model, scratch_state(model, self.world, {}), exclude_bodies=("task_beaker",))
@@ -442,7 +442,8 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
     belief_previous = base_pose_source.registered()
     if base_pose_source.setting() == base_pose_source.LOCALIZER:
         base_pose_source.register(RememberedBelief(fc.model, remembered_start(seeds_for(seed_s)["remembered"])))
-    dry_world = make_sim_world_model(fc.model, fc.scene_data, task_cfg)     # WORLD MODEL for the trial run: the beaker and the plate from the check's own scene (STAND-IN: sim truth until perception)
+    # Job 13 step 2 (interim, decided for now): the stance search keeps the simulator's truth whatever the perception switch says.
+    dry_world = make_sim_world_model(fc.model, fc.scene_data, task_cfg, source="sim_truth")     # WORLD MODEL for the trial run: the beaker and the plate from the check's own scene (STAND-IN: sim truth until perception)
     try:
         segs = tagged["segments"]
         steps = _manip_steps(tagged)
@@ -451,7 +452,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         if not steps:
             out["stop"] = "the plan has no manipulation step"
             return out
-        world = WorldModel([SimGroundTruthSource(fc.model, fc.scene_data, task_cfg)])
+        world = WorldModel([SimGroundTruthSource(fc.model, fc.scene_data, task_cfg)])      # the stance search keeps simulator truth under the perception switch (Job 13 step 2)
         world.refresh(fc.scene_data.time)
         from src.robot_sensors import joint_angles                                  # door 1: the robot's sensed joints
         from src.scratch_state import robot_joint_addresses

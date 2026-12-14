@@ -1,0 +1,239 @@
+"""The perception chain as a world-model source (design plan section 18.4; rows M479 to M483, M549). Job 13 step 2.
+
+PerceptionSource is a source(world, t) (src/world_model.py): it writes the beaker entry from the perception chain, and nothing else.
+One perception source serves every world model of one simulation (src/perception_source.py). Each call, on the simulator's clock (data.time; the
+world model is refreshed often), the source first adds the calling world to its list of worlds. The chain below runs once per simulator time: the
+first world that calls at a new time runs it, and a later world at the same time does not run it again. Every call then writes the beaker entry
+into the calling world. The chain, once per simulator time, has these steps:
+  1. a detection frame when the detector is due (rate_hz): capture the camera (src/perception/camera_frames.py, PERCEPTION STAND-IN) and run the
+     detector on it;
+  2. every frame whose detections are ready (delay_s after its capture): locate each beaker box on the bench top, or on the hotplate top when the
+     ray hits inside the hotplate's footprint (src/perception/locator.py), and fuse the sightings (src/perception/fusion.py) with the frame's
+     camera pose and its spot test (the "moved" rule, M481); a frame with no detections still counts (the empty spots);
+  3. a beaker that the world says is held (world.held_by) follows the pad, from the robot's kinematics (the sensors door, never the object);
+     on release the fusion puts it at the last pad position;
+  4. the beaker entry is written when the fusion holds a CONFIRMED beaker (found "detector"); a tentative or never-seen beaker is absent (M483).
+There is no fallback to the simulator's truth for the beaker (M483).
+
+Fixtures (the hotplate, the bench), the base pose and the loose furniture are written by SimGroundTruthSource(objects=False) before this source
+(src/world_model.make_sim_world_model); this module reads no object state.
+Interim choices (design plan section 18, build notes): the beaker's shape, height and catalog geometry are the catalog's; it stands upright (tilt
+upright, no tilt estimate); supported_by is the surface its estimate lies on; scene objects of the test scenes (M385) are not detected yet.
+"""
+
+import weakref
+from collections import deque
+
+import numpy as np
+
+from src import robot_sensors as rs
+from src.perception.detector import StandInDetector
+from src.perception.fusion import PerceptionFusion, Sighting
+from src.perception.locator import locate
+from src.scratch_state import SensedKinematics
+from src.sag_layer import _PadGeometry
+from src.task_config import BEAKER_CFG, PERCEPTION_CFG
+from src.world_model import BEAKER_PHRASES, BEAKER_SHAPE, HOTPLATE_SHAPE, Entry, _catalog_geometry
+
+BEAKER = "beaker"
+UPRIGHT_QUAT = np.array([1.0, 0.0, 0.0, 0.0])        # (w, x, y, z): the beaker stands upright (tilt upright, the interim choice)
+UP = np.array([0.0, 0.0, 1.0])
+ON_PLATE_Z_TOL_M = 0.02                             # m: the estimate counts as on the hotplate when its height is within this of the plate top (as SimGroundTruthSource's on_plate test)
+
+
+def _in_plate_footprint(p, plate_xy):
+    """True when the point (x, y) lies within the hotplate's footprint (HOTPLATE_SHAPE half size) around the plate's top centre plate_xy."""
+    half = float(HOTPLATE_SHAPE["half"][0])
+    return abs(float(p[0]) - float(plate_xy[0])) <= half and abs(float(p[1]) - float(plate_xy[1])) <= half
+
+
+class PerceptionSource:
+    """The beaker from the perception chain (see the module docstring). One instance per simulation: every world model of the simulation calls it,
+    and the chain (camera, detector, fusion, held beaker) is kept once, so the worlds cannot disagree about the beaker.
+
+    Attributes:
+        frames: the camera (CameraFrames, or a stub in tests): capture(world, t) -> CameraFrame.
+        detector (StandInDetector): due(t), detect(...), ready(t).
+        fusion (PerceptionFusion): update(...), set_held, release, objects.
+        cfg (dict): PERCEPTION_CFG (the delay, delay_s, is read from it).
+        beaker_cfg (dict): BEAKER_CFG (the beaker's body name, height and liquid for the entry).
+        stats (dict): counts of the frames captured, the detections seen and the sightings fused (for the logs and the tests).
+    """
+
+    def __init__(self, frames, detector, fusion, cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None, data=None, pad_fn=None):
+        """Keeps the parts. model and data are needed only for the default pad position (the robot's kinematics) and the clock; pad_fn(world, side)
+        -> (3,) pad position replaces the kinematics (tests)."""
+        self.frames, self.detector, self.fusion = frames, detector, fusion
+        self.cfg, self.beaker_cfg = cfg, beaker_cfg
+        self.model, self.data = model, data
+        self.pad_fn = pad_fn if pad_fn is not None else self._pad_from_kinematics
+        self._pending = deque()        # camera frames waiting for their detections' delay (in capture order)
+        self._worlds = []              # weak references to every world model that has called this source (the hold is looked for in all of them)
+        self._tick_t = None            # the simulator time the chain last ran at (None before the first call): the chain runs once per time
+        self._kin = {}                 # id(world) -> (weak reference to the world, SensedKinematics): one scratch kinematics per world
+        self._pads = {}
+        self._held = None              # (fusion object name, side) while the robot holds the beaker
+        self._last_pad = None          # the pad position at the last tick the beaker was held
+        self.stats = {"frames": 0, "detections": 0, "sightings": 0}
+
+    # ---- the source -----------------------------------------------------------------------------------
+
+    def __call__(self, world, t):
+        """Writes the beaker entry into this world (see the module docstring). The chain runs only at a new simulator time (the first world to call at
+        that time runs it); the entry is written into every calling world. t (the world model's time) is not used: the simulator's clock is."""
+        now = float(self.data.time)
+        self._add_world(world)
+        if now != self._tick_t:
+            self._tick_t = now
+            self._chain(world, now)
+        self._export(world, now)
+
+    def _add_world(self, world):
+        """Remembers the calling world (once, by identity) as a weak reference, so the source does not keep a world alive. Dead references are dropped."""
+        self._worlds = [r for r in self._worlds if r() is not None]
+        if not any(r() is world for r in self._worlds):
+            self._worlds.append(weakref.ref(world))
+
+    def _chain(self, world, now):
+        """One tick of the chain at simulator time now: the detection frame when due, the ready frames' sightings, the held beaker's follow.
+        world is the calling world: it is the one the camera stand-in and the locator read the fixtures from."""
+        if self.detector.due(now):
+            frame = self.frames.capture(world, now)
+            self._pending.append(frame)
+            self.stats["frames"] += 1
+            self.detector.detect(frame.boxes, frame.cam_pos, _forward(frame.cam_R), frame.speed_mps, now)
+        dets = self.detector.ready(now)
+        self.stats["detections"] += len(dets)
+        by_frame = {}
+        for d in dets:
+            by_frame.setdefault(d.t_capture, []).append(d)
+        side, holding_world = self._holding_any()
+        delay = float(self.cfg["delay_s"])
+        while self._pending and self._pending[0].t + delay <= now:          # the same test as the detector's ready(): t_capture + delay_s <= now
+            fr = self._pending.popleft()
+            # a held beaker is not located: it is where the pad is (M482), so its sightings are not used (they would sit on the bench plane, away from the hand)
+            found = [] if side is not None else [self._sighting(world, d, fr) for d in by_frame.get(fr.t, []) if d.label == BEAKER]
+            sightings = [s for s in found if s is not None]
+            self.stats["sightings"] += len(sightings)
+            self.fusion.update(sightings, fr.t, fr.cam_pos, _forward(fr.cam_R), fr.visible_spots_fn)
+        self._follow_held(holding_world, side)
+
+    # ---- one sighting -----------------------------------------------------------------------------------
+
+    def _sighting(self, world, det, fr):
+        """Locates one beaker detection: on the hotplate top when its ray hits inside the hotplate's footprint, else on the bench top. None if the ray misses."""
+        plate = world.get("hotplate")
+        plate_z = world.plate_top_z()
+        bench_z = float(world.get("bench").properties["top_z"])
+        cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
+        hit = locate(det.center_uv, det.sigma_px, *cam, plate_z)
+        if hit is None or not _in_plate_footprint(hit[0], plate.position):
+            hit = locate(det.center_uv, det.sigma_px, *cam, bench_z)
+        if hit is None:
+            return None
+        pos, sigma_m, _ = hit
+        floor = locate(det.center_uv, det.offset_sigma_px, *cam, float(pos[2]))    # the steady-offset part only (the fusion's floor)
+        floor_m = floor[1] if floor is not None else 0.0
+        return Sighting(BEAKER, np.asarray(pos, float), float(sigma_m), float(floor_m))
+
+    # ---- held objects -----------------------------------------------------------------------------------
+
+    @staticmethod
+    def _holding_side(world):
+        """"left" or "right" when the world says that hand holds the beaker (the finger rule, WorldModel.set_held), else None."""
+        for s in ("left", "right"):
+            if any(e.id == BEAKER for e in world.held_by(s)):
+                return s
+        return None
+
+    def _holding_any(self):
+        """(side, world) of the first live world that says a hand holds the beaker, else (None, None). The worlds of one simulation share the chain,
+        so the hold is looked for in all of them: a hold said by one world counts for every call."""
+        for r in self._worlds:
+            w = r()
+            if w is None:
+                continue
+            side = self._holding_side(w)
+            if side is not None:
+                return side, w
+        return None, None
+
+    def _follow_held(self, holding_world, side):
+        """The beaker follows the pad while a world says a hand holds it; on release the fusion keeps it at the last pad position.
+        holding_world is the world that says so (the pad is read through it); both are None when nothing is held."""
+        name = self._beaker_name()
+        if side is not None and name is not None:
+            pad = np.asarray(self.pad_fn(holding_world, side), float)
+            self.fusion.set_held(name, pad)
+            self._held, self._last_pad = (name, side), pad
+        elif self._held is not None:
+            name_held, _ = self._held
+            if name_held in self.fusion.objects and self._last_pad is not None:
+                self.fusion.release(name_held, self._last_pad)
+            self._held = None
+
+    def _pad_from_kinematics(self, world, side):
+        """The pad centre of one arm from the sensed joints and the world's base pose, on the robot's scratch kinematics (the sensors door).
+        One scratch kinematics per world (its base pose differs between worlds); it is made again only when the entry is missing or its world is gone."""
+        entry = self._kin.get(id(world))
+        if entry is None or entry[0]() is not world:
+            entry = (weakref.ref(world), SensedKinematics(self.model, world))
+            self._kin[id(world)] = entry
+        if side not in self._pads:
+            self._pads[side] = _PadGeometry(self.model, side)
+        kin = entry[1]
+        sensed = {int(a): float(v) for a, v in zip(kin.robot_qadr, rs.joint_angles(self.data, kin.robot_qadr))}
+        p, _ = self._pads[side].pad_pose(kin.refresh(sensed))
+        return p
+
+    # ---- the entry --------------------------------------------------------------------------------------
+
+    def _beaker_name(self):
+        """The fusion object that is the beaker (the first confirmed one, by name), or None."""
+        names = sorted(o.name for o in self.fusion.objects.values() if o.label == BEAKER and o.status == "confirmed")
+        return names[0] if names else None
+
+    def _export(self, world, now):
+        """Writes the beaker entry from the confirmed beaker object; removes it when no confirmed beaker is held any more."""
+        name = self._beaker_name()
+        if name is None:
+            world.remove(BEAKER)
+            return
+        o = self.fusion.objects[name]
+        try:
+            held_by = world.get(BEAKER).properties.get("held_by")       # the finger rule's answer (WorldModel.set_held), kept across refreshes
+        except KeyError:
+            held_by = None
+        plate = world.get("hotplate")
+        pos = np.asarray(o.estimate, float).copy()
+        on_plate = abs(float(pos[2]) - world.plate_top_z()) < ON_PLATE_Z_TOL_M and _in_plate_footprint(pos, plate.position)
+        bc = self.beaker_cfg
+        props = {"contents": "liquid" if bc["liquid_mass"] > 0 else "empty", "height": bc["height"], "held_by": held_by,
+                 "location": "bench", "supported_by": "hotplate" if on_plate else "bench", "shape": BEAKER_SHAPE(), "body": bc["body"],
+                 "quat": UPRIGHT_QUAT.copy(), "catalog_geometry": _catalog_geometry(BEAKER, pos), "sigma_m": float(o.sigma_m)}
+        world.upsert(Entry(BEAKER, BEAKER, BEAKER_PHRASES, "object", pos, UP.copy(), props, "detector", float(now)))
+
+
+def _forward(cam_R):
+    """The camera's viewing direction: its -z axis (the columns of cam_R are the camera's axes in the world)."""
+    return -np.asarray(cam_R, dtype=float)[:, 2]
+
+
+def make_perception_source(model, data, beaker_cfg=BEAKER_CFG, seed=0):
+    """The perception source for this simulation: the camera stand-in, the stand-in detector (seeded: the run seed plus seed_offset), the fusion.
+
+    Args:
+        model (mujoco.MjModel): The compiled model.
+        data (mujoco.MjData): The live state (read at every call through the doors).
+        beaker_cfg (dict): BEAKER_CFG.
+        seed (int): The run's seed for the detector's random numbers. Defaults to 0.
+
+    Returns:
+        PerceptionSource: Not yet registered (make_sim_world_model registers it).
+    """
+    from src.perception.camera_frames import make_camera_frames
+
+    frames = make_camera_frames(model, data, {BEAKER: beaker_cfg["body"]})          # PERCEPTION STAND-IN: the only reader of object truth
+    detector = StandInDetector(PERCEPTION_CFG, seed, glass_objects=(BEAKER,))
+    fusion = PerceptionFusion(PERCEPTION_CFG)
+    return PerceptionSource(frames, detector, fusion, PERCEPTION_CFG, beaker_cfg, model=model, data=data)

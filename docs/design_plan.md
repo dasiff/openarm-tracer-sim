@@ -1007,7 +1007,7 @@ If an object's position is uncertain by sigma: the comfortable middle of the she
 3. Whether the world model gets a noise setting (true position plus random error, with its size reported), for testing this before perception exists.
 4. Per-object carrying cost (17.6).
 
-## 18. Perception stand-in: fake object detector, 3D locator and world-model fusion [DECIDED 2026-12-08, NOT BUILT; all numbers PROVISIONAL starting values for David to review before the build]
+## 18. Perception stand-in: fake object detector, 3D locator and world-model fusion [DECIDED 2026-12-08; PARTLY BUILT (Job 13, branch perception-standin): detector, locator, fusion, switch; numbers PROVISIONAL]
 
 Decision rows M472 to M485 (docs/mpvi_decisions.md). Plain-language summary below; the rows hold the decision text. Builds on section 17 (the stance score reads the world model this section fills).
 
@@ -1070,6 +1070,35 @@ Only the fake detector reads object truth from the simulator. Everything downstr
 - The reference object size behind the pixel values (18.2), and whether errors scale linearly with object size.
 - The shape of the miss rise between 50 and 400 px.
 - Whether the beaker and the other objects carry colour or marking identity in the sim, which the detector's labels need.
+
+### 18.8 Build notes (Job 13, branch perception-standin; M549 and M550)
+
+Status: step 1 (config, detector, locator, fusion, pure tests) committed as a6a7dc9; step 2 (the switch, the perception source, the passive log, the
+`--perception` flag) committed as e9493bc; NOT pushed (David reviews). Scene runs (Shabbat run): OFF seed 1 byte-identical to main; ON seed 1 failed
+(pick and place: the open timed out after the finger pushed the beaker; estimate about 2 cm farther from the robot than the truth, reported sigma below
+the error; report docs/reports/20261211_2038_perception_standin_episode.md). Wiring bug fixed 6a2f5c4: one perception source per simulation (every
+world model of a run, the pick's and the safety filter's, shares one chain; the log reads the same one); test experiments/perception_shared_source_test.py.
+ON and OFF reruns queued after the fix. Open for David: the report's section 6 (locator bias, sigma, the pick's target frozen at plan time). Switch: PERCEPTION_CFG["source"] = "sim_truth" (default, unchanged output) or
+"perception" (`experiments/pipeline_pick_place_run.py --perception`). Code: src/perception_source.py, src/perception/{camera_frames,source,log}.py.
+Tests: experiments/perception_switch_test.py, experiments/perception_no_peek_test.py (pure); the scene runs are David's (memory queue).
+
+Interim choices (all PROVISIONAL; each is a candidate for David's decision):
+- The stance search keeps simulator truth whatever the switch says: the stance trial (src/stance_select.py), its world, the full check and the stance
+  checks' ray world. The view-point helper and the pipeline's world follow the switch.
+- Fixtures (the hotplate and the bench) are written by the same code as before (positions read as today, found "map"); they are not perceived.
+- Loose furniture is still written from simulator truth under the perception switch (it is not the beaker; NOT decided: David to say whether it
+  is perceived, kept as truth, or left out of the world model). Scene objects of the test scenes (M385) are not perceived yet.
+- The beaker's geometry is the catalog's (from its estimated position, not from the simulator's body); it stands upright (no tilt estimate);
+  supported_by is "hotplate" when the estimate is on the plate top inside its footprint, else "bench".
+- The neck holds its working pose (the control loop, unchanged), so an unseen beaker never appears from a neck move.
+- A held beaker is not located: its sightings are not used while the world says a hand holds it (M482); on release it stays at the last pad position.
+- The detector's random seed is 0 plus seed_offset (no run seed reaches the world model yet).
+- An unconfirmed beaker is absent from the world model: nothing falls back to the truth (M483). A pipeline that asks for the beaker before the third
+  sighting (about 0.55 s after the first frame) will fail on the missing entry; the first switch-on episode will show whether this matters.
+- The locator traces the ray through the box centre, as specified (18.3). OPEN, DECISION NEEDED: for an object seen obliquely, the centre of its box
+  is at half the object's height, so the ray lands away from the camera by about h/2 x distance / (camera height - h/2). For the beaker (0.1 m tall,
+  0.07 m wide) seen from 0.3 to 0.6 m above the bench at 0.4 to 0.5 m, that is 4.5 to 8 cm, larger than the beaker. Options: trace the bottom edge of the
+  box, or the box centre with the object's known height. Not changed: this is David's design.
 
 ## 19. Heuristic stance score [DECIDED 2026-12-08, NOT WIRED INTO THE ROBOT; numbers PROVISIONAL]
 

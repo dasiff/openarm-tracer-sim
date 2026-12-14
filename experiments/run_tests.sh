@@ -52,6 +52,12 @@ run safety_filter_spec_test python experiments/safety_filter_spec_test.py
 run safety_filter_kong_style_test python experiments/safety_filter_kong_style_test.py
 run safety_filter_sequential_push_test python experiments/safety_filter_sequential_push_test.py
 run safety_filter_neck_margin_test python experiments/safety_filter_neck_margin_test.py
+run perception_detector_test python experiments/perception_detector_test.py
+run perception_locator_test python experiments/perception_locator_test.py
+run perception_fusion_test python experiments/perception_fusion_test.py
+run perception_switch_test python experiments/perception_switch_test.py
+run perception_no_peek_test python experiments/perception_no_peek_test.py
+run perception_shared_source_test python experiments/perception_shared_source_test.py
 run runner_limits_selftest python experiments/runner_limits_selftest.py      # the runner's own time limits (M630); pure, no MuJoCo
 if [ -z "$LIST_ONLY" ]; then
 bash experiments/run_timeout_reruns.sh "$TAG"      # the timed-out tests, rerun once alone (M630); nothing else is running now

@@ -228,6 +228,23 @@ The lean check in localizer mode reads a simulated tilt sensor (`src/tilt_sensor
 
 Known open: `nav_pipeline_follow_localizer_test.py` has 13 checks that pass, but its replay check fails at the settle. In localizer mode the settle's gravity feedforward reads the base pose through the world model, which holds the localizer's belief; `src/replay.py` sets no base pose source, so a replay settles on the true pose. Localizer-mode runs are therefore not replayable as built (decision needed; see docs/reports/20261212_0700_nav_nopeeking_job11_final.md).
 
+## Perception stand-in (object source switch)
+
+The world model's beaker can come from the simulator's truth (the default) or from the perception stand-in chain: a fake detector on the eagle
+camera's image, a 3-D locator on the bench top (or hotplate top), and a fusion that keeps an estimate and its uncertainty (design plan section 18).
+Only the camera module (`src/perception/camera_frames.py`, labelled PERCEPTION STAND-IN) reads the simulator's object state; the rest of the chain
+reads the robot's own camera pose and encoders.
+
+- Switch: `PERCEPTION_CFG["source"]` in `src/task_config.py` (`"sim_truth"` by default, or `"perception"`); a script can override it with
+  `src/perception_source.py` (`set_setting`, `clear`). The stance search always keeps truth.
+- Run one normal pick and place with the stand-in (the beaker's estimate is written to `perception_log.csv` in the run folder, its ORACLE
+  truth column is for the chart only):
+  `MUJOCO_GL=egl python experiments/pipeline_pick_place_run.py --seed S --out <run folder> --perception`
+  Without `--perception` nothing changes (the summary and the log are the same as before).
+- Tests (pure, no scene): `experiments/perception_switch_test.py`, `experiments/perception_no_peek_test.py`; the step-1 tests
+  `perception_detector_test.py`, `perception_locator_test.py`, `perception_fusion_test.py`.
+- Open items and the interim choices are in design plan section 18.8 (the locator's box-centre bias for oblique views is the first one to decide).
+
 ## Record live, render offline
 
 `combined_controller.py --record-run DIR` (or `beaker_hotplate_episode.py --record`) records what the physics received on every

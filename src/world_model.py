@@ -361,7 +361,7 @@ class SimGroundTruthSource:
     Replaced by perception later (design plan 13): same entries, found = "detector".
     """
 
-    def __init__(self, model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
+    def __init__(self, model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG, objects=True):
         """Looks the bodies up.
 
         Args:
@@ -369,8 +369,11 @@ class SimGroundTruthSource:
             data (mujoco.MjData): The live state, read at every call.
             task_cfg (dict): TASK_CFG, for the staging stance. Defaults to it.
             beaker_cfg (dict): BEAKER_CFG, for the beaker's height and liquid. Defaults to it.
+            objects (bool): True (default): this source writes the beaker and the scene objects from the simulator. False (perception, Job 13 step 2): it writes only
+                the fixtures, the base and the loose furniture; src/perception/source.py writes the objects.
         """
         self.model, self.data, self.task_cfg, self.beaker_cfg = model, data, task_cfg, beaker_cfg
+        self.objects = bool(objects)
         self.beaker_name = beaker_cfg["body"]
         self.beaker_body = model.body(beaker_cfg["body"]).id
         self.hotplate_body = model.body("task_hotplate").id
@@ -428,6 +431,24 @@ class SimGroundTruthSource:
                  "filter_geometry": {"shape": shape, "size": geo_size, "centre": tuple(float(v) for v in c), "rot": tuple(float(v) for v in R.ravel())}}
         return Entry(oid, oid, (oid,), "object", bottom, R[:, 2].copy(), props, "sim_ground_truth", float(t), outline, (float(min(bottom[2], top[2])), float(max(bottom[2], top[2]))))
 
+    def _object_entries(self, world, d, t, hp_top):
+        """The beaker and the scene objects from the simulator's state: the object part of this source (STAND-IN: exact sim truth until perception exists).
+
+        Called by __call__ only when objects is True (the default). With objects False the perception source writes them instead (src/perception/source.py).
+        """
+        bpos = d.site("beaker_base").xpos.copy()
+        on_plate = abs(bpos[2] - hp_top[2]) < 0.02 and abs(bpos[0] - hp_top[0]) < 0.075 and abs(bpos[1] - hp_top[1]) < 0.075      # the beaker's bottom is on the plate: supported by the hotplate
+        prev = world._entries.get("beaker")                          # held_by is the finger rule's answer (WorldModel.set_held), kept across refreshes; never contacts
+        held = prev.properties.get("held_by") if prev is not None else None
+        world.upsert(Entry("beaker", "beaker", BEAKER_PHRASES, "object", bpos,
+                           d.xmat[self.beaker_body].reshape(3, 3)[:, 2].copy(),
+                           {"contents": "liquid" if self.beaker_cfg["liquid_mass"] > 0 else "empty", "height": self.beaker_cfg["height"], "held_by": held, "location": "bench",
+                            "supported_by": "hotplate" if on_plate else "bench", "shape": BEAKER_SHAPE(), "body": self.beaker_name, "quat": np.array(d.xquat[self.beaker_body], float),
+                            "catalog_geometry": _catalog_geometry("beaker", bpos, np.array(d.xquat[self.beaker_body], float))},
+                           "sim_ground_truth", t))
+        for oid, _b, g in self.scene_objects:                       # task 4d5f item 2 (M385): the scene's added objects, the same route as the beaker
+            world.upsert(self._scene_entry(oid, g, t))
+
     def __call__(self, world, t):
         """Writes the beaker, the hotplate and the bench into the world model.
 
@@ -444,18 +465,8 @@ class SimGroundTruthSource:
             world.upsert(self._loose_entry(b, t))
         top_z = bench_top_z(m)
         hp_top = d.site("hotplate_top").xpos.copy()
-        bpos = d.site("beaker_base").xpos.copy()
-        on_plate = abs(bpos[2] - hp_top[2]) < 0.02 and abs(bpos[0] - hp_top[0]) < 0.075 and abs(bpos[1] - hp_top[1]) < 0.075      # the beaker's bottom is on the plate: supported by the hotplate
-        prev = world._entries.get("beaker")                          # held_by is the finger rule's answer (WorldModel.set_held), kept across refreshes; never contacts
-        held = prev.properties.get("held_by") if prev is not None else None
-        world.upsert(Entry("beaker", "beaker", BEAKER_PHRASES, "object", bpos,
-                           d.xmat[self.beaker_body].reshape(3, 3)[:, 2].copy(),
-                           {"contents": "liquid" if self.beaker_cfg["liquid_mass"] > 0 else "empty", "height": self.beaker_cfg["height"], "held_by": held, "location": "bench",
-                            "supported_by": "hotplate" if on_plate else "bench", "shape": BEAKER_SHAPE(), "body": self.beaker_name, "quat": np.array(d.xquat[self.beaker_body], float),
-                            "catalog_geometry": _catalog_geometry("beaker", bpos, np.array(d.xquat[self.beaker_body], float))},
-                           "sim_ground_truth", t))
-        for oid, _b, g in self.scene_objects:                       # task 4d5f item 2 (M385): the scene's added objects, the same route as the beaker
-            world.upsert(self._scene_entry(oid, g, t))
+        if self.objects:                                             # PERCEPTION (Job 13 step 2): objects=False leaves the beaker and the scene objects to src/perception/source.py
+            self._object_entries(world, d, t, hp_top)
         world.upsert(Entry("hotplate", "hotplate", HOTPLATE_PHRASES, "fixture", hp_top,
                            d.xmat[self.hotplate_body].reshape(3, 3)[:, 2].copy(), {"location": "bench", "supported_by": "bench", "height": float(hp_top[2] - top_z), "shape": HOTPLATE_SHAPE, "catalog_geometry": _catalog_geometry("hotplate", hp_top)}, "map", t))
         xy = cfg["staging_xy"]
@@ -491,19 +502,43 @@ class BaseTruthSource:
         world.set_base_pose(estimate if estimate is not None else robot_base_pose(self.model, self.data))
 
 
-def make_sim_world_model(model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
-    """Builds the world model (the knowledge base) filled from the simulator's true state: STAND-IN until perception exists.
+def make_sim_world_model(model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG, source=None):
+    """Builds the world model (the knowledge base) for the simulation: the objects from the simulator's truth (default), or from the perception chain.
+
+    The switch (src/perception_source.py, PERCEPTION_CFG["source"], default "sim_truth"; design plan section 18, row M549):
+      "sim_truth": the single SimGroundTruthSource, exactly as before (STAND-IN: exact sim truth until perception exists);
+      "perception": the same source without the objects (objects=False: the fixtures, the base, the loose furniture) plus the PerceptionSource
+        (src/perception/source.py), which writes the beaker from the stand-in chain.
+    One perception source per simulation (per (model, data) pair): when the registered source already belongs to this model and data, it is reused,
+    so every world model of the simulation (the pick, the safety filter, the passive log's) shares one chain and one fusion. A new model or data
+    gets a new source, which is registered.
 
     Args:
         model (mujoco.MjModel): The task model.
         data (mujoco.MjData): The live simulation state (read at every refresh).
         task_cfg (dict): TASK_CFG, for the staging stance.
         beaker_cfg (dict): BEAKER_CFG, for the beaker's height and liquid.
+        source (str or None): "sim_truth" or "perception". None uses the switch. A caller that must stay on truth passes "sim_truth" (the stance
+            search does: src/stance_select.py).
 
     Returns:
         WorldModel: Refreshed once; every object_pose() call refreshes again.
     """
-    world = WorldModel([SimGroundTruthSource(model, data, task_cfg, beaker_cfg)])   # STAND-IN: exact sim truth until perception/localizer exists
+    from src import perception_source
+
+    use = perception_source.setting() if source is None else perception_source.check(source)
+    if use == perception_source.PERCEPTION:
+        from src.perception.source import make_perception_source     # lazy: the perception package imports this module
+
+        existing = perception_source.active()
+        if existing is not None and existing.model is model and existing.data is data:
+            objects = existing                                       # the same simulation: share its chain (one source per simulation)
+        else:
+            objects = make_perception_source(model, data, beaker_cfg)
+            perception_source.register(objects)
+        world = WorldModel([SimGroundTruthSource(model, data, task_cfg, beaker_cfg, objects=False), objects])
+    else:
+        world = WorldModel([SimGroundTruthSource(model, data, task_cfg, beaker_cfg)])   # STAND-IN: exact sim truth until perception/localizer exists
     world.refresh(float(data.time))
     return world
 

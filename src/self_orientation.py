@@ -687,7 +687,7 @@ class SelfOrientation:
         if self.confirm_run >= int(self.so["confirm_scans"]) and self.confident_time_s is None:
             if self.depth is not None:      # item 3g (NAV-71 to NAV-73): the camera must agree with the map's fixtures before confidence is declared
                 result = self.depth.confirm(self.reported_pose())
-                self.camera_log.append((round(self.time_s, 3), self.state, result))
+                self.camera_log.append((round(self.time_s, 3), self.state, result, self.reported_pose()))
                 if not result["passed"]:
                     self.confirm_run = 0    # refused: the robot stays lost and goes on searching (the next confirmation needs confirm_scans again)
                     self.confirm_rejects += 1

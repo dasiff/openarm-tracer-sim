@@ -206,8 +206,10 @@ def run_random(sim, maps, base_z, index, level, start, seeds, clear_radius_m, ca
     """One self-orientation run from a start (no tracking afterwards). The error at confidence and at the handover are scored by the ORACLE."""
     rig = Rig(sim, maps, base_z, start, seeds, level=level, so_specs=None, camera=camera)
     conf_truth = None                 # the true pose AT confidence (item 3g: the error at confidence is scored there, not at the end of the run)
+    truth_hist = []                   # the true pose at every tick (item 3g: the camera's refusals are scored at their own time)
     while rig.t < MAX_TICKS and rig.so.state not in ("confident", "stopped"):
         rig.step()
+        truth_hist.append((rig.x, rig.y, rig.h))
         if conf_truth is None and rig.so.confident_time_s is not None:
             conf_truth = (rig.x, rig.y, rig.h)
     so = rig.so
@@ -247,7 +249,10 @@ def run_random(sim, maps, base_z, index, level, start, seeds, clear_radius_m, ca
         "search": None if so.search is None else {k: v for k, v in so.search.items() if k != "picks"},
         "timing": phase_timing(rig.timed),
         "camera": bool(camera),
-        "camera_log": [(t, st, {k: v for k, v in res.items() if k != "aim_jumps"}) for t, st, res in so.camera_log],
+        "camera_log": [(t, st, {k: v for k, v in res.items() if k != "aim_jumps"},
+                        None if pose is None else [round(100 * error_to_truth(pose, truth_hist[min(len(truth_hist) - 1, int(round(t / TICK_S)))])[0], 2),
+                                                   round(error_to_truth(pose, truth_hist[min(len(truth_hist) - 1, int(round(t / TICK_S)))])[1], 3)])
+                       for t, st, res, pose in so.camera_log],
         "confirm_rejects": so.confirm_rejects,
         "upper_blocks": so.upper_blocks,
         "camera_renders": 0 if so.depth is None else so.depth.reads,

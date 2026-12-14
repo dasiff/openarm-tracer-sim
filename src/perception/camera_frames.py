@@ -13,6 +13,8 @@ What one capture gives (CameraFrame):
   speed_mps        the camera's speed from the last believed pose (0 for the first frame);
   visible_spots_fn(pos3) -> bool   True when the point projects into this frame and the pixel there shows the bench, the floor or nothing
                    (not the robot and not another object): the fusion's "the old spot is seen empty" (M481).
+  oracle_cam_pos, oracle_cam_R     ORACLE (the perception log only; design plan 18.8): the TRUE camera pose at this frame (oracle.camera_pose).
+                   Nothing in the robot's chain reads them.
 The renderer is created once per model (and reused).
 """
 
@@ -22,7 +24,7 @@ from dataclasses import dataclass
 import mujoco
 import numpy as np
 
-from src import head, robot_sensors as rs, robot_specs
+from src import head, oracle, robot_sensors as rs, robot_specs
 from src.localization_map import robot_body_ids
 from src.perception.detector import boxes_from_segmentation
 from src.scratch_state import SensedKinematics
@@ -42,6 +44,8 @@ class CameraFrame:
     speed_mps: float
     boxes: dict
     visible_spots_fn: object
+    oracle_cam_pos: object = None      # ORACLE: the true camera position (3,), for the perception log only
+    oracle_cam_R: object = None        # ORACLE: the true camera axes (3x3), for the perception log only
 
 
 def _occupied_geoms(model):
@@ -120,9 +124,9 @@ class CameraFrames:
         d = kin.refresh(sensed)
         return d.cam_xpos[self.cam_id].copy(), d.cam_xmat[self.cam_id].reshape(3, 3).copy()
 
-    def _segmentation(self):
-        """The scene's geom ids per pixel (-1 where no geom is seen), rendered at the true head pose (the head's real state, posed by head.posed_data)."""
-        self._renderer.update_scene(head.posed_data(self.model, self.data), camera=self.camera)
+    def _segmentation(self, posed):
+        """The scene's geom ids per pixel (-1 where no geom is seen), rendered at the true head pose (posed: the head's real state, from head.posed_data)."""
+        self._renderer.update_scene(posed, camera=self.camera)
         seg = self._renderer.render()
         ids, kinds = seg[:, :, 0], seg[:, :, 1]
         return np.where(kinds == int(mujoco.mjtObj.mjOBJ_GEOM), ids, -1)
@@ -138,7 +142,9 @@ class CameraFrames:
             CameraFrame: The frame.
         """
         pos, R = self._believed_camera(world)
-        seg = self._segmentation()
+        posed = head.posed_data(self.model, self.data)      # the scratch copy at the true head pose: used at once for the render and the ORACLE pose
+        seg = self._segmentation(posed)
+        true_pos, true_R = oracle.camera_pose(self.model, posed, self.camera)    # ORACLE: the log's truth columns only
         boxes = boxes_from_segmentation(seg, self.geom_to_object)
         speed = 0.0
         if self._last is not None and t > self._last[0]:
@@ -146,7 +152,7 @@ class CameraFrames:
         self._last = (float(t), pos.copy())
         occupied, fovy, w, h = self.occupied, self.fovy_deg, self.width, self.height
         spot = lambda p: _spot_visible(p, pos, R, seg, occupied, fovy, w, h)  # noqa: E731 (closes over this frame)
-        return CameraFrame(float(t), pos, R, fovy, w, h, speed, boxes, spot)
+        return CameraFrame(float(t), pos, R, fovy, w, h, speed, boxes, spot, true_pos, true_R)
 
 
 def make_camera_frames(model, data, object_bodies, camera="eagle_cam"):

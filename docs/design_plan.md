@@ -1020,7 +1020,7 @@ If an object's position is uncertain by sigma: the comfortable middle of the she
 
 ## 18. Perception stand-in: fake object detector, 3D locator and world-model fusion [DECIDED 2026-12-08; PARTLY BUILT (Job 13, branch perception-standin): detector, locator, fusion, switch; numbers PROVISIONAL]
 
-Decision rows M472 to M485 (docs/mpvi_decisions.md). Plain-language summary below; the rows hold the decision text. Builds on section 17 (the stance score reads the world model this section fills).
+Decision rows M472 to M485 and M670 (docs/mpvi_decisions.md). Plain-language summary below; the rows hold the decision text. Builds on section 17 (the stance score reads the world model this section fills).
 
 ### 18.1 Purpose (M472)
 
@@ -1130,6 +1130,24 @@ Plan: docs/reports/20261211_1558_stance_nopeeking_plan.md (branch shabbat-report
 | N6 uncertainty (k = 2 PROVISIONAL) | RECORD, NOT BUILT (M584) | - |
 | N7 M266 superseded for the stance search | OPEN: David to confirm | docs/mpvi_decisions.md M266 |
 | N8 stance twins | DECIDED: leave them until the fast tier is chosen (M585) | src/stance_twins.py |
+
+### 18.10 Passive log: camera pose columns (M670, Dec 14; BUILT, logging only)
+
+David's decision (Dec 14, run item 1f): each detection frame's camera pose goes into the passive log (perception_log.csv, one row per log tick at rate_hz; the
+camera columns hold the latest detection frame, and camera_capture_t_s says which frame). Thirteen columns are added at the end of each row; the earlier 15 keep their places.
+
+| column | meaning | source |
+|---|---|---|
+| camera_capture_t_s | sim time of the detection frame (s); equals sim_time_s when it ran on the row's tick | the frame |
+| camera_x_m, camera_y_m, camera_z_m | camera position, world frame (m), as the robot BELIEVES it | the believed pose (the locator's pose) |
+| camera_fwd_x, camera_fwd_y, camera_fwd_z | forward direction, world frame, unit vector (the camera's -z axis), believed | the believed pose |
+| oracle_camera_x_m, oracle_camera_y_m, oracle_camera_z_m | TRUE camera position of the same frame (ORACLE, chart only) | oracle.camera_pose |
+| oracle_camera_fwd_x, oracle_camera_fwd_y, oracle_camera_fwd_z | TRUE forward direction of the same frame (ORACLE) | oracle.camera_pose |
+
+Blank before the first detection frame, and blank in every row when no perception source is registered. Nothing in the robot's chain reads the oracle
+columns (the no-peeking check, 18.5, covers the log through src/oracle.py). Without `--perception` nothing is written, so existing output is unchanged.
+Code: src/perception/log.py (COLUMNS, CAMERA_COLUMNS), src/perception/source.py (last_capture), src/perception/camera_frames.py (oracle_cam_pos and
+oracle_cam_R on each frame), src/oracle.py (camera_pose). Test: experiments/perception_camera_log_test.py (pure).
 
 ## 19. Heuristic stance score [DECIDED 2026-12-08, NOT WIRED INTO THE ROBOT; numbers PROVISIONAL]
 

@@ -58,6 +58,7 @@ class PerceptionSource:
         cfg (dict): PERCEPTION_CFG (the delay, delay_s, is read from it).
         beaker_cfg (dict): BEAKER_CFG (the beaker's body name, height and liquid for the entry).
         stats (dict): counts of the frames captured, the detections seen and the sightings fused (for the logs and the tests).
+        last_capture (dict or None): the camera of the latest detection frame (believed pose, ORACLE truth), for the passive log's camera columns.
     """
 
     def __init__(self, frames, detector, fusion, cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None, data=None, pad_fn=None):
@@ -73,6 +74,7 @@ class PerceptionSource:
         self._kin = {}                 # id(world) -> (weak reference to the world, SensedKinematics): one scratch kinematics per world
         self._pads = {}
         self._held = None              # (fusion object name, side) while the robot holds the beaker
+        self.last_capture = None       # the camera of the latest detection frame (for the passive log's camera columns; see _capture_record)
         self._last_pad = None          # the pad position at the last tick the beaker was held
         self.stats = {"frames": 0, "detections": 0, "sightings": 0}
 
@@ -100,6 +102,7 @@ class PerceptionSource:
         if self.detector.due(now):
             frame = self.frames.capture(world, now)
             self._pending.append(frame)
+            self.last_capture = _capture_record(frame)
             self.stats["frames"] += 1
             self.detector.detect(frame.boxes, frame.cam_pos, _forward(frame.cam_R), frame.speed_mps, now)
         dets = self.detector.ready(now)
@@ -217,6 +220,15 @@ class PerceptionSource:
 def _forward(cam_R):
     """The camera's viewing direction: its -z axis (the columns of cam_R are the camera's axes in the world)."""
     return -np.asarray(cam_R, dtype=float)[:, 2]
+
+
+def _capture_record(fr):
+    """The camera of one detection frame, as the passive log reads it (design plan 18.8): the believed position and forward direction (unit vector,
+    world frame), the capture time, and the ORACLE true position and forward direction (None when the frame carries none, as in the tests' stubs)."""
+    oracle_pos = None if fr.oracle_cam_pos is None else np.asarray(fr.oracle_cam_pos, dtype=float).copy()
+    oracle_fwd = None if fr.oracle_cam_R is None else _forward(fr.oracle_cam_R)
+    return {"t": float(fr.t), "cam_pos": np.asarray(fr.cam_pos, dtype=float).copy(), "forward": _forward(fr.cam_R),
+            "oracle_cam_pos": oracle_pos, "oracle_forward": oracle_fwd}
 
 
 def make_perception_source(model, data, beaker_cfg=BEAKER_CFG, seed=0):

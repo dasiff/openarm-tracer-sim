@@ -12,6 +12,7 @@ Contents:
         middle near the pad centre); a place is "on the hotplate and the gripper open" (the success check's footprint, height and upright tests).
     ContactHeldOracle: the contact-based "held by which hand" (both finger geoms of one hand touch the beaker). Oracle and logs only.
     beaker_free_qadr, beaker_qpos: the beaker's qpos, for the monitors and the episode log (task aa62 Part 4; ORACLE, logs only).
+    beaker_position, camera_pose: the true beaker position and the true eagle camera pose, for the perception log's ORACLE columns (logs only).
 """
 
 import math
@@ -178,6 +179,14 @@ def beaker_position(model, data):
     """ORACLE (the perception log's chart and the tests of the stand-in only; design plan section 18.5): the true beaker base position, world (m).
     Read from the beaker_base site; never a robot decision."""
     return np.array(data.site("beaker_base").xpos, dtype=float)
+
+
+def camera_pose(model, data, camera="eagle_cam"):
+    """ORACLE (the perception log's chart and the stand-in's frames only; design plan section 18.8): the TRUE camera position (world, m) and its
+    axes (3x3, columns are the camera's x, y and z in the world). Read from the camera's cam_xpos and cam_xmat, so data must have its kinematics up to date.
+    Never a robot decision: the robot's camera pose is the believed one (src/perception/camera_frames.py)."""
+    c = model.camera(camera).id
+    return np.array(data.cam_xpos[c], dtype=float), np.array(data.cam_xmat[c], dtype=float).reshape(3, 3)
 
 
 def loose_furniture_geom_mask(model):

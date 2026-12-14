@@ -8,7 +8,7 @@ gets only the returned depth and its own-body mask. The own-body mask comes from
 shows): on the robot the same mask would come from the robot's own kinematics, so it is a stand-in, labelled as such.
 
 The head is set on a scratch copy of the state (head.posed_data), so the live state is never changed by a measurement: the live neck does
-not move (NAV-75: the neck is not commanded by the check; see docs/reports/20261214_3g_camera_wiring.md).
+not move (NAV-75: the neck is not commanded by the check; see docs/reports/20261214_2312_3g_camera_wiring.md).
 """
 
 import mujoco

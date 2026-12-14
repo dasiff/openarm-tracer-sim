@@ -21,8 +21,10 @@ until the hardware team confirms it. Open questions are in `docs/TODO.md`.
   The robot estimates its own base pose from a simulated wheel odometry and a lidar, against a localization map. A particle filter tracks the pose,
   and a self-orientation procedure finds it when the start is unknown. The default base pose is this estimate
   (`NAV_CFG["base_pose_source"]` = `"localizer"`, decisions NAV-11 and NAV-12). The staging drives the base to its pose in one of two ways.
-  By default it uses the scripted go-to-pose drive. With `NAV_CFG["follow"]` on, the navigation core plans an A* route (`src/nav_planner.py`)
-  and the route follower drives it (`src/nav_follower.py`; decision M149).
+  By default (`NAV_CFG["follow"]` True since 2026-12-14, NAV-65) the navigation core plans an A* route (`src/nav_planner.py`), smooths it into curves
+  where the curves fit the free space (`src/nav_smooth.py`, NAV-61), and the route follower drives it (`src/nav_follower.py`; decision M149). The base turns in place only at the
+  corners the planner marks as having no room (NAV-62). In CREEP_IN the base removes its sideways error with a gentle S (NAV-63), backing off first when the error is above 5 mm (NAV-64).
+  With `"follow": False` the staging uses the scripted go-to-pose drive, as before (kept for the tests that set it).
 - **Stance selection** (`src/stance_finder.py`, `src/stance_select.py`). Chooses where the base stands and the pedestal height, so that every
   task point is inside an arm's reach and the fixed eagle camera's view. It uses the grasp reach maps (`data/reach_map*`, built by `experiments/reach_map_build.py`).
   The stance is chosen once per plan. The heuristic stance score (`src/stance_score.py`, design plan section 19) is not wired in yet.

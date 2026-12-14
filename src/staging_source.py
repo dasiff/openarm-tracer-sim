@@ -383,23 +383,29 @@ def _creep_controller(cfg, goal, tol_pos, tol_yaw, real_pos_tol, real_yaw_tol, m
             else:
                 ang_t = math.copysign(cfg["drive_creep_ang"], yaw_err)
         if S["stage"] == "MOVE":
+            bx, by = obs["base_pose"][0], obs["base_pose"][1]
+            d_goal = (gx - bx) * math.cos(gyaw) + (gy - by) * math.sin(gyaw)          # the distance to the goal along the GOAL heading (the S's frame; the base-frame along differs by the heading offset times the lateral)
+            e_line = -(bx - gx) * math.sin(gyaw) + (by - gy) * math.cos(gyaw)         # the base's offset to the left of the goal line (m), in the goal frame
             if S["plan"] is None:
-                S["plan"] = (max(along, 1e-3), -lateral)                    # the S starts here: the along distance d0 and the sideways error e0 (left +, of the base's line to the goal)
+                S["plan"] = (max(d_goal, 1e-3), e_line)                     # the S starts here: the distance d0 and the offset e0 (left +) of the goal line
             if abs(along) < tol_pos:
                 S["stage"] = "SETTLE"
             else:
                 lin_t = math.copysign(cfg["drive_creep_lin"], along)
                 if nav_cfg is not None and along > 0:                       # NAV-63: the gentle S (forward)
                     d0, e0 = S["plan"]
-                    u = min(max(1.0 - along / d0, 0.0), 1.0)                # progress along the S, 0 at the start, 1 at the goal line
+                    u = min(max(1.0 - d_goal / d0, 0.0), 1.0)               # progress along the S, 0 at the start, 1 at the goal line
                     smooth_u = 3.0 * u * u - 2.0 * u ** 3
                     e_ref = e0 * (1.0 - smooth_u)
                     o_ff = -e0 * 6.0 * u * (1.0 - u) / d0                   # the S's heading offset from the goal heading (rad)
-                    e_left = -lateral
+                    e_left = e_line
                     o = wrap(yaw_err * -1.0)                                # the base's heading offset from the goal heading (rad)
-                    o_des = max(-s_max, min(s_max, o_ff - nav_cfg["creep_s_k_lat"] * (e_left - e_ref)))
+                    fade = min(1.0, (1.0 - u) / nav_cfg["creep_s_fade_frac"])   # the lateral feedback fades out over the last part of the S: a few mm left at the end must not turn into a heading error there
+                    o_des = max(-s_max, min(s_max, o_ff - fade * nav_cfg["creep_s_k_lat"] * (e_left - e_ref)))
                     S["s_max_deg"] = max(S["s_max_deg"], abs(math.degrees(o)))
-                    ang_t = max(-cfg["drive_creep_ang"], min(cfg["drive_creep_ang"], nav_cfg["creep_s_steer_gain"] * (o_des - o)))
+                    dofds = -e0 * 6.0 * (1.0 - 2.0 * u) / (d0 * d0)         # the S's heading rate per metre (the feed-forward: the yaw loop alone lags the S by about 1 s of travel)
+                    ang_t = lin_t * dofds + nav_cfg["creep_s_steer_gain"] * (o_des - o)
+                    ang_t = max(-cfg["drive_creep_ang"], min(cfg["drive_creep_ang"], ang_t))
                 elif abs(yaw_err) > tol_yaw:                                # steer while creeping: a yaw error that appears on the way is turned away at the creep rate
                     ang_t = math.copysign(cfg["drive_creep_ang"], yaw_err)
         if S["stage"] == "SETTLE":

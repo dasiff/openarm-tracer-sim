@@ -230,18 +230,18 @@ def run_start(sim, maps, base_z, index, level, pose, clear_radius):
         CTX["records"].append(diagnose_confirm(self, believed_pose, res, rig))
         return res
 
-    def circle_blocked(self, radius_m, pans_deg=None):
+    def circle_blocked(self, radius_m, pans_deg=None, inner_m=0.0):
         CTX["views"] = []
-        out = orig_circle(self, radius_m, pans_deg)
+        out = orig_circle(self, radius_m, pans_deg, inner_m=inner_m)
         if out[0]:
             CTX["events"].append({"t_s": round(rig.t * TICK_S, 3), "state": rig.so.state, "kind": "circle", "radius_m": round(radius_m, 3),
                                   "nearest_m": None if out[1] is None else round(out[1], 3),
                                   "views": describe_check("circle", self, rig, radius=radius_m)})
         return out
 
-    def forward_blocked(self, x_lo, x_hi, half_width):
+    def forward_blocked(self, x_lo, x_hi, half_width, footprint=None):
         CTX["views"] = []
-        out = orig_forward(self, x_lo, x_hi, half_width)
+        out = orig_forward(self, x_lo, x_hi, half_width, footprint=footprint)
         if out[0]:
             CTX["events"].append({"t_s": round(rig.t * TICK_S, 3), "state": rig.so.state, "kind": "corridor",
                                   "x_m": [round(x_lo, 3), round(x_hi, 3)], "half_width_m": round(half_width, 3),
@@ -280,7 +280,11 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--starts", default="1,10,13,16,17,25,27,29,0,8",
                     help="start indices (the study's numbering): the refusals of the 28/30 run, and 0 and 8 as passing controls")
+    ap.add_argument("--before-nav76", action="store_true",
+                    help="run the procedure as the 28/30 build did: unseen_counts_as_blocked False (NAV-76 off; the same checks otherwise)")
     args = ap.parse_args()
+    if args.before_nav76:
+        robot_specs.DEPTH_CHECK_SPECS["unseen_counts_as_blocked"] = False
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -307,7 +311,7 @@ def main():
         print(f"start {k} ({level}): {r['status']}; reason {r['reason']}; confirm calls {len(r['confirm_calls'])}; renders {r['camera_renders']}", flush=True)
     print_table(results)
     report = {"map_source": source, "clear_radius_m": clear_radius, "starts": args.starts, "config": {
-        "depth_check": robot_specs.DEPTH_CHECK_SPECS, "self_orientation_upper_body": "see src/self_orientation.py"}, "results": results,
+        "depth_check": robot_specs.DEPTH_CHECK_SPECS, "before_nav76": bool(args.before_nav76)}, "results": results,
         "time_s": round(time.time() - t0, 1)}
     target = out / "diagnosis.json"
     tmp = target.with_suffix(".tmp.json")

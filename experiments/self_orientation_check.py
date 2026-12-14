@@ -205,13 +205,16 @@ def phase_timing(timed):
 def run_random(sim, maps, base_z, index, level, start, seeds, clear_radius_m, camera=False):
     """One self-orientation run from a start (no tracking afterwards). The error at confidence and at the handover are scored by the ORACLE."""
     rig = Rig(sim, maps, base_z, start, seeds, level=level, so_specs=None, camera=camera)
+    conf_truth = None                 # the true pose AT confidence (item 3g: the error at confidence is scored there, not at the end of the run)
     while rig.t < MAX_TICKS and rig.so.state not in ("confident", "stopped"):
         rig.step()
+        if conf_truth is None and rig.so.confident_time_s is not None:
+            conf_truth = (rig.x, rig.y, rig.h)
     so = rig.so
     truth = (rig.x, rig.y, rig.h)
     confirmed = so.confident_time_s is not None
     handed_over = so.state == "confident"
-    conf_pos, conf_head = error_to_truth(so.confident_estimate, truth) if confirmed else (None, None)
+    conf_pos, conf_head = error_to_truth(so.confident_estimate, conf_truth) if confirmed else (None, None)
     if handed_over:
         hand_pos, hand_head = error_to_truth(so.handover_estimate, truth)
     else:

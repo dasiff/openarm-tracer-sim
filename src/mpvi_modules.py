@@ -35,6 +35,7 @@ trim is NOT in this module: it is a control-loop layer (src/sag_layer.py, applie
 failure ends the plan with the reason.
 """
 
+import logging
 import math
 
 import mujoco
@@ -62,6 +63,7 @@ from src.task_config import BEAKER_CFG, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_C
 from src.weight_estimate import live_held_weight
 from src.world_model import SimGroundTruthSource, WorldModel
 
+log = logging.getLogger(__name__)                        # DEBUG only: no handler is set in this project, so these lines print nothing and every stdout and CSV stays byte-identical
 
 TRACE = {}                                              # logging only (freeze experiment part 2): per arm side, the last tick's label, reference pad position (before the trim), pad error, correction and freeze flag
 
@@ -313,6 +315,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         R = pad_rotation(a, R0[:, 0])
         off = p - b                                          # the pad centre relative to the beaker's bottom centre in the hand (measured now)
         th = math.radians(float(choose_place_angle(S["ctx"]["approach_angles"])))      # M279, M299: this place's own approach angle, the middle of the window the check chose
+        log.debug("plan_place: %s -> %s, hand turn th = %.2f deg", obj, dest, math.degrees(th))
         # M183/M184: th is the hand turn the stance selection chose or searched for this place (radians, counter-clockwise seen from above)
         co, si = math.cos(th), math.sin(th)
         Rz = np.array([[co, -si, 0.0], [si, co, 0.0], [0.0, 0.0, 1.0]])

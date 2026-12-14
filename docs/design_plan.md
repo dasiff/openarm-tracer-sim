@@ -1045,9 +1045,14 @@ The only module allowed to read the simulator's true object state. It is labelle
 - **False alarms:** the setting exists, default 0, so none for now.
 - **Rate and delay:** about 5 detections per second, each delayed 0.15 s, as a running network would be. The random numbers are seeded, so a run repeats exactly.
 
-### 18.3 3D locator (M478)
+### 18.3 3D locator (M478, M700, M701, M702) [DECIDED 2026-12-14; BUILT in the Dec 14 run, item 2a]
 
-Real code, kept when the real detector arrives. It turns an image box into a position: it traces the ray from the camera through the centre of the box down to the known surface the object stands on (the bench top, from the pre-made map). This avoids stereo depth, which fails on clear glass. Distance and viewing angle turn pixel errors into position errors automatically; nothing is added by hand.
+Real code, kept when the real detector arrives. It turns an image box into a position: it traces the ray from the camera through the centre of the box. This avoids stereo depth, which fails on clear glass. Distance and viewing angle turn pixel errors into position errors automatically; nothing is added by hand.
+
+The ray meets a plane, and which plane depends on whether the kind is known (M700, decided by David 2026-12-14):
+- KNOWN kind (the beaker; the height from the object catalogue, M701): the box centre is at the object's mid-height, so the ray meets the plane raised by half the catalogue height (support surface + h/2). The object's base is that point dropped straight down by h/2 (on the support surface). The sigma and the steady-offset floor use the same raised plane (M702).
+- UNKNOWN kind: the ray meets the support surface itself (the bench top, or the hotplate top), as before.
+The bias this removes: the stand-in's box-centre ray, aimed at the support plane, put the estimate 3.9 to 7.4 cm beyond the base (report docs/reports/20261213_0326_perception_bias_diagnosis.md). The error after the change is in docs/reports/20261214_1608_locator_midheight_ray.md.
 
 Objects not on a known surface are LATER (they need stereo depth).
 
@@ -1105,10 +1110,11 @@ Interim choices (all PROVISIONAL; each is a candidate for David's decision):
 - The detector's random seed is 0 plus seed_offset (no run seed reaches the world model yet).
 - An unconfirmed beaker is absent from the world model: nothing falls back to the truth (M483). A pipeline that asks for the beaker before the third
   sighting (about 0.55 s after the first frame) will fail on the missing entry; the first switch-on episode will show whether this matters.
-- The locator traces the ray through the box centre, as specified (18.3). OPEN, DECISION NEEDED: for an object seen obliquely, the centre of its box
-  is at half the object's height, so the ray lands away from the camera by about h/2 x distance / (camera height - h/2). For the beaker (0.1 m tall,
-  0.07 m wide) seen from 0.3 to 0.6 m above the bench at 0.4 to 0.5 m, that is 4.5 to 8 cm, larger than the beaker. Options: trace the bottom edge of the
-  box, or the box centre with the object's known height. Not changed: this is David's design.
+- The locator traces the ray through the box centre (18.3). DECIDED 2026-12-14 (M700, BUILT, Dec 14 run item 2a): for an object seen obliquely the centre
+  of its box is at half the object's height, so the ray lands away from the camera by about h/2 x distance / (camera height - h/2) (4.5 to 8 cm for the
+  beaker at the Shabbat views). The decision: box centre, the ray meets the plane raised by half the catalogue height, and the base is that point
+  dropped by half the height. Unknown kinds keep the support-plane ray. The rest of the chain (the hotplate-then-bench test, the floor, the sigma) uses the
+  same raised plane (M702). Not decided and not built: a bottom-edge option (the box's bottom row), which was the alternative in the open question.
 
 ### 18.9 Stance no-peeking: status of the plan rows (2026-12-13)
 

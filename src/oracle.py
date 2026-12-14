@@ -13,6 +13,7 @@ Contents:
     ContactHeldOracle: the contact-based "held by which hand" (both finger geoms of one hand touch the beaker). Oracle and logs only.
     beaker_free_qadr, beaker_qpos: the beaker's qpos, for the monitors and the episode log (task aa62 Part 4; ORACLE, logs only).
     beaker_position, camera_pose: the true beaker position and the true eagle camera pose, for the perception log's ORACLE columns (logs only).
+    body_position: the true position of a scene body by name, for the kinds log's ORACLE columns (row M723, logs only).
 """
 
 import math
@@ -173,6 +174,11 @@ def base_pose(model, data):
     body = model.body("base_link").id
     rot = np.asarray(data.xmat[body], float).reshape(3, 3)
     return float(data.xpos[body][0]), float(data.xpos[body][1]), float(np.arctan2(rot[1, 0], rot[0, 0]))
+
+
+def body_position(model, data, body):
+    """ORACLE (the kinds log's ORACLE columns only; row M723): the true position (world, m) of a scene body by name (its body origin). Never a robot decision."""
+    return np.array(data.body(body).xpos, dtype=float)
 
 
 def beaker_position(model, data):

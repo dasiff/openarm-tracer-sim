@@ -12,6 +12,11 @@ detection frame, and blank in every row when no perception source is registered.
 
 ORACLE: the column oracle_* and error_m are the TRUE beaker position (src/oracle.beaker_position) and its distance from the estimate. They are for the
 chart only. Nothing in the robot's software reads this file or those columns.
+
+KINDS LOG (row M723, item 2c): make_kinds_log(model, data, path) is the second passive source. It writes perception_kinds_log.csv, one row per detection
+of a known kind other than the beaker (the hotplate), with its box, its located position on the bench top (known height; the source's record, not
+fused), and the ORACLE columns: the true body position of that kind and the horizontal distance from the located point. Rows are written on the tick
+after their frame is ready. Nothing in the robot's software reads this file.
 """
 
 import csv
@@ -49,6 +54,57 @@ def _status(src):
     if o is None:
         return "absent", None
     return ("confirmed" if o.status == "confirmed" else "tentative"), o
+
+
+KINDS_COLUMNS = ("sim_time_s", "capture_t_s", "kind", "box_u0_px", "box_v0_px", "box_u1_px", "box_v1_px", "px", "center_u_px", "center_v_px", "sigma_px",
+                 "located_x_m", "located_y_m", "located_z_m", "sigma_m", "grazing_deg", "oracle_x_m", "oracle_y_m", "oracle_z_m", "error_xy_m")
+
+
+def make_kinds_log(model, data, path):
+    """The passive kinds log (row M723; see the module docstring). Writes the header now; a row per new kind record (src.kind_rows) on each tick.
+
+    Args:
+        model (mujoco.MjModel): The compiled model (the kinds' scene bodies, for the ORACLE columns).
+        data (mujoco.MjData): The live state (the ORACLE read).
+        path (str or pathlib.Path): The CSV file (the run folder's perception_kinds_log.csv).
+
+    Returns:
+        dict: {"name", "step": step(obs), "state"}; state["rows"] counts the rows written.
+    """
+    bodies = dict(PERCEPTION_CFG["kind_bodies"])                         # the scene body of each known kind other than the beaker (row M720)
+    f = open(path, "w", newline="")
+    writer = csv.writer(f)
+    writer.writerow(KINDS_COLUMNS)
+    f.flush()
+    state = {"rows": 0, "index": 0, "src": None}
+
+    def step(obs):
+        src = perception_source.active()
+        if src is None or not hasattr(src, "kind_rows"):
+            return
+        if state["src"] is not src:                                    # a new source (a new simulation): its records start at the top
+            state["src"], state["index"] = src, 0
+        for rec in src.kind_rows[state["index"]:]:
+            if rec["kind"] == "beaker":
+                continue                                               # the beaker's rows are in perception_log.csv
+            ox = oy = oz = ""
+            err = ""
+            if rec["kind"] in bodies:
+                p = oracle.body_position(model, data, bodies[rec["kind"]])          # ORACLE: the chart only
+                ox, oy, oz = float(p[0]), float(p[1]), float(p[2])
+                if rec["located"] is not None:
+                    err = float(np.hypot(rec["located"][0] - p[0], rec["located"][1] - p[1]))
+            loc = rec["located"] or ("", "", "")
+            u0, v0, u1, v1 = rec["box"]
+            cu, cv = rec["center_uv"]
+            writer.writerow([rec["sim_t"], rec["capture_t"], rec["kind"], u0, v0, u1, v1, rec["px"], cu, cv, rec["sigma_px"],
+                             loc[0], loc[1], loc[2], "" if rec["sigma_m"] is None else rec["sigma_m"],
+                             "" if rec["grazing_deg"] is None else rec["grazing_deg"], ox, oy, oz, err])
+            state["rows"] += 1
+        state["index"] = len(src.kind_rows)
+        f.flush()
+
+    return {"name": "perception kinds log", "step": step, "state": state}
 
 
 def make_perception_log(model, data, path):

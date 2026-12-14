@@ -184,13 +184,18 @@ def main():
         return float((out[0][:2] - base[:2]) @ los), R_range
 
     worst = 0.0
-    for R_range in (0.3, 0.5, 0.8, 1.2, 1.8):
-        for alpha in (10, 15, 20, 30, 45, 60, 75):
+    print("  pull along the line of sight x R / radius (the model's value; the bound is coef = %.2f):" % coef)
+    print("  alpha " + "".join(f"  R={R_range:3.1f}" for R_range in (0.3, 0.5, 0.8, 1.2, 1.8)))
+    for alpha in (10, 15, 20, 30, 45, 60, 75):
+        row = []
+        for R_range in (0.3, 0.5, 0.8, 1.2, 1.8):
             pull, Rr = cyl_pull(R_range, alpha)
             bound = coef * CYL_R / Rr
             worst = max(worst, abs(pull) / bound)
+            row.append(pull * Rr / CYL_R)
             if abs(pull) > bound:
                 check(f"pull within the bound at R {R_range} m, {alpha} deg", False, f"pull {abs(pull) * 100:.3f} cm > bound {bound * 100:.3f} cm")
+        print(f"  {alpha:5d} " + "".join(f"  {v:+6.3f}" for v in row))
     check("pull within the bound in all 35 cylinder views", worst <= 1.0, f"largest pull / bound = {worst:.3f}")
 
     print("PASS" if not FAILS else f"FAIL: {FAILS}")

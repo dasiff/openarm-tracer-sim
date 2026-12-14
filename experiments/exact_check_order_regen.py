@@ -2,10 +2,10 @@
 
 The profile records are written by experiments/exact_check_profile.py (one JSON line per candidate, per-part times and pass/fail).
 This script reads them, computes the order with src/check_order.py (median cost / failure rate, ascending) and writes the order file
-that src/full_check.py reads (FULLCHECK_PART_CFG["order_file"], default data/exact_check/part_order.json), atomically.
+that src/full_check.py reads (FULLCHECK_PART_CFG["order_file"], default experiments/exact_check_part_order.json), atomically.
 
 usage:
-    python experiments/exact_check_order_regen.py --profile data/exact_check/sample100.jsonl data/exact_check/passers.jsonl [--out <file>]
+    python experiments/exact_check_order_regen.py --profile experiments/exact_check_records/sample100.jsonl experiments/exact_check_records/passers.jsonl [--out <file>]
 
 No simulation is loaded (numpy-free, pure json): no run_capped needed.
 """
@@ -48,7 +48,7 @@ def main():
     for p in co.PARTS:
         s = stats[p]
         rt = co.ratio(stats, p)
-        print(f"{p:<10} {s['ran']:>4} {s['fails']:>5} {s['median_s']:>9.3f} {(s['fail_rate'] or 0):>9.3f} {('never failed' if rt is None else f'{rt:.3f}'):>11}")
+        print(f"{p:<10} {s['ran']:>4} {s['fails']:>5} {s['mean_s']:>9.3f} {(s['fail_rate'] or 0):>9.3f} {('never failed' if rt is None else f'{rt:.3f}'):>11}")
     never = [p for p in co.PARTS if stats[p]["fails"] == 0]
     print("order:", " > ".join(order), "(PROVISIONAL: never-failed parts last)" if never else "")
     out = co.write_order(a.out, order, stats, {"records": len(recs), "profile_files": [str(p) for p in a.profile]})

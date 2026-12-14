@@ -24,7 +24,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from src import check_order as co                                 # noqa: E402
 from src.task_config import FULLCHECK_PART_CFG                    # noqa: E402
 
-DEFAULT_PROFILE = ["data/exact_check/sample100.jsonl", "data/exact_check/passers.jsonl"]
+DEFAULT_PROFILE = ["experiments/exact_check_records/sample100.jsonl", "experiments/exact_check_records/passers.jsonl"]
 
 
 def load(paths):

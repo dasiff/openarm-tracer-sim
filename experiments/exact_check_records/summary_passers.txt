@@ -1,0 +1,25 @@
+candidates 15
+whole check recorded ok: 15
+| part | ran | median s | max s | fails | fails alone |
+|---|---|---|---|---|---|
+| clearance | 15 | 0.11 | 0.13 | 0 | 0 |
+| body | 15 | 0.33 | 0.44 | 0 | 0 |
+| view | 15 | 0.01 | 0.02 | 0 | 0 |
+| occlusion | 15 | 0.52 | 4.48 | 0 | 0 |
+| ik | 15 | 11.85 | 18.52 | 2 | 2 |
+| place | 15 | 27.66 | 31.66 | 0 | 0 |
+| dry_run | 13 | 22.98 | 24.22 | 4 | 4 |
+
+failing sets (part names that failed together: count)
+  (none): 9
+  dry_run: 4
+  ik: 2
+
+consistency with the saved check
+  all parts pass, as the record = False: 2
+  all parts pass, as the record = True: 13
+  state = False: 15
+  state = True: 75
+
+parts that raised: 0
+wall per candidate: median 59.0 s, max 71.2 s, total 14.1 min

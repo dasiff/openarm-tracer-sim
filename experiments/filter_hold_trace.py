@@ -32,6 +32,8 @@ Per control tick, <out>/filter_trace.csv (one row per safety-filter call; the ar
     lapair_X the closest pair of the look-ahead ("a|b"), lagap_X its gap (m), laroom_X its room to the stop target (m), labrk_X its braking flag
     frac_X  share of the arm's commanded joint step that was sent (1 = not limited by the layer)
     cmd_X   1 when the source command moves this arm (raw differs from last), else 0
+    kongv_X speed of the pushed command (the resolver's output, the layer's raw input) since the previous call, m/s at the tool
+            (added after the seed 1 run of 20261214_1810: absent from that run's trace)
 Also <out>/filter_trace_meta.json (the layer's derived constants: effective acceleration limit, tick, cushion, jerk limit, hand cap).
 """
 
@@ -56,6 +58,7 @@ SIDES = ("L", "R")
 ARMS = (0, 1)
 S = {}          # scratch of the tick in progress (filled by the wrappers, read when the layer returns)
 ROWS = []       # one dict per safety-filter call
+KONG_PREV = []  # the previous call's resolver output (the layer's input), for the pushed command's speed
 META = {}
 
 
@@ -150,6 +153,11 @@ def install(no_lookahead):
         S["hard"] = np.zeros(2, bool)
         out, binfo = orig_bproc(self, last, raw, state, obstacle_fn, hold, call_dt)
         out_a = np.asarray(out, float)
+        # the speed of the pushed command (the resolver's output, the input of this layer) from one call to the next, m/s at the tool
+        kongv = np.full(2, np.nan)
+        if KONG_PREV:
+            kongv = np.asarray(self.commanded_speed(KONG_PREV[0], raw_a, state), float)
+        KONG_PREV[:] = [raw_a.copy()]
         row = {"t": S.get("t", float("nan")), "status": S.get("status", ""), "hold_reason": S.get("hold_reason", ""),
                "methods": S.get("methods", ""), "pushed": S.get("pushed", 0), "worst_pair": S.get("worst_pair", ""),
                "worst_gap_m": S.get("worst_gap", float("nan")), "worst_short_m": S.get("worst_short", float("nan")),
@@ -184,6 +192,7 @@ def install(no_lookahead):
                 f"labrk_{X}": int(bool(info["braking"])) if info else 0,
                 f"frac_{X}": (step_n / cmd_n) if cmd_n > 0 else float("nan"),
                 f"cmd_{X}": int(moved),
+                f"kongv_{X}": float(kongv[i]),
             })
         ROWS.append(row)
         return out, binfo
@@ -201,7 +210,7 @@ def run_job(args):
     cols = ["t", "status", "hold_reason", "methods", "pushed", "worst_pair", "worst_gap_m", "worst_short_m", "sweeps"]
     for X in SIDES:
         cols += [f"{k}_{X}" for k in ("vs", "dist", "stopcap", "a0", "rtgt", "rv0", "rv1", "speed", "limit", "stop", "hold", "hard", "ovr",
-                                       "lapair", "lagap", "laroom", "labrk", "frac", "cmd")]
+                                       "lapair", "lagap", "laroom", "labrk", "frac", "cmd", "kongv")]
     tmp = out / "filter_trace.tmp.csv"
     with open(tmp, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols)

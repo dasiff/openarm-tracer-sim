@@ -1563,3 +1563,8 @@ CURRENT STEP: 2, writing experiments/cross_arm_push_analysis.py.
 DONE 2026-12-13 23:30 UTC (F6 cross-arm push, read-only; report docs/reports/20261213_2330_cross_arm_push.md): the push is the LEFT forearm (left_link5_1; left_link6 in no-beaker; seed 2 also finger-finger) against the RIGHT hand's fingers; never inside the 30 mm robot-robot margin (config MARGINS robot_robot_m, touch.py:111/115); the right arm stays within 0.005 rad of home_q_right. The release is about 0.018 m/s, which is the filter's ramp speed (brake_speed 0.022); the gap rule would allow about 3.4 m/s, and the stopping-distance cap would allow 0.2 m/s, so neither is the limiter. The exact formula for 0.022 m/s is NOT identified (needs an instrumented rerun; options in the report, none chosen).
 Runs: analysis only, via run_capped (CAP_GB=4); three attempts before the final one (first used the wrong columns; its output is discarded). Summary data/logs/cross_arm_push/summary.json (git-ignored).
 Not done: the instrumented filter rerun for the formula; FK in mm of the pre-filter target.
+
+## Item 2f (Dec 14 run, worker, branch p2f-stereo): stereo accuracy vs distance
+- Plan: (1) script experiments/stereo_accuracy_study.py (done, commit 130d9ed); (2) run it on the default layout (eagle_cam left lens, rendered right lens at 50 mm and 120 mm, oracle depth, SGBM and BM); (3) report docs/reports/<UTC>_stereo_accuracy.md, commit.
+- Run: tmux session p2f_stereo, log data/logs/stereo_accuracy_<UTC>.log (queued behind other sim jobs via run_capped CAP_GB=4). Probe run never admitted (killed by its own 15 min timeout, no output).
+- No recorded stereo pairs exist (the sim renders one lens; depth not rendered). Rendering our own pairs.

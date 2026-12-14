@@ -47,7 +47,11 @@ Estimate-to-target values from the summaries (not est minus truth):
 
 ## Results
 
-RESULTS_PENDING
+Status at 17:56 UTC: the replay run is queued, not run. It was started at 16:17 UTC through run_capped at CAP_GB=6 (alone, as the brief asks) and has waited since for the 6 GB slot behind other workers' jobs. Its tmux session is bd3e_20261214_161712 and its log is data/logs/bench_distance/run_20261214_161712.log. Earlier attempts failed on code faults, fixed in commits f014999, b886441 and fda1317: the replay needed a localizer (pinned the stand-in), the recorded settle check cannot pass (the recording's meta has no localizer flag, so the check is off and the divergence is measured), and the Shabbat code tree has no tolerance helpers (the base index is computed in the script).
+
+When it finishes, the numbers are in data/logs/bench_distance/summary.json (per layout: arrival along, lateral, heading; creep jump, overshoot and combined samples with n; replay divergence: share of tick hashes equal, first mismatch tick, base position difference at checkpoints). This section is then to be filled from that file.
+
+No sigma, planned distance or alarm distance is given yet. With two arrivals and two creeps, any value would be a placeholder, not a number to use.
 
 ## Needs a decision
 

@@ -87,6 +87,10 @@ camera insets in the window are a separate, cheap render (shadows off, 320x240, 
 more inset updates cost real time. All the switches (`CC_*` environment variables, including `CC_BENCH_FRAMES=N` for per-phase timings and
 `experiments/viewer_profile.py` for a profile) are documented in `_perf_settings` in `experiments/combined_controller.py`.
 
+## Running the test suite
+
+`bash experiments/run_tests_lanes.sh <reference_tag> <new_tag> [<extra_reference_tag> ...]` runs the full suite in two lanes (start it in a detached tmux session; the results go to `data/logs/suite_<new_tag>_summary.txt`). The reference is a finished serial run whose durations and peak memory plan the lanes. Extra tags (e.g. a 6 GB rerun) replace its peaks for the tests they cover; `<new_tag>` is required when extra tags are given. The serial runner is `bash experiments/run_tests.sh [TAG]`; known failures are listed in `experiments/known_failing.txt`.
+
 ## Project Structure
 
 ```

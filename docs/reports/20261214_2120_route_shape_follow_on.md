@@ -56,8 +56,8 @@ Sims (CAP_GB=6, one at a time):
 |---|---|
 | nav_follow_sim_test | 5/5 PASS (`data/logs/p3b/sims_20261214_1902/follow_sim.log`; run before the fc2b95f degree-1 fix, which only touches a 2-point piece) |
 | nav_pipeline_follow_test, planner 2d | 14/14 PASS, outcome SUCCESS (`data/logs/p3b/sims_20261214_1902/pipeline_2d.log`) |
-| nav_pipeline_follow_test, planner heading | PENDING |
-| nav_pipeline_follow_localizer_test | PENDING |
+| nav_pipeline_follow_test, planner heading | 14/14 PASS, outcome SUCCESS (`data/logs/p3b/sims_20261214_1902/pipeline_heading.log`; was 5/14 before this item, Dec 13 F1) |
+| nav_pipeline_follow_localizer_test | PENDING (queued after the heading run) |
 
 ### Sideways error (sim numbers)
 
@@ -67,7 +67,9 @@ Sims (CAP_GB=6, one at a time):
 | follow_sim, follow on | - | along 3.81 mm, lateral 0.03 mm, yaw -0.01 deg; arrival at approach spot 3.8 mm, 0.29 deg; 0 replans, cross-track 3.0 mm |
 | nav_pipeline_follow_test, planner 2d | 6.2 mm (over 5 mm): one back-off, S started at -5.0 mm over 0.31 m | along 3.8 mm, lateral 2.6 mm, yaw 0.32 deg (arrival and handoff checks pass) |
 
-The pipeline 2d creep ends with 2.6 mm lateral, larger than the kinematic sweep (0.0 mm, 21 cases). Not investigated in this item; noted for David.
+| nav_pipeline_follow_test, planner heading | 6.4 mm, one back-off, S started at -5.7 mm over 0.31 m | along 3.8 mm, lateral 2.6 mm, yaw 0.33 deg (arrival 6.9 mm, 0.19 deg; arrival and handoff checks pass) |
+
+Both planners end the creep at 2.6 mm lateral. The pipeline creep ends with 2.6 mm lateral, larger than the kinematic sweep (0.0 mm, 21 cases). Not investigated in this item; noted for David.
 
 ## Needs a decision
 

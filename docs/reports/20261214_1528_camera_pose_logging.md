@@ -34,11 +34,15 @@ Files:
 |---|---|
 | experiments/perception_*_test.py (six old tests, before and after the change) | all exit 0 |
 | experiments/perception_camera_log_test.py | PASS (28 columns; 5 of 6 rows filled in the stub run; forward norm 1 to 1e-9) |
-| Scene check of CameraFrames.capture with the real task model (believed vs oracle pose at the start pose) | see "Scene check" below |
+| Scene check of CameraFrames.capture with the real task model (believed vs oracle pose at the start pose) | queued, not run to a result (see Scene check) |
 
 ## Scene check
 
-SCENE_RESULT_PLACEHOLDER
+NOT RUN TO A RESULT. The check script (scratch, not committed: it loads the task scene with load_task, takes the true base pose from qpos, and
+prints the believed pose, the oracle pose, their difference and the forward-vector norms) was queued through run_capped.sh with CAP_GB=4 at 15:16 UTC
+(log data/logs/p1f_camera_check_20261214_1516.log). It was still waiting for MemAvailable at 15:40 UTC because other workers held the VM's memory budget.
+It is left queued; the log will say OK or a traceback when it runs. Until then the oracle path (camera_pose on the posed scratch copy) is verified
+only by reading the code and by the pure test, which uses stub poses.
 
 ## Not done
 

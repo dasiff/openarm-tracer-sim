@@ -379,14 +379,14 @@ def save(rec):
 
 
 def summarize():
-    """Prints the tables for the report from the newest full run of each pose."""
+    """Prints the tables for the report from the newest finished run of each pose (a run with more than the 2 smoke profiles)."""
     rows = {}
     for pose in POSES:
-        files = sorted(glob.glob(str(PROJECT_ROOT / "data" / "lean_speed_limits" / f"{pose}_full_*.json")))
+        files = sorted(glob.glob(str(PROJECT_ROOT / "data" / "lean_speed_limits" / f"{pose}_*.json")))   # full runs and the traced runs (their profiles are the same)
         if not files:
             print(f"{pose}: no full run")
             continue
-        done = [f for f in files if json.loads(Path(f).read_text())["finished"]]
+        done = [f for f in files if json.loads(Path(f).read_text())["finished"] and len(json.loads(Path(f).read_text())["results"]) > 2]
         if not done:
             print(f"{pose}: no finished full run (newest: {Path(files[-1]).name}, {json.loads(Path(files[-1]).read_text())['staging_error']})")
             continue

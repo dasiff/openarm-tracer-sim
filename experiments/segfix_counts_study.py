@@ -63,19 +63,24 @@ def transit_post():
 
 
 def reduce_hook(spec):
-    """Fix B: removes the geoms that can never be drawn in the scene (alpha 0, or group 3 and up). Runs after the object slots are not added."""
+    """Fix B: removes the geoms that can never be drawn in the scene (alpha 0, or group 3 and up), and the contact pairs that name them."""
+    gone = set()
     for g in list(spec.geoms):
         if float(g.rgba[3]) == 0.0 or int(g.group) >= 3:
+            gone.add(g.name)
             spec.delete(g)
+    for pr in list(spec.pairs):
+        if getattr(pr, "geomname1", "") in gone or getattr(pr, "geomname2", "") in gone:
+            spec.delete(pr)
 
 
 def load_scene(cfg, post, reduced):
     """The occluder model the full check builds (same hooks and order as FullCheck.__init__), or fix B's reduced copy of it."""
-    from sampler_scene import posts_scene  # the same context the transit test uses, so a post is in the full check's file
+    from sampler_scene import post_hook  # the transit test's post hook (as posts_scene appends it to FullCheck's hooks: after the slots)
     hooks = [reduce_hook] if reduced else [lambda spec: add_object_slots(spec, SLOTS)]
-    ctx = posts_scene([post]) if post else contextlib.nullcontext()
-    with ctx:
-        sim = load_task(cfg, cameras=True, extra_hooks=hooks)
+    if post:
+        hooks.append(post_hook([post]))
+    sim = load_task(cfg, cameras=True, extra_hooks=hooks)
     return sim.model
 
 

@@ -1625,3 +1625,5 @@ CURRENT: step 1 reading source.
 2c TESTS RUNNING: tmux p2c_tests, driver data/logs/p2c_tests_20261214_2222/driver.sh, summary data/logs/p2c_tests_20261214_2222/summary.txt (each test via run_capped CAP_GB=4, 150 s apart; four_doors_guard passed directly: no re-pin needed).
 2c MEASUREMENT RUNNING: tmux p2c_kinds, log data/logs/detector_kinds_20261214_2223.log, output data/detector_kinds/summary.json (experiments/detector_kinds_study.py, read-only, 9 views x 10 draws).
 CURRENT: waiting for test and measurement results; then docs (design plan 18.11, README, rows M720-M723), report.
+2c DOCS DONE (commit 47f54da): design plan 18.11, rows M720-M723, README. 2c MEASUREMENT DONE (exit 0; data/detector_kinds/summary.json; table in the report). REPORT DRAFT docs/reports/20261214_2230_detector_all_kinds.md (commit 4adc06a), section 3.1 (queue results) pending.
+2c TESTS: queue p2c_tests still waiting for memory at 22:30 UTC (other jobs hold 6.8 GB); summary data/logs/p2c_tests_20261214_2222/summary.txt. CURRENT: waiting; then fill section 3.1, commit, push nothing (build item, manager merges).

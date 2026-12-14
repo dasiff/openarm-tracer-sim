@@ -79,7 +79,9 @@ def main():
         pos0, _ = dc._pose_for_pan(0.0)
         fovy = dc.fovy
         hfov = math.degrees(2.0 * math.atan(math.tan(math.radians(fovy) / 2.0) * dc.width / dc.height))
-        entry = {"tilt_below_level_deg": tilt, "camera_height_above_floor_m": round(float(pos0[2]) + base_z, 3),
+        raw_world, _ = camera_pose(sim.model, (0.0, 0.0, 0.0), (0.0, dc.level_rad), base_z)     # the same pose, in the world (base origin at base_z)
+        entry = {"tilt_below_level_deg": tilt, "camera_z_world_m": round(float(raw_world[2]), 4), "camera_z_base_frame_m": round(float(pos0[2]), 4),
+                 "camera_height_above_floor_m": round(float(raw_world[2]), 3),
                  "vertical_field_deg": [round(-(fovy / 2) + tilt, 1), round(fovy / 2 + tilt, 1)], "horizontal_field_half_deg": round(hfov / 2, 1),
                  "band_floor_m": band_low}
         circle = dc.checked_grid("circle", radius_m=clear_r, inner_m=radius)

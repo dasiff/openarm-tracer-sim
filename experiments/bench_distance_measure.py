@@ -53,6 +53,7 @@ sys.path.insert(0, str(CODE_ROOT))
 import numpy as np  # noqa: E402
 
 import src.replay as replay_mod  # noqa: E402
+from src import base_pose_source  # noqa: E402
 from src.oracle import base_pose  # noqa: E402  ORACLE: the truth, logs and scoring only
 from src.task_config import TASK_CFG  # noqa: E402
 
@@ -94,11 +95,15 @@ def replay_truth(rec_dir, out_dir):
         x, y, h = base_pose(captured["model"], data)
         rows.append((data.time, x, y, h))
 
+    # The replay runs no controller, so no localizer is registered. The world model would then raise (NAV-12: no fallback), so the replay
+    # pins the stand-in for its own run only (the physics does not read the base pose; the state hashes still verify the replay).
+    base_pose_source.set_setting(base_pose_source.SIM_TRUTH)
     replay_mod.build_model = build
     try:
         replay_mod.replay_run(str(rec_dir), out_dir=str(out_dir), video="none", quiet=True, step_hook=hook)
     finally:
         replay_mod.build_model = orig_build
+        base_pose_source.clear()
     a = np.array(rows)
     return a[:, 0], a[:, 1], a[:, 2], a[:, 3]
 

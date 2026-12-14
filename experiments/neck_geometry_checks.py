@@ -504,13 +504,24 @@ def main():
     pad = item2_padding(m, rs, ids, pan_adr, tilt_adr)
     for k, v in pad.items():
         print(f"  {k}: {v}")
+    # what the live filter sees for the neck: RobotState has no neck angles, so RobotShapes.set_state leaves the neck at qpos0
+    rs.set_state(zombie())
+    live = {"qpos0_pan_deg": round(float(np.degrees(m.qpos0[pan_adr])), 4),
+            "qpos0_tilt_joint_deg": round(float(np.degrees(m.qpos0[tilt_adr])), 4),
+            "qpos0_tilt_below_level_deg": round(float(np.degrees(m.qpos0[tilt_adr])) + float(robot_specs.HEAD_CFG["camera_pitch_deg"]), 4)}
+    A_, B_, C_, R_ = rs.place_arrays()
+    pl_live = placed_from_arrays(rs, A_, B_, C_, R_)
+    live["filter_gap_eagle_vs_left_link1_2_mm"] = mm(fgap(pl_live, ids, "eagle_cam_body_box", "left_link1_2"))
+    live["filter_gap_eagle_vs_right_link2_mm"] = mm(fgap(pl_live, ids, "eagle_cam_body_box", "right_link2"))
+    live["filter_gap_pan_part_vs_left_shoulder_mm"] = mm(fgap(pl_live, ids, PAN_PART, "left_shoulder_mount"))
+    print(f"live filter neck (qpos0): {live}")
     # mesh pose sweep at the worst tilt, to see whether the mesh ever touches
     doc = {"filter": {"shapes": str(SHAPES.relative_to(ROOT)), "margin_mm": mm(MARGIN_M), "never_close_note":
                       "the merged list (robot_shapes.json never_close_pairs) holds head_pan_part vs both shoulder mounts (source decided)"},
            "grid": {"pan_deg": [-90, 90, 1], "tilt_below_level_deg": TILT_GRID.tolist(), "full_turn_step_deg": 0.5},
            "item1_chain": chains, "item1_numeric": num, "item1_radial_bound": rb, "item1_mesh": mesh1,
            "item2_worst_pose": w, "item2_padding": pad,
-           "random": {"states": N_ARM, "pairs_per_state": K_PER, "seed": 0}}
+           "random": {"states": N_ARM, "pairs_per_state": K_PER, "seed": 0}, "live_filter_neck": live}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     tmp = OUT.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(doc, indent=1, default=float) + "\n", encoding="utf-8")

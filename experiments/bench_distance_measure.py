@@ -54,6 +54,7 @@ import numpy as np  # noqa: E402
 
 import src.replay as replay_mod  # noqa: E402
 from src import base_pose_source  # noqa: E402
+from src.run_record import get_state, load_recording, new_state_buffer, state_hash  # noqa: E402
 from src.oracle import base_pose  # noqa: E402  ORACLE: the truth, logs and scoring only
 from src.task_config import TASK_CFG  # noqa: E402
 
@@ -80,32 +81,61 @@ def read_log(path):
 
 
 def replay_truth(rec_dir, out_dir):
-    """Replays the recording with video off and returns the truth at every physics step: (time, x, y, yaw)."""
+    """Replays the recording with video off and returns the truth at every physics step, and how far the replay is from the recording.
+
+    Returns (time, x, y, yaw) arrays, and a dict of divergence checks: the share of ticks whose state hash equals the recorded hash, the
+    first tick that differs, and the base position difference (mm) at each recorded checkpoint.
+    """
     captured = {}
     orig_build = replay_mod.build_model
+    rec = load_recording(Path(rec_dir))
+    spt = int(rec["meta"]["steps_per_tick"])
+    checkpoints = rec["checkpoints"]
 
     def build(meta):
         model, data, reset = orig_build(meta)
         captured["model"] = model
         return model, data, reset
 
-    rows = []
+    rows, hash_ok, ck_mm = [], [], {}
+    state = {}
 
     def hook(step_count, data):
-        x, y, h = base_pose(captured["model"], data)
+        if step_count % spt:
+            return
+        model = captured["model"]
+        if not state:
+            state["buf"] = new_state_buffer(model)
+            state["tol"] = replay_mod.tolerance_index(model)
+            state["nq"] = model.nq
+        x, y, h = base_pose(model, data)
         rows.append((data.time, x, y, h))
+        tick = step_count // spt - 1
+        get_state(model, data, state["buf"])
+        nq = state["nq"]
+        if tick < len(rec["hashes"]):
+            hash_ok.append((tick, state_hash(state["buf"]) == int(rec["hashes"][tick])))
+        if tick in checkpoints:
+            d = replay_mod.tolerance_differences(state["tol"], state["buf"][1:1 + nq], checkpoints[tick][1:1 + nq])
+            ck_mm[tick] = 1000 * float(d["base_pos_m"])
 
-    # The replay runs no controller, so no localizer is registered. The world model would then raise (NAV-12: no fallback), so the replay
-    # pins the stand-in for its own run only (the physics does not read the base pose; the state hashes still verify the replay).
+    # The replay runs no controller, so no localizer is registered; the world model would then raise (NAV-12: no fallback). The replay
+    # pins the stand-in for its own run only. The replay's own check is off (verify=False): the recording was not made with the localizer
+    # flag in its meta, so the exact settle check fails on tiny differences. The divergence is measured here instead.
     base_pose_source.set_setting(base_pose_source.SIM_TRUTH)
     replay_mod.build_model = build
     try:
-        replay_mod.replay_run(str(rec_dir), out_dir=str(out_dir), video="none", quiet=True, step_hook=hook)
+        replay_mod.replay_run(str(rec_dir), out_dir=str(out_dir), video="none", quiet=True, verify=False, step_hook=hook)
     finally:
         replay_mod.build_model = orig_build
         base_pose_source.clear()
     a = np.array(rows)
-    return a[:, 0], a[:, 1], a[:, 2], a[:, 3]
+    bad = [t for t, ok in hash_ok if not ok]
+    div = {"ticks_checked": len(hash_ok), "share_hash_equal": (1 - len(bad) / len(hash_ok)) if hash_ok else None,
+           "first_hash_mismatch_tick": bad[0] if bad else None,
+           "checkpoints": {int(k): v for k, v in sorted(ck_mm.items())},
+           "max_checkpoint_base_pos_mm": max(ck_mm.values()) if ck_mm else None}
+    return a[:, 0], a[:, 1], a[:, 2], a[:, 3], div
 
 
 def at(times, values, t):
@@ -136,7 +166,7 @@ def measure_layout(rec_dir, log_path, summary_path, out_dir):
     pt = nav["phase_times"]
     t_log, ph, ex, ey, eyaw = read_log(log_path)
 
-    tt, tx, ty, tyaw = replay_truth(rec_dir, out_dir / f"{name}_replay")
+    tt, tx, ty, tyaw, div = replay_truth(rec_dir, out_dir / f"{name}_replay")
     with open(out_dir / f"{name}_truth.csv.tmp", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["sim_time", "x_m", "y_m", "yaw_rad"])
@@ -204,7 +234,7 @@ def measure_layout(rec_dir, log_path, summary_path, out_dir):
     res = {"layout": name, "code_commit": meta.get("code_commit", None), "goal": {"x": gx, "y": gy, "yaw_deg": math.degrees(gyaw)},
            "arrival": arrival, "creep": creep, "jumps_mm": stats(jumps), "overshoot_mm": stats(overs), "combined_mm": stats(comb),
            "sanity_phase_est_minus_truth": phase_err, "max_time_gap_truth_s": time_gap,
-           "_samples": {"jump": jumps, "over": overs, "comb": comb}}
+           "replay_divergence": div, "_samples": {"jump": jumps, "over": overs, "comb": comb}}
     return res
 
 

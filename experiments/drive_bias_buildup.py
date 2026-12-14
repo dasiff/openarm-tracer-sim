@@ -21,7 +21,7 @@ is above TURN_RATE_RAD_S; a move when the speed is above MOVE_SPEED_M_S; runs sh
 
 Writes under data/logs/drive_bias/ (git-ignored), through temporary names:
   seed<S>_<tag>_ticks.csv      one row per control tick in DRIVE (truth, estimate, errors, speed, turn rate, segment label)
-  seed<S>_<tag>_updates.csv    one row per filter update in DRIVE (errors before and after, scan shift, beams, features, motion at the update)
+  seed<S>_<tag>_updates.csv    one row per filter update in DRIVE (prior and posterior errors at the scan pose, scan shift, beams, features, motion at the update; est_x/est_y is the reported estimate after the update)
   seed<S>_<tag>_segments.csv   one row per segment (motion run): error at its start and end, scan and motion parts of the change, features
   seed<S>_<tag>_summary.json   the per-seed numbers and settings
 The run folder (episode files and the stance search) is data/logs/drive_bias/seed<S>_<tag>/.
@@ -98,19 +98,23 @@ def install_name_hooks():
         if rec is None or not cdd.CTX["in_creep"] or not rows or abs(rows[-1]["t"] - float(rec.time)) > 1e-12:
             return rec
         row = rows[-1]
-        tx, ty = row["truth_x"], row["truth_y"]
-        est = self.estimate()
-        post = cdd.creep_frame(est["x_m"] - tx, est["y_m"] - ty)
-        row.update({"est_x": est["x_m"], "est_y": est["y_m"], "est_h_deg": math.degrees(est["heading_rad"]),
-                    "post_err_goal_lat_mm": 1000 * post[1], "post_err_goal_along_mm": 1000 * post[0]})
+        tx, ty = row["truth_x"], row["truth_y"]          # the truth at the scan (the scan's pose)
+        est = self.estimate()                            # the reported estimate after the motion from the scan to now
+        row.update({"est_x": est["x_m"], "est_y": est["y_m"], "est_h_deg": math.degrees(est["heading_rad"])})
         corr = cdd.CTX["corr"]
+        # the prior and posterior are both at the scan's pose (the correction's own estimates), so they compare with the scan truth. The reported
+        # estimate is after the motion from the scan to now (the filter's later predict step), so it is NOT compared with the scan truth.
         if corr is not None:
-            pr = cdd.creep_frame(corr["prior"]["x_m"] - tx, corr["prior"]["y_m"] - ty)
-            row["prior_err_goal_lat_mm"] = 1000 * pr[1]
-            row["prior_err_goal_along_mm"] = 1000 * pr[0]
-            row["scan_shift_goal_lat_mm"] = 1000 * (post[1] - pr[1])
+            po = corr["post"]
+            pr = corr["prior"]
+            post = cdd.creep_frame(po["x_m"] - tx, po["y_m"] - ty)
+            pri = cdd.creep_frame(pr["x_m"] - tx, pr["y_m"] - ty)
+            row.update({"prior_err_goal_lat_mm": 1000 * pri[1], "prior_err_goal_along_mm": 1000 * pri[0],
+                        "post_err_goal_lat_mm": 1000 * post[1], "post_err_goal_along_mm": 1000 * post[0],
+                        "scan_shift_goal_lat_mm": 1000 * (post[1] - pri[1])})
         else:
             row.update({"prior_err_goal_lat_mm": float("nan"), "prior_err_goal_along_mm": float("nan"),
+                        "post_err_goal_lat_mm": float("nan"), "post_err_goal_along_mm": float("nan"),
                         "scan_shift_goal_lat_mm": float("nan")})
         FEAT_BY_T[row["t"]] = cdd.CTX["scan"].get("names", Counter()) if cdd.CTX["scan"] else Counter()
         return rec

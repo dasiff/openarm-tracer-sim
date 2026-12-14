@@ -50,6 +50,7 @@ def _pre_parse():
 CODE_ROOT = _pre_parse()
 sys.path.insert(0, str(CODE_ROOT))
 
+import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 
 import src.replay as replay_mod  # noqa: E402
@@ -106,7 +107,8 @@ def replay_truth(rec_dir, out_dir):
         model = captured["model"]
         if not state:
             state["buf"] = new_state_buffer(model)
-            state["tol"] = replay_mod.tolerance_index(model)
+            free = [j for j in range(model.njnt) if model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE]
+            state["base"] = int(model.jnt_qposadr[free[0]])      # the robot base is the first free joint (as in src/replay.py tolerance_index)
             state["nq"] = model.nq
         x, y, h = base_pose(model, data)
         rows.append((data.time, x, y, h))
@@ -116,8 +118,9 @@ def replay_truth(rec_dir, out_dir):
         if tick < len(rec["hashes"]):
             hash_ok.append((tick, state_hash(state["buf"]) == int(rec["hashes"][tick])))
         if tick in checkpoints:
-            d = replay_mod.tolerance_differences(state["tol"], state["buf"][1:1 + nq], checkpoints[tick][1:1 + nq])
-            ck_mm[tick] = 1000 * float(d["base_pos_m"])
+            b = state["base"]
+            diff = state["buf"][1 + b:3 + b] - checkpoints[tick][1 + b:3 + b]      # base x, y of the qpos part of the state vector
+            ck_mm[tick] = 1000 * float(np.max(np.abs(diff)))
 
     # The replay runs no controller, so no localizer is registered; the world model would then raise (NAV-12: no fallback). The replay
     # pins the stand-in for its own run only. The replay's own check is off (verify=False): the recording was not made with the localizer
@@ -129,6 +132,8 @@ def replay_truth(rec_dir, out_dir):
     finally:
         replay_mod.build_model = orig_build
         base_pose_source.clear()
+    if not rows:
+        raise RuntimeError("the replay gave no truth rows (the replay loop logs its exception and stops; see the run log)")
     a = np.array(rows)
     bad = [t for t, ok in hash_ok if not ok]
     div = {"ticks_checked": len(hash_ok), "share_hash_equal": (1 - len(bad) / len(hash_ok)) if hash_ok else None,

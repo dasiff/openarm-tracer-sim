@@ -168,6 +168,7 @@ class NavGrid:
         cost[self.mask] = self.LETHAL
         self.cost = np.clip(cost, 0, 254).astype(np.uint8)
         self._blocked = {}
+        self._blocked_h = {}
 
     # ------------------------------------------------------------------ queries
     def kernel(self, heading):
@@ -192,6 +193,18 @@ class NavGrid:
             b[0, :] = b[-1, :] = b[:, 0] = b[:, -1] = True
             self._blocked[k] = b
         return self._blocked[k]
+
+    def blocked_for_heading(self, heading):
+        """The robot origin cells blocked at an exact heading (radians, any angle): the same rule as blocked_for (the footprint turned to that heading overlaps an obstacle, the inscribed radius,
+        the lethal cells, the grid's border), used by the heading-aware planner (src/nav_planner.astar_heading) whose headings are not the eight 45-degree ones."""
+        key = round(math.degrees(heading) % 360.0, 3)
+        if key not in self._blocked_h:
+            K = self.kernel(heading)[::-1, ::-1]                       # reflected, as in blocked_for
+            grown = cv2.dilate(self.mask.astype(np.uint8), K, borderType=cv2.BORDER_CONSTANT, borderValue=0).astype(bool)
+            b = grown | (self.dist <= self.r_in) | self.mask
+            b[0, :] = b[-1, :] = b[:, 0] = b[:, -1] = True
+            self._blocked_h[key] = b
+        return self._blocked_h[key]
 
     def blocked_at_heading(self, xy, heading):
         """Whether the footprint at a world position and an exact heading overlaps an obstacle cell (the grid's own resolution; the exact test is nav_smooth.verify)."""

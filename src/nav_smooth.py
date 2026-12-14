@@ -160,7 +160,10 @@ class Spline:
         u = np.interp(np.asarray(s, float), self._s, self._u)
         x, y = splev(u, self.tck)
         dx, dy = splev(u, self.tck, der=1)
-        ddx, ddy = splev(u, self.tck, der=2)
+        if self.tck[2] >= 2:
+            ddx, ddy = splev(u, self.tck, der=2)
+        else:                                                   # a straight piece (two points, degree 1): no curvature
+            ddx, ddy = np.zeros_like(dx), np.zeros_like(dy)
         kappa = (dx * ddy - dy * ddx) / np.maximum(np.hypot(dx, dy), 1e-9) ** 3
         return np.stack([x, y, np.arctan2(dy, dx), kappa], axis=1)
 

@@ -1,7 +1,7 @@
 """Builds the robot's localizer for a run (navigation NAV-12: the localizer is wired into normal runs).
 
 One place for the construction that the stage 6 harness (experiments/localizer_remembered_staging.py) used to do by hand:
-  seeds_for(seed)            the run's seeds: lidar S+1, odometry S+2, filter S+3, stored pose S+4 (the harness's convention).
+  seeds_for(seed)            the run's seeds: lidar S+1, odometry S+2, filter S+3, stored pose S+4 (the harness's convention), tilt sensor S+5 (NAV-16).
   remembered_start(seed)     the stored "last parked pose" the robot starts from: the designed spawn (TASK_CFG) plus a seeded error. The error is a
                              TEST stand-in (NAV_CFG remembered_test_error_*): a real robot stores its own last parked pose.
   make_localizer_runtime()   the LocalizerRuntime with its lidar, odometry sensor and localization map (src/localization_map.py).
@@ -22,22 +22,23 @@ from src.localization_map import base_rest_height, load_or_build_localization_ma
 from src.localizer_runtime import LocalizerRuntime
 from src.odometry import OdometrySensor, wrap_angle
 from src.task_config import NAV_CFG, TASK_CFG
+from src.tilt_sensor import TiltSensor
 from src.world_model import BasePose
 
 DEFAULT_SEED = 0       # the seed of a run that was given none (NAV-12)
 
 
 def seeds_for(seed):
-    """The run's seeds from its base seed: lidar S+1, odometry S+2, filter S+3, stored pose S+4.
+    """The run's seeds from its base seed: lidar S+1, odometry S+2, filter S+3, stored pose S+4, tilt sensor S+5 (NAV-16).
 
     Args:
         seed (int or None): The base seed; None means DEFAULT_SEED.
 
     Returns:
-        dict: "lidar", "odometry", "filter", "remembered" (ints).
+        dict: "lidar", "odometry", "filter", "remembered", "tilt" (ints).
     """
     s = DEFAULT_SEED if seed is None else int(seed)
-    return {"lidar": s + 1, "odometry": s + 2, "filter": s + 3, "remembered": s + 4}
+    return {"lidar": s + 1, "odometry": s + 2, "filter": s + 3, "remembered": s + 4, "tilt": s + 5}
 
 
 def remembered_start(remembered_seed):
@@ -98,4 +99,5 @@ def make_localizer_runtime(model, data, seed=None, level=None, maps=None, truth=
     if level is not None:
         specs["odometry_error_level"] = level
     odometry = OdometrySensor(model, seed=seeds["odometry"], specs=specs)
-    return LocalizerRuntime(model, data, maps, odometry, lidar, remembered_start(seeds["remembered"]), seed=seeds["filter"], truth=truth)
+    tilt = TiltSensor(model, seed=seeds["tilt"])     # the simulated IMU for the lean check (NAV-16; robot_specs.TILT_SPECS)
+    return LocalizerRuntime(model, data, maps, odometry, lidar, remembered_start(seeds["remembered"]), seed=seeds["filter"], truth=truth, tilt=tilt)

@@ -99,11 +99,11 @@ from src import held_mass_ramp as hmr
 from src import robot_specs
 from src.bridge_override import force_to_target
 from src.bridge_clamp import buffer_limits, clamp_to_buffer      # SF-122 stage 1: the bridge's joint-buffer clamp
-from src.base_control import apply_base_velocity, find_base_dof, twist_to_world_velocity
+from src.base_control import apply_base_velocity, find_base_dof, simulated_drive_velocity
 from src import robot_sensors as rs                              # the four-doors rule, door 1: the robot's own sensors (joints, efforts, clock)
 from src import command_channel                                  # the one command channel: targets and base velocity (task aa62 Part 3)
 from src import episode_start                                    # SIMULATOR TOOLS: the episode's spawn and rest writes (task aa62 Part 3)
-from src.world_model import BaseTruthSource, WorldModel          # door 2: the base pose comes from the world model (STAND-IN: sim truth until the localizer exists)
+from src.world_model import BaseTruthSource, WorldModel          # door 2: the base pose comes from the world model (the localizer's estimate in localizer mode, NAV-10/11; the sim-truth stand-in otherwise)
 from src.scratch_state import SensedKinematics, robot_joint_addresses   # the robot's kinematics from sensed joints and the world model's base (scratch copy)
 from src.cameras import CameraRig
 from src.head import HeadController, PAN_ACT, TILT_ACT     # the torso camera's pan and tilt servos (bracket and head, PROVISIONAL)
@@ -422,7 +422,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     fing_vadr = [vadr(a) for s in sides for a in fing_act[s]]
     from src.gravity_ff import ArmGravityFeedforward, clear_held_mass, held_mass
     gff = ArmGravityFeedforward(model, arm_act, fing_act, sides)          # M185: the arm's gravity torque as a feedforward on the targets
-    base_world = WorldModel([BaseTruthSource(model, data)])              # door 2: the base pose (STAND-IN: sim truth until the localizer exists)
+    base_world = WorldModel([BaseTruthSource(model, data)])              # door 2: the base pose (the localizer's estimate in localizer mode, NAV-10/11; the sim-truth stand-in otherwise)
     kin = SensedKinematics(model, base_world)                            # the robot's kinematics: sensed joints + the world model's base, in a scratch copy (never the live state)
     def base_now():
         """The base pose now, from the world model (refreshed from the live state at the call)."""
@@ -831,7 +831,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         below the thresholds too. For each of "base", "pedestal" and "arms" the matching entry of `ex["still"]` grows by one tick
         (`tick_dt` seconds) while the subsystem is below its thresholds and is reset to 0 otherwise.
         """
-        bp_ = base_now()                                   # the base's velocity: from the world model's base entry (STAND-IN: sim truth until the localizer exists)
+        bp_ = base_now()                                   # the base's velocity: from the world model's base entry (the localizer's estimate in localizer mode, NAV-10/11; the sim-truth stand-in otherwise)
         base_ok = base_dof is None or (math.hypot(bp_.vx, bp_.vy) < cfg["settle_base_lin"]
                                        and abs(bp_.wz) < cfg["settle_base_ang"]
                                        and abs(st["twist"][0]) < cfg["settle_base_lin"] and abs(st["twist"][1]) < cfg["settle_base_ang"])
@@ -1146,7 +1146,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         t = rs.clock(data)
         bp = base_now()
         obs.update(tick=frame, timestep=model.opt.timestep, steps_per_frame=steps_per_frame,
-                   base_pose=(bp.x, bp.y, bp.yaw),                              # the world model's base pose (STAND-IN: sim truth until the localizer exists)
+                   base_pose=(bp.x, bp.y, bp.yaw),                              # the world model's base pose (the localizer's estimate in localizer mode, NAV-10/11; the sim-truth stand-in otherwise)
                    pedestal_height=rs.joint_angle(data, ped_qadr), applied=applied(),
                    holding={s_: bool(hold_det[s_].holding) for s_ in sides},      # the finger rule's verdict per hand (src/holding.py): the robot's own "am I holding it?"
                    cameras=rig.images if rig else None, render=render, mode=ctl["mode"],
@@ -1324,8 +1324,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         bridge_update(frame)
         BRIDGE_TIME.append(time.perf_counter() - _tb)
 
-        # Project forward velocity into world frame using robot yaw
-        base_vx, base_vy, base_wz = twist_to_world_velocity(base_now().yaw, *st["twist"])
+        # The robot's body twist, moved along the TRUE heading by the simulator side (N1, NAV-13; was the world model's heading)
+        base_vx, base_vy, base_wz = simulated_drive_velocity(data, *st["twist"])
 
         # --- Step physics with velocity drive ---
         t_p0 = pc()

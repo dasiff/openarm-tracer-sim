@@ -3,7 +3,7 @@
     ctl = route_controller(NAV_CFG, plan_fn, final_ctl, clearance_at=None, max_ang=0.4)
     ctl["reset"](x, y, yaw); commands, status = ctl["step"](obs, t, dt)       # the same interface as staging_source._pose_controller
 
-`plan_fn(x, y, yaw)` gives a route (src/nav_smooth.plan_route's dict). The follower: turns in place when the heading is more than `rotate_to_heading_min_angle` off the path's tangent; otherwise pure pursuit
+`plan_fn(x, y, yaw)` gives a route (src/nav_smooth.plan_route's dict). The follower: turns in place when the heading is more than `rotate_to_heading_min_angle` off the path's tangent (at a corner of the unsmoothed polyline it first brakes to rest there, N7); otherwise pure pursuit
 on the lookahead point (the lookahead is the speed times `lookahead_time`, kept between `min_lookahead_dist` and `max_lookahead_dist`), the yaw rate v * (kappa_path + k_fb * (kappa_pursuit - kappa_path))
 (the path's curvature fed forward; k_fb = 1 is Nav2's plain pursuit), the speed regulated down for curvature, near obstacles (`clearance_at`), near the path's end and by the braking rule sqrt(2 a d),
 and slewed by the acceleration limits. A cross-track error above `track_tol` stops the base, replans from where it is (up to `max_replans` times per approach) and goes on; more replans, or no route, is a failure
@@ -46,11 +46,11 @@ def route_controller(cfg, plan_fn, final_ctl, clearance_at=None, max_ang=0.4):
             "aim_missed", "cross_track_max" (m), "max_curvature_used" (1/m), "plan_seconds".
     """
     S = {"leg": "PLAN", "twist": (0.0, 0.0), "route": None, "routes": [], "replans": 0, "first_turn": None, "final_turn": None, "reapproach": 0, "fail": None, "fail_kind": None,
-         "aim_missed": False, "cross_track_max": 0.0, "i": 0, "rotating": False, "plan_seconds": 0.0, "line": None, "ok_since": None, "trace": [], "ticks": 0}
+         "aim_missed": False, "cross_track_max": 0.0, "i": 0, "rotating": False, "plan_seconds": 0.0, "line": None, "ok_since": None, "trace": [], "ticks": 0, "passed_s": -1.0, "stop_s": None}
 
     def reset(x, y, yaw):
         S.update(leg="PLAN", twist=(0.0, 0.0), route=None, routes=[], replans=0, first_turn=None, final_turn=None, reapproach=0, fail=None, fail_kind=None, aim_missed=False,
-                 cross_track_max=0.0, i=0, rotating=False, plan_seconds=0.0, trace=[], ticks=0)
+                 cross_track_max=0.0, i=0, rotating=False, plan_seconds=0.0, trace=[], ticks=0, passed_s=-1.0, stop_s=None)
 
     def plan(x, y, yaw):
         import time
@@ -61,7 +61,7 @@ def route_controller(cfg, plan_fn, final_ctl, clearance_at=None, max_ang=0.4):
         if not r["ok"]:
             S["fail"], S["fail_kind"] = f"no route from ({x:.2f}, {y:.2f}): {r['reason']}", "no path"
             return False
-        S["route"], S["i"], S["rotating"] = r, 0, False
+        S["route"], S["i"], S["rotating"], S["passed_s"], S["stop_s"] = r, 0, False, -1.0, None
         return True
 
     def project(R, x, y):
@@ -89,6 +89,18 @@ def route_controller(cfg, plan_fn, final_ctl, clearance_at=None, max_ang=0.4):
             e = s - P[-1, 4]
             return P[-1, 0] + e * math.cos(h), P[-1, 1] + e * math.sin(h)
         return float(np.interp(s, P[:, 4], P[:, 0])), float(np.interp(s, P[:, 4], P[:, 1]))
+
+    def next_corner(R, i, s):
+        """The next stop-and-turn corner ahead on the route, as (arc length of the corner, distance from s), or None.
+
+        A corner is a heading jump between two samples above rotate_to_heading_min_angle (the unsmoothed A* polyline's corners, N7; a smoothed spline turns by about 2 degrees a sample).
+        Corners already turned at (S["passed_s"]) are skipped.
+        """
+        P = R["samples"]
+        for j in range(i, min(i + 60, len(P) - 2)):
+            if abs(_wrap(P[j + 1, 2] - P[j, 2])) > cfg["rotate_to_heading_min_angle"] and P[j + 1, 4] > S["passed_s"] + 1e-6:
+                return float(P[j + 1, 4]), float(P[j + 1, 4] - s)
+        return None
 
     def turn_rate(err):
         w = math.sqrt(2 * cfg["max_angular_accel"] * max(abs(err) - 0.01, 0.0))
@@ -140,6 +152,12 @@ def route_controller(cfg, plan_fn, final_ctl, clearance_at=None, max_ang=0.4):
         err = _wrap(th - yaw)
         if S["first_turn"] is None:
             S["first_turn"] = math.degrees(err)
+        if S["stop_s"] is None:
+            corner = next_corner(R, i, s)
+            if corner is not None:
+                S["stop_s"] = corner[0]      # a stop-and-turn corner is pending until the base is at rest at it
+        if S["stop_s"] is not None and abs(lin) < 0.02 and S["stop_s"] - s <= 0.02:
+            S["passed_s"], S["stop_s"] = S["stop_s"], None      # at rest at the corner: its in-place turn is started below (if the heading is off by more than the limit)
         if abs(err) > cfg["rotate_to_heading_min_angle"] and abs(lin) < 0.02:
             S["rotating"] = True
         if S["rotating"] and abs(err) < math.radians(2.0):
@@ -163,6 +181,8 @@ def route_controller(cfg, plan_fn, final_ctl, clearance_at=None, max_ang=0.4):
             if remaining < cfg["approach_velocity_scaling_dist"]:
                 v = max(min(v, v * remaining / cfg["approach_velocity_scaling_dist"]), cfg["min_approach_linear_velocity"])
             v = min(v, max(math.sqrt(2 * cfg["max_linear_decel"] * max(remaining - 0.25 * cfg.get("end_tol", 0.01), 0.0)), cfg["min_approach_linear_velocity"]))
+            if S["stop_s"] is not None:                                  # a stop-and-turn corner pending: brake so the base is at rest at the corner (the braking rule sqrt(2 a d); at or past it, 0)
+                v = min(v, math.sqrt(2 * cfg["max_linear_decel"] * max(S["stop_s"] - s, 0.0)))
             lin_t = v
             ang_t = v * (kff + cfg["k_fb"] * (kp - kff))
             ang_t = max(-max_ang, min(max_ang, ang_t))

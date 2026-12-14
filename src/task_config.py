@@ -620,6 +620,9 @@ NAV_CFG = {
     "max_linear_accel": 0.1, "max_linear_decel": 0.15, "max_angular_accel": 0.2,   # today's drive_lin_accel / drive_lin_decel / drive_ang_accel (m/s^2, m/s^2, rad/s^2): conservative placeholders until the lean measurement N9 [row M149 PENDING David]
     "k_fb": 0.5,                           # the curvature feed-forward: yaw rate = v * (kappa_path + k_fb * (kappa_pursuit - kappa_path)); 1 is Nav2's plain RPP [row M149 PENDING David]
     "max_replans": 3,                      # count: replans per approach after a drift or a new obstacle, then the operator (row M057)
+    "planner_cylinder_sides": 16,          # count: sides of the polygon a fixture cylinder becomes in the route planner's outline (src/nav_footprint.planner_obstacles). The polygon's edges touch the
+                                           # cylinder's circle from outside, so the obstacle is never smaller than the cylinder; its largest excess is radius x (1/cos(180/sides) - 1), 2.0 % of the radius at 16 sides
+                                           # (the arc's sagitta, the chord's gap, is 1.9 % of the radius: the same size). 16 keeps the excess under 6 mm at a 0.3 m radius. Not a robot value. PROVISIONAL [row NAV-14]
 }
 
 

@@ -141,6 +141,8 @@ openarm-tracer-sim/
 │   ├── cc_mode_tests.py, gripper_force_test.py, beaker_hotplate_correction_test.py   # tests: modes / operator keys / snap-back / restore; gripper force limit; base pose corrections
 │   ├── sequential_policy_test.py  # test of the stage combiner with made-up stages (no simulation)
 │   ├── target_mode_test.py        # test of the arm / gripper target modes (interpolate / hold) and of the per-source command rate
+│   ├── nav_follower_corner_test.py       # pure test (no simulator): the route follower brakes to rest at each stop-and-turn corner (in run_tests.sh)
+│   ├── stance_start_independence_check.py   # measurement (MuJoCo, not a suite test): the stance search with the remembered start vs the true start (NAV-13, N4)
 │   ├── viewer_profile.py          # Where the wall-clock time of a viewer run goes (cProfile)
 │   ├── camera_snapshot.py         # Render the simulated cameras once to PNGs
 │   ├── run_basic_sim.py, test_controller.py
@@ -187,6 +189,14 @@ Outcomes: `SUCCESS`, `TIMEOUT` (auto time or operator time ran out; `timeout_kin
 The base pose is corrected after PEDESTAL (full controller) and after ARMS (creep only, with clearance checks) when it is outside 1 cm / 1 degree
 (`correction_*` in `STAGING_CFG`; `experiments/beaker_hotplate_correction_test.py` forces each case).
 
+**Navigation no-peeking (NAV-13, 2026-12-11).** The simulated base moves along its true heading: the robot sends only a body twist, and the simulator side projects it (`simulated_drive_velocity` in `src/base_control.py`). The route follower (`src/nav_follower.py`) brakes to rest at each stop-and-turn corner of a polyline route before it turns in place. The staging report also gives the true values beside the believed ones (keys ending `_ORACLE_true`, from `src/oracle.py`; logs only, never a decision). No new switch or setting. Checks:
+`experiments/nav_follower_corner_test.py` (pure Python, no simulator; exits 0 on pass; in `run_tests.sh`) and
+`MUJOCO_GL=egl .venv/bin/python experiments/stance_start_independence_check.py --out <fresh folder>` (a long MuJoCo run, not in `run_tests.sh`: it runs the stance search with the remembered start and with the true start on the moved layout and writes `<out>/compare.json`; it prints IDENTICAL or DIFFERS and exits 1 if they differ). Start it in a detached tmux session, with its log under `data/logs/`, as the project rules say.
+
+**Navigation no-peeking steps 3 to 5 (N2, N7, N3, N8; decisions NAV-14 to NAV-16).** Pure checks (no simulator; exit 0 on pass; all in `run_tests.sh`): `.venv/bin/python experiments/nav_planner_map_test.py` (the planner's obstacles from the lab map and the world model), `.venv/bin/python experiments/nav_n7_forward_gate_test.py` (no forward move before confidence), `.venv/bin/python experiments/tilt_sensor_test.py` (the simulated tilt sensor). MuJoCo runs (not in `run_tests.sh`; start them in a detached tmux session with a log under `data/logs/`):
+`MUJOCO_GL=egl .venv/bin/python experiments/nav_planner_map_compare.py` (old and new planner grid, prints the cells that differ; always exits 0) and
+`MUJOCO_GL=egl .venv/bin/python experiments/self_orientation_check.py --out <fresh folder>` (the self-orientation study; add `--allow-forward` to allow the creep and the retry drive before confidence, the old behaviour, for comparison only). The localizer versions of the key follow tests (in `run_tests.sh`) are `.venv/bin/python experiments/nav_follow_localizer_test.py --only on` and `.venv/bin/python experiments/nav_pipeline_follow_localizer_test.py`; the second one's replay check currently fails (see the localizer section below).
+
 **Snap-back safety.** On resume every subsystem starts from where the operator left it and the policy then moves it toward what it wants: the base controllers
 slew from the applied Twist, the arm and gripper targets are rate-limited from the applied targets (`src/rate_limit.py`; `arm_max_speed` 1.0 rad/s,
 `gripper_max_speed` 0.05 m/s), the pedestal is put back, and the operator's time does not count toward a phase timeout.
@@ -206,6 +216,14 @@ runner shows the neutral face and switches to the smile when the success check p
 stage). The head has no mass and no collision, is in geom group 5, which every policy camera and inset leaves out (so no training image contains it), and is drawn only by the
 window viewer and the composite picture of the notebook videos. The replay fingerprint (`model_hash`) ignores it, so recordings verify the same with the face on, off or plain.
 The camera tiles of the viewer are in the order eagle, left wrist, right wrist (the left hand's view on the left).
+
+### Navigation without the true pose (localizer mode)
+
+`NAV_CFG["base_pose_source"]` picks the base pose the staging uses: `"localizer"` (the default: the robot's own estimate; the robot starts by turning in place and hands its estimate over when confident) or `"sim_truth_stand_in"` (the pinned runs, set by a script that says so; no localizer, so the START, RELOCATE and self-orientation phases never run). With `NAV_CFG["follow"]` True in localizer mode the route follower drives on the estimate (decision NAV-15). There is no forward move before confidence: `SELF_ORIENTATION_SPECS["allow_forward_before_confident"]` is False in the build, so a start that needs the creep to clear space or the retry drive stops with "start not clear: N7 forbids the creep" or "full turn failed: N7 forbids the retry drive". Set it to True only to compare with the old behaviour. The drive starts only at rest inside the confidence belt (`LOCALIZER_SPECS` `drive_confident_pos_sd_m` and `drive_confident_heading_sd_rad`, provisional); outside it the stage stops with "not confident at handover". No command starts a localizer run with follow on yet: `experiments/localizer_remembered_staging.py` refuses follow on.
+
+The lean check in localizer mode reads a simulated tilt sensor (`src/tilt_sensor.py`, decision NAV-16): the true lean of the base plus a bias and a seeded random error, one reading per control tick. `robot_specs.TILT_SPECS` holds `sd_deg` 0.1 and `bias_deg` 0.0 (both provisional: MEMS-class noise, bias assumed calibrated). Pinned sim-truth runs keep the world-model tilt. The tests: `experiments/tilt_sensor_test.py` (pure: noise, bias, seeds, the 1.0 deg limit); `experiments/nav_follow_localizer_test.py` and `experiments/nav_pipeline_follow_localizer_test.py` (the key follow tests on the robot's own estimate, no pin; the arrival and handoff errors are reported against 2 cm and 1 deg, not failed; pass criteria provisional). The pinned versions (`nav_follow_sim_test.py`, `nav_pipeline_follow_test.py`) are unchanged.
+
+Known open: `nav_pipeline_follow_localizer_test.py` has 13 checks that pass, but its replay check fails at the settle. In localizer mode the settle's gravity feedforward reads the base pose through the world model, which holds the localizer's belief; `src/replay.py` sets no base pose source, so a replay settles on the true pose. Localizer-mode runs are therefore not replayable as built (decision needed; see docs/reports/20261212_0700_nav_nopeeking_job11_final.md).
 
 ## Record live, render offline
 

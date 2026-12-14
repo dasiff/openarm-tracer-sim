@@ -1,7 +1,7 @@
 """Guard of the four-doors rule (DECIDED 2026-12-02, task aa62, Part 6): the runtime modules read the robot's own state only through the sensors, the
 world model, the oracle or the map. A fast static test: no simulation, no MuJoCo run.
 
-    python experiments/four_doors_guard_test.py [--print-counts]
+    python experiments/four_doors_guard_test.py [--print-counts] [--print-standin]
 
 Exit 0 when every check passes. What is scanned: every module of src/ (recursively), the scripted routine included. A module is one of:
   * a DOOR module (ALLOWED_DOORS below): its reads are the door itself and are not counted;
@@ -19,6 +19,12 @@ What counts as a read of simulator state (AST, so comments and strings do not co
     scratch and is counted in the same way (a scratch is only allowed in a door module, see scratch_state).
 EXCEPTIONS (one place): KNOWN_OPEN below lists, per module, how many reads are still open and why. The count must match exactly: a new read
 fails the test, and so does a removed read (lower the number then). The aim is zero; each entry says what it is and what replaces it.
+STAND-IN CALLS (navigation plan step 1, docs/reports/20261211_1304_navigation_nopeeking_plan.md): base_yaw, robot_base_pose, make_sim_world_model and
+SimGroundTruthSource return the simulator's true state (the true heading, the true base pose, the exact world model). simulated_drive_velocity (the
+drive actuator stand-in, N1) projects the robot's body twist with the true heading; it is a stand-in call too. scan_standin_all() finds every
+call of them in src/ (an alias from `from X import NAME as ALIAS` counts as NAME). The modules that define them (STANDIN_HOME) are skipped.
+KNOWN_STANDIN lists every other call site per module, with its exact count and a label; a new call, a changed count or a removed call fails the
+test, the same way as KNOWN_OPEN. The labels say what each call is and which navigation step fixes it. This step only records them: no behaviour change.
 """
 
 import ast
@@ -112,7 +118,7 @@ ROBOT_MODEL = {
     'src/safety_filter/robot_model.py': {75: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
     'src/safety_filter/shapes.py': {156: 'the robot body frames from the robot specs', 160: 'the robot body ends from the robot specs', 176: "the robot's joint by name (the filter's own joint table)", 232: 'the robot body names of the capsule and box ends (robot specs)', 286: "openarm_<side>_link7, the robot's hand body"},
     'src/safety_filter/tick.py': {61: "the robot's body by name (joints per arm, the filter's own count)"},
-    'src/staging_source.py': {515: "base_link, the robot's root body", 536: "the robot base's bodies (base_names)", 537: 'the arm geoms (openarm_ bodies, group 3, both arms)'},
+    'src/staging_source.py': {521: "base_link, the robot's root body", 542: "the robot base's bodies (base_names)", 543: 'the arm geoms (openarm_ bodies, group 3, both arms)'},
     'src/stance_checks.py': {96: "base_link, the robot's root body", 107: "the geoms under base_link, the robot's own parts", 193: "base_link, the robot's root body", 202: 'the body names of the openarm_ geoms (the arm under test)', 203: 'the openarm_ geoms in group 3 (the arm under test)'},
     'src/stance_finder.py': {71: "base_link, the robot's root body", 72: "the geom body names, to pick the robot's own parts", 73: "the robot's collidable parts (openarm_body_link0 and openarm_ bodies)", 112: "base_link and openarm_body_link0 (the robot's root and torso)", 124: "the battery pack (the robot's own body)"},
     'src/task_beaker_hotplate.py': {325: "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)"},
@@ -167,8 +173,8 @@ LABELS = {
     'src/safety_filter/shapes.py': {(126, 'MjData(...)'): ('ROBOT MODEL', "robot's own shapes: the robot-only model (load_robot_only_model) in a scratch MjData; no objects, no live simulation (David's decision on the guard test)"), (172, 'model.qpos0'): ('ROBOT MODEL', 'Default joint configuration of the robot-only model, used as the starting buffer; a model-file constant.'), (186, 'm.qpos0'): ('ROBOT MODEL', 'Default joint configuration of the robot-only model, used as the buffer before the state is written; a model-file constant.'), (197, 'd.qpos'): ('ROBOT MODEL', "robot's own shapes: the robot-only model (load_robot_only_model) in a scratch MjData; no objects, no live simulation (David's decision on the guard test)"), (199, 'd.qpos'): ('ROBOT MODEL', "robot's own shapes: the robot-only model (load_robot_only_model) in a scratch MjData; no objects, no live simulation (David's decision on the guard test)"), (209, 'm.qpos0'): ('ROBOT MODEL', 'Default joint configuration of the robot-only model, used as the buffer before the state is written; a model-file constant.'), (219, 'd.qpos'): ('ROBOT MODEL', "robot's own shapes: the robot-only model (load_robot_only_model) in a scratch MjData; no objects, no live simulation (David's decision on the guard test)"), (221, 'd.qpos'): ('ROBOT MODEL', "robot's own shapes: the robot-only model (load_robot_only_model) in a scratch MjData; no objects, no live simulation (David's decision on the guard test)"), (252, 'd.xpos'): ('ROBOT MODEL', "robot's own shapes: the robot-only model (load_robot_only_model) in a scratch MjData; no objects, no live simulation (David's decision on the guard test)"), (253, 'd.xmat'): ('ROBOT MODEL', "robot's own shapes: the robot-only model (load_robot_only_model) in a scratch MjData; no objects, no live simulation (David's decision on the guard test)"), (287, 'data.xmat'): ('ROBOT MODEL', "robot's own shapes: the robot-only model (load_robot_only_model) in a scratch MjData; no objects, no live simulation (David's decision on the guard test)"), (287, 'data.xpos'): ('ROBOT MODEL', "robot's own shapes: the robot-only model (load_robot_only_model) in a scratch MjData; no objects, no live simulation (David's decision on the guard test)")},
     'src/safety_filter/tick.py': {(200, 'd.xanchor'): ('WORLD MODEL', 'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world model, truth now, localizer later); the scratch is seede'), (530, 'd.xanchor'): ('WORLD MODEL', 'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world model, truth now, localizer later); the scratch is seede')},
     'src/sag_layer.py': {(156, 'MjData(...)'): ('ORACLE', 'The measurement helper _pose has no caller in src or experiments, so this copy feeds no decision.')},
-    'src/self_orientation.py': {(290, 'MjData(...)'): ('ROBOT MODEL', 'a private MjData copy of the robot model (never the running simulation), for the home sweep radius'), (291, "model.body('base_link')"): ('ROBOT MODEL', "base_link, the robot's root body (the turning centre)"), (293, 'd.qpos'): ('ROBOT MODEL', "sets the base's free joint on the private copy (the base at the origin, at its rest height)"), (293, "model.joint('base_float')"): ('ROBOT MODEL', "name lookup of the base's free joint"), (294, 'd.qpos'): ('ROBOT MODEL', 'sets the pedestal joint to its task pose on the private copy (TASK_CFG pedestal_q)'), (294, "model.joint('pedestal_joint')"): ('ROBOT MODEL', 'name lookup of the pedestal joint'), (298, 'd.qpos'): ('ROBOT MODEL', 'sets the arms to their home pose on the private copy (TASK_CFG home_q_left and home_q_right)'), (300, 'd.xpos'): ('ROBOT MODEL', "forward kinematics of the private copy at the home pose: the robot's own part positions"), (305, 'model.geom_bodyid'): ('ROBOT MODEL', "the robot's own geoms (the base subtree)"), (307, 'model.geom_type'): ('ROBOT MODEL', "the robot's own geom types (mesh, box, other)"), (310, 'd.geom_xmat'): ('ROBOT MODEL', "the robot's own geom orientations at the home pose (private copy)"), (311, 'mj_id2name(...)'): ('ROBOT MODEL', 'geom name lookup, for the label of the limiting geom'), (314, 'model.geom_dataid'): ('ROBOT MODEL', 'the mesh id of a robot geom'), (316, 'd.geom_xpos'): ('ROBOT MODEL', "the robot's own mesh geom positions at the home pose (private copy)"), (319, 'model.geom_size'): ('ROBOT MODEL', "the robot's own box half sizes"), (321, 'd.geom_xpos'): ('ROBOT MODEL', "the robot's own box centres at the home pose (private copy)"), (324, 'd.geom_xpos'): ('ROBOT MODEL', "the robot's own other geom centres at the home pose (private copy)"), (325, 'model.geom_rbound'): ('ROBOT MODEL', "the robot's own geom bounding radius"), (340, 'model.geom_quat'): ('ROBOT MODEL', "the chassis geom orientation (base_link_geom: the robot's own footprint)"), (343, 'model.geom_aabb'): ('ROBOT MODEL', "the chassis geom box (base_link_geom: the robot's own footprint)"), (343, 'model.geom_pos'): ('ROBOT MODEL', "the chassis geom position (base_link_geom: the robot's own footprint)")},
-    'src/staging_source.py': {(538, 'model.geom_bodyid'): ('ROBOT MODEL', 'Selects the robot’s own openarm_ arm geoms (not link0) by body name from the model, the robot’s fixed description.'), (541, "model.body('bench')"): ('ORACLE', 'bench_geoms only feeds M min_clearance, which goes to the report (src/staging_source.py:980) and is read by no decision.'), (541, 'model.geom_bodyid'): ('ORACLE', 'bench_geoms only feeds M min_clearance, which goes to the report (src/staging_source.py:980) and is read by no decision.')},
+    'src/self_orientation.py': {(293, 'MjData(...)'): ('ROBOT MODEL', 'a private MjData copy of the robot model (never the running simulation), for the home sweep radius'), (294, "model.body('base_link')"): ('ROBOT MODEL', "base_link, the robot's root body (the turning centre)"), (296, 'd.qpos'): ('ROBOT MODEL', "sets the base's free joint on the private copy (the base at the origin, at its rest height)"), (296, "model.joint('base_float')"): ('ROBOT MODEL', "name lookup of the base's free joint"), (297, 'd.qpos'): ('ROBOT MODEL', 'sets the pedestal joint to its task pose on the private copy (TASK_CFG pedestal_q)'), (297, "model.joint('pedestal_joint')"): ('ROBOT MODEL', 'name lookup of the pedestal joint'), (301, 'd.qpos'): ('ROBOT MODEL', 'sets the arms to their home pose on the private copy (TASK_CFG home_q_left and home_q_right)'), (303, 'd.xpos'): ('ROBOT MODEL', "forward kinematics of the private copy at the home pose: the robot's own part positions"), (308, 'model.geom_bodyid'): ('ROBOT MODEL', "the robot's own geoms (the base subtree)"), (310, 'model.geom_type'): ('ROBOT MODEL', "the robot's own geom types (mesh, box, other)"), (313, 'd.geom_xmat'): ('ROBOT MODEL', "the robot's own geom orientations at the home pose (private copy)"), (314, 'mj_id2name(...)'): ('ROBOT MODEL', 'geom name lookup, for the label of the limiting geom'), (317, 'model.geom_dataid'): ('ROBOT MODEL', 'the mesh id of a robot geom'), (319, 'd.geom_xpos'): ('ROBOT MODEL', "the robot's own mesh geom positions at the home pose (private copy)"), (322, 'model.geom_size'): ('ROBOT MODEL', "the robot's own box half sizes"), (324, 'd.geom_xpos'): ('ROBOT MODEL', "the robot's own box centres at the home pose (private copy)"), (327, 'd.geom_xpos'): ('ROBOT MODEL', "the robot's own other geom centres at the home pose (private copy)"), (328, 'model.geom_rbound'): ('ROBOT MODEL', "the robot's own geom bounding radius"), (343, 'model.geom_quat'): ('ROBOT MODEL', "the chassis geom orientation (base_link_geom: the robot's own footprint)"), (346, 'model.geom_aabb'): ('ROBOT MODEL', "the chassis geom box (base_link_geom: the robot's own footprint)"), (346, 'model.geom_pos'): ('ROBOT MODEL', "the chassis geom position (base_link_geom: the robot's own footprint)")},
+    'src/staging_source.py': {(544, 'model.geom_bodyid'): ('ROBOT MODEL', 'Selects the robot’s own openarm_ arm geoms (not link0) by body name from the model, the robot’s fixed description.'), (547, "model.body('bench')"): ('ORACLE', 'bench_geoms only feeds M min_clearance, which goes to the report (src/staging_source.py:980) and is read by no decision.'), (547, 'model.geom_bodyid'): ('ORACLE', 'bench_geoms only feeds M min_clearance, which goes to the report (src/staging_source.py:980) and is read by no decision.')},
     'src/stance_checks.py': {(85, 'model.geom_bodyid'): ('ROBOT MODEL', 'Names the robot’s own arm geoms by their body names; their pixel share is only written to the row log.'), (186, 'MjData(...)'): ('SCRATCH', 'Allocates the check’s own scratch MjData; src decision callers give it a world-model scratch state or None (full_check.py:292, staging_source.py:475),'), (188, 'd.qpos'): ('SCRATCH', 'Same copy as line 187 (model.qpos0), overwritten by sync before any decision.'), (188, 'model.qpos0'): ('SCRATCH', 'The scene-file copy is overwritten by sync (scratch_state from the world model) before any check, and only the fixed scene keeps the file pose; no dec'), (190, 'd.qpos'): ('SCRATCH', 'Same copy as line 189: every src decision caller passes a scratch state, live-state callers are experiments only.'), (190, 'data.qpos'): ('SCRATCH', 'Copies the state the caller passes; every src decision caller passes a scratch state (scene_now via staging_source.py:475, None via full_check.py:292)'), (192, 'd.qpos'): ('SCRATCH', 'Copies the scratch start state the caller gave (see line 189); no src decision path gives live data.'), (206, 'model.geom_bodyid'): ('ROBOT MODEL', 'Tests whether a geom belongs to the robot’s base subtree (the robot’s own structure) to keep it out of the world set.'), (220, 'd.qpos'): ('SCRATCH', 'Copies the check’s own synced scene (q_scene) into its scratch data; no simulator value is read.'), (221, 'd.qvel'): ('SCRATCH', 'Writes zero velocities into the check’s own scratch data; reads no simulator value.'), (222, 'd.qacc'): ('SCRATCH', 'Writes zero accelerations into the check’s own scratch data; reads no simulator value.'), (223, 'd.qacc_warmstart'): ('SCRATCH', 'Writes zero warm-start accelerations into the check’s own scratch data; reads no simulator value.'), (224, 'd.qpos'): ('SCRATCH', 'Writes the candidate stance (the robot’s own planned base pose and heading) into the scratch data.'), (226, 'd.qpos'): ('SCRATCH', 'Writes the candidate pedestal command (the robot’s own commanded value) into the scratch data.'), (230, 'd.qpos'): ('SCRATCH', 'Writes the zombie pose (the robot’s own configured home joints) into the scratch data.'), (232, 'd.qpos'): ('SCRATCH', 'Writes the configured finger opening (the robot’s own command) into the scratch data.'), (254, 'd.geom_xpos'): ('SCRATCH', 'Reads the geoms’ poses from the check’s scratch data (arms from the commanded home pose, world objects from scratch_state); no live state.'), (278, 'd.geom_xpos'): ('SCRATCH', 'Reads the hotplate’s height from the check’s scratch data (fixed-scene MAP via scratch_state); the model-file half height that completes the top is fl'), (280, 'd.geom_xpos'): ('SCRATCH', 'Reads the hotplate’s pose from the check’s scratch data (scratch_state keeps the scene-file pose of the fixed hotplate, the fixed-scene MAP), no live ')},
     'src/stance_finder.py': {(70, 'MjData(...)'): ('SCRATCH', 'Fresh MjData copy of the model, used only for the robot’s torso and pedestal parts.'), (78, 'd.qpos'): ('SENSORS', 'Sets the pedestal joint to the commanded pedestal value.'), (80, 'd.xmat'): ('ROBOT MODEL', 'Base link orientation from the fresh copy’s kinematics, i.e. the robot’s own geometry.'), (80, 'd.xpos'): ('ROBOT MODEL', 'Robot base and torso poses from the fresh copy’s kinematics, i.e. the robot’s own geometry.'), (111, 'MjData(...)'): ('SCRATCH', 'Fresh MjData copy of the model file; only robot kinematics are computed from it.'), (116, 'd.qpos'): ('SENSORS', 'Sets the pedestal joint to the commanded pedestal value.'), (118, 'd.xpos'): ('ROBOT MODEL', 'Torso and base link heights from the robot’s own kinematics on a fresh copy.'), (122, 'd.qpos'): ('SENSORS', 'Sets the pedestal to command 0 (a commanded value) on the fresh copy.')},
     'src/stance_twins.py': {(44, 'd.geom_xpos'): ('ROBOT MODEL', "the robot's own body surfaces at home (rigid per geom; the robot's geoms in the checker's data, placed at zero pedestal)"), (47, 'd.geom_xpos'): ('ROBOT MODEL', "the robot's own body surfaces at home (rigid per geom; the robot's geoms in the checker's data, placed at zero pedestal)")},
@@ -176,6 +182,33 @@ LABELS = {
     'src/trajectory_dryrun.py': {(50, 'MjData(...)'): ('SCRATCH', 'The dry run’s copy is built here, and the state it copies is chk.d, seeded from the world-model scratch (stance_checks.py:219), never the live MjData.'), (51, 'd.qpos'): ('SCRATCH', 'Copies chk.d, the check’s scratch built from the world model and sensed joints (stance_checks.py:219).'), (51, 'd2.qpos'): ('SCRATCH', 'Writes chk.d into the dry-run scratch; chk.d is not the live state.'), (52, 'd2.qpos'): ('SCRATCH', 'Writes the solver’s own commanded joints into the dry-run scratch.'), (59, 'd.qpos'): ('SCRATCH', '_track writes the command into the check’s scratch, never the live state.')},
     'src/weight_estimate.py': {(27, 'MjData(...)'): ('SCRATCH', 'the private scratch MjData of the load estimate'), (28, 'd.qpos'): ('SCRATCH', 'writes the scratch copy only'), (28, 'model.qpos0'): ('ROBOT MODEL', 'the model’s own default pose'), (30, 'd.qpos'): ('WORLD MODEL', 'reads the base pose through the world model (decision 1, Dec 8: the base comes from the world model, truth now, localizer later); the scratch is seede'), (32, 'd.qpos'): ('SENSORS', 'the robot’s own measured joint angles')},
     'src/world_collision.py': {(65, 'model.geom_size'): ('ROBOT MODEL', 'Read only for robot-part geoms (robot_group_points filters by robot body first), so it is the robot’s own shape.'), (65, 'model.geom_type'): ('ROBOT MODEL', 'Read only for robot-part geoms (robot_group_points filters by robot body first), so it is the robot’s own shape.'), (75, 'model.geom_dataid'): ('ROBOT MODEL', 'Mesh id of a robot-part geom, so the robot’s own mesh.'), (103, 'model.geom_bodyid'): ('ROBOT MODEL', 'Selects only geoms of the robot’s hand, fingers and forearm bodies by body id.'), (103, 'model.geom_conaffinity'): ('ROBOT MODEL', 'Collision flags are read only for geoms already selected as robot-part geoms (the ’or’ short-circuits on the body test).'), (103, 'model.geom_contype'): ('ROBOT MODEL', 'Collision flags are read only for geoms already selected as robot-part geoms (the ’or’ short-circuits on the body test).')},
+}
+
+
+# STAND-IN helpers (navigation plan step 1): calls of these read simulator truth. Each call site is listed in KNOWN_STANDIN with its count and label.
+STANDIN_CALLS = {"base_yaw", "robot_base_pose", "make_sim_world_model", "SimGroundTruthSource", "simulated_drive_velocity"}
+# Modules that DEFINE the helpers or ARE the stand-in: skipped by the scan (a call inside them is not a call site).
+STANDIN_HOME = {
+    'src/world_model.py': "defines robot_base_pose, SimGroundTruthSource, make_sim_world_model (door 2, the stand-in itself)",
+    'src/base_control.py': "defines base_yaw, the true-heading helper",
+}
+# KNOWN_STANDIN: module -> {name: (count, LABEL, reason)}. The count must match exactly (a new call fails, a changed or removed one is stale).
+KNOWN_STANDIN = {
+    'src/cat_demo.py': {'base_yaw': (1, 'ALLOWED TO CHEAT', 'nav plan T1: scripted demo')},
+    'src/full_check.py': {'SimGroundTruthSource': (1, 'OPEN', "stance side: the full check's world model over its own scene copy (Dec 8 handoff)")},
+    'src/mpvi_modules.py': {'make_sim_world_model': (1, 'WORLD MODEL STAND-IN FILL', 'objects and base from sim truth until perception (stage 7) and the localizer path; decided stand-in (called as _make, re-exported)')},
+    'src/mpvi_pipeline.py': {'make_sim_world_model': (1, 'WORLD MODEL STAND-IN FILL', 'objects and base from sim truth until perception (stage 7) and the localizer path; decided stand-in')},
+    'src/control_loop.py': {'simulated_drive_velocity': (1, 'SIMULATOR TOOLS', 'nav plan D1 / N1 (NAV-13): the drive actuator stand-in moves the simulated base along its TRUE heading; the robot gives only the body twist')},
+    'src/replay.py': {'base_yaw': (1, 'SIMULATOR TOOLS', 'nav plan T1: viewer/replay HUD shows the true heading for people to watch')},
+    'src/safety_filter_plugin.py': {'make_sim_world_model': (1, 'WORLD MODEL STAND-IN FILL', 'objects and base from sim truth until perception (stage 7) and the localizer path; decided stand-in')},
+    'src/staging_source.py': {'make_sim_world_model': (1, 'OPEN', 'nav plan D2/D3/D4: staging clearance watch, lean check and planner grid read the sim-truth world model (loose furniture, tilt); fix in nav no-peeking steps 3-6')},
+    'src/stance_checks.py': {'SimGroundTruthSource': (1, 'OPEN', 'stance side: the ray-occlusion world over the check\'s scene copy (Dec 8 handoff)')},
+    'src/stance_select.py': {
+        'SimGroundTruthSource': (2, 'OPEN', 'stance side D7/D8/D9 (nav plan) and the Dec 8 handoff: stance search reads the check\'s scene copy through the stand-in; stance-side no-peeking plan'),
+        'make_sim_world_model': (1, 'OPEN', 'stance side D7/D8/D9 (nav plan) and the Dec 8 handoff: stance search reads the check\'s scene copy through the stand-in; stance-side no-peeking plan'),
+    },
+    'src/task_beaker_hotplate.py': {'make_sim_world_model': (1, 'OPEN', 'stance side: legacy view_points from the sim-truth world model (DEPRECATED path)')},
+    'src/viewer_layout.py': {'base_yaw': (1, 'SIMULATOR TOOLS', 'nav plan T1: viewer/replay HUD shows the true heading for people to watch')},
 }
 
 
@@ -235,6 +268,47 @@ def scan_all():
     return found
 
 
+def scan_standin(path):
+    """Lists the calls of the stand-in helpers in one module: (line, name), sorted by line. Only ast.Call counts, not definitions.
+    `from X import NAME as ALIAS` makes calls of ALIAS count as NAME."""
+    tree = ast.parse(path.read_text(), filename=str(path))
+    aliases = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            for a in node.names:
+                if a.asname and a.name in STANDIN_CALLS:
+                    aliases[a.asname] = a.name
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        f = node.func
+        if isinstance(f, ast.Name):
+            name = aliases.get(f.id, f.id)
+        elif isinstance(f, ast.Attribute):
+            name = f.attr
+        else:
+            continue
+        if name in STANDIN_CALLS:
+            out.append((node.lineno, name))
+    return sorted(out)
+
+
+def scan_standin_all():
+    """Returns {relative path: {name: [lines]}} for every src/ module with a stand-in call (the STANDIN_HOME modules are skipped)."""
+    found = {}
+    for path in sorted(SRC.rglob("*.py")):
+        rel = path.relative_to(ROOT).as_posix()
+        if "__pycache__" in rel or rel in STANDIN_HOME:
+            continue
+        by_name = {}
+        for line, name in scan_standin(path):
+            by_name.setdefault(name, []).append(line)
+        if by_name:
+            found[rel] = by_name
+    return found
+
+
 def main(argv):
     found = scan_all()
     stale = []
@@ -267,6 +341,13 @@ def main(argv):
     open_reads = {rel: reads for rel, reads in found.items() if reads and rel not in ALLOWED_DOORS and rel not in ALLOWED_CATEGORIES}
     allowed_reads = {rel: reads for rel, reads in found.items() if rel in ALLOWED_CATEGORIES}
     print('  INFO  labelled reads (not open): ' + ', '.join(f'{k} {v}' for k, v in sorted(labelled.items())))
+    if "--print-standin" in argv:
+        standin_found = scan_standin_all()
+        for rel, by_name in sorted(standin_found.items()):
+            for name, lines in sorted(by_name.items()):
+                print(f"    {rel!r}: {name!r}: count {len(lines)}, lines {lines}")
+        print(f"stand-in calls: {sum(len(l) for n in standin_found.values() for l in n.values())} call(s) in {len(standin_found)} module(s)")
+        return True
     if "--print-counts" in argv:
         for rel in sorted(open_reads):
             print(f"    {rel!r}: ({len(open_reads[rel])}, ''),   # {sorted({k for _, k, _ in open_reads[rel]})}")
@@ -311,6 +392,35 @@ def main(argv):
         n_cat = sum(len(allowed_reads.get(rel, [])) for rel in mods)
         print(f"  INFO  allowed category {cat}: {len(mods)} module(s), {n_cat} read(s): {', '.join(rel[4:] for rel in sorted(mods))}")
     print(f"  INFO  door modules: {', '.join(sorted(ALLOWED_DOORS))}")
+    standin = scan_standin_all()
+    standin_labels = {}
+    for rel, by_name in standin.items():
+        for name, lines in by_name.items():
+            entry = KNOWN_STANDIN.get(rel, {}).get(name)
+            label = entry[1] if entry else 'UNLISTED'
+            standin_labels[label] = standin_labels.get(label, 0) + len(lines)
+    n_standin = sum(len(l) for n in standin.values() for l in n.values())
+    print(f"  INFO  stand-in helper calls (base_yaw, robot_base_pose, make_sim_world_model, SimGroundTruthSource, simulated_drive_velocity): {n_standin} call(s) in "
+          f"{len(standin)} module(s), labelled: " + ', '.join(f'{k} {v}' for k, v in sorted(standin_labels.items())))
+    for rel, by_name in sorted(standin.items()):
+        listed = KNOWN_STANDIN.get(rel, {})
+        for name, lines in sorted(by_name.items()):
+            if name not in listed:
+                fails.append(f"{rel}: stand-in call {name} not in KNOWN_STANDIN; first at line {lines[0]}")
+            elif listed[name][0] != len(lines):
+                stale.append(f"{rel}: stand-in {name} listed {listed[name][0]}, found {len(lines)}")
+    for rel, by_name in sorted(KNOWN_STANDIN.items()):
+        if rel in STANDIN_HOME:
+            stale.append(f"{rel}: listed in KNOWN_STANDIN and in STANDIN_HOME (remove the entry)")
+            continue
+        if not (ROOT / rel).exists():
+            stale.append(f"{rel}: stand-in module listed but missing")
+        for name in by_name:
+            if name not in standin.get(rel, {}):
+                stale.append(f"{rel}: stand-in {name} listed but no calls found (remove the entry)")
+    for rel in sorted(STANDIN_HOME):
+        if not (ROOT / rel).exists():
+            stale.append(f"{rel}: stand-in home module listed but missing")
     ok = not fails and not stale
     print(f"  {'PASS' if not fails else 'FAIL'}  no unlisted read of simulator state outside the doors" + ("" if not fails else "; " + " | ".join(fails)))
     print(f"  {'PASS' if not stale else 'FAIL'}  the known-open counts match the code" + ("" if not stale else "; " + " | ".join(stale)))

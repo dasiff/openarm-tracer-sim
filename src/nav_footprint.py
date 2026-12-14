@@ -7,7 +7,7 @@ fingers open) with the pedestal at the drive height; `h_top` is the highest poin
 circumscribed radius the largest distance to a vertex. Today's staging drives with the arms at the zombie pose at `TASK_CFG["pedestal_q"]`.
 
 Contents:
-    robot_footprint, obstacles_from_model.
+    robot_footprint, obstacles_from_model, planner_obstacles.
 """
 
 import mujoco
@@ -91,3 +91,59 @@ def obstacles_from_model(model, data, exclude_bodies=("task_beaker", "task_hotpl
         hull = ConvexHull(P[:, :2])
         out.append({"id": name or f"geom{g}", "outline": P[hull.vertices, :2], "height_range": (float(P[:, 2].min()), float(P[:, 2].max())), "found": "map"})
     return out
+
+
+def planner_obstacles(fixture_map, world, cfg):
+    """The obstacles the route planner plans around (navigation proposal N2; decision NAV-14): the lab map's fixtures plus the loose furniture the world model holds.
+
+    The fixed scene comes from the stored lab map (src/fixture_map.py, data/safety_filter/lab_map.json), not from the simulator. A box fixture gives its exact outline (its eight corners seen
+    from above) and its exact height range. A cylinder fixture (shape "cylinder" in the map) gives a regular polygon with cfg["planner_cylinder_sides"] sides whose edges touch the circle from
+    outside, so the obstacle is never smaller than the cylinder. The loose furniture comes from the world model's "furniture" entries, with the outline and height range the world model gives
+    them. The world model's fixtures (the bench, the hotplate) are not read; a furniture entry whose id is a map fixture's name is dropped as a duplicate.
+    Not in this function: the lidar near-field stop (N2's safety layer), and furniture no sensor has seen (the world model is sim truth until perception, stage 7).
+
+    Args:
+        fixture_map (FixtureMap): The lab map's fixtures (names, centre, half, rot, shape).
+        world (WorldModel): The world model; only its furniture entries are read. A furniture entry with no outline or height range raises ValueError (it is not dropped silently).
+        cfg (dict): NAV_CFG; uses "planner_cylinder_sides".
+
+    Returns:
+        list of dict: {"id", "outline" ((K, 2) world xy, counter-clockwise), "height_range" ((z_low, z_high), metres), "found": "map" for a fixture, "world_model" for a furniture entry}.
+    """
+    sides = int(cfg["planner_cylinder_sides"])
+    names = set(fixture_map.names())
+    out = []
+    for name in fixture_map.names():
+        centre, rot = np.asarray(fixture_map.centre(name), float), np.asarray(fixture_map.rot(name), float)
+        if fixture_map.shape(name) == "cylinder":
+            radius, half_h = (float(v) for v in np.asarray(fixture_map.half(name), float)[:2])
+            out.append(_cylinder_outline(name, centre, rot, radius, half_h, sides))
+        else:
+            out.append(_box_outline(name, centre, rot, np.asarray(fixture_map.half(name), float)))
+    for e in world.entries(kind="furniture"):
+        if e.id in names:
+            continue
+        if e.outline is None or e.height_range is None:
+            raise ValueError(f"furniture entry {e.id!r} has no outline or height range; the route planner cannot place it")
+        out.append({"id": e.id, "outline": np.asarray(e.outline, float), "height_range": (float(e.height_range[0]), float(e.height_range[1])), "found": "world_model"})
+    return out
+
+
+def _box_outline(name, centre, rot, half):
+    """A box fixture as a planner obstacle: the convex hull of its eight corners seen from above (exact for a box) and its exact z range (the rotated box's z half extent is the sum of |R[2, j]| * half_j)."""
+    signs = np.array([[sx, sy, sz] for sx in (-1.0, 1.0) for sy in (-1.0, 1.0) for sz in (-1.0, 1.0)])
+    corners = centre + (signs * half) @ rot.T
+    hull = ConvexHull(corners[:, :2])
+    dz = float(np.abs(rot[2]) @ half)
+    return {"id": name, "outline": corners[hull.vertices, :2], "height_range": (float(centre[2] - dz), float(centre[2] + dz)), "found": "map"}
+
+
+def _cylinder_outline(name, centre, rot, radius, half_h, sides):
+    """An upright cylinder fixture as a planner obstacle: a regular polygon with `sides` corners on the circle of radius radius / cos(pi / sides), so its edges touch the cylinder's
+    circle from outside (the polygon contains the circle and the inscribed polygon of the same circle). Its z range is the centre height plus or minus the half height."""
+    if abs(abs(rot[2, 2]) - 1.0) > 1e-6:
+        raise ValueError(f"cylinder fixture {name!r} is not upright (its axis is not the z axis)")
+    ang = 2.0 * np.pi * np.arange(sides) / sides
+    r_corner = radius / np.cos(np.pi / sides)
+    outline = centre[:2] + r_corner * np.column_stack([np.cos(ang), np.sin(ang)])
+    return {"id": name, "outline": outline, "height_range": (float(centre[2] - half_h), float(centre[2] + half_h)), "found": "map"}

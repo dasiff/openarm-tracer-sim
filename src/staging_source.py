@@ -33,12 +33,13 @@ Phases, in order (one subsystem moves at a time; the eagle camera is fixed to th
                      (8 cm from the bench) stayed >= 54 mm from the bench top; at the new one under the open bench it would sweep the fingers through it (-95 mm), hence this order.
   PEDESTAL           the pedestal command ramps to task_cfg["pedestal_q"] (the arms are at home and ride with the torso; the spawn is open space).
   DRIVE              (arms at home) turn in place toward the goal (the approach spot staging_approach_xy(task_cfg), or the staging pose if there is none), drive straight, turn to the
-                     staging yaw, with the ground-truth base pose. Speeds ramp gently (STAGING_CFG). The straight leg follows the line from where it started to the goal (heading plus
+                     staging yaw, with the world model's base pose (the localizer's estimate in localizer mode, the sim-truth stand-in otherwise). Speeds ramp gently (STAGING_CFG). The straight leg follows the line from where it started to the goal (heading plus
                      cross-track correction, so it stays accurate right up to the goal; steering at the bearing to the goal is ill-conditioned near it). Arrival = within drive_pos_tol
                      and drive_yaw_tol with the base at rest for drive_settle_s; the tolerances are never loosened. After drive_max_reapproach corrective re-approaches (or on the timeout)
                      state["error"] is set and the source stops commanding; the runner ends the episode as STAGING_FAILED. Every few ticks the clearance of the base and of the arms
                      (forearms and hands included: they are in the footprint) to every obstacle is measured; below correction_arms_min_base_clearance / _min_arm_clearance the stage fails.
-                     The base lean (the tilt of base_link) is checked every tick: above drive_max_lean_deg the stage fails.
+                     The base lean (the tilt of base_link) is checked every tick: above drive_max_lean_deg the stage fails. In localizer mode the lean is
+                     the simulated tilt sensor's reading (src/tilt_sensor.py, NAV-16); in sim-truth mode it is the world model's true tilt.
   CREEP_IN           only when task_cfg["staging_approach_back_m"] is set: from the approach spot straight along the heading to the staging pose under the open bench, at creep speed, arms at home,
                      with the same clearance and lean checks every tick; the clearances are also sampled about every creep_in_trace_mm of travel (state["corrections"] record "trace").
                      The base may travel at most creep_in_max_pos; the sideways error must stay within drive_pos_tol and the final pose within the tolerance.
@@ -54,7 +55,11 @@ turns in place from the remembered start (the stored parked pose) until the proc
 is at rest for the dwell time, and DRIVE starts from the estimate. If the robot is lost again while DRIVE or CREEP_IN, the phase becomes RELOCATE:
 the base stops, the full self-orientation runs from the new pose, and the interrupted phase resumes with its controller reset from the new pose
 (the relocation time does not count against that phase's timeout). The clearance watch is not run during RELOCATE (the pose is not known then).
-The navigation follower (NAV_CFG follow) is not built in localizer mode yet.
+The navigation follower (NAV_CFG follow) runs in localizer mode too (N7, NAV-15): its route is planned from the estimate, and it is reset at the START
+handover and after each relocation. N7 (NAV-15): no forward move before confidence. START and RELOCATE turn in place only (the self-orientation's creep
+and retry drive are off, see robot_specs SELF_ORIENTATION_SPECS allow_forward_before_confident). Before the drive (or the creep) resumes, the base is at
+rest and the estimate's spreads are inside the confidence belt (LOCALIZER_SPECS drive_confident_pos_sd_m / drive_confident_heading_sd_rad); outside it the
+stage stops with "not confident at handover" and the base does not drive.
 """
 
 import math
@@ -69,6 +74,7 @@ from src.localization_map import loose_furniture_bodies
 from src.localizer_runtime import FAILED, STOPPING, TRACKING
 from src.rate_limit import min_jerk, rate_limit
 from src.scratch_state import robot_joint_addresses, scratch_state
+from src.tilt_sensor import lean_trips                              # N3 (NAV-16): the lean limit test (the tilt sensor's reading in localizer mode)
 from src.task_beaker_hotplate import arm_ids, home_targets, wrap
 from src.task_config import NAV_CFG, STAGING_CFG, TASK_CFG
 from src.world_model import make_sim_world_model
@@ -472,23 +478,23 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
                                  cfg["drive_max_reapproach"])
     creep_ctl = _creep_controller(cfg, goal, frac * pos_tol, frac * yaw_tol, pos_tol, yaw_tol, cfg["creep_in_max_pos"], cfg["correction_arms_max_yaw"])
     loc_rt = base_pose_source.localizer_runtime()   # navigation stage 6 (NAV-10): the robot's own localizer when base_pose_source is "localizer"; None for the stand-in
-    if loc_rt is not None and nav_cfg["follow"]:
-        raise ValueError("base_pose_source 'localizer' is not built with NAV_CFG follow on yet (navigation stage 6)")
+    tilt = None if loc_rt is None else getattr(loc_rt, "tilt", None)   # N3 (NAV-16): the localizer's simulated IMU (localizer mode); None for the stand-in or a belief
     FIRST_DRIVE = "DRIVE" if loc_rt is None else "START"   # the phase after PEDESTAL
     drive_ctl["started"] = False
     nav = {"ctl": None, "build_s": 0.0}
 
     def nav_build():
-        """Builds the navigation grid from the model (the robot's footprint at the drive pedestal height with the arms at home, the static geoms as obstacles) and the route follower. Imports lazily."""
+        """Builds the navigation grid (the robot's footprint at the drive pedestal height with the arms at home; the obstacles are the lab map's fixtures and the world model's furniture, NAV-14) and the route follower. Imports lazily."""
         import time
-        from src.nav_footprint import obstacles_from_model, robot_footprint
+        from src.fixture_map import fixtures
+        from src.nav_footprint import planner_obstacles, robot_footprint
         from src.nav_follower import route_controller
         from src.nav_grid import NavGrid
         from src.nav_smooth import FineRaster, plan_route
         t0 = time.time()
-        sn = scene_now()
+        sn = scene_now()                                            # also refreshes the world model (the loose furniture entries are current)
         fp = robot_footprint(model, sn, task_cfg["pedestal_q"])
-        obstacles = obstacles_from_model(model, sn)
+        obstacles = planner_obstacles(fixtures(), world, nav_cfg)   # NAV-14 (N2): was obstacles_from_model(model, sn), the scene's static geoms
         xs = np.concatenate([np.asarray(o["outline"])[:, 0] for o in obstacles])
         ys = np.concatenate([np.asarray(o["outline"])[:, 1] for o in obstacles])
         bounds = (math.floor(xs.min()) - 0.5, math.ceil(xs.max()) + 0.5, math.floor(ys.min()) - 0.5, math.ceil(ys.max()) + 0.5)
@@ -596,8 +602,19 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         W["tick"] += 1
         return W["base"], W["arm"]
 
+    TILT = {"deg": None}   # N3 (NAV-16): this tick's reading of the simulated IMU in localizer mode (set in step())
+
     def lean_deg():
-        """The tilt of base_link from the vertical, in degrees: the world model's base quaternion (STAND-IN: sim truth until the localizer exists)."""
+        """The tilt of base_link from the vertical, in degrees. Sim-truth mode: the world model's base quaternion (the true tilt). Localizer mode: this
+        tick's reading of the simulated IMU (src/tilt_sensor.py, N3, NAV-16), since the world model's quaternion is the level estimate there.
+
+        Raises:
+            RuntimeError: In localizer mode when the localizer has no tilt sensor (the check cannot run; there is no silent level fallback).
+        """
+        if loc_rt is not None:
+            if tilt is None:
+                raise RuntimeError("localizer mode: the localizer has no tilt sensor (N3, NAV-16), so the lean check cannot run")
+            return TILT["deg"]
         R = np.zeros(9)
         mujoco.mju_quat2Mat(R, np.asarray(world.base_pose().quat, float))
         return math.degrees(math.acos(max(-1.0, min(1.0, float(R[8])))))
@@ -728,13 +745,18 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             state["nav"] = {"routes": S["routes"], "replans": S["replans"], "cross_track_max_mm": S["cross_track_max"] * 1000, "plan_seconds": S["plan_seconds"], "build_seconds": nav["build_s"],
                             "footprint": nav.get("footprint"), "trace": S["trace"], "fail_kind": S["fail_kind"], "max_curvature_used": S.get("max_curvature_used", 0.0)}
         state["first_turn_deg"], state["final_turn_deg"], state["reapproaches"] = S["first_turn"], S["final_turn"], S["reapproach"]
+        from src import oracle                                  # ORACLE (nav plan T4/T5): the true value beside the believed one, logs only, never a decision
         if status == "failed":
             state["arrival"] = {"pos_err": math.hypot(px - obs["base_pose"][0], py - obs["base_pose"][1]),
                                 "yaw_err_deg": abs(math.degrees(wrap(gyaw - obs["base_pose"][2]))), "ok": False}
+            xt, yt, yawt = oracle.base_pose(model, data)        # ORACLE: the true pose, against the same target (px, py, gyaw) as the believed value above
+            state["arrival_true"] = {"pos_err": math.hypot(px - xt, py - yt), "yaw_err_deg": abs(math.degrees(wrap(gyaw - yawt)))}
             fail(t, "DRIVE: " + S["fail"])
         elif status == "arrived":
             e = pose_err(obs)
             state["arrival"] = {"pos_err": e["pos_mm"] / 1000, "yaw_err_deg": abs(e["yaw_deg"]), "ok": True}
+            e_t = pose_err({"base_pose": oracle.base_pose(model, data)})   # ORACLE: the true pose, through the same pose_err() target as the believed value above
+            state["arrival_true"] = {"pos_err": e_t["pos_mm"] / 1000, "yaw_err_deg": abs(e_t["yaw_deg"])}
             finish_stage(t) if after_drive == "DONE" else enter(after_drive, t)
         return cmds
 
@@ -823,16 +845,48 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             return (float(value), 0.0)
         return (0.0, 0.0)
 
+    def reset_drive(obs):
+        """Resets the DRIVE controller from the pose the robot now estimates (N7, NAV-15): with NAV_CFG follow the route follower plans its route again from
+        here; otherwise the go-to-pose controller restarts. Called at the START handover and after a relocation (the first call of drive() does the same
+        in the sim-truth runs, where START never runs)."""
+        if nav_cfg["follow"]:
+            if nav["ctl"] is None:
+                nav_build()
+            nav["ctl"]["reset"](*obs["base_pose"])
+        else:
+            drive_ctl["reset"](*obs["base_pose"])
+        drive_ctl["started"] = True
+
+    def belt_ok(t, where):
+        """N7 (NAV-15): at the handover, at rest, the estimate's spreads must be inside the confidence belt before any forward move. Stores the belt in
+        state["handover_belt"]. Outside it the stage fails with a reported reason ("not confident at handover") and the base does not drive.
+
+        Args:
+            t (float): The simulation time in seconds.
+            where (str): "START" or "RELOCATE", for the message.
+
+        Returns:
+            bool: True when the belt holds.
+        """
+        belt = loc_rt.handover_belt()
+        state["handover_belt"] = belt
+        if belt["ok"]:
+            return True
+        fail(t, f"{where}: not confident at handover (position spread {100 * belt['pos_sd_m']:.1f} cm, limit {100 * belt['limit_pos_sd_m']:.1f} cm; "
+                f"heading spread {math.degrees(belt['heading_sd_rad']):.2f} deg, limit {math.degrees(belt['limit_heading_sd_rad']):.2f} deg): the base does not drive")
+        return False
+
     def start_turn(obs, t, dt):
         """Runs the START phase: the robot's own procedure from the remembered start (the arms are at home). The base turns as the procedure asks until
-        it hands over; then it stops, and once it is at rest DRIVE starts from the estimate."""
+        it hands over; then it stops, and once it is at rest and inside the confidence belt, DRIVE starts from the estimate (its route planned from it)."""
         loc_rt.begin()
         if loc_rt.phase == FAILED:
             fail(t, f"START: the self-orientation stopped: {loc_rt.fail_reason}")
             return [stop_cmd()]
         if loc_rt.phase == TRACKING:
-            if loc_rt.at_rest():
-                enter("DRIVE", t)                                      # the estimate is handed over and the base is at rest: drive on it (was FIRST_DRIVE, which re-entered START every tick)
+            if loc_rt.at_rest() and belt_ok(t, "START"):
+                reset_drive(obs)
+                enter("DRIVE", t)                                      # the estimate is handed over, the base is at rest and inside the belt: drive on it (was FIRST_DRIVE, which re-entered START every tick)
             return [stop_cmd()]
         return [{"mode": "base", "twist": twist_of(loc_rt.command())}]
 
@@ -847,13 +901,14 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             fail(t, f"RELOCATE timed out after {cfg['relocate_timeout']:.0f} s")
             return [stop_cmd()]
         if loc_rt.phase == TRACKING:
+            if not (loc_rt.at_rest() and belt_ok(t, "RELOCATE")):
+                return [stop_cmd()]                                     # N7 (NAV-15): the interrupted phase resumes only at rest and inside the belt
             resume_to = P["resume"]
             P["paused"] += t - P["reloc_t0"]
             P["still_since"] = None
             state["phase"] = resume_to
             if resume_to == "DRIVE":
-                drive_ctl["reset"](*obs["base_pose"])
-                drive_ctl["started"] = True
+                reset_drive(obs)                                        # the route is planned again from the new estimate (N7, NAV-15)
             else:
                 creep_ctl["S"].update(stage="CHECK", ok_since=None, fail=None, twist=(0.0, 0.0))
             return [stop_cmd()]
@@ -974,6 +1029,8 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         P["last_t"] = t
         if loc_rt is not None:
             loc_rt.step(t)                     # the robot's own localizer: its odometry, its scans and its procedure, once per tick (NAV-10)
+            if tilt is not None:
+                TILT["deg"] = tilt.read(data)  # N3 (NAV-16): the simulated IMU's lean reading, once per tick (the lean checks below and the creep trace use it)
         if P["restore"]:
             cmds, finished = restore_step(obs, t, dt)
             if not finished:
@@ -991,7 +1048,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             return []
         lean = lean_deg()                                                       # checks with the arms out: the lean while driving, the clearances while the arms move or the robot drives
         lean_max[phase] = max(lean_max.get(phase, 0.0), lean)
-        if phase in ("START", "DRIVE", "CREEP_IN") and lean > cfg["drive_max_lean_deg"]:
+        if phase in ("START", "DRIVE", "CREEP_IN") and lean_trips(lean, cfg["drive_max_lean_deg"]):
             fail(t, f"{phase}: the base leans {lean:.2f} deg with the arms out (limit {cfg['drive_max_lean_deg']:.1f} deg)")
             return []
         if phase in ("ARMS", "START", "DRIVE", "CREEP_IN") and (loc_rt is None or phase == "ARMS" or loc_rt.pose_known()):
@@ -1004,7 +1061,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         return fn(obs, t, dt)
 
     # ------------------------------------------------------------------ measurements and report
-    M = {"phase": None, "phase_base": {}, "drift": {}, "min_clearance": None, "handoff_base": None}
+    M = {"phase": None, "phase_base": {}, "drift": {}, "min_clearance": None, "handoff_base": None, "min_clearance_true": None, "handoff_true": None}
 
     def observe(obs):
         """Records the staging measurements for the report: base drift per phase and the clearance during DRIVE.
@@ -1022,8 +1079,10 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             M["phase"] = phase
             M["phase_base"][phase] = (x, y, yaw)
             M["drift"].setdefault(phase, {"max_pos": 0.0, "max_yaw": 0.0})
+        from src import oracle                                   # ORACLE (nav plan T4/T5): the true value beside the believed one, logs only, never a decision
         if state["done"] and M["handoff_base"] is None:
             M["handoff_base"] = (x, y, yaw)
+            M["handoff_true"] = oracle.base_pose(model, data)    # ORACLE: the true pose at the handoff, for the report
         if phase not in ("DRIVE", "CREEP_IN"):
             x0, y0, yaw0 = M["phase_base"][phase]
             d = M["drift"][phase]
@@ -1034,6 +1093,8 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             sn = scene_now()
             c = min(mujoco.mj_geomDistance(model, sn, a, b, 2.0, ft) for a in base_geoms for b in bench_geoms)
             M["min_clearance"] = c if M["min_clearance"] is None else min(M["min_clearance"], c)
+            ct = min(oracle.geom_gap(model, data, a, b, 2.0, ft) for a in base_geoms for b in bench_geoms)   # ORACLE: the same clearance on the true pose (live data)
+            M["min_clearance_true"] = ct if M["min_clearance_true"] is None else min(M["min_clearance_true"], ct)
 
     def report():
         """Builds the staging part of the episode summary.
@@ -1046,7 +1107,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             "planned_final_turn_deg", "drive_reapproaches" (int), "pose_corrections" (the state["corrections"] records),
             "base_drift" ({phase: {"max_pos_mm", "max_yaw_deg", "net_pos_mm", "net_yaw_deg"}}, DRIVE and CREEP_IN left
             out), "min_base_to_bench_clearance_during_drive_mm" (float or None), and "home_pose_rad"
-            ({"left": 7 joint angles, "right": 7 joint angles}: the home pose commanded, with the random variation if it is on).
+            ({"left": 7 joint angles, "right": 7 joint angles}: the home pose commanded, with the random variation if it is on). The keys ..._ORACLE_true: the same measures from the simulator's true pose (src/oracle.py, logs only; in sim-truth mode they equal the believed ones; nav plan T4/T5).
         """
         phases_ = state["phases"]
         dur = {k: (v["end"] - v["start"] - v.get("paused_s", 0.0)) if v["end"] is not None else None for k, v in phases_.items() if k != "DONE"}
@@ -1059,6 +1120,14 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         drift = {k: {"max_pos_mm": 1000 * v["max_pos"], "max_yaw_deg": math.degrees(v["max_yaw"]),
                      "net_pos_mm": 1000 * v.get("net_pos", 0.0), "net_yaw_deg": math.degrees(v.get("net_yaw", 0.0))}
                  for k, v in M["drift"].items() if k not in ("DRIVE", "CREEP_IN")}
+        # ORACLE (nav plan T4/T5): the same measures from the true pose, logs only, never a decision
+        final_true = None
+        if M["handoff_true"] is not None:
+            tx_, ty_ = gx - M["handoff_true"][0], gy - M["handoff_true"][1]
+            final_true = {"pos_err_mm": 1000 * math.hypot(tx_, ty_), "yaw_err_deg": math.degrees(wrap(M["handoff_true"][2] - gyaw)),
+                          "along_mm": 1000 * (tx_ * math.cos(gyaw) + ty_ * math.sin(gyaw)),
+                          "lateral_mm": 1000 * (-tx_ * math.sin(gyaw) + ty_ * math.cos(gyaw))}
+        arr_t = state.get("arrival_true")
         arr = state["arrival"]
         return {
             "staging_error": state["error"], "phase_durations_s": dur, "phase_times": {k: [v["start"], v["end"]] for k, v in phases_.items()},
@@ -1067,13 +1136,18 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             "planned_final_turn_deg": state["planned_final_turn_deg"], "drive_reapproaches": state["reapproaches"],
             "pose_corrections": state["corrections"], "base_drift": drift,
             "min_base_to_bench_clearance_during_drive_mm": None if M["min_clearance"] is None else 1000 * M["min_clearance"],
+            # ORACLE (nav plan T4/T5): the same three measures from the true pose, logs only
+            "arrival_at_end_of_drive_ORACLE_true": ({"pos_err_mm": 1000 * arr_t["pos_err"], "yaw_err_deg": arr_t["yaw_err_deg"]} if arr_t else None),
+            "base_pose_error_at_handoff_ORACLE_true": final_true,
+            "min_base_to_bench_clearance_during_drive_ORACLE_true_mm": None if M["min_clearance_true"] is None else 1000 * M["min_clearance_true"],
             "arms_path_clearance_mm": state["arms_path_clearance_mm"],
             "min_base_to_obstacle_clearance_mm_by_phase": {k: 1000 * v for k, v in W["min_base"].items()},
             "min_arm_to_obstacle_clearance_mm_by_phase": {k: 1000 * v for k, v in W["min_arm"].items()},
             "max_base_lean_deg_by_phase": dict(lean_max),
             "home_pose_rad": state["home_q"],
             "localizer": (None if loc_rt is None else {"seed": loc_rt.seed, "procedures": loc_rt.procedures, "relocations": loc_rt.relocations,
-                                                       "events": loc_rt.events, "fail_reason": loc_rt.fail_reason}),
+                                                       "events": loc_rt.events, "fail_reason": loc_rt.fail_reason,
+                                                       "handover_belt": state.get("handover_belt")}),   # N7 (NAV-15): the last belt check (None: no handover at rest yet)
             **({"nav": state["nav"]} if "nav" in state else {})}      # only with NAV_CFG["follow"]: the routes, replans, cross-track error and planning time of the DRIVE
 
     # ------------------------------------------------------------------ restoring what the operator moved

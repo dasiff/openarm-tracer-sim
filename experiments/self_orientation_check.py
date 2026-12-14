@@ -377,7 +377,13 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--skip-kidnap", action="store_true")
     ap.add_argument("--skip-timing", action="store_true")
+    ap.add_argument("--allow-forward", action="store_true",
+                    help="N7 comparison only (NAV-15): run with allow_forward_before_confident True (the creep and the retry drive allowed, the old "
+                         "behaviour) in this process; the config is not changed")
     ARGS = ap.parse_args()
+    if ARGS.allow_forward:
+        robot_specs.SELF_ORIENTATION_SPECS["allow_forward_before_confident"] = True   # the shared spec dict, read when each SelfOrientation is built
+    print(f"allow_forward_before_confident = {robot_specs.SELF_ORIENTATION_SPECS['allow_forward_before_confident']}", flush=True)
     out = Path(ARGS.out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()

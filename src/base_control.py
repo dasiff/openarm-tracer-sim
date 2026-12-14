@@ -7,8 +7,7 @@ NOTE in experiments/combined_controller.py), so the free joint's velocity is wri
 from the Twist.
 
     base_dof = find_base_dof(model)
-    vx, vy, wz = twist_to_world_velocity(heading, lin, ang)           # once per command update; heading = the world model's base yaw
-                                                                      # (src/control_loop.py: base_now().yaw), never the simulator's true heading (NAV-12)
+    vx, vy, wz = simulated_drive_velocity(data, lin, ang)   # once per command update: the robot's body twist, projected with the TRUE heading on the simulator side (N1, NAV-13)
     apply_base_velocity(data, base_dof, vx, vy, wz)                   # before every mj_step
 """
 
@@ -37,8 +36,8 @@ def find_base_dof(model):
 def base_yaw(data):
     """Computes the heading of the base from the free joint's orientation quaternion.
 
-    The SIMULATOR'S TRUE heading, for displays, replays, logs and test seams only (NAV-12). The drive never uses it: the control loop takes the
-    heading from the world model's base pose (the localizer's estimate when base_pose_source is "localizer"; src/control_loop.py).
+    The SIMULATOR'S TRUE heading, for displays, replays, logs and test seams only (NAV-12). Also the drive actuator stand-in (simulated_drive_velocity,
+    N1): the simulated base moves along its true heading; the robot's decisions never read it.
 
     Args:
         data (mujoco.MjData): Simulation state. The base free joint must be the first joint of the model.
@@ -66,6 +65,24 @@ def twist_to_world_velocity(yaw, lin_vel, ang_vel):
     base_vy = lin_vel * math.sin(yaw)
     base_wz = ang_vel
     return base_vx, base_vy, base_wz
+
+
+def simulated_drive_velocity(data, lin_vel, ang_vel):
+    """SIMULATOR SIDE (the drive actuator stand-in; N1, NAV-13, David 2026-12-11): the world-frame velocity the simulated base gets for the robot's body twist.
+
+    The twist is projected with the base's TRUE heading (base_yaw), so the base always moves along its body axis, as a differential drive does; a
+    heading error of the localizer then shows up as position drift, not as a sideways slide. Not a robot decision: the robot only chooses the twist.
+
+    Args:
+        data (mujoco.MjData): Simulation state; its free joint gives the true heading.
+        lin_vel (float): Forward speed along the base's own x axis, in metres per second.
+        ang_vel (float): Yaw rate, in radians per second.
+
+    Returns:
+        tuple of float: (base_vx, base_vy, base_wz): world-frame x velocity in metres per second, world-frame y velocity in metres per
+        second, and yaw rate in radians per second (equal to `ang_vel`).
+    """
+    return twist_to_world_velocity(base_yaw(data), lin_vel, ang_vel)
 
 
 def apply_base_velocity(data, base_dof, base_vx, base_vy, base_wz):

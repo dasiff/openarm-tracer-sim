@@ -41,6 +41,10 @@ class FixtureMap:
         """World rotation, shape (3, 3)."""
         return self._by_name[name].rot_matrix()
 
+    def shape(self, name):
+        """The fixture's shape as the map gives it: "box" (every fixture of the current map) or "cylinder" (then half() gives the radius and the half height, in that order)."""
+        return self._by_name[name].shape
+
     def top_z(self, name):
         """World z of the top face (m): the centre height plus the half height, the same sum the simulator's bench_top_z uses."""
         return float(self._by_name[name].centre[2] + self._by_name[name].size[2])

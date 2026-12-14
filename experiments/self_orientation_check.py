@@ -378,12 +378,20 @@ def main():
     ap.add_argument("--skip-kidnap", action="store_true")
     ap.add_argument("--skip-timing", action="store_true")
     ap.add_argument("--allow-forward", action="store_true",
-                    help="N7 comparison only (NAV-15): run with allow_forward_before_confident True (the creep and the retry drive allowed, the old "
-                         "behaviour) in this process; the config is not changed")
+                    help="comparison only (NAV-15, NAV-40): run with allow_forward_before_confident True (the retry drive allowed) in this process; "
+                         "with the creep on (the build) this is the old both-on behaviour; the config is not changed")
+    ap.add_argument("--strict-n7", action="store_true",
+                    help="comparison only (NAV-40): run with allow_creep_while_lost False and allow_forward_before_confident False (the N7 strict "
+                         "behaviour: no creep, no retry drive); the config is not changed")
     ARGS = ap.parse_args()
+    if ARGS.allow_forward and ARGS.strict_n7:
+        raise SystemExit("--allow-forward and --strict-n7 cannot be combined")
     if ARGS.allow_forward:
         robot_specs.SELF_ORIENTATION_SPECS["allow_forward_before_confident"] = True   # the shared spec dict, read when each SelfOrientation is built
-    print(f"allow_forward_before_confident = {robot_specs.SELF_ORIENTATION_SPECS['allow_forward_before_confident']}", flush=True)
+    if ARGS.strict_n7:
+        robot_specs.SELF_ORIENTATION_SPECS["allow_creep_while_lost"] = False          # the same shared dict (NAV-40)
+    print(f"allow_creep_while_lost = {robot_specs.SELF_ORIENTATION_SPECS['allow_creep_while_lost']}, "
+          f"allow_forward_before_confident = {robot_specs.SELF_ORIENTATION_SPECS['allow_forward_before_confident']}", flush=True)
     out = Path(ARGS.out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()

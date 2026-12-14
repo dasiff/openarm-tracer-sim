@@ -7,7 +7,8 @@ believed camera, the detector's draws) and the what-if's sight() helper (experim
 Noise off: the exact box (as the diagnosis). Noise on: K draws of the stand-in detector (draw k uses seed k), as the diagnosis.
 
 Checks (exit 1 if one fails):
-  - after equals the what-if's b_mid (sight with the plane lifted by h/2) in every view and draw, to 1e-9 m: the built code is the what-if's mid-height plane;
+  - after equals the what-if's b_mid (sight with the plane lifted by h/2) in every view and draw: the same horizontal point to 1e-9 m, and the
+    height 1e-9 m below it by h/2 (the what-if reports the hit on the raised plane; the code drops the base to the support surface);
   - after, noise off, is within 1.5 cm of the truth (the beaker_base site) in every view.
 Output: data/locator_midheight/summary.json (git-ignored); the table is printed.
 
@@ -43,6 +44,15 @@ SEEDS = (1, 2, 3)                                       # the Shabbat reference 
 K_DRAWS = pbd.K_DRAWS
 TARGET_CM = 1.5                                         # cm: the brief's upper end of the expected range (0.3 to 1.5 cm); a check, not a tuned value
 TOL_M = 1e-9
+BEAKER_H = float(BEAKER_CFG["height"])                  # m, the catalogue height the code uses (equal to known_height("beaker"))
+
+
+def b_mid_diff(after, bmid):
+    """The largest difference (m) between the code's base and the what-if's raised-plane hit: horizontal difference, and the height difference
+    from the raised plane (the code's base must sit exactly H_BEAKER / 2 below it)."""
+    dxy = float(np.max(np.abs(np.asarray(after, float)[:2] - np.asarray(bmid, float)[:2])))
+    dz = abs((float(bmid[2]) - float(after[2])) - BEAKER_H / 2.0)
+    return max(dxy, dz)
 
 
 def horiz_cm(p, truth):
@@ -82,7 +92,7 @@ def main():
         s_off = psrc._sighting(base_world, det_off, fr)
         after_p = np.asarray(s_off.pos, float)
         bmid_p, _ = rw.sight(base_world, (cu, cv), fr, rw.MID_LIFT_M)
-        max_b_mid_diff = max(max_b_mid_diff, float(np.max(np.abs(after_p - bmid_p))))
+        max_b_mid_diff = max(max_b_mid_diff, b_mid_diff(after_p, bmid_p))
         off_before, off_after = horiz_cm(before_p, truth), horiz_cm(after_p, truth)
         if off_after > TARGET_CM:
             fails.append(f"{v['name']} noise off after {off_after:.3f} cm")
@@ -103,7 +113,7 @@ def main():
                 continue
             a = np.asarray(s.pos, float)
             bm, _ = rw.sight(base_world, tuple(float(x) for x in d.center_uv), fr, rw.MID_LIFT_M)
-            max_b_mid_diff = max(max_b_mid_diff, float(np.max(np.abs(a - bm))))
+            max_b_mid_diff = max(max_b_mid_diff, b_mid_diff(a, bm))
             on_before.append(horiz_cm(b, truth))
             on_after.append(horiz_cm(a, truth))
         row = dict(view=v["name"], px=int(px), off_before_cm=off_before, off_after_cm=off_after,

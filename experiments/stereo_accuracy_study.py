@@ -45,7 +45,7 @@ from src.task_config import TASK_CFG  # noqa: E402
 
 CANDIDATE = (1.0314, 1.1156, math.radians(-123.0), 0.0657)     # the default stance of experiments/camera_head_pictures.py
 BASELINES_M = (0.050, 0.120)                                      # m: 50 mm (M158, Gemini 335 overview); 120 mm (implied by M466 offset 60 mm, if it is the midpoint)
-PAN_DEG = (-20.0, 0.0, 20.0)                                      # deg: neck pan of each view (0 = straight forward)
+PAN_DEG = (-60.0, -20.0, 0.0, 20.0, 60.0)                         # deg: neck pan of each view (0 = straight forward; the beaker is on the robot's left, behind the left arm from straight ahead)
 TILT_BELOW_DEG = (30.0, 50.0, 70.0)                               # deg below level: neck tilt (50 = the working pose)
 BINS_M = ((0.3, 0.5), (0.5, 0.8), (0.8, 1.2), (1.2, 2.0))         # m: distance bins by oracle depth
 DISP_RANGE_PX = 128                                               # px: disparity search range (covers 0.3 m at 120 mm, 0.14 m at 50 mm); a multiple of 16
@@ -228,7 +228,15 @@ def main():
                 rec_["disp"].append(dd[sel])
                 rec_["flat"].append(flat[sel])
         per_cat = {c: int((cat == i).sum()) for i, c in enumerate(CATS[:3])}
-        print(f"view pan {pan:+.0f} tilt {tilt:.0f}: object pixels {int(sel.sum())} {per_cat}, "
+        bp = np.array(sd.xpos[m.body("task_beaker").id], float)          # where the beaker's body sits, projected into this view
+        rel = R.T @ (bp - pos)
+        if rel[2] < 0:
+            bu = W / 2 + f_px * rel[0] / (-rel[2])
+            bv = H / 2 - f_px * rel[1] / (-rel[2])
+            beaker_proj = f"beaker body at u {bu:.0f}, v {bv:.0f}, {-rel[2]:.2f} m, in frame: {0 <= bu < W and 0 <= bv < H}"
+        else:
+            beaker_proj = "beaker body behind the camera"
+        print(f"view pan {pan:+.0f} tilt {tilt:.0f} ({beaker_proj}): object pixels {int(sel.sum())} {per_cat}, "
               f"oracle depth {np.min(z_true[sel]) if sel.any() else float('nan'):.3f} to "
               f"{np.max(z_true[sel]) if sel.any() else float('nan'):.3f} m", flush=True)
     r.close()

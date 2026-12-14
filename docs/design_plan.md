@@ -1048,7 +1048,7 @@ The only module allowed to read the simulator's true object state. It is labelle
 - **False alarms:** the setting exists, default 0, so none for now.
 - **Rate and delay:** about 5 detections per second, each delayed 0.15 s, as a running network would be. The random numbers are seeded, so a run repeats exactly.
 
-### 18.3 3D locator (M478, M700, M701, M702) [DECIDED 2026-12-14; BUILT in the Dec 14 run, item 2a]
+### 18.3 3D locator (M478, M700, M701, M702, M710, M711) [DECIDED 2026-12-14; BUILT in the Dec 14 run, items 2a and 2b (M710 coefficient PROVISIONAL)]
 
 Real code, kept when the real detector arrives. It turns an image box into a position: it traces the ray from the camera through the centre of the box. This avoids stereo depth, which fails on clear glass. Distance and viewing angle turn pixel errors into position errors automatically; nothing is added by hand.
 
@@ -1057,12 +1057,14 @@ The ray meets a plane, and which plane depends on whether the kind is known (M70
 - UNKNOWN kind: the ray meets the support surface itself (the bench top, or the hotplate top), as before.
 The bias this removes: the stand-in's box-centre ray, aimed at the support plane, put the estimate 3.9 to 7.4 cm beyond the base (report docs/reports/20261213_0326_perception_bias_diagnosis.md). The error after the change is in docs/reports/20261214_1608_locator_midheight_ray.md.
 
+Honest sigma (item 2b, decided by David 2026-12-14; rows M710 to M712). The pixel error gives a sigma along the line of sight, R x sigma_px / (f sin alpha). Measured against the truth, that alone is not enough where the box centre is pulled along the line of sight by the object's own silhouette (the top and bottom rims differ in perspective; a cylinder model gives up to 0.23 x radius / range at grazing 10 degrees). So a known round kind gets a second term in quadrature: sigma_along = sqrt(pixel^2 + (0.25 x radius / range)^2), the coefficient PROVISIONAL (PERCEPTION_CFG box_bias_coef). The across sd is the pixel part times sin(alpha) and is not stored (the fusion keeps one number; M711). The bias also goes in the fusion's floor (M712). The measured coverage per bin, before and after, is in docs/reports/20261214_1850_locator_uncertainty.md.
+
 Objects not on a known surface are LATER (they need stereo depth).
 
 ### 18.4 World-model fusion (M479, M480, M481, M482, M483)
 
 - **Per object:** a best estimate of position and an uncertainty. Each new sighting narrows both.
-- **Same viewpoint counts once.** Sightings from nearly the same viewpoint are one piece of evidence. The uncertainty never falls below the steady-offset floor (3 px, as in 18.2) until the object has been seen from a genuinely different angle (the same thresholds: 10 deg, 0.3 m). This prevents false confidence.
+- **Same viewpoint counts once.** Sightings from nearly the same viewpoint are one piece of evidence. The uncertainty never falls below the steady-offset floor (3 px, as in 18.2; for a known round kind the floor also holds the box-centre bias, row M712) until the object has been seen from a genuinely different angle (the same thresholds: 10 deg, 0.3 m). This prevents false confidence.
 - **Matching.** Each object claims only the sightings inside its own uncertainty zone, 3 standard deviations. Each sighting goes to its best fit. A sighting that no object claims becomes a "maybe new object"; it is confirmed after 3 sightings.
 - **"Moved" needs two things.** (a) The old spot is seen empty: the spot is in view and not hidden, and nothing is detected there for 5 expected sightings in a row. (b) An unclaimed sighting of the same kind is seen somewhere else. Until both hold, both possibilities are kept and the object is flagged as uncertain. No stance that depends on it is committed.
 - **Objects the robot moves.** A held object follows the gripper, from the arm's kinematics. A placed object starts at the hand's release position. Neither needs the detector to explain the move.

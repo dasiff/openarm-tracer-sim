@@ -29,7 +29,7 @@ import numpy as np
 from src import robot_sensors as rs
 from src.perception.detector import StandInDetector
 from src.perception.fusion import PerceptionFusion, Sighting
-from src.perception.locator import known_height, locate
+from src.perception.locator import known_height, known_radius, locate
 from src.scratch_state import SensedKinematics
 from src.sag_layer import _PadGeometry
 from src.task_config import BEAKER_CFG, PERCEPTION_CFG
@@ -133,13 +133,17 @@ class PerceptionSource:
         # catalogue height and the base is that point dropped by half the height. An unknown kind has no height (None): 0, the support plane as before.
         h = known_height(det.label)
         h = 0.0 if h is None else h
-        hit = locate(det.center_uv, det.sigma_px, *cam, plate_z, h)
+        # Row M710 (David, 2026-12-14, item 2b): the box centre of a round known kind is pulled along the line of sight; its bias term uses the radius.
+        r = known_radius(det.label)
+        coef = float(self.cfg["box_bias_coef"])
+        hit = locate(det.center_uv, det.sigma_px, *cam, plate_z, h, r, coef)
         if hit is None or not _in_plate_footprint(hit[0], plate.position):
-            hit = locate(det.center_uv, det.sigma_px, *cam, bench_z, h)
+            hit = locate(det.center_uv, det.sigma_px, *cam, bench_z, h, r, coef)
         if hit is None:
             return None
         pos, sigma_m, _ = hit
-        floor = locate(det.center_uv, det.offset_sigma_px, *cam, float(pos[2]), h)    # the steady-offset part only (the fusion's floor), on the same raised plane
+        # the steady-offset part only (the fusion's floor), on the same raised plane; the bias part is systematic per viewpoint, so it goes in the floor too
+        floor = locate(det.center_uv, det.offset_sigma_px, *cam, float(pos[2]), h, r, coef)
         floor_m = floor[1] if floor is not None else 0.0
         return Sighting(BEAKER, np.asarray(pos, float), float(sigma_m), float(floor_m))
 

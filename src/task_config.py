@@ -1065,4 +1065,5 @@ PERCEPTION_CFG = {
     "confirm_sightings": 3,          # count: a maybe-new object is confirmed after this many sightings. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M480]
     "moved_empty_sightings": 5,      # count: the old spot counts as seen empty after this many expected sightings in a row with nothing there. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M481]
     "seed_offset": 7001,             # count: the detector's random seed is the run seed plus this, so its numbers differ from other random streams in a run. Why: a fixed number; any value works. [M549 PROVISIONAL, David to review]
+    "box_bias_coef": 0.25,           # count (times the object's radius, over the range): the box centre of a round object is pulled along the line of sight by about this x radius / range (the silhouette's top and bottom rims differ in perspective). It is added to the sigma of a known kind, in quadrature with the pixel part. Why: the largest value in a cylinder model at 10 deg grazing (0.23 x r / R at R 0.3 to 1.8 m; docs/reports/20261214_locator_uncertainty.md). PROVISIONAL. [row M710]
 }

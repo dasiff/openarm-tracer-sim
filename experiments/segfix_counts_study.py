@@ -75,13 +75,14 @@ def reduce_hook(spec):
 
 
 def load_scene(cfg, post, reduced):
-    """The occluder model the full check builds (same hooks and order as FullCheck.__init__), or fix B's reduced copy of it."""
+    """The occluder model the full check builds (same hooks and order as FullCheck.__init__), or fix B's reduced copy of it. Returns (model, data): the
+    data holds the objects at the layout's poses (the checks start from it, as the full check starts from the scene's objects)."""
     from sampler_scene import post_hook  # the transit test's post hook (as posts_scene appends it to FullCheck's hooks: after the slots)
     hooks = [reduce_hook] if reduced else [lambda spec: add_object_slots(spec, SLOTS)]
     if post:
         hooks.append(post_hook([post]))
     sim = load_task(cfg, cameras=True, extra_hooks=hooks)
-    return sim.model
+    return sim.model, sim.data
 
 
 class DecodedMeter(OcclusionMeter):
@@ -156,15 +157,17 @@ def measure_variants(stance, chk_full, meters_full, chk_b, meter_b):
 
 def run_scene(cfg, post, stances, labels, log):
     """Builds the full and reduced models for one scene, measures every stance and returns the rows."""
-    m_full = load_scene(cfg, post, reduced=False)
-    m_b = load_scene(cfg, post, reduced=True)
+    m_full, d_full = load_scene(cfg, post, reduced=False)
+    m_b, _ = load_scene(cfg, post, reduced=True)
+    mujoco.mj_forward(m_full, d_full)
+    obj_xy = {n: [round(float(x), 4) for x in d_full.xpos[m_full.body(n).id][:2]] for n in ("task_beaker", "task_hotplate")}
     slots = [g for g in range(m_full.ngeom) if (m_full.geom(g).name or "").startswith("fc_slot")]
     base_z = float(robot_geometry(m_full)["base_z"])
-    chk_full = StanceChecks(m_full, None, base_z, occluders="all", extra_geoms=slots)
-    chk_b = StanceChecks(m_b, None, float(robot_geometry(m_b)["base_z"]), occluders="all", extra_geoms=())
+    chk_full = StanceChecks(m_full, d_full, base_z, occluders="all", extra_geoms=slots)
+    chk_b = StanceChecks(m_b, d_full, float(robot_geometry(m_b)["base_z"]), occluders="all", extra_geoms=())
     meters_full = {"today": OcclusionMeter(m_full, occluders="all", extra_geoms=slots), "A": DecodedMeter(m_full, occluders="all", extra_geoms=slots)}
     meter_b = OcclusionMeter(m_b, occluders="all", extra_geoms=())
-    log(f"  model ngeom full {m_full.ngeom} (slots {len(slots)}), reduced {m_b.ngeom}; scene objects measured; {len(stances)} stances")
+    log(f"  model ngeom full {m_full.ngeom} (slots {len(slots)}), reduced {m_b.ngeom}; objects at {obj_xy}; {len(stances)} stances")
     rows = []
     for st, lab in zip(stances, labels):
         res = measure_variants(st, chk_full, meters_full, chk_b, meter_b)
@@ -172,7 +175,7 @@ def run_scene(cfg, post, stances, labels, log):
         rows.append(res)
     for m in list(meters_full.values()) + [meter_b]:
         m.close()
-    return rows, m_full.ngeom, m_b.ngeom
+    return rows, m_full.ngeom, m_b.ngeom, obj_xy
 
 
 def capture_transit(out_path):
@@ -277,9 +280,9 @@ def main():
         post = transit_post()
         st = [tuple(c["stance"]) for c in calls if c["stance"] is not None]
         labs = [f"transit_call{i}" for i, c in enumerate(calls) if c["stance"] is not None]
-        rows, ng_full, ng_b = run_scene(copy.deepcopy(TASK_CFG), post, st, labs, log)
+        rows, ng_full, ng_b, oxy = run_scene(copy.deepcopy(TASK_CFG), post, st, labs, log)
         all_rows += [dict(r, scene="transit") for r in rows]
-        info["transit"] = {"ngeom_full": ng_full, "ngeom_reduced": ng_b, "post": post}
+        info["transit"] = {"ngeom_full": ng_full, "ngeom_reduced": ng_b, "post": post, "objects_xy": oxy}
     else:
         want = [int(x) for x in args.layouts.split(",")] if args.layouts else list(range(30))
         lay_file = ROOT / "data" / "layouts30" / "layouts30_seed20261203.json"
@@ -293,9 +296,9 @@ def main():
             cfg["beaker_xy"] = tuple(lays[li]["beaker_xy"])
             cfg["hotplate_xy"] = tuple(lays[li]["hotplate_xy"])
             log(f"layout {li}: {len(st)} stances")
-            rows, ng_full, ng_b = run_scene(cfg, None, st, labs, log)
+            rows, ng_full, ng_b, oxy = run_scene(cfg, None, st, labs, log)
             all_rows += [dict(r, scene=f"layout{li:02d}") for r in rows]
-            info[f"layout{li:02d}"] = {"stances": len(st), "ngeom_full": ng_full, "ngeom_reduced": ng_b}
+            info[f"layout{li:02d}"] = {"stances": len(st), "ngeom_full": ng_full, "ngeom_reduced": ng_b, "objects_xy": oxy, "layout_beaker_xy": lays[li]["beaker_xy"]}
     result = {"info": info, "rows": all_rows, "summary": summarise(all_rows), "seconds": round(time.time() - t0, 1)}
     tmp = Path(args.out).with_suffix(".tmp.json")
     tmp.write_text(json.dumps(result, indent=1, default=float))

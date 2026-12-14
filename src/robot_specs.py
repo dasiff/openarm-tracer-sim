@@ -371,6 +371,26 @@ SELF_ORIENTATION_SPECS = {
     # N7 (David, 2026-12-11; row NAV-15), now the retry drive only: no forward driving before the estimate is confident. False (the build): the retry drive after
     # a failed full turn is not made (the start stops with "full turn failed: N7 forbids the retry drive"). True allows it, for David's comparison.
     "allow_forward_before_confident": False,
+    # NAV-70 (David, 2026-12-14, item 3g): while lost, a move (the creep, the retry drive, a turn) is allowed when the depth check and the lidar
+    # check show it clear, upper body included (src/depth_check.py). True lets the retry drive run when a camera is given to the procedure
+    # (the study and any run that supplies one); without a camera the retry gate is allow_forward_before_confident (False: the N7 rule).
+    "allow_checked_moves_while_lost": True,
+}
+
+# NAV-70 to NAV-73 (David, 2026-12-14, item 3g): the depth check on the neck camera (src/depth_check.py). Every value PROVISIONAL, not measured
+# until the study and the calibration of item 3g say otherwise.
+DEPTH_CHECK_SPECS = {
+    "stride_px": 4,                       # px: the depth samples are every 4th pixel in each direction (160 x 90 per image). PROVISIONAL, a speed setting. [row NAV-70]
+    "max_depth_m": 12.0,                  # m: a depth at or beyond this is no return (the background); the lidar's range is 12 m too. PROVISIONAL. [row NAV-70]
+    "upper_band_low_m": 0.25,             # m above the floor: the depth check counts points from this height up. The lidar's scan plane is at 0.2217 m and
+                                          # covers the band below. PROVISIONAL. [row NAV-70]
+    "upper_check_pans_deg": (-90.0, 0.0, 90.0),  # deg: the neck pans of the circle check, level tilt. The neck reaches -90 to +90; the sector behind the
+                                          # neck's reach is not seen (a recorded limit). PROVISIONAL. [row NAV-70]
+    "aim_pans_deg": (-60.0, -30.0, 0.0, 30.0, 60.0),  # deg: the candidate pans for the camera confirmation's aim (level tilt). PROVISIONAL. [row NAV-72]
+    "aim_jump_m": 0.10,                   # m: a depth jump between neighbouring samples that counts as depth structure for the aim. PROVISIONAL. [row NAV-72]
+    "confirm_tol_m": 0.10,                # m: a measured and an expected depth agree when they differ by at most this. PROVISIONAL. [row NAV-71]
+    "confirm_share": 0.80,                # no unit: the share of comparable samples that must agree for the camera to confirm ("most pixels"). PROVISIONAL. [row NAV-71]
+    "confirm_min_samples": 300,           # count: fewest comparable samples; fewer means the view is not enough to confirm. PROVISIONAL. [row NAV-71]
 }
 
 # All camera poses are PLACEHOLDERS until mounting info arrives.

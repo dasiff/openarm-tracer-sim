@@ -59,6 +59,7 @@ import numpy as np
 
 from src import robot_specs
 from src.localization_map import CHASSIS_GEOM, base_rest_height, predict_ranges, robot_body_ids
+from src.depth_check import DepthChecker
 from src.localizer import ParticleLocalizer
 from src.lidar import RANGE, TOO_CLOSE
 from src.odometry import wrap_angle
@@ -514,10 +515,12 @@ class SelfOrientation:
     watching for lost again) and lost (the tracking rule fired: start again).
     """
 
-    def __init__(self, lidar, maps, model, seed=None, specs=None, alphas=None, so_specs=None, remembered_pose=None):
+    def __init__(self, lidar, maps, model, seed=None, specs=None, alphas=None, so_specs=None, remembered_pose=None, camera=None):
         """remembered_pose (navigation stage 6): (x, y, heading) of the robot's stored last parked pose. None: the full self-orientation (the whole-map
         start). Given: the guesses start around it, the turn stops at confidence (no 360 degrees), and a full turn without confidence falls back to the
-        full self-orientation (see _fall_back_to_full)."""
+        full self-orientation (see _fall_back_to_full).
+        camera (item 3g, NAV-70 to NAV-73): the neck camera stand-in (see src/depth_check.py). None: no depth check and no camera confirmation (the
+        lidar-only procedure as before). Given: the upper-body check before each move, and the camera confirmation before confidence."""
         self.lidar = lidar
         self.maps = maps
         self.so = dict(SO if so_specs is None else so_specs)
@@ -525,6 +528,10 @@ class SelfOrientation:
         self.fallback_time_s = None     # the time the remembered start fell back to the full procedure (None: it did not)
         self.loc = SelfOrientationLocalizer(lidar, maps, seed=seed, specs=specs, alphas=alphas, so_specs=self.so,
                                             remembered_pose=self.remembered_pose)
+        self.depth = None if camera is None else DepthChecker(model, camera, base_rest_height(model))   # item 3g (NAV-70 to NAV-73)
+        self.camera_log = []            # (time s, state, the confirmation's result) at each camera confirmation (item 3g)
+        self.upper_blocks = []          # (time s, where, nearest band point m or None) at each upper-body refusal (item 3g)
+        self.confirm_rejects = 0        # confidence declared by the lidar tests but refused by the camera (item 3g)
         self.radius_m, self.radius_detail = home_sweep_radius_m(model)
         self.clear_radius_m = self.radius_m + float(self.so["clear_circle_margin_m"])
         self.half_width_m = float(maps["meta"]["base_half_width_m"])
@@ -611,7 +618,7 @@ class SelfOrientation:
                 return
             if self.search is None and self.remembered_pose is None:
                 self._whole_map_start()
-            clear, nearest = clear_circle(self.lidar, self._latest_scan(), self.clear_radius_m)
+            clear, nearest = self._circle_clear()
             self.clear_nearest_m = nearest
             if clear:
                 self._begin_turn()
@@ -638,11 +645,12 @@ class SelfOrientation:
                 self._end_try()
         elif self.state == "face" and self.face_done_rad >= abs(self.face_target_rad):
             self.driven_m = 0.0
-            self.state = "drive"
+            self._enter_drive()
         elif self.state == "drive" and self.driven_m >= float(self.so["open_check_drive_m"]):
             self.tries += 1
             self.turn_done_rad = 0.0
-            self.state = "turn"
+            if self._turn_clear_or_stop():
+                self.state = "turn"
 
     # ---- tests
     def _latest_scan(self):
@@ -668,6 +676,13 @@ class SelfOrientation:
         located = self.loc.phase == "located"    # the confidence test counts only once located (navigation stage 5 fix, NAV-8)
         self.confirm_run = self.confirm_run + 1 if (cluster_ok and fit_ok and located) else 0
         if self.confirm_run >= int(self.so["confirm_scans"]) and self.confident_time_s is None:
+            if self.depth is not None:      # item 3g (NAV-71 to NAV-73): the camera must agree with the map's fixtures before confidence is declared
+                result = self.depth.confirm(self.reported_pose())
+                self.camera_log.append((round(self.time_s, 3), self.state, result))
+                if not result["passed"]:
+                    self.confirm_run = 0    # refused: the robot stays lost and goes on searching (the next confirmation needs confirm_scans again)
+                    self.confirm_rejects += 1
+                    return
             # Confidence is declared now (NAV-9). In a turn the turn goes on to 360 degrees first; outside one the pose is handed over now.
             self.confident_time_s = self.time_s
             self.confident_estimate = self.reported_pose()
@@ -710,7 +725,7 @@ class SelfOrientation:
     def _creep_tests(self):
         """Each scan while creeping: the clear circle holds -> the turn starts; forward blocked, or the creep limit reached -> stop;
         otherwise creep on (the drive command is unchanged)."""
-        clear, nearest = clear_circle(self.lidar, self._latest_scan(), self.clear_radius_m)
+        clear, nearest = self._circle_clear()
         self.clear_nearest_m = nearest
         if clear:
             self._begin_turn()
@@ -721,6 +736,48 @@ class SelfOrientation:
         if not forward_clear(self.lidar, self._latest_scan(), self.half_width_m, self.half_length_m,
                              float(self.so["creep_step_m"]), float(self.so["creep_clearance_m"])):
             self._stop("no clear space to turn")
+            return
+        if self.depth is not None:      # item 3g: the upper body in the forward strip (the same strip as the lidar's, at the neck's pan 0)
+            step, clearance = float(self.so["creep_step_m"]), float(self.so["creep_clearance_m"])
+            blocked, _ = self.depth.forward_blocked(self.half_length_m, self.half_length_m + step + clearance, self.half_width_m + clearance)
+            if blocked:
+                self.upper_blocks.append((round(self.time_s, 3), "creep strip", None))
+                self._stop("no clear space to turn: upper body in the strip (item 3g)")
+
+    # ---- item 3g: the depth check before a move while lost (src/depth_check.py); with no camera these return the lidar-only answer
+    def _circle_clear(self):
+        """The clear circle: the lidar's raw-scan circle, and (with a camera) no band point of the depth check inside the same circle. Returns
+        (clear, nearest lidar return m)."""
+        clear, nearest = clear_circle(self.lidar, self._latest_scan(), self.clear_radius_m)
+        if not clear or self.depth is None:
+            return clear, nearest
+        blocked, band_nearest = self.depth.circle_blocked(self.clear_radius_m)
+        if blocked:
+            self.upper_blocks.append((round(self.time_s, 3), "circle", band_nearest))
+            return False, nearest
+        return True, nearest
+
+    def _turn_clear_or_stop(self):
+        """Before a turn in place after the first (the next try): the clear circle must hold; otherwise stop. True when the turn may start.
+        With no camera this is True (the lidar-only procedure as before)."""
+        if self.depth is None:
+            return True
+        clear, _ = self._circle_clear()
+        if not clear:
+            self._stop(f"no clear circle to turn in (try {self.tries}, item 3g)")
+        return clear
+
+    def _enter_drive(self):
+        """The retry drive starts: the corridor ahead must be clear, upper body included (item 3g); otherwise stop. The neck is at pan 0 once the
+        robot faces the open direction, so the depth check looks straight ahead."""
+        if self.depth is not None:
+            length = float(self.so["open_check_drive_m"]) + float(self.so["open_check_margin_m"]) + self.half_length_m
+            blocked, _ = self.depth.forward_blocked(0.0, length, self.half_width_m + float(self.so["open_check_margin_m"]))
+            if blocked:
+                self.upper_blocks.append((round(self.time_s, 3), "retry corridor", None))
+                self._stop("retry drive blocked: upper body in the corridor (item 3g)")
+                return
+        self.state = "drive"
 
     def start_tracking(self):
         """After the handover: keep watching the good fit (the lost-again rule). The filter keeps updating on the motion."""
@@ -758,15 +815,23 @@ class SelfOrientation:
             self._stop("could not find position: no open direction to drive")
             self.guess_snapshot = (self.loc.particles.copy(), self.loc.weights.copy())
             return
-        if not self.so["allow_forward_before_confident"]:
+        # NAV-70 (item 3g): with a camera the retry drive is allowed when the checks show it clear; without one the N7 rule applies (NAV-15)
+        retry_allowed = bool(self.so["allow_forward_before_confident"]) or (bool(self.so["allow_checked_moves_while_lost"]) and self.depth is not None)
+        if not retry_allowed:
             self._stop("full turn failed: N7 forbids the retry drive")   # N7 (NAV-15): the retry drive is a forward move before confidence
+            self.guess_snapshot = (self.loc.particles.copy(), self.loc.weights.copy())
+            return
+        if not self._turn_clear_or_stop():        # the face turn is in place: the circle must be clear first (item 3g)
             self.guess_snapshot = (self.loc.particles.copy(), self.loc.weights.copy())
             return
         self.open_choices.append((self.tries, angle, reach))
         self.face_target_rad = angle
         self.face_done_rad = 0.0
         self.driven_m = 0.0
-        self.state = "face" if abs(angle) >= math.radians(0.5) else "drive"
+        if abs(angle) >= math.radians(0.5):
+            self.state = "face"
+        else:
+            self._enter_drive()
 
     def _stop(self, reason):
         self.state = "stopped"

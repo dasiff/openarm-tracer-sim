@@ -101,7 +101,16 @@ Check against the reference, after the change (CAP_GB=4, peak RSS 2.6 GB, log `d
 
 Sensitivity of the fingerprint (from the reference itself): the NEW and OLD drive models have the same names and counts, and differ in the geometry hash (actuator gains); the cameras config differs from the no-camera config in its names. So the check does see the parts it is meant to see. Not run: a deliberate reorder as a negative control (the names hash is taken over the ordered list, so a reorder changes it; not tested by hand).
 
-Targeted tests of the callers (run through run_capped CAP_GB=4, one at a time, 150 s apart; summary `data/logs/p5a_targeted_20261215_0215_summary.txt`): PENDING, queued behind another worker's 6 GB job. scene_heights_test: exit 0. Queued: rest_contacts_test, pedestal_lift_test, gravity_ff_test. This table is filled in when they finish.
+Targeted tests of the callers (run through run_capped CAP_GB=4, one at a time, 150 s apart; summary `data/logs/p5a_targeted_20261215_0215_summary.txt`):
+
+| Test | Callers it covers | Result | Peak RSS |
+|---|---|---|---|
+| `scene_heights_test` | load_task (RobotSimulator via the task scene) | exit 0, 12 of 12 | 2.7 GB |
+| `rest_contacts_test` | RobotSimulator, combined scene, battery on, face off | exit 0, 22 of 22 | 2.2 GB |
+| `pedestal_lift_test` | RobotSimulator, combined scene, pedestal | exit 0, 19 of 19 | 2.3 GB |
+| `gravity_ff_test` | RobotSimulator, robot description only | exit 0, 13 of 13 | 2.3 GB |
+
+Not run: the pipeline episodes (CAP_GB=6 runs, pipeline_pick_place_run and the like). The pipeline output is the manager's byte check; the reference test shows the models are identical, and the pipeline reaches them only through load_task and RobotSimulator, which have the same order.
 
 Not run by me: the stand-in byte check (the manager runs it). Pipeline tests not run (the byte check covers the pipeline output; the reference test covers the models).
 

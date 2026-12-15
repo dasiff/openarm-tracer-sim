@@ -39,6 +39,7 @@ import numpy as np  # noqa: E402
 
 import src.replay as replay_mod  # noqa: E402
 from src import base_pose_source, nav_follower, oracle, perception_source  # noqa: E402
+from src import episode_runner  # noqa: E402
 from src.episode_runner import run_episode  # noqa: E402
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.perception.log import make_perception_log  # noqa: E402
@@ -97,11 +98,16 @@ def run_mode(args):
         return orig_route_controller(cfg, plan_and_keep, final_ctl, clearance_at, max_ang=max_ang)
 
     routes = []
+    orig_make_localizer = episode_runner.make_localizer_runtime
+
+    def make_localizer_keep(model, data, seed=None, **kw):           # keeps the localizer the runner builds (its log rows; nothing is changed)
+        rt = orig_make_localizer(model, data, seed=seed, **kw)
+        captured["localizer"] = rt
+        return rt
+
+    episode_runner.make_localizer_runtime = make_localizer_keep
     base_pose_source.register, nav_follower.route_controller = register_and_keep, route_controller_keep
     def extra(model, data):                                          # the passive log sources (the runner calls this with the model and data)
-        reg = base_pose_source.registered()                          # the localizer the runner registered for this episode (read only)
-        if reg is not None and hasattr(reg, "rows"):
-            captured["localizer"] = reg
         return {"perception log": make_perception_log(model, data, out / "perception_log.csv"),
                 "demo clock": {"name": "demo clock", "step": lambda obs: clock.__setitem__("t", float(obs["time"]))}}
     try:
@@ -109,6 +115,7 @@ def run_mode(args):
                         record_dir=(out / "recording") if not args.no_record else None)
     finally:
         base_pose_source.register, nav_follower.route_controller = orig_register, orig_route_controller
+        episode_runner.make_localizer_runtime = orig_make_localizer
     loc = captured.get("localizer")
     if loc is not None:
         write_json(out / "localizer_rows.json", {"rows": loc.rows, "events": loc.events, "relocations": loc.relocations})

@@ -68,8 +68,6 @@ def main():
     chk = StanceChecks(m, d, base_z, occluders="all", extra_geoms=slots)
     req = chk.requirements(STANCE)
     check("the model's anti-aliasing count is restored after the measure (M782)", int(m.vis.quality.offsamples) == samples_before, f"{samples_before} before, {int(m.vis.quality.offsamples)} after")
-    rgb_after = eagle_rgb()
-    check("the normal eagle camera image is unchanged by the measure (M782)", rgb_before.shape == rgb_after.shape and bool((rgb_before == rgb_after).all()))
 
     # 3. the held beaker
     occ_any = req["occlusion"]
@@ -81,10 +79,14 @@ def main():
         detail = f"beaker {100 * occ_any['beaker_hidden_frac']:.1f} % (limit {100 * lim_b:.0f}), hotplate {100 * occ_any['hotplate_hidden_frac']:.1f} % (limit {100 * lim_h:.0f})"
         check("without the held rule the occlusion requirement judges the beaker and the hotplate", ("occlusion" in req["failed"]) == (occ_any["beaker_hidden_frac"] > lim_b or occ_any["hotplate_hidden_frac"] > lim_h), detail)
         check("with the beaker held, the occlusion requirement passes exactly when the hotplate is within its limit (M781)",
-              ("occlusion" not in held["failed"]) == (occ_any["hotplate_hidden_frac"] <= lim_h), detail)
+              ("occlusion" not in held["failed"]) == (occ_any["hotplate_hidden_frac"] <= lim_h), detail + f"; held failed {held['failed']}")
         check("with the beaker held, the beaker's hidden share is still measured and reported (M781)",
-              held["occlusion"] is not None and abs(held["occlusion"]["beaker_hidden_frac"] - occ_any["beaker_hidden_frac"]) < 1e-12)
+              held["occlusion"] is not None and abs(held["occlusion"]["beaker_hidden_frac"] - occ_any["beaker_hidden_frac"]) < 1e-12,
+              f"held occlusion {None if held['occlusion'] is None else round(held['occlusion']['beaker_hidden_frac'], 4)} vs {round(occ_any['beaker_hidden_frac'], 4)}")
 
+    # made last: a new GL renderer made while the label renderers are alive breaks their segmentation reads (seen 2026-12-15: held beaker read 100 % hidden)
+    rgb_after = eagle_rgb()
+    check("the normal eagle camera image is unchanged by the measure (M782)", rgb_before.shape == rgb_after.shape and bool((rgb_before == rgb_after).all()))
     meter.close()
     print(f"\n{sum(results)}/{len(results)} checks passed")
     return all(results)

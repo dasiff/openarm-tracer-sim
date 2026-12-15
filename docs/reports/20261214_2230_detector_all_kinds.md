@@ -72,15 +72,26 @@ Reading the table:
 
 Each test through `SIM_MAX_JOBS=2 CAP_GB=4 bash experiments/run_capped.sh`, one at a time, 150 s apart (driver `data/logs/p2c_tests_20261214_2222/driver.sh`; summary `data/logs/p2c_tests_20261214_2222/summary.txt`).
 
-The run started at 22:22 UTC and was waiting for memory at 22:30 (other jobs held 6.8 GB of the 8 GB budget). RESULTS: see section 3.1 (filled in at the end of the run).
-
-Checked directly (before the queue): all eight pure perception tests exit 0 (`perception_detector_test` with the "cup" known kind of that test, `perception_locator_test`, `perception_fusion_test`, `perception_switch_test`, `perception_no_peek_test`, `perception_shared_source_test`, `perception_camera_log_test`, `perception_kinds_test` 31 of 31). `four_doors_guard_test.py` exit 0 with no change to its pins (the modules it lists for the perception stand-in are unchanged).
+The queue ran 22:22 to 00:08 UTC; most of that was waiting for memory (other jobs held 6.8 GB of the 8 GB budget). Every test exited 0 (section 3.1). `four_doors_guard_test.py` needed no change to its pins (the modules it lists for the perception stand-in are unchanged).
 
 Test edit: `experiments/perception_detector_test.py` uses the label "cup" for its generic opaque object. An unknown label is now not reported, so the test's config declares "cup" (and "hotplate", so the per-kind entries pass the detector's check) as known kinds. The labels, checks and expected values are unchanged.
 
-### 3.1 Queue results
+### 3.1 Queue results (all exit 0; all run through run_capped at CAP_GB=4, peak RSS 16 to 182 MB in the logs)
 
-(pending)
+| test | result | checks |
+|---|---|---|
+| perception_detector_test | exit 0 | all |
+| perception_locator_test | exit 0 | all |
+| perception_fusion_test | exit 0 | all |
+| perception_switch_test | exit 0 | all |
+| perception_no_peek_test | exit 0 | all (the log's direct-read rule holds: the kinds log reads the truth only through oracle.body_position) |
+| perception_shared_source_test | exit 0 | 21 of 21 |
+| perception_camera_log_test | exit 0 | all |
+| perception_kinds_test (new, in run_tests.sh) | exit 0 | 31 of 31 |
+| four_doors_guard_test | exit 0 | all; no pin moved |
+
+Logs: data/logs/p2c_tests_20261214_2222/ (one per test; summary.txt).
+Not run: the full suite (not asked); the pipeline episode with `--perception` (not asked; it is a 6 GB job). The byte check (manager).
 
 ## 4. Needs a decision
 

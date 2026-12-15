@@ -446,6 +446,8 @@ def main():
     ap.add_argument("--no-lookahead", action="store_true", help="what-if: braking look-ahead OFF")
     ap.add_argument("--compare", nargs=2, metavar=("ORIGINAL", "NEW"), help="replay check of two run folders (no simulator)")
     ap.add_argument("--analyze", help="a run folder: tables of the trace (no simulator)")
+    ap.add_argument("--set-braking", action="append", default=[], metavar="KEY=VALUE",
+                    help="control run only: overwrite one BRAKING constant before the episode (e.g. accel_limit_m_s2=0.5); printed at start")
     args = ap.parse_args()
     if args.compare:
         compare(*args.compare)
@@ -455,6 +457,14 @@ def main():
         return True
     if args.seed is None or not args.out:
         ap.error("--seed and --out are needed for a run")
+    if args.set_braking:
+        from src.safety_filter import config as sfcfg
+        for kv in args.set_braking:
+            k, v = kv.split("=", 1)
+            if k not in sfcfg.BRAKING:
+                ap.error(f"unknown BRAKING key {k}")
+            sfcfg.BRAKING[k] = float(v)
+            print(f"[set-braking] BRAKING[{k}] = {float(v)} (control run)", flush=True)
     return run_job(args)
 
 

@@ -48,7 +48,7 @@ Run on the VM: 2026-12-15 01:33 UTC.
 
 | Test | How run | Result |
 |---|---|---|
-| fastcheck_trigger_test | direct, pure numpy | PASS, exit 0 (22 checks: config, shrink 25 % yes / 15 % no / sigma growing no, move 11 mm yes / 9 mm no, 3-D diagonal cases, same viewpoint never triggers with a control, new viewpoint shrink fires, no repeat after ran(), held object, nothing due before the first check, copy of the estimate) |
+| fastcheck_trigger_test | direct, pure numpy | PASS, exit 0 (20 checks: config, shrink 25 % yes / 15 % no / sigma growing no, move 11 mm yes / 9 mm no, 3-D diagonal cases, same viewpoint never triggers with a control, new viewpoint shrink fires, no repeat after ran(), held object, nothing due before the first check, copy of the estimate) |
 | four_doors_guard_test | direct (static AST scan, no simulation) | PASS, exit 0 |
 | perception_detector_test, perception_locator_test, perception_fusion_test, perception_switch_test, perception_shared_source_test, perception_camera_log_test, perception_no_peek_test, perception_kinds_test | run_capped SIM_MAX_JOBS=2 CAP_GB=4, one after another, 150 s apart (chain tmux p2e_tests, summary data/logs/p2e_tests_20261215_013419.txt) | PENDING at the time of writing: the chain has been waiting for a 4 GB slot since 01:34 UTC (the VM budget is held by another 6 GB job). Results to be added below. |
 

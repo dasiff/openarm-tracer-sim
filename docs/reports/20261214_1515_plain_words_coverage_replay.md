@@ -81,7 +81,7 @@ The word is used for four different things. Only the first is a replay claim.
 - **Status: it cannot be replayed by the current code.** The model build fails with "Camera 'eagle_cam': parent body 'neck_wrist_camera' not found", because the neck was removed after 2026-10-20 (RT, section 2).
 - A 2026-10-22 report says that after a model change, old recordings "cannot be replayed", and lists data/mpvi_run among the recordings handled in that step (20261022_1621_fixed_camera_step1.md, line 46). That report does not say whether the Oct 20 folder was regenerated, so the 2026-12-13 finding (below) is the latest status.
 - Its folder is on the 2026-12-12 sweep list of "old one-off runs" (20261212_0300_docs_sweep_dead_files.md). Nothing was deleted; the sweep says it is for David to decide.
-- **Open decision (RT, section 6 item 6):** regenerate or retire it. The truth replay check now uses a fresh recording, not this one.
+- **Open decision (RT, section 6 item 6): DROPPED 2026-12-15** (David, Dec 14 evening; M778): not regenerated, not used. The truth replay check uses a fresh recording, not this one.
 - A separate caution from the same time: the recorder does not clear old chunk files in a kept folder, so a shorter run after a longer one "mismatches" at the first stale tick (20261020_1356_mpvi_skeleton_runs.md, item 3).
 
 ### The velocity-limit question
@@ -101,7 +101,7 @@ The words "velocity limit" mean two different things in these reports. The overn
 3. Replay: the tolerance factor (10 x one recording's gap), the object limit (11.4 mm against a 6 mm placing check), and whether localizer replays should be made bit-exact instead (RT, section 6 items 1 to 3).
 4. Replay: the wording of "the replay is bit-identical" for tolerance-mode runs (RT, section 6 items 5 and 7).
 5. Replay: whether to compare velocities in tolerance mode (RT, section 6 item 4).
-6. Oct 20 recording: regenerate or retire (RT, section 6 item 6).
+6. Oct 20 recording: regenerate or retire (RT, section 6 item 6). DROPPED 2026-12-15 (David, Dec 14 evening, item 11; M778).
 7. Solver: whether to change MINK_CFG uniform_speed_scaling (20261029_quintic_continuity_experiment.md, line 128).
 
 ## Not verified for this report

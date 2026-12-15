@@ -75,7 +75,7 @@ Byte check (reported by the coordinator): commit c85df69 is byte-identical to ma
 3. The gap itself: make the replay bit-exact for localizer runs (find what the live loop does per tick and do it in the replay; then the tolerance would be zero), or keep the tolerance. The second is what was built.
 4. Velocities and the rest of the state are not compared in tolerance mode. Add a limit, or leave them out?
 5. The check text "the replay is bit-identical" in mpvi_pipeline_test.py is now not true for localizer runs. The test file is unchanged (rules: do not change what a test checks); the text needs a decision.
-6. The truth recording from 2026-10-20 cannot be replayed (neck camera). Regenerate or retire it.
+6. The truth recording from 2026-10-20 cannot be replayed (neck camera). Regenerate or retire it. DROPPED 2026-12-15 (David, Dec 14 evening, item 11; M778): ignored, not used.
 7. The check label "the replay is bit-identical" in the pipeline tests now prints for a tolerance-mode replay too. Decide the label text (the test files stay unchanged).
 
 ## 7. Commits

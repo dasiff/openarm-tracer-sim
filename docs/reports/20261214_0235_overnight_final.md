@@ -262,6 +262,6 @@ F1-F10 change no src/ or config, so they need no byte check.
 13. Item 18: tilt range, single spawn pose, approach set, and the furniture tally.
 
 **Replay and tooling:**
-14. Item 14: factor 10; the 11.4 mm object limit against the 6 mm placing check; whether localizer replays should be bit-exact; velocity limits; the "bit-identical" text; whether to regenerate or retire the Oct 20 recording.
+14. Item 14: factor 10; the 11.4 mm object limit against the 6 mm placing check; whether localizer replays should be bit-exact; velocity limits; the "bit-identical" text; whether to regenerate or retire the Oct 20 recording. DROPPED 2026-12-15 (David; M778).
 15. Items 15 and 19a: runner floor, multiplier and VM-gap threshold; HUNG memory; refresh the median (n=1); more runs for a stall rate; a test that ignores TERM.
 16. Item 9: commit-rule tier (b) threshold, and the STAND-IN default (M562).

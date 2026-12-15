@@ -5,8 +5,8 @@ STEP 2 DONE: experiments/viewpoint_plan_test.py exit 0 (7 checks); added to run_
 STEP 3 DONE: experiments/viewpoint_plan_report.py (log data/logs/p5d_report_20261215.log): 1 viewpoint each: bench 96.48 %, back counter 98.77 %, hood 100 %; with 10 % margin bench 1, back counter 2, hood 1; Dec 3 layouts 0 to 2 with objects 93.4 to 94.1 % on the bench.
 STEP 4 DONE: four_doors_guard_test exit 0.
 STEP 5 mostly DONE: report docs/reports/20261215_0501_viewpoint_plan.md (Needs a decision 1 to 7); design plan 14.5 bullet and N1 status.
-RUN IN PROGRESS: experiments/viewpoint_camera_test.py via run_capped (queued for budget), log data/logs/p5d_camera_test_20261215.log, started 04:51 UTC. Result goes in the report's camera section, then final commit.
-OPEN: the camera test result; not pushed (worker rule).
+DONE: experiments/viewpoint_camera_test.py exit 0 via run_capped (log data/logs/p5d_camera_test_20261215_b.log): camera model equal to the sim at six poses.
+ALL STEPS DONE; final commit below. Not pushed, not merged (worker rule).
 
 TASK 2026-12-15 03:20 UTC (Dec 14 run item 4b-build / D7 + D10, worker; worktree /home/vboxuser/projects/ot-p1b2, branch p1b2-runner-quick from main b8e2b44; rows M790 to M794; decisions in docs/reports/20261215_0300_david_decisions.md items 7 and 10; no push, no merge).
 PLAN: 1 runner: no-record fallback 1 h (run_timed.py, was the 600 s floor); HUNG path checked (already marked and run carries on). 2 experiments/quick_set.txt = the audit's 65 Y names; run_tests.sh quick mode (QUICK=1 or first arg quick), default unchanged. 3 self-test: new cases I1 to I5, expectations H6/G changed to 1 h (named in report). 4 docs: README, design plan section 20, rows M790-M794, report docs/reports/<UTC>_runner_quick_set.md. Commit after each step.

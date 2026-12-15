@@ -69,12 +69,12 @@ The loss is more than the objects' footprints (about 0.5 % of the bench): their 
 
 - experiments/viewpoint_plan_test.py: exit 0. Checks: 1 the work surfaces; 2 coverage recounted per surface (independent pass) >= 95 % (all three); 3 neck angles in range and allowed; 4 stands on free floor; 5 deterministic (bench plan run twice, identical); 6 order and count; 7 camera axes (pan left by the tilt subassembly's yaw, tilt 0 level, tilt 50 down 50 deg).
 - experiments/four_doors_guard_test.py: exit 0 (the new module is scanned and reads nothing).
-- experiments/viewpoint_camera_test.py: see below.
+- experiments/viewpoint_camera_test.py: exit 0 (MuJoCo, run_capped): the camera model matches the simulator at six poses.
 - Not run: the full suite (about 3 h); the quick set is unchanged. The new tests are in run_tests.sh.
 
 ## Camera cross-check (MuJoCo)
 
-PENDING at the time of writing: the test waited in the run_capped queue (budget committed by other workers). Result to be filled in from data/logs/p5d_camera_test_20261215.log. The test passes at position within 1 mm and axes within 0.1 deg at six poses (pedestal 0 to 0.418 m, pan -80 to 90, tilt 0 to 82).
+experiments/viewpoint_camera_test.py, through run_capped (log data/logs/p5d_camera_test_20261215_b.log, exit 0, RESULT PASS). Six poses (pedestal 0 to 0.418 m, pan -80 to 90 deg, tilt 0 to 82 deg below level, base at several places and headings): the plan's camera centre and axes equal the simulator's to 0.000 mm and 0.0000 deg at every pose. The check is run after the module's last change (sparse occlusion, footprints, grid 0.5 m do not touch the camera model). A first queued attempt (log data/logs/p5d_camera_test_20261215.log) was stopped by my own 25 min timeout while waiting for the memory budget; it did not run.
 
 ## Needs a decision (David)
 
@@ -102,7 +102,7 @@ All of VIEWPOINT_CFG (rows M850 to M858): coverage 0.95 is David's brief; the re
 ## Not done
 
 - Wiring the plan into the episode or the look (not asked; a decision).
-- The full suite run. The two new tests are in run_tests.sh.
+- The full suite run (about 3 h). The two new tests are in run_tests.sh; the plan test takes about 1.5 min, the camera test waits for the memory budget before it runs.
 - The loose-furniture tally (the study's open item).
 - The layouts with the plan run per layout (the plan does not use the layout: only the objects' occlusion, table C).
 
@@ -113,7 +113,8 @@ All of VIEWPOINT_CFG (rows M850 to M858): coverage 0.95 is David's brief; the re
 | data/logs/p5d_plan_test_20261215.log | viewpoint_plan_test.py | exit 0 |
 | data/logs/p5d_report_20261215.log | viewpoint_plan_report.py | exit 0 (tables A, B, C) |
 | data/logs/p5d_fourdoors_20261215.log | four_doors_guard_test.py | exit 0 |
-| data/logs/p5d_camera_test_20261215.log | viewpoint_camera_test.py (run_capped) | pending |
+| data/logs/p5d_camera_test_20261215_b.log | viewpoint_camera_test.py (run_capped) | exit 0, PASS (six poses, 0.000 mm, 0.0000 deg) |
+| data/logs/p5d_camera_test_20261215.log | the first queued attempt (stopped by my timeout while waiting for budget) | did not run |
 | data/logs/p5d_try*_20261215.log | development runs of the plan (slower versions, grid 0.25 m, the footprint fix) | superseded |
 
 ## Commits

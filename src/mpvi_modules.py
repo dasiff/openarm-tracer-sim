@@ -49,7 +49,7 @@ from src.gravity_ff import ArmGravityFeedforward
 from src.task_points import approach_unit, pick_waypoints
 from src import robot_sensors as rs                              # the four-doors rule, door 1: the robot's own sensors
 from src.scratch_state import SensedKinematics                  # the routine's kinematics: sensed joints and the world model's base, in a scratch copy
-from src.oracle import make_oracle_checker                      # ORACLE: the completion checker (moved to src/oracle.py, DECIDED 2026-12-02); re-exported here
+from src.oracle import beaker_position, make_oracle_checker        # ORACLE: the completion checker (moved to src/oracle.py, DECIDED 2026-12-02); re-exported here
 from src.approach_angle import ApproachAngleError, choose_approach_angle, choose_place_angle, place_approach_xy, task_approach_angles
 from src.mink_arm import MinkArm, pad_rotation
 from src.move_rules import move_class                         # the stop class of a move (M360), shared with the trial run and the full check
@@ -284,9 +284,16 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
     def move(name, target, speed, R):
         return {"kind": "move", "name": name, "target": np.asarray(target, float), "speed": speed, "R": R}
 
+    def obj_pose(obj):
+        """The manipulated object's pose for the routine: the sim's TRUE beaker (row M861, David 2026-12-15). The routine stands in for the VLA, which is not engineered
+        here, so its grasp and place target come from truth; the robot's perception estimate is used only for the stance and navigation. Other objects: the world model."""
+        if obj == "beaker":
+            return {"position": beaker_position(model, data), "axis": world.object_pose(obj)["axis"]}
+        return world.object_pose(obj)
+
     def plan_pick(obj):
         """The waypoints of a pick from the grounded object's pose now."""
-        b = world.object_pose(obj)["position"]
+        b = obj_pose(obj)["position"]
         k = pick_bin_index()                                 # M275: the approach angle the full check passed for this stance
         _, R0 = arm.pad_pose(sense())
         frac = cfg["grasp_height_frac"]
@@ -308,7 +315,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
 
     def plan_place(obj, dest):
         """The waypoints of a place from where the arm and the held object are now."""
-        b = world.object_pose(obj)["position"]
+        b = obj_pose(obj)["position"]
         hp = world.object_pose(dest)["position"]
         p, R0 = arm.pad_pose(sense())
         a = forward()
@@ -437,7 +444,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         obj = S["ctx"].get("obj")
         if obj is None:
             return False
-        bottom = float(world.object_pose(obj)["position"][2])                 # the beaker's body origin is its base
+        bottom = float(obj_pose(obj)["position"][2])                 # the beaker's body origin is its base
         return bottom <= world.plate_top_z() + cfg["recovery_contact_margin_m"]
 
     def recover():
@@ -457,7 +464,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             return
         if failed_prim == "pick" and S["ctx"].get("obj") is not None:
             # a failed pick backs out to the pick's own BACK point (task_points.pick_waypoints, the same point the check tests), along the pick's approach angle
-            ob = world.object_pose(S["ctx"]["obj"])["position"]
+            ob = obj_pose(S["ctx"]["obj"])["position"]
             hg = ob[2] + cfg["grasp_height_frac"] * world.object_height(S["ctx"]["obj"])
             f = forward()
             W = pick_waypoints(ob[:2], hg, world.object_height(S["ctx"]["obj"]), world.bench_top_z(), world.plate_top_z(), math.atan2(f[1], f[0]), pick_bin_index(), cfg)
@@ -633,7 +640,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                     if travel > hi:
                         fail(f"CLOSE: the gripper did not close (finger travel {1000 * travel:.1f} mm)")
                         return None
-                    S["ctx"]["z_at_close"] = float(world.object_pose(S["ctx"]["obj"])["position"][2])
+                    S["ctx"]["z_at_close"] = float(obj_pose(S["ctx"]["obj"])["position"][2])
                 S["events"].append("gripper_closed" if closing else "gripper_opened")
                 advance = True
             elif el_active > (cfg["close_timeout_s"] if closing else cfg["open_timeout_s"]):

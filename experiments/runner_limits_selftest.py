@@ -184,7 +184,7 @@ def main():
     lim, how = rt.limit_for("stance_select_pipeline_test")
     check("G 3 x median rule", abs(lim - max(3 * 777.2, rt.FLOOR_S)) < 1.0, "%.1f s (%s)" % (lim, how))
     lim2, how2 = rt.limit_for("no_such_test_xyz")
-    check("G unknown test gets the floor", lim2 == rt.FLOOR_S, how2)
+    check("G unknown test gets 1 h (no record, no seed; M792; was the floor until Dec 15)", lim2 == rt.NO_RECORD_S, how2)
     lim3, _ = rt.limit_for("arm_kinematics_test")
     check("G short test gets the floor, not 3 x 4 s", lim3 == rt.FLOOR_S)
     for sh in ("run_tests.sh", "run_tests_lanes.sh", "run_timeout_reruns.sh"):
@@ -201,7 +201,7 @@ def main():
     check("H3 a passing quick run is recorded once", len(H.get("quick", [])) == 1, "%s" % H.get("quick"))
     check("H4 the flaky test: timed-out first run not recorded, the passing rerun recorded once", len(H.get("flaky", [])) == 1, "%s" % H.get("flaky"))
     check("H5 HUNG test is not recorded", "hung" not in H)
-    check("H6 a test with no history and no seed uses the floor", rt.limit_for("never_run_test", path=hist)[0] == rt.FLOOR_S)
+    check("H6 a test with no history and no seed gets 1 h (M792; was the floor until Dec 15)", rt.limit_for("never_run_test", path=hist)[0] == rt.NO_RECORD_S)
     lim, how = rt.limit_for("stance_select_pipeline_test", path=hist)
     check("H7 no history yet: the M630 seed median is the usual time", abs(lim - max(3 * 777.2, rt.FLOOR_S)) < 1.0 and "seed" in how, how)
     # the median is over the last HISTORY_N runs, not over all of them: rows 300 x5 then 1000 x3 -> last five = 300 300 1000 1000 1000,
@@ -247,6 +247,34 @@ def main():
     H2 = rt.read_history(hist)
     check("H14 an exit-1 run is not recorded; an exit-0 run is", rc_f == 1 and "autofail" not in H2 and rc_p == 0 and len(H2.get("autopass", [])) == 1)
     check("H15 the runner log says what was recorded", "HISTORY autopass recorded" in runner_log_text() and "usual time now" in runner_log_text())
+
+    # I. no-record limit (M792), quick set (M790, M791) and the HUNG path in run_tests.sh. Pure: run_tests.sh only lists its tests (LIST_ONLY=1), nothing runs.
+    import re
+    check("I1 no record and no seed: 1 h (3600 s), not multiplied", rt.NO_RECORD_S == 3600.0 and abs(rt.limit_for("no_such_test_xyz")[0] - 3600.0) < 1e-6)
+
+    def listed(quick):
+        env = dict(os.environ, LIST_ONLY="1")
+        env.pop("QUICK", None)
+        if quick:
+            env["QUICK"] = "1"
+        r = subprocess.run(["bash", os.path.join(HERE, "run_tests.sh"), "selftest"], cwd=REPO, env=env, capture_output=True, text=True, timeout=120)
+        return r.returncode, [l.split("|")[0] for l in r.stdout.splitlines() if "|" in l]
+    qset = [l.strip() for l in open(os.path.join(HERE, "quick_set.txt")) if l.strip() and not l.startswith("#")]
+    check("I2 quick_set.txt: 65 names, none repeated", len(qset) == 65 and len(set(qset)) == 65, "%d names" % len(qset))
+    drc, all_names = listed(False)
+    qrc, quick_names = listed(True)
+    check("I3 every quick-set name is a test in run_tests.sh", set(qset) <= set(all_names), "missing: %s" % sorted(set(qset) - set(all_names)))
+    check("I4 quick mode lists exactly the quick-set names", qrc == 0 and sorted(quick_names) == sorted(qset), "%d listed" % len(quick_names))
+    check("I5 default lists all tests (more than the quick set, none dropped)", drc == 0 and len(all_names) == len(set(all_names)) and len(all_names) > 65 and set(qset) <= set(all_names) and "nav_follower_corner_test" in all_names, "%d listed" % len(all_names))
+    audit = os.path.join(REPO, "docs", "reports", "20261214_1545_test_suite_audit.md")
+    audit_names = [l.split("|")[2].strip() for l in open(audit) if re.match(r"^\| \d+ \|", l)] if os.path.exists(audit) else []
+    audit_quick = [l.split("|")[2].strip() for l in open(audit) if re.match(r"^\| \d+ \|", l) and l.rstrip().endswith("| Y |")] if os.path.exists(audit) else []
+    check("I6 quick set is exactly the audit's Y rows (4b, 65)", sorted(audit_quick) == sorted(qset) and len(audit_names) == 94, "audit rows %d, Y %d" % (len(audit_names), len(audit_quick)))
+    check("I7 every audit test is still in the default list (nothing retired by this change)", set(audit_names) <= set(all_names), "missing: %s" % sorted(set(audit_names) - set(all_names)))
+    rt_text = open(os.path.join(HERE, "run_tests.sh")).read()
+    body = rt_text[rt_text.index("run() {"):]
+    body = body[:body.index("\n}\n")]
+    check("I8 HUNG is marked in the summary and run() has no exit or break (the run carries on)", "HUNG: reboot needed" in body and not re.search(r"(^|[;&|(]\s*)(exit|break)\b", body, re.M))
 
     n_fail = sum(1 for _, ok in results if not ok)
     print("SELFTEST %s: %d of %d checks passed" % ("PASS" if n_fail == 0 else "FAIL", len(results) - n_fail, len(results)), flush=True)

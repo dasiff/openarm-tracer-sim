@@ -1592,3 +1592,8 @@ DONE 2026-12-14 15:20 UTC (item 1g, neck limits; worktree ot-p1g, branch p1g-nec
 - Run: tmux session p2f_stereo, log data/logs/stereo_accuracy_<UTC>.log (queued behind other sim jobs via run_capped CAP_GB=4). Probe run never admitted (killed by its own 15 min timeout, no output).
 - No recorded stereo pairs exist (the sim renders one lens; depth not rendered). Rendering our own pairs.
 - DONE 2026-12-14 18:02 UTC (item 2f, read-only): report docs/reports/20261214_1802_stereo_accuracy.md. Study run v4 (log data/logs/stereo_accuracy_v4_20261214_1800.log, admitted at 18:00, CAP_GB=4, ~1 min). Found and fixed: the study's stance data started from the XML state, which left the beaker at the origin (no beaker pixels in earlier runs). Not done: camera_head_pictures.py has the same start (not changed; outside this item).
+
+## Item 2 (Dec 14 run, worker, READ-ONLY diagnosis: localizer 7/14 on p3b-route-shape; no src/config/test edits)
+- Plan: (1) compare branch run log with main's (~/runs/dec14_queue/tests/loc_main_378298f); (2) script experiments/route_follow_grasp_fk.py (FK of the left pad vs beaker from the branch's episode_log.csv, mj_forward only, commit before run); (3) report docs/reports/<UTC>_3b_localizer_diagnosis.md, commit.
+- Current step: 2, FK run queued behind the budget: tmux none, log data/logs/p3b/grasp_fk_20261215_0318.log, output data/logs/p3b/grasp_fk_branch.json (run_capped CAP_GB=4).
+- Findings so far: branch and main both reach the stance at (1.03, 1.12) within 1 mm in x and 0.2 deg yaw; branch IN stops 5.0 mm short and fingers meet nothing (2.7 mm travel); finger force rises at 87.0 s (contact before the close).

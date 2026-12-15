@@ -1,0 +1,99 @@
+"""One-off debug of the seed-3 pick (perception on, truth grasp, row M861): the finger pads against the beaker from 84 s to 89 s.
+
+Read-only: it wraps the pipeline run (experiments/pipeline_pick_place_run.py) and adds one extra source that reads the simulator each
+control tick. It changes no physics and no run output except its own file. Run it the same way as the pipeline run:
+
+    bash experiments/run_capped.sh <log> .venv/bin/python experiments/pick_contact_debug.py --seed 3 --out data/pick_end_20261215/s3_debug --perception
+
+Writes <out>/pick_contacts.csv: one row per control tick in the window, with the beaker's pose and tilt, each finger pad's horizontal
+distance from the beaker's axis and its height above the beaker's base, the number and normal force of the contacts between the beaker
+and each finger, and the list of those contacts (finger geom, beaker wall, normal force, contact point).
+"""
+import csv
+import sys
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import experiments.pipeline_pick_place_run as P  # noqa: E402
+
+T0_S, T1_S = 84.0, 89.0      # s: the window (the seed-3 log: CLOSE at 85.54 s, UP at 86.55 s, the drop at 87.12 s)
+PADS = {"pad_a": "openarm_left_left_finger_collision", "pad_b": "openarm_left_right_finger_collision"}
+
+
+def make_debug(model, data, out_path):
+    """The extra source: a per-tick reader of the simulator that writes its rows once the window is over."""
+    pad_geoms = {k: mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, name) for k, name in PADS.items()}
+    beaker_body = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "task_beaker")
+    beaker_site = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "beaker_base")
+    beaker_geoms = {g for g in range(model.ngeom) if model.geom_bodyid[g] == beaker_body}
+    rows = []
+    state = {"written": False}
+    force6 = np.zeros(6)
+
+    def geom_name(g):
+        return mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g) or f"geom{g}"
+
+    def step(obs):
+        t = float(obs["time"])
+        if T0_S <= t <= T1_S:
+            base = np.array(data.site_xpos[beaker_site])
+            zax = data.xmat[beaker_body].reshape(3, 3)[:, 2]
+            row = {"t": round(t, 3), "beaker_x": round(float(base[0]), 4), "beaker_y": round(float(base[1]), 4),
+                   "beaker_z": round(float(base[2]), 4), "tilt_deg": round(float(np.degrees(np.arccos(np.clip(zax[2], -1.0, 1.0)))), 2)}
+            for k, g in pad_geoms.items():
+                p = np.array(data.geom_xpos[g])
+                row[f"{k}_dist_from_axis_mm"] = round(1000.0 * float(np.linalg.norm(p[:2] - base[:2])), 2)
+                row[f"{k}_z_above_base_mm"] = round(1000.0 * float(p[2] - base[2]), 2)
+            contacts = []
+            per_pad = {k: 0.0 for k in pad_geoms}
+            for i in range(data.ncon):
+                c = data.contact[i]
+                if c.geom1 in beaker_geoms:
+                    wall, other = c.geom1, c.geom2
+                elif c.geom2 in beaker_geoms:
+                    wall, other = c.geom2, c.geom1
+                else:
+                    continue
+                mujoco.mj_contactForce(model, data, i, force6)
+                for k, g in pad_geoms.items():
+                    if other == g:
+                        per_pad[k] += float(force6[0])
+                contacts.append(f"{geom_name(other)}<->{geom_name(wall)} fn={force6[0]:.2f}N at ({c.pos[0]:.4f},{c.pos[1]:.4f},{c.pos[2]:.4f})")
+            for k in pad_geoms:
+                row[f"{k}_normal_N"] = round(per_pad[k], 3)
+            row["n_beaker_contacts"] = len(contacts)
+            row["contacts"] = " | ".join(contacts)
+            rows.append(row)
+        if t > T1_S and not state["written"]:
+            state["written"] = True
+            tmp = f"{out_path}.tmp"
+            with open(tmp, "w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(rows[0].keys()) if rows else ["t"])
+                w.writeheader()
+                w.writerows(rows)
+            Path(tmp).replace(out_path)
+            print(f"[pick_contact_debug] wrote {len(rows)} rows to {out_path}", flush=True)
+        return None
+
+    return {"name": "pick debug", "step": step}
+
+
+def main():
+    orig_run_episode = P.run_episode
+
+    def run_with_debug(task, model, data, out_dir, extra_sources, **kw):
+        def both(m, d):
+            sources = dict(extra_sources(m, d))
+            sources["pick debug"] = make_debug(m, d, Path(out_dir) / "pick_contacts.csv")
+            return sources
+        return orig_run_episode(task, model, data, out_dir=out_dir, extra_sources=both, **kw)
+
+    P.run_episode = run_with_debug
+    return P.main()
+
+
+if __name__ == "__main__":
+    sys.exit(0 if main() else 1)

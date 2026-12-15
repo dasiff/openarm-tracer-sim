@@ -2,7 +2,7 @@
 
 Date: 2026-12-15 (UTC). Worktree /home/vboxuser/projects/ot-p4a2, branch p4a2-braking from main dbbc47e. Rows M810 to M814 (PROVISIONAL).
 Status: step 1 (measurement) done, step 2 (constants) done and committed, step 3 (seed 1 rerun) done and it FAILS the place,
-step 4 (filter tests) queued and still running at the time of writing (section 5). No merge, no push.
+step 4 (filter tests) NOT finished: queued, still waiting for the sim budget (section 5). No merge, no push.
 
 ## Summary
 
@@ -121,12 +121,16 @@ Not measured separately: whether accel or jerk alone causes the failure (two mor
 - Release speed: no steady release (median of the moving calls 0.031 m/s, max 0.089 m/s, against 0.0218 m/s in the control).
 - OVER duration: not comparable (the run ends in HOLD; the control is 7.19 s, the same as the 4a reference).
 
-## 5. Filter tests (step 4)
+## 5. Filter tests (step 4): NOT DONE at the time of writing (05:20 UTC)
 
-PENDING at the time of writing. Queue: tmux session p4a2_tests, summary data/logs/filter_braking_tests/20261215_0333_summary.txt
-(the queue waits for each 4 GB slot; the 6 GB tests safety_filter_spec_test and safety_filter_sequential_push_test run alone).
-Set: the 30 safety_filter_*_test scripts and four_doors_guard_test, command `python experiments/<name>.py` through run_capped.
-No expectation was edited. Results will be added here with the change per test.
+Queue: tmux session p4a2_tests (script in the worker's scratch folder), summary data/logs/filter_braking_tests/20261215_0333_summary.txt,
+one log per test in the same folder. Set: the 30 safety_filter_*_test scripts and four_doors_guard_test, `python experiments/<name>.py`
+through run_capped (CAP_GB=4; safety_filter_spec_test and safety_filter_sequential_push_test at CAP_GB=6, alone), 150 s between runs.
+The queue has been waiting since 04:16 UTC for a 4 GB slot: other workers hold the 8 GB budget (two or more jobs at a time), so the
+first test (four_doors_guard_test) was not admitted in an hour. It keeps running on its own; the summary lists the exit code of each.
+The change per test is therefore NOT known yet. No expectation was edited.
+
+Because the seed 1 place already fails with the new constants, the tests are for the record only until David decides on the constants.
 
 ## Needs a decision (David)
 

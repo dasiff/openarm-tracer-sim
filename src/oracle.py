@@ -88,7 +88,9 @@ def make_oracle_checker(model, data, world, pad_pose, side="left", task_cfg=TASK
         travel = rs.joint_angle(data, fq)                                  # sensed finger travel
         if segment["primitive"] == "pick":
             obj = segment["grounded"]["manipulated"]
-            b = world.object_pose(obj)["position"].copy()
+            # the beaker's TRUE base (the success check may read truth, the no-peeking rule; row M860). The world model is the perception estimate when perception is on,
+            # and it sits about 5 cm off a held beaker, so the check used to fail successful grasps (seed 1, 2026-12-15).
+            b = beaker_position(model, data).copy() if obj == "beaker" else world.object_pose(obj)["position"].copy()
             b[2] += 0.5 * world.object_height(obj)
             p, _ = pad_pose()
             d = float(np.linalg.norm(b - p))

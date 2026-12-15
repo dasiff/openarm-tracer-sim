@@ -89,8 +89,9 @@ class ObjectInfo:
 
 def default_objects(cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None):
     """The object table: {label: ObjectInfo} for the beaker, the map fixture (the hotplate), the known loose furniture (cfg loose_kinds) and, when a
-    model is given, the test-added objects (scene_<id> bodies; sizes read from their geoms: a stand-in, row M828). Rows M820 to M825."""
-    import mujoco
+    model is given, the test-added objects (scene_<id> bodies; sizes from their geoms, a stand-in: row M828). Rows M820 to M825. The scene reads are
+    in src/perception/camera_frames.py (the stand-in module)."""
+    from src.perception.camera_frames import body_present, scene_object_sizes
 
     sup = cfg["support"]
     fixtures = set(cfg["map_fixture_kinds"])
@@ -104,24 +105,19 @@ def default_objects(cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None):
         out[kind] = ObjectInfo(kind, kind, body, "box", 2.0 * hc["half_m"][2], half_m=hc["half_m"], fused=kind not in fixtures, entry_kind="fixture",
                                support=sup[kind])
     for body, kind in cfg["loose_kinds"].items():
-        if model is not None and mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, body) < 0:
+        if model is not None and not body_present(model, body):
             continue                                          # this scene has no such loose body
         fk = cfg["furniture_kinds"][kind]
         out[body] = ObjectInfo(body, kind, body, fk["shape"], 2.0 * fk["half_height_m"], radius_m=fk["radius_m"], fused=True, entry_kind="furniture",
                                support=sup[kind])
     if model is not None:
-        for oid, _b, g in scene_object_bodies(model):          # the test-added objects (row M828, stand-in sizes from the body's geom)
-            typ = int(model.geom_type[g])
-            size = np.asarray(model.geom_size[g], float)
-            if typ == int(mujoco.mjtGeom.mjGEOM_CYLINDER):
-                info = ObjectInfo(oid, "scene_object", SCENE_BODY_PREFIX + oid, "cylinder", 2.0 * float(size[1]), radius_m=float(size[0]),
-                                  fused=True, entry_kind="object", support=sup["scene_object"])
-            elif typ == int(mujoco.mjtGeom.mjGEOM_BOX):
-                info = ObjectInfo(oid, "scene_object", SCENE_BODY_PREFIX + oid, "box", 2.0 * float(size[2]), half_m=tuple(size), fused=True,
-                                  entry_kind="object", support=sup["scene_object"])
+        for oid, (shape, size) in scene_object_sizes(model).items():     # the test-added objects (row M828, stand-in sizes from the body's geom)
+            if shape == "cylinder":
+                out[oid] = ObjectInfo(oid, "scene_object", SCENE_BODY_PREFIX + oid, "cylinder", 2.0 * size[1], radius_m=size[0], fused=True,
+                                      entry_kind="object", support=sup["scene_object"])
             else:
-                raise ValueError(f"test object {oid!r}: only cylinder and box geoms are supported (geom type {typ})")
-            out[oid] = info
+                out[oid] = ObjectInfo(oid, "scene_object", SCENE_BODY_PREFIX + oid, "box", 2.0 * size[2], half_m=size, fused=True,
+                                      entry_kind="object", support=sup["scene_object"])
     return out
 
 

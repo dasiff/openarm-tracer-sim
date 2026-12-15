@@ -48,6 +48,29 @@ class CameraFrame:
     oracle_cam_R: object = None        # ORACLE: the true camera axes (3x3), for the perception log only
 
 
+def scene_object_sizes(model):
+    """STAND-IN (row M828): the size of each test-added object (a scene_<id> body, src/world_model.scene_object_bodies), read from its one geom:
+    {id: (shape, size)} with shape "cylinder" (size: radius, half height) or "box" (size: half sizes). Until a catalogue exists for a test object,
+    its size is the scene's own (the robot would be told it). Other geom types are refused."""
+    from src.world_model import scene_object_bodies
+    out = {}
+    for oid, _b, g in scene_object_bodies(model):
+        typ = int(model.geom_type[g])
+        size = np.asarray(model.geom_size[g], float)
+        if typ == int(mujoco.mjtGeom.mjGEOM_CYLINDER):
+            out[oid] = ("cylinder", (float(size[0]), float(size[1])))
+        elif typ == int(mujoco.mjtGeom.mjGEOM_BOX):
+            out[oid] = ("box", tuple(float(v) for v in size))
+        else:
+            raise ValueError(f"test object {oid!r}: only cylinder and box geoms are supported (geom type {typ})")
+    return out
+
+
+def body_present(model, name):
+    """True when the scene has a body of this name (the stand-in camera's labels are read from the scene's bodies; row M820)."""
+    return mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, name) >= 0
+
+
 def _occupied_geoms(model):
     """Boolean per geom: True for the robot's geoms and for every free-jointed body's geoms (the objects, the loose furniture, the robot base).
     The bench, the hotplate and the floor are not free, so a pixel on them is a clear surface."""

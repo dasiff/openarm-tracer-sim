@@ -1654,3 +1654,4 @@ DONE 2026-12-15 (worker p-decisions-docs, worktree ot-pdd, from main b8e2b44; do
   support per kind: beaker plate-or-bench (legacy path, unchanged numbers); hotplate bench; stool floor (z 0); scene_object plate, bench (outline), floor.
   hotplate location: flat-box silhouette fit from catalogue half size (Gauss-Newton on x,y; bbox of 8 projected corners = centre).
   hotplate per_kind = beaker values (no glass).
+- 03:31 UTC: code commit d5b99d2 (WIP); guard fix (scene reads moved to camera_frames.py, uncommitted). RUNNING tmux p2c2_tests, driver data/logs/p2c2_tests_20261215_0331/driver.sh (run_capped CAP_GB=4, 150 s gaps), summary data/logs/p2c2_tests_20261215_0331/summary.txt. Pure tests: detector, locator, fusion, kinds_world pass; kinds_test: 9 checks fail on decided changes (not edited); four_doors guard PASS.

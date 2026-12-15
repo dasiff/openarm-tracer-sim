@@ -17,7 +17,7 @@ Date: 2026-12-15 (UTC 05:01 start of the report; numbers from the runs below). W
 | src/viewpoint_plan.py | The plan. `work_surfaces`, `fixture_boxes`, `surface_points`, `camera_poses` (vector form), `camera_pose`, `neck_candidates`, `plan_viewpoints`. Map data (src/fixture_map.py) and the neck table through src/neck_drive.load_table; no simulator read. |
 | src/task_config.py | `VIEWPOINT_CFG` (18 keys, each with its row id and PROVISIONAL). |
 | experiments/viewpoint_plan_test.py | The test (map and table only, no MuJoCo). 7 checks. Result: PASS, exit 0 (log data/logs/p5d_plan_test_20261215.log). |
-| experiments/viewpoint_camera_test.py | The camera model against MuJoCo at six poses, through run_capped. Result: see the section "Camera cross-check" (pending the sim run). |
+| experiments/viewpoint_camera_test.py | The camera model against MuJoCo at six poses, through run_capped. Result: PASS at six poses (section "Camera cross-check"). |
 | experiments/viewpoint_plan_report.py | The numbers in this report (pure numpy). Log: data/logs/p5d_report_20261215.log. |
 | experiments/run_tests.sh | Both tests added to the full list (not the quick set). |
 | experiments/four_doors_guard_test.py | Unchanged; passes (exit 0, log data/logs/p5d_fourdoors_20261215.log). The new module reads no simulator state. |

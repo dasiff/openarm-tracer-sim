@@ -1291,7 +1291,7 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - D rerun on set C (pick targets, X = 95 % provisional): the over-extension ratio does not separate good from bad (AUC 0.21 on new stances); camera 0.91; voxel 0.84. Start condition (hard rules reject < 25 % of good): 23.0 % at X = 95 %, 41.5 % at 90 %.
 - Optimizer: NOT started. Spec not found in the workspace; needs David's definition and the decisions above.
 
-### 19.21 Reach limit and soft preference (2026-12-15; Dec 14 run item 4 (D4), rows M840 to M846; report docs/reports/20261215_0445_reach_quickscore_5b.md; supersedes 19.3, 19.20 reach values where they differ)
+### 19.21 Reach limit and soft preference (2026-12-15; Dec 14 run item 4 (D4), rows M840 to M846; report docs/reports/20261215_0442_reach_quickscore_5b.md; supersedes 19.3, 19.20 reach values where they differ)
 - Hard max reach 0.745 m (M840): the kinematic maximum of the arm under the grasp rules (745.3 mm, docs/reports/20261214_1610_arm_dimensions.md). Replaces 0.663 m (M515) and the 0.634 m elbow limit.
 - Soft reach preference (M841): cost 0 up to 0.65 m from the shoulder, linear to 1 at 0.745 m; equal weight in the total (camera + load + reach). PROVISIONAL.
 - Over-extension backstop set to 1.0 (M842), so the only hard reach limit is 0.745 m. The reading of D4 is the agent's; David to confirm (0.95 would make 0.708 m a hard fail inside the soft zone).

@@ -3,7 +3,7 @@
     MUJOCO_GL=egl python experiments/pipeline_pick_place_run.py --seed S --out <run folder> [--level none|realistic|harsh] [--perception]
 
 --perception (Job 13 step 2, design plan section 18): the beaker comes from the perception STAND-IN chain instead of the simulator's truth, and
-perception_log.csv is written in the run folder. Without the flag nothing changes.
+perception_log.csv and perception_kinds_log.csv (row M723) are written in the run folder. Without the flag nothing changes.
 
 This is the normal run, not the stage 6 harness: base_pose_source is NOT pinned, so the config default ("localizer") applies. The stance search
 uses the remembered start as the robot's belief (the turn has not happened yet); the episode runner builds the localizer for the staging, and the
@@ -31,7 +31,7 @@ if not os.environ.get("DISPLAY"):
 
 from src import base_pose_source, oracle, perception_source, robot_specs  # noqa: E402
 from src.episode_runner import run_episode  # noqa: E402
-from src.perception.log import make_perception_log  # noqa: E402
+from src.perception.log import make_kinds_log, make_perception_log  # noqa: E402
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.stance_select import StanceSelectionError  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
@@ -103,6 +103,7 @@ def main():
         sources = {"truth log": {"name": "truth log", "step": log_truth}}
         if args.perception:                                             # the chart's log of the stand-in (its truth column is ORACLE)
             sources["perception log"] = make_perception_log(model, data, out / "perception_log.csv")
+            sources["perception kinds log"] = make_kinds_log(model, data, out / "perception_kinds_log.csv")   # row M723: the other known kinds (located, not fused)
         return sources
 
     summary = run_episode(task, sim.model, sim.data, out_dir=out, extra_sources=extra, stop_after_handoff_s=None)

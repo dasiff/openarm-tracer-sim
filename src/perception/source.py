@@ -10,6 +10,8 @@ into the calling world. The chain, once per simulator time, has these steps:
   2. every frame whose detections are ready (delay_s after its capture): locate each beaker box on the bench top, or on the hotplate top when the
      ray hits inside the hotplate's footprint (src/perception/locator.py; the box centre aimed at the plane raised by half the beaker's height, row M700), and fuse the sightings (src/perception/fusion.py) with the frame's
      camera pose and its spot test (the "moved" rule, M481); a frame with no detections still counts (the empty spots);
+     Other known kinds (the hotplate; row M723): each detection is located on the bench top with its known height and written to the kinds log
+     (src/perception/log.py make_kinds_log); they are NOT fused and not written to the world model (no place for them there yet, design plan 18.11).
   3. a beaker that the world says is held (world.held_by) follows the pad, from the robot's kinematics (the sensors door, never the object);
      on release the fusion puts it at the last pad position;
   4. the beaker entry is written when the fusion holds a CONFIRMED beaker (found "detector"); a tentative or never-seen beaker is absent (M483).
@@ -21,6 +23,7 @@ Interim choices (design plan section 18, build notes): the beaker's shape, heigh
 upright, no tilt estimate); supported_by is the surface its estimate lies on; scene objects of the test scenes (M385) are not detected yet.
 """
 
+import math
 import weakref
 from collections import deque
 
@@ -59,6 +62,8 @@ class PerceptionSource:
         beaker_cfg (dict): BEAKER_CFG (the beaker's body name, height and liquid for the entry).
         stats (dict): counts of the frames captured, the detections seen and the sightings fused (for the logs and the tests).
         last_capture (dict or None): the camera of the latest detection frame (believed pose, ORACLE truth), for the passive log's camera columns.
+        kind_rows (list of dict): one record per detection of a known kind other than the beaker (row M723): its box, its located position on the
+            bench top (known height, no fusion) and its sigma. Written by the passive kinds log (src/perception/log.py make_kinds_log).
     """
 
     def __init__(self, frames, detector, fusion, cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None, data=None, pad_fn=None):
@@ -76,7 +81,8 @@ class PerceptionSource:
         self._held = None              # (fusion object name, side) while the robot holds the beaker
         self.last_capture = None       # the camera of the latest detection frame (for the passive log's camera columns; see _capture_record)
         self._last_pad = None          # the pad position at the last tick the beaker was held
-        self.stats = {"frames": 0, "detections": 0, "sightings": 0}
+        self.stats = {"frames": 0, "detections": 0, "sightings": 0, "kind_detections": 0}
+        self.kind_rows = []            # row M723: the other known kinds' located detections (logged, not fused)
 
     # ---- the source -----------------------------------------------------------------------------------
 
@@ -106,7 +112,9 @@ class PerceptionSource:
             self.stats["frames"] += 1
             self.detector.detect(frame.boxes, frame.cam_pos, _forward(frame.cam_R), frame.speed_mps, now)
         dets = self.detector.ready(now)
-        self.stats["detections"] += len(dets)
+        beaker_dets = [d for d in dets if d.label == BEAKER]
+        self.stats["detections"] += len(beaker_dets)
+        self.stats["kind_detections"] += len(dets) - len(beaker_dets)
         by_frame = {}
         for d in dets:
             by_frame.setdefault(d.t_capture, []).append(d)
@@ -114,11 +122,15 @@ class PerceptionSource:
         delay = float(self.cfg["delay_s"])
         while self._pending and self._pending[0].t + delay <= now:          # the same test as the detector's ready(): t_capture + delay_s <= now
             fr = self._pending.popleft()
+            frame_dets = by_frame.get(fr.t, [])
             # a held beaker is not located: it is where the pad is (M482), so its sightings are not used (they would sit on the bench plane, away from the hand)
-            found = [] if side is not None else [self._sighting(world, d, fr) for d in by_frame.get(fr.t, []) if d.label == BEAKER]
+            found = [] if side is not None else [self._sighting(world, d, fr) for d in frame_dets if d.label == BEAKER]
             sightings = [s for s in found if s is not None]
             self.stats["sightings"] += len(sightings)
             self.fusion.update(sightings, fr.t, fr.cam_pos, _forward(fr.cam_R), fr.visible_spots_fn)
+            for d in frame_dets:                                             # row M723: the other known kinds are located and logged, not fused
+                if d.label != BEAKER:
+                    self.kind_rows.append(self._kind_record(world, d, fr, now))
         self._follow_held(holding_world, side)
 
     # ---- one sighting -----------------------------------------------------------------------------------
@@ -146,6 +158,25 @@ class PerceptionSource:
         floor = locate(det.center_uv, det.offset_sigma_px, *cam, float(pos[2]), h, r, coef)
         floor_m = floor[1] if floor is not None else 0.0
         return Sighting(BEAKER, np.asarray(pos, float), float(sigma_m), float(floor_m))
+
+    def _kind_record(self, world, det, fr, now):
+        """One detection of a known kind other than the beaker (row M723), located on the bench top with its known height (row M700: the box
+        centre at mid-height). No fusion: the world model has no place for these kinds yet (design plan 18.11). Only the bench plane is tried (the
+        hotplate's top is not, so an object standing on the hotplate is located on the bench plane: a stated limit; the hotplate itself is on the bench)."""
+        bench_z = float(world.get("bench").properties["top_z"])
+        cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
+        h = known_height(det.label)
+        h = 0.0 if h is None else h
+        r = known_radius(det.label)
+        hit = locate(det.center_uv, det.sigma_px, *cam, bench_z, h, r, float(self.cfg["box_bias_coef"]))
+        u0, v0, u1, v1 = det.box
+        rec = {"sim_t": float(now), "capture_t": float(fr.t), "kind": det.label, "box": (u0, v0, u1, v1), "px": int(det.px),
+               "center_uv": (float(det.center_uv[0]), float(det.center_uv[1])), "sigma_px": float(det.sigma_px),
+               "located": None, "sigma_m": None, "grazing_deg": None}
+        if hit is not None:
+            pos, sigma_m, grazing = hit
+            rec.update(located=(float(pos[0]), float(pos[1]), float(pos[2])), sigma_m=float(sigma_m), grazing_deg=math.degrees(grazing))
+        return rec
 
     # ---- held objects -----------------------------------------------------------------------------------
 
@@ -253,7 +284,8 @@ def make_perception_source(model, data, beaker_cfg=BEAKER_CFG, seed=0):
     """
     from src.perception.camera_frames import make_camera_frames
 
-    frames = make_camera_frames(model, data, {BEAKER: beaker_cfg["body"]})          # PERCEPTION STAND-IN: the only reader of object truth
+    bodies = {BEAKER: beaker_cfg["body"], **PERCEPTION_CFG["kind_bodies"]}          # the scene bodies of the known kinds (row M720)
+    frames = make_camera_frames(model, data, bodies)                                # PERCEPTION STAND-IN: the only reader of object truth
     detector = StandInDetector(PERCEPTION_CFG, seed, glass_objects=(BEAKER,))
     fusion = PerceptionFusion(PERCEPTION_CFG)
     return PerceptionSource(frames, detector, fusion, PERCEPTION_CFG, beaker_cfg, model=model, data=data)

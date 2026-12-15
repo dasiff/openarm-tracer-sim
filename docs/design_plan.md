@@ -1022,7 +1022,7 @@ If an object's position is uncertain by sigma: the comfortable middle of the she
 3. Whether the world model gets a noise setting (true position plus random error, with its size reported), for testing this before perception exists.
 4. Per-object carrying cost (17.6).
 
-## 18. Perception stand-in: fake object detector, 3D locator and world-model fusion [DECIDED 2026-12-08; PARTLY BUILT (Job 13, branch perception-standin): detector, locator, fusion, switch; numbers PROVISIONAL]
+## 18. Perception stand-in: fake object detector, 3D locator and world-model fusion [DECIDED 2026-12-08; PARTLY BUILT (Job 13, branch perception-standin): detector, locator, fusion, switch; numbers PROVISIONAL; item 2c (known kinds, section 18.11) BUILT Dec 14, PROVISIONAL]
 
 Decision rows M472 to M485 and M670 (docs/mpvi_decisions.md). Plain-language summary below; the rows hold the decision text. Builds on section 17 (the stance score reads the world model this section fills).
 
@@ -1092,6 +1092,7 @@ Only the fake detector reads object truth from the simulator. Everything downstr
 - The reference object size behind the pixel values (18.2), and whether errors scale linearly with object size.
 - The shape of the miss rise between 50 and 400 px.
 - Whether the beaker and the other objects carry colour or marking identity in the sim, which the detector's labels need.
+- Known kinds (18.11): the prompt set (the beaker and the hotplate) and whether the other kinds are fused into the world model (row M723; needs a decision).
 
 ### 18.8 Build notes (Job 13, branch perception-standin; M549 and M550)
 
@@ -1160,6 +1161,22 @@ Blank before the first detection frame, and blank in every row when no perceptio
 columns (the no-peeking check, 18.5, covers the log through src/oracle.py). Without `--perception` nothing is written, so existing output is unchanged.
 Code: src/perception/log.py (COLUMNS, CAMERA_COLUMNS), src/perception/source.py (last_capture), src/perception/camera_frames.py (oracle_cam_pos and
 oracle_cam_R on each frame), src/oracle.py (camera_pose). Test: experiments/perception_camera_log_test.py (pure).
+
+### 18.11 Known kinds: every object of a known kind in view (item 2c, Dec 14; BUILT, PROVISIONAL; rows M720 to M723)
+
+David's decision (Dec 14 run, item 2c): the stand-in detector behaves like an open-vocabulary detector (GroundingDINO-like): it reports EVERY object in
+view whose kind is in a known list, with errors that depend on the kind. Unknown things are not reported.
+
+| item | what is built | row | status |
+|---|---|---|---|
+| the prompt set | known kinds = the beaker and the hotplate (PERCEPTION_CFG known_kinds): the scene's labelled bodies that map to OBJECT_CATALOG kinds. bench_top is not one (a surface, the support plane). Loose furniture and unlabelled scene objects are unknown | M720 | PROVISIONAL; the set is David's to decide |
+| per-kind errors | PERCEPTION_CFG per_kind: offset_px, wobble_px, miss_full_px, miss_none_px. Beaker = the top-level values exactly; hotplate 2 px, 1 px, 200 px, 25 px (guesses, reasons in config) | M721 | PROVISIONAL |
+| random streams | the beaker keeps its own stream (its draws are unchanged: identical to the pre-change detector); each other kind has its own stream | M722 | build choice |
+| other kinds | located on the bench plane with the known height (the mid-height ray, 18.3), recorded, written to perception_kinds_log.csv (ORACLE body position beside them). NOT fused and NOT in the world model: the world model has one entry per fixture and the hotplate is a truth fixture, so there is no place for another entry yet | M723 | BUILT as logging; fusion needs a decision |
+
+Not built: false alarms (false_alarm_rate stays 0 for every kind; refused above 0); two objects of one kind in one scene (the camera labels one body per kind, so their pixels would merge into one box; the scene has one of each); an object standing on the hotplate is located on the bench plane (the hotplate top is not tried).
+The default pipeline (PERCEPTION_CFG source "sim_truth") does not call any of this; the byte check is run by the manager.
+Measurement (read-only, experiments/detector_kinds_study.py, the locator study's views): see docs/reports/ for the item 2c report.
 
 ## 19. Heuristic stance score [DECIDED 2026-12-08, NOT WIRED INTO THE ROBOT; numbers PROVISIONAL]
 

@@ -99,6 +99,9 @@ def run_mode(args):
     routes = []
     base_pose_source.register, nav_follower.route_controller = register_and_keep, route_controller_keep
     def extra(model, data):                                          # the passive log sources (the runner calls this with the model and data)
+        reg = base_pose_source.registered()                          # the localizer the runner registered for this episode (read only)
+        if reg is not None and hasattr(reg, "rows"):
+            captured["localizer"] = reg
         return {"perception log": make_perception_log(model, data, out / "perception_log.csv"),
                 "demo clock": {"name": "demo clock", "step": lambda obs: clock.__setitem__("t", float(obs["time"]))}}
     try:

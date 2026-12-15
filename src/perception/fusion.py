@@ -84,6 +84,11 @@ class PerceptionFusion:
                 return True
         return False
 
+    def is_new_viewpoint(self, obj, cam, fwd):
+        """True if (cam, fwd) is outside the redraw thresholds of every viewpoint already used for obj (the same test as the evidence rule (b)).
+        Public for the fast-check trigger (item 2e, row M752); it changes no state."""
+        return not self._same_viewpoint(obj, cam, fwd)
+
     @staticmethod
     def _sigma(obj):
         fused = 1.0 / math.sqrt(max(obj.prec, _EPS_VAR))

@@ -32,6 +32,7 @@ import weakref
 from collections import deque
 
 import numpy as np
+import mujoco
 
 from src import robot_sensors as rs
 from src.perception.detector import StandInDetector
@@ -96,6 +97,8 @@ def default_objects(cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None):
     sup = cfg["support"]
     fixtures = set(cfg["map_fixture_kinds"])
     logged_only = set(cfg.get("logged_only_kinds", ()))     # row M824: located and logged, not fused (the stool; NEEDS A DECISION)
+    if not isinstance(model, mujoco.MjModel):
+        model = None                                          # a stand-in model (a test's placeholder) has no scene bodies to read: the fixed entries only
     out = {}
     bc = OBJECT_CATALOG["beaker"]
     out[BEAKER] = ObjectInfo(BEAKER, BEAKER, beaker_cfg["body"], "cylinder", 2.0 * bc["half_height_m"], radius_m=bc["radius_m"],

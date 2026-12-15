@@ -103,11 +103,13 @@ def run_mode(args):
     def make_localizer_keep(model, data, seed=None, **kw):           # keeps the localizer the runner builds (its log rows; nothing is changed)
         rt = orig_make_localizer(model, data, seed=seed, **kw)
         captured["localizer"] = rt
+        print("DIAG make_localizer built", type(rt).__name__, flush=True)
         return rt
 
     episode_runner.make_localizer_runtime = make_localizer_keep
     base_pose_source.register, nav_follower.route_controller = register_and_keep, route_controller_keep
     def extra(model, data):                                          # the passive log sources (the runner calls this with the model and data)
+        print("DIAG extra: registered", type(base_pose_source.registered()).__name__, "setting", base_pose_source.setting(), flush=True)
         return {"perception log": make_perception_log(model, data, out / "perception_log.csv"),
                 "demo clock": {"name": "demo clock", "step": lambda obs: clock.__setitem__("t", float(obs["time"]))}}
     try:

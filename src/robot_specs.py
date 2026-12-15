@@ -412,6 +412,8 @@ DEPTH_CHECK_SPECS = {
 NECK_DRIVE_SPECS = {
     "table_file": "src/neck_allowed_angles.json",   # the table (per whole degree of tilt: pan intervals [lo, hi] in deg). [row NAV-82]
     "variant_in_force": "without_pan_part_shoulder",   # which table variant the clamp reads: "without_pan_part_shoulder" (in force, M470 never-close pair left out) or "with_pan_part_shoulder" (all pairs, comparison). [row NAV-81]
+    "path_cell_deg": 1.0,                           # deg: the neck's path moves in whole-degree cells, one joint at a time (the table's resolution). PROVISIONAL. [row NAV-111]
+    "path_rate_from": "HEAD_CFG speed_limit_deg_s x tick dt",   # the rate limit per tick: at most the servo speed times the tick length, in cells (budget, src/staging_source.py neck_command). PROVISIONAL. [row NAV-111]
     "margin_m": 0.03,                               # m: the clearance the table keeps (the filter's robot_robot_m, 30 mm; copied here for the report, the table holds the value it was made with). PROVISIONAL. [row NAV-81]
 }
 

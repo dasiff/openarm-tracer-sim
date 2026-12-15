@@ -11,9 +11,10 @@ gives back the default placement), the plugin forwards it to its shapes, the com
 clamp of the working pose is (-59, 50).
 
 Part B (simulator, one staging episode, safety filter on, the arms held at the zombie pose after the handoff): every tick is recorded (the
-phase, the commands, the neck joints). Checks: exactly one neck command, sent in DRIVE; it is inside the table; the neck does not move in ARMS
-or PEDESTAL; it reaches the commanded pose; the final pose is inside the table; the filter's set_neck is called once, with that pose, after the
-neck command and at the arms' first command.
+phase, the commands, the neck joints). Checks: the neck commands come only in PEDESTAL (the exit) and DRIVE; each command is a one-cell step
+from the last; consecutive moves respect the rate limit (NAV-111); every commanded cell is inside the table except the exit in PEDESTAL; no neck
+command and no neck motion in ARMS and START; the ACTUAL joint angles on every DRIVE tick (first turn included) are inside the table with the 0.1 deg
+settling tolerance; the neck reaches the last cell, which is the bench aim; the filter's set_neck is called once, with that pose, after the last command.
 
 Pass: every check PASS (exit 0).
 """
@@ -171,42 +172,67 @@ def part_b():
     print(f"  episode outcome {summary.get('outcome')}; staging error {summary.get('staging_error')}", flush=True)
     ticks = rec["ticks"]
     table = neck_drive.load_table()
-    neck_cmds = [(tk["phase"], c["pan_deg"], c["tilt_below_level_deg"], tk["t"]) for tk in ticks for c in tk["cmds"] if c.get("mode") == "neck"]
-    check("the staging sends neck commands while driving (the aim at the bench)", len(neck_cmds) >= 1, f"{len(neck_cmds)} commands, first {neck_cmds[:1]}")
-    if not neck_cmds:
+    tol = 0.1
+    cmd_ticks = [(tk["t"], tk["phase"], c["pan_deg"], c["tilt_below_level_deg"]) for tk in ticks for c in tk["cmds"] if c.get("mode") == "neck"]
+    check("the staging sends neck commands (the path toward the bench aim)", len(cmd_ticks) >= 1, f"{len(cmd_ticks)} commands")
+    if not cmd_ticks:
         return
-    check("every neck command is sent in the DRIVE phase", all(c[0] == "DRIVE" for c in neck_cmds), f"phases {sorted({c[0] for c in neck_cmds})}")
-    bad = [c for c in neck_cmds if not neck_drive.is_allowed(c[1], c[2], table)]
-    check("every neck command is inside the allowed table", not bad, f"{len(neck_cmds)} commands, outside: {bad[:3]}")
-    still = [tk for tk in ticks if tk["phase"] in ("ARMS", "PEDESTAL", "START")]
+    phases = sorted({c[1] for c in cmd_ticks})
+    check("the neck commands come only in PEDESTAL and DRIVE (arms still at home)", set(phases) <= {"PEDESTAL", "DRIVE"}, f"phases {phases}")
+    first_drive_t = next((tk["t"] for tk in ticks if tk["phase"] == "DRIVE"), float("inf"))
+    cells = [(int(c[2]), int(c[3])) for c in cmd_ticks]
+    steps_ok = all(abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1 for a, b in zip([(0, 50)] + cells[:-1], cells))
+    check("every neck command is a one-cell step (one joint, one degree) from the previous cell", steps_ok)
+    gaps = [b[0] - a[0] for a, b in zip(cmd_ticks, cmd_ticks[1:])]
+    min_gap = min(gaps) if gaps else float("nan")
+    limit_gap = 1.875 / robot_specs.HEAD_CFG["speed_limit_deg_s"] * 0.999
+    check("the rate limit: consecutive cells are at least one move apart (1.875 x 1 deg / speed)", not gaps or min_gap >= limit_gap,
+          f"smallest gap {min_gap * 1000:.1f} ms (limit {limit_gap * 1000:.1f} ms)")
+    bad_cells = [c for c in cells if not neck_drive.is_inside(c, table)]
+    exit_cells = [c for c, c_t in zip(cells, cmd_ticks) if c_t[1] == "PEDESTAL" and not neck_drive.is_inside(c, table)]
+    check("every commanded cell is inside the table, except the exit out of the working pose before DRIVE begins",
+          all(c_t[1] == "PEDESTAL" for c, c_t in zip(cells, cmd_ticks) if not neck_drive.is_inside(c, table)),
+          f"{len(bad_cells)} cells outside the table, all in PEDESTAL (exit): {len(exit_cells)}")
+    still = [tk for tk in ticks if tk["phase"] in ("ARMS", "START")]
     max_move = max(float(np.max(np.abs(np.array(tk["neck"]) - np.array(still[0]["neck"])))) for tk in still) if still else float("nan")
     no_cmd = not any(c["mode"] == "neck" for tk in still for c in tk["cmds"])
-    check("no neck command and no neck motion while the arms move (ARMS, PEDESTAL, START)", bool(still) and no_cmd and max_move < math.radians(0.1),
+    check("no neck command and no neck motion while the arms move (ARMS, START)", bool(still) and no_cmd and max_move < math.radians(0.1),
           f"neck commands {'none' if no_cmd else 'SOME'}; largest joint change {math.degrees(max_move):.4f} deg over {len(still)} ticks (settling, limit 0.1 deg)")
-    last_phase, pan_c, tilt_c, t_c = neck_cmds[-1]
-    end = np.array(ticks[-1]["neck"])
-    end_pan, end_tilt = math.degrees(end[0]), tilt_below_level_from_joint(math.degrees(end[1]))
-    check("the neck reaches the last commanded pose", abs(end_pan - pan_c) < 0.5 and abs(end_tilt - tilt_c) < 0.5,
-          f"end pan {end_pan:.2f}, tilt {end_tilt:.2f} below level (commanded {pan_c}, {tilt_c})")
-    check("the final neck pose is inside the allowed table (rounded to whole degrees)",
-          neck_drive.is_allowed(round(end_pan), round(end_tilt), table), f"pan {end_pan:.2f}, tilt {end_tilt:.2f}")
     drive_ticks = [tk for tk in ticks if tk["phase"] == "DRIVE"]
+    actual = [(math.degrees(tk["neck"][0]), tilt_below_level_from_joint(math.degrees(tk["neck"][1])), tk["t"]) for tk in ticks]
+    dr = [(p_, t_, tm) for (p_, t_, tm), tk in zip(actual, ticks) if tk["phase"] == "DRIVE"]
+    outside_drive = [(round(p_, 2), round(t_, 2), round(tm, 2)) for p_, t_, tm in dr if not neck_drive.inside_with_tolerance(p_, t_, table, tol)]
+    check("ACTUAL neck joint angles on every DRIVE tick are inside the table (0.1 deg)", bool(dr) and not outside_drive,
+          f"{len(dr)} DRIVE ticks, outside: {len(outside_drive)} {outside_drive[:3]}")
+    first_inside = next((i for i, (p_, t_, tm) in enumerate(actual) if neck_drive.inside_with_tolerance(p_, t_, table, tol)), None)
+    if first_inside is not None:
+        after = [(round(p_, 2), round(t_, 2)) for p_, t_, tm in actual[first_inside:] if not neck_drive.inside_with_tolerance(p_, t_, table, tol)]
+    else:
+        after = ["never inside"]
+    t_in = actual[first_inside][2] if first_inside is not None else float("nan")
+    check("the actual neck is inside the table from before DRIVE begins, and stays inside to the end (the exit is in PEDESTAL)",
+          first_inside is not None and t_in <= first_drive_t and not after, f"inside from {t_in:.2f} s (DRIVE starts {first_drive_t:.2f} s); "
+          f"outside afterwards: {len(after)} {after[:3]}")
+    end_p, end_t = actual[-1][0], actual[-1][1]
+    check("the neck reaches the last commanded cell", abs(end_p - cells[-1][0]) < 0.5 and abs(end_t - cells[-1][1]) < 0.5,
+          f"end pan {end_p:.2f}, tilt {end_t:.2f} below level (last cell {cells[-1]})")
     if drive_ticks:
         bx, by, byaw = drive_ticks[-1]["base_pose"]
         pivot = neck_drive.neck_pivot(bx, by, byaw, drive_ticks[-1]["base_z"], drive_ticks[-1]["pedestal"])
         ap, at = neck_drive.aim_angles(pivot, byaw, neck_drive.bench_top_centre())
         cl = neck_drive.clamp(ap, at, table)
-        check("the last command is the clamped aim at the bench from the last DRIVE pose (within 1 deg)",
-              not cl["hold"] and abs(cl["pan_deg"] - pan_c) <= 1.0 and abs(cl["tilt_below_level_deg"] - tilt_c) <= 1.0,
-              f"aim ({ap:.1f}, {at:.1f}) clamped ({cl['pan_deg']}, {cl['tilt_below_level_deg']}), commanded ({pan_c}, {tilt_c})")
+        goal = neck_drive.cell_of(cl["pan_deg"], cl["tilt_below_level_deg"])
+        check("the last cell is the bench aim from the last DRIVE pose, reached within the holds (within 2 deg)",
+              not cl["hold"] and abs(goal[0] - cells[-1][0]) <= 2 and abs(goal[1] - cells[-1][1]) <= 2,
+              f"aim ({ap:.1f}, {at:.1f}) goal cell {goal}, last cell {cells[-1]}")
     check("the filter gets the neck pose exactly once", len(fix_calls) == 1, f"{len(fix_calls)} calls")
     if fix_calls:
         fp, ft, tf = fix_calls[0]
-        want_p = math.radians(pan_c)
-        want_t = math.radians(tilt_joint_from_below_level(tilt_c))
-        check("the filter's neck pose is the last commanded one (pan and tilt joint, rad)", abs(fp - want_p) < 1e-9 and abs(ft - want_t) < 1e-9,
-              f"got ({math.degrees(fp):.3f}, {math.degrees(ft):.3f}) deg, want ({pan_c}, {math.degrees(want_t):.3f})")
-        check("the filter's neck pose is given after the last neck command (when the arms first move)", tf >= t_c, f"set_neck at {tf:.2f} s, neck command at {t_c:.2f} s")
+        want_p = math.radians(cells[-1][0])
+        want_t = math.radians(tilt_joint_from_below_level(cells[-1][1]))
+        check("the filter's neck pose is the last commanded cell (pan and tilt joint, rad)", abs(fp - want_p) < 1e-9 and abs(ft - want_t) < 1e-9,
+              f"got ({math.degrees(fp):.3f}, {math.degrees(ft):.3f}) deg, want ({cells[-1][0]}, {math.degrees(want_t):.3f})")
+        check("the filter's neck pose is given after the last neck command (when the arms first move)", tf >= cmd_ticks[-1][0], f"set_neck at {tf:.2f} s, last neck command {cmd_ticks[-1][0]:.2f} s")
 
 
 def main(no_sim):

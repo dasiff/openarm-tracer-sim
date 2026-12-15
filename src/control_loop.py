@@ -394,7 +394,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     wheel_ids = [aid("left_motor"), aid("right_motor")]
     # The torso camera's pan and tilt servos (src/head.py): claimed by the head controller, which holds them at the working pose unless commanded.
     head = HeadController()
-    neck_fix = {"pending": None}        # NAV-108: the neck pose (joint rad) the safety filter has not been given yet; None: the filter keeps the working pose
+    neck_fix = {"pending": None, "cell": neck_drive.cell_of(robot_specs.HEAD_CFG["home_pan_deg"], robot_specs.HEAD_CFG["home_tilt_below_level_deg"]),
+                "table": None}   # NAV-108: the neck pose (joint rad) the safety filter has not been given yet; None: the filter keeps the working pose. NAV-111: the neck's cell and the table
     head_act_ids = [aid(PAN_ACT), aid(TILT_ACT)]
     claimed = set(wheel_ids) | set(cfg["claimed_ids"]) | set(head_act_ids)
     # Unclaimed actuators hold their settled position so the robot
@@ -658,10 +659,20 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         elif mode == "neck":
             # NAV-107 (David 2026-12-14, item 3): the neck command goes through the allowed-angle clamp here, whatever source sent it. A hold
             # (no allowed angle at all) changes nothing; the neck keeps its setpoint.
-            res = neck_drive.clamp(cmd["pan_deg"], cmd["tilt_below_level_deg"])
-            if not res["hold"]:
-                head.command(res["pan_deg"], res["tilt_below_level_deg"])
-                neck_fix["pending"] = (np.radians(res["pan_deg"]), np.radians(tilt_joint_from_below_level(res["tilt_below_level_deg"])))
+            # NAV-111 (David 2026-12-15, manager review): a path step (one whole-degree cell, the target in the table, or the exit step out of an
+            # excluded start) is applied as sent; any other command is clamped as before (NAV-107).
+            if neck_fix["table"] is None:
+                neck_fix["table"] = neck_drive.load_table()
+            cell = neck_drive.cell_of(cmd["pan_deg"], cmd["tilt_below_level_deg"])
+            if neck_drive.step_ok(neck_fix["cell"], cell, neck_fix["table"]):
+                pan_c, tilt_c, hold = float(cell[0]), float(cell[1]), False
+            else:
+                res = neck_drive.clamp(cmd["pan_deg"], cmd["tilt_below_level_deg"])
+                pan_c, tilt_c, hold = res["pan_deg"], res["tilt_below_level_deg"], res["hold"]
+            if not hold:
+                head.command(pan_c, tilt_c)
+                neck_fix["cell"] = neck_drive.cell_of(pan_c, tilt_c)
+                neck_fix["pending"] = (np.radians(pan_c), np.radians(tilt_joint_from_below_level(tilt_c)))
         elif mode == "arms":
             moved = []
             for s, q in cmd.get("arm_targets", {}).items():

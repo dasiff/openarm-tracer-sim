@@ -115,3 +115,122 @@ def aim_angles(pivot, base_yaw, target):
     pan = math.degrees(math.atan2(fy, fx))
     tilt = math.degrees(math.atan2(-dz, math.hypot(fx, fy)))
     return pan, tilt
+
+
+# ---------------------------------------------------------------- the path inside the table (NAV-111, David 2026-12-15 manager review)
+# The neck moves in whole-degree cells (pan -90..90, tilt 0..82 below level). Every step goes from a cell to a neighbour that differs in ONE
+# joint by one degree, so the path is a sequence of axis-aligned moves. A step is sent only when its target cell is in the table, so the
+# path stays inside the table. The one exception: a neck that starts OUTSIDE the table (the working pose, pan 0 tilt 50, is outside it) leaves
+# along the shortest exit (each step reduces the grid distance to the table). Whether that exit is accepted is a decision for David (NAV-111).
+
+_GRID_CACHE = {}
+
+
+def _grid_range(cfg=robot_specs.HEAD_CFG):
+    p_lo, p_hi = (int(round(v)) for v in cfg["pan_range_deg"])
+    t_lo, t_hi = (int(round(v)) for v in cfg["tilt_below_level_range_deg"])
+    return p_lo, p_hi, t_lo, t_hi
+
+
+def _grid_for(table):
+    """The grid of one table, cached: the allowed cells, the distance to the table over the whole grid (multi-source BFS, 4 neighbours) and
+    the BFS maps to each goal cell (built on demand)."""
+    key = id(table)
+    if key not in _GRID_CACHE or _GRID_CACHE[key]["table"] is not table:
+        allowed = set()
+        for t, ivs in table.items():
+            for lo, hi in ivs:
+                allowed.update((p, int(t)) for p in range(int(lo), int(hi) + 1))
+        p_lo, p_hi, t_lo, t_hi = _grid_range()
+        dist = {c: 0 for c in allowed}
+        frontier = list(allowed)
+        while frontier:
+            nxt = []
+            for p, t in frontier:
+                for q, u in ((p + 1, t), (p - 1, t), (p, t + 1), (p, t - 1)):
+                    if p_lo <= q <= p_hi and t_lo <= u <= t_hi and (q, u) not in dist:
+                        dist[(q, u)] = dist[(p, t)] + 1
+                        nxt.append((q, u))
+            frontier = nxt
+        _GRID_CACHE[key] = {"table": table, "allowed": allowed, "dist": dist, "goal": {}}
+    return _GRID_CACHE[key]
+
+
+def _neighbours(cell):
+    p, t = cell
+    return ((p + 1, t), (p - 1, t), (p, t + 1), (p, t - 1))
+
+
+def cell_of(pan_deg, tilt_below_level_deg):
+    """The grid cell (int pan, int tilt below level) of a pose (rounded to whole degrees)."""
+    return (int(round(pan_deg)), int(round(tilt_below_level_deg)))
+
+
+def is_inside(cell, table):
+    """True when the cell is in the allowed table."""
+    return tuple(cell) in _grid_for(table)["allowed"]
+
+
+def plan_next(cur, goal, table):
+    """The next cell on a path from cur toward goal, or None (hold).
+
+    * cur inside the table and goal inside the table: the next neighbour (inside the table) on a shortest path to goal; None if goal cannot
+      be reached through the table; cur itself if cur == goal.
+    * cur outside the table: the neighbour that is nearer to the table (an exit step), returned with kind "exit".
+    Returns (cell, kind) with kind "path" or "exit", or None.
+    """
+    cur, goal = tuple(cur), tuple(goal)
+    g = _grid_for(table)
+    if cur == goal:
+        return cur, "path"
+    if cur not in g["allowed"]:
+        best = None
+        for n in _neighbours(cur):
+            if n in g["dist"] and g["dist"][n] < g["dist"][cur] and (best is None or g["dist"][n] < g["dist"][best]):
+                best = n
+        return None if best is None else (best, "exit")
+    if goal not in g["allowed"]:
+        return None
+    if goal not in g["goal"]:
+        d = {goal: 0}
+        frontier = [goal]
+        while frontier:
+            nxt = []
+            for c in frontier:
+                for n in _neighbours(c):
+                    if n in g["allowed"] and n not in d:
+                        d[n] = d[c] + 1
+                        nxt.append(n)
+            frontier = nxt
+        g["goal"][goal] = d
+    d = g["goal"][goal]
+    if cur not in d:
+        return None
+    for n in _neighbours(cur):
+        if n in d and d[n] == d[cur] - 1:
+            return n, "path"
+    return None
+
+
+def step_ok(cur, nxt, table):
+    """True when the step cur -> nxt is one cell in one joint and is allowed: nxt inside the table, or (exit) cur outside the table and nxt
+    nearer to it. The loop applies a neck step only when this holds; otherwise it clamps the command as before."""
+    cur, nxt = tuple(cur), tuple(nxt)
+    if abs(cur[0] - nxt[0]) + abs(cur[1] - nxt[1]) != 1:
+        return False
+    g = _grid_for(table)
+    if nxt in g["allowed"]:
+        return True
+    return cur not in g["allowed"] and g["dist"].get(nxt, 1e9) < g["dist"].get(cur, -1)
+
+
+def inside_with_tolerance(pan_deg, tilt_below_level_deg, table, tol_deg=0.1):
+    """For ACTUAL (continuous) joint angles: True when the pose lies inside the table, with a pan tolerance of tol_deg on each side of an
+    interval. The tilt is taken at the two whole degrees around it (floor and ceil)."""
+    import math
+    lo_t, hi_t = math.floor(tilt_below_level_deg), math.ceil(tilt_below_level_deg)
+    for t in {lo_t, hi_t}:
+        for lo, hi in table.get(int(t), []):
+            if lo - tol_deg <= pan_deg <= hi + tol_deg:
+                return True
+    return False

@@ -718,39 +718,57 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
                 "along_mm": 1000 * (ex * math.cos(gyaw) + ey * math.sin(gyaw)), "lateral_mm": 1000 * (-ex * math.sin(gyaw) + ey * math.cos(gyaw))}
 
     # ------------------------------------------------------------------ NECK while driving (NAV-106, David 2026-12-14 item 3)
-    neck = {"last": None, "bench": None, "res": None}
+    neck = {"cell": neck_drive.cell_of(robot_specs.HEAD_CFG["home_pan_deg"], robot_specs.HEAD_CFG["home_tilt_below_level_deg"]), "bench": None,
+            "res": None, "budget": 0.0, "ready": -math.inf, "table": None, "holds": 0}
 
     def neck_command(obs):
-        """The neck command for the DRIVE phase (NAV-106, NAV-110; David 2026-12-14 item 3 and 2026-12-15 item 1): while the base drives, the neck
-        is AIMED AT THE TARGET BENCH (its top centre from the lab map, src/neck_drive.bench_top_centre). The aim is computed from the neck's pivot
-        (the base pose, the pedestal height) and clamped through neck_drive.clamp (the allowed-angle table, without the never-close pair). A command
-        is sent only when the clamped target changes, because each command starts a new move from where the neck is. The neck moves only while the
-        arms are still: nothing is sent unless the arms' applied targets are at the zombie pose (within arms_tol). A clamp with no allowed angle sends
-        nothing. The last clamp result is kept in neck["res"] (for the report).
+        """The neck command for the PEDESTAL and DRIVE phases (NAV-106, NAV-110, NAV-111; David 2026-12-14 item 3, 2026-12-15 items 1 and manager review):
+        the neck is AIMED AT THE TARGET BENCH (top centre from the lab map, src/neck_drive.bench_top_centre), from the neck pivot (base pose, pedestal
+        height). The aim goes through neck_drive.clamp (the goal cell). The neck moves in whole-degree cells, one joint at a time, and every cell it
+        sends is inside the allowed table (neck_drive.plan_next, a shortest path through the table) or is an exit step out of the working pose
+        (the working pose is itself outside the table). Rate limit (NAV-111, PROVISIONAL): a budget that grows by the servo speed times the tick
+        length each tick (HEAD_CFG speed_limit_deg_s) and pays one cell per move; a new cell is sent only after the previous 1-degree move has
+        finished (1.875 times the cell over the speed). The neck moves only while the arms are still: nothing is sent unless the arms' applied
+        targets are at the zombie pose (within arms_tol). If there is no path to the goal, the neck holds (neck["holds"] counts those ticks).
 
         Args:
-            obs (dict): The observation; uses "applied" ("arm_targets"), "base_pose" (x, y, yaw), "pedestal_height".
+            obs (dict): The observation; uses "applied" ("arm_targets"), "base_pose" (x, y, yaw), "pedestal_height", "time", "timestep" and "steps_per_frame".
 
         Returns:
-            list: [{"mode": "neck", "pan_deg", "tilt_below_level_deg"}] when the target changed, else [].
+            list: [{"mode": "neck", "pan_deg", "tilt_below_level_deg"}] for the cell sent this tick, else [].
         """
         applied = obs["applied"]["arm_targets"]
         if max(np.abs(np.array(applied[sd], float) - home[sd]).max() for sd in sides) >= cfg["arms_tol"]:
             return []                                                      # the arms are still moving (or away from home): no neck motion
-        if neck["bench"] is None:
+        hc = robot_specs.HEAD_CFG
+        nd = robot_specs.NECK_DRIVE_SPECS
+        if neck["table"] is None:
+            neck["table"] = neck_drive.load_table()
             neck["bench"] = neck_drive.bench_top_centre()
+        t = obs["time"]
+        dt = obs["timestep"] * obs["steps_per_frame"]
+        neck["budget"] = min(float(nd["path_cell_deg"]), neck["budget"] + hc["speed_limit_deg_s"] * dt)   # the rate limit per tick (cells: deg / cell)
         bx, by, byaw = obs["base_pose"]
         pivot = neck_drive.neck_pivot(bx, by, byaw, world.base_pose().z, obs["pedestal_height"])
         pan, tilt = neck_drive.aim_angles(pivot, byaw, neck["bench"])
-        res = neck_drive.clamp(pan, tilt)
+        res = neck_drive.clamp(pan, tilt, neck["table"])
         neck["res"] = {**res, "aim_pan_deg": pan, "aim_tilt_below_level_deg": tilt}
         if res["hold"]:
             return []
-        target = (res["pan_deg"], res["tilt_below_level_deg"])
-        if target == neck["last"]:
+        goal = neck_drive.cell_of(res["pan_deg"], res["tilt_below_level_deg"])
+        if goal == neck["cell"]:
             return []
-        neck["last"] = target
-        return [{"mode": "neck", "pan_deg": target[0], "tilt_below_level_deg": target[1]}]
+        step = neck_drive.plan_next(neck["cell"], goal, neck["table"])
+        if step is None:
+            neck["holds"] += 1                                             # no path through the table to the goal: hold
+            return []
+        if t < neck["ready"] or neck["budget"] < float(nd["path_cell_deg"]) - 1e-9:
+            return []                                                      # the previous move is still under way, or the rate limit has not paid for a cell yet
+        cell, kind = step
+        neck["budget"] -= float(nd["path_cell_deg"])
+        neck["ready"] = t + 1.875 * float(nd["path_cell_deg"]) / hc["speed_limit_deg_s"]
+        neck["cell"] = cell
+        return [{"mode": "neck", "pan_deg": float(cell[0]), "tilt_below_level_deg": float(cell[1])}]
 
     # ------------------------------------------------------------------ DRIVE
     def drive(obs, t, dt):
@@ -816,14 +834,15 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         """
         target = task_cfg["pedestal_q"]
         applied = obs["applied"]["pedestal"]
+        neck_cmds = neck_command(obs)                                       # NAV-111: the arms are at home and still here too, so the neck may leave the working pose
         if abs(obs["pedestal_height"] - target) < cfg["pedestal_tol"] and abs(applied - target) < 1e-9 and \
                 still_for(t, abs(obs["joint_velocities"][ped_vadr]) < cfg["pedestal_settle_vel"], cfg["pedestal_settle_s"]):
             enter(FIRST_DRIVE, t)
-            return []
+            return neck_cmds
         if abs(applied - target) < 1e-9:
-            return []
+            return neck_cmds
         step = cfg["pedestal_speed"] * dt
-        return [{"mode": "pedestal", "height": applied + max(-step, min(step, target - applied))}]
+        return [{"mode": "pedestal", "height": applied + max(-step, min(step, target - applied))}] + neck_cmds
 
     # ------------------------------------------------------------------ CREEP_IN
     def creep_in(obs, t, dt):

@@ -718,33 +718,39 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
                 "along_mm": 1000 * (ex * math.cos(gyaw) + ey * math.sin(gyaw)), "lateral_mm": 1000 * (-ex * math.sin(gyaw) + ey * math.cos(gyaw))}
 
     # ------------------------------------------------------------------ NECK while driving (NAV-106, David 2026-12-14 item 3)
-    neck = {"sent": False, "cmd": None}
+    neck = {"last": None, "bench": None, "res": None}
 
     def neck_command(obs):
-        """The neck command for the DRIVE phase, sent once: the working pose (HEAD_CFG home pan and tilt) through the allowed-angle clamp
-        (src/neck_drive.py, the table without the never-close pair). The neck moves only while the arms are still: the command is sent at the
-        first DRIVE tick at which the arms' applied targets are at the zombie pose (within arms_tol), so the arms have stopped; it is sent once,
-        because a repeated command would restart the move on every tick. Nothing commands the neck aim while driving today (the depth check
-        renders on a scratch copy), so the working pose is what it holds. A clamp with no allowed angle sends nothing.
+        """The neck command for the DRIVE phase (NAV-106, NAV-110; David 2026-12-14 item 3 and 2026-12-15 item 1): while the base drives, the neck
+        is AIMED AT THE TARGET BENCH (its top centre from the lab map, src/neck_drive.bench_top_centre). The aim is computed from the neck's pivot
+        (the base pose, the pedestal height) and clamped through neck_drive.clamp (the allowed-angle table, without the never-close pair). A command
+        is sent only when the clamped target changes, because each command starts a new move from where the neck is. The neck moves only while the
+        arms are still: nothing is sent unless the arms' applied targets are at the zombie pose (within arms_tol). A clamp with no allowed angle sends
+        nothing. The last clamp result is kept in neck["res"] (for the report).
 
         Args:
-            obs (dict): The observation; uses "applied" ("arm_targets").
+            obs (dict): The observation; uses "applied" ("arm_targets"), "base_pose" (x, y, yaw), "pedestal_height".
 
         Returns:
-            list: [{"mode": "neck", "pan_deg", "tilt_below_level_deg"}] on the sending tick, else [].
+            list: [{"mode": "neck", "pan_deg", "tilt_below_level_deg"}] when the target changed, else [].
         """
-        if neck["sent"]:
-            return []
         applied = obs["applied"]["arm_targets"]
         if max(np.abs(np.array(applied[sd], float) - home[sd]).max() for sd in sides) >= cfg["arms_tol"]:
-            return []                                                      # the arms are still moving (or away from home): no neck motion yet
-        neck["sent"] = True
-        hc = robot_specs.HEAD_CFG
-        res = neck_drive.clamp(hc["home_pan_deg"], hc["home_tilt_below_level_deg"])
-        neck["cmd"] = res
+            return []                                                      # the arms are still moving (or away from home): no neck motion
+        if neck["bench"] is None:
+            neck["bench"] = neck_drive.bench_top_centre()
+        bx, by, byaw = obs["base_pose"]
+        pivot = neck_drive.neck_pivot(bx, by, byaw, world.base_pose().z, obs["pedestal_height"])
+        pan, tilt = neck_drive.aim_angles(pivot, byaw, neck["bench"])
+        res = neck_drive.clamp(pan, tilt)
+        neck["res"] = {**res, "aim_pan_deg": pan, "aim_tilt_below_level_deg": tilt}
         if res["hold"]:
             return []
-        return [{"mode": "neck", "pan_deg": res["pan_deg"], "tilt_below_level_deg": res["tilt_below_level_deg"]}]
+        target = (res["pan_deg"], res["tilt_below_level_deg"])
+        if target == neck["last"]:
+            return []
+        neck["last"] = target
+        return [{"mode": "neck", "pan_deg": target[0], "tilt_below_level_deg": target[1]}]
 
     # ------------------------------------------------------------------ DRIVE
     def drive(obs, t, dt):

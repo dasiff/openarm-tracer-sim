@@ -77,3 +77,41 @@ def is_allowed(pan_deg, tilt_below_level_deg, table):
     """True when the (pan, tilt) pair (whole-degree tilt) lies inside an allowed interval of the table."""
     ivs = table.get(int(round(tilt_below_level_deg)), [])
     return any(lo <= pan_deg <= hi for lo, hi in ivs)
+
+
+# ---------------------------------------------------------------- the aim at the bench (NAV-110, David 2026-12-15 item 1)
+# While the base drives, the neck is aimed at the target bench: its top centre from the lab map (data/safety_filter/lab_map.json, the fixture
+# "bench_top", the same map the safety filter reads; the map frame is the scene world). The aim is computed from the neck's pivot (the
+# neck frame origin: base pose, the pedestal height and HEAD_CFG base_pos_m) and then clamped with clamp() like any neck command.
+
+
+def bench_top_centre(path=None):
+    """The target bench's top centre (x, y, z) in the scene world (m), from the lab map's fixture "bench_top" (centre plus half height in z)."""
+    import json
+    from src.safety_filter import config as sfcfg
+    doc = json.loads((ROOT / (sfcfg.LAB_MAP_FILE if path is None else path)).read_text(encoding="utf-8"))
+    for f in doc["fixtures"]:
+        if f.get("name") == "bench_top":
+            cx, cy, cz = (float(v) for v in f["center"])
+            return (cx, cy, cz + float(f["half"][2]))
+    raise ValueError("the lab map has no fixture named bench_top")
+
+
+def neck_pivot(base_x, base_y, base_yaw, base_z, pedestal_m, cfg=None):
+    """The neck frame's origin (m, world): the base pose plus the pedestal lift plus HEAD_CFG base_pos_m (the torso frame's offset, rotated by the
+    base yaw). The pedestal lift is added to the height, as the torso rides on the pedestal."""
+    cfg = robot_specs.HEAD_CFG if cfg is None else cfg
+    bx, by, bz = (float(v) for v in cfg["base_pos_m"])
+    c, s = math.cos(base_yaw), math.sin(base_yaw)
+    return (base_x + c * bx - s * by, base_y + s * bx + c * by, base_z + float(pedestal_m) + bz)
+
+
+def aim_angles(pivot, base_yaw, target):
+    """The (pan, tilt below level) in degrees that point the neck at the target from the pivot (world m). Pan is measured from the base's
+    forward direction, positive to the left (the neck's convention); tilt below level is positive down."""
+    dx, dy, dz = (float(target[i]) - float(pivot[i]) for i in range(3))
+    c, s = math.cos(base_yaw), math.sin(base_yaw)
+    fx, fy = c * dx + s * dy, -s * dx + c * dy              # the target in the base frame (x forward, y left)
+    pan = math.degrees(math.atan2(fy, fx))
+    tilt = math.degrees(math.atan2(-dz, math.hypot(fx, fy)))
+    return pan, tilt

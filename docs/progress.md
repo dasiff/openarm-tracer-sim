@@ -1,3 +1,10 @@
+TASK 2026-12-15 (seed-3 slip; David: 1 re-pick with a fresh look (row M862); 2 is not a question (the drop monitor already decides by finger travel only, the oracle is log-only); 3 seeds 2 and 3 used the TRUTH grasp (seed 2 started 20:14:42, after M861 at 20:14:37; seed 3 at 20:25), seed 1 rerun used the estimate. Debug of seed 3 allowed because it was truth-based). Report docs/reports/20261215_2111_seed3_drop_and_vla_question.md.
+PLAN: 1 read-only debug of seed 3 (experiments/pick_contact_debug.py, pad vs beaker contacts 84-89 s). 2 drop -> routine re-pick (M862, done, commit c8b83672). 3 rerun seed 3 with the re-pick. 4 check the forced tests.
+STEP 1 RUNNING since 21:18:31: tmux seed3_debug, log data/logs/pick_end_20261215/seed3_debug_20261215_2118.log (.exit when done), out data/pick_end_20261215/s3_debug (pick_contacts.csv). Runs the OLD code (before M862).
+STEP 2 WIP (c8b83672): drop goes to the routine's dropped() re-attempt; not yet tested.
+CURRENT: step 1 running.
+Not pushed. Push waits for the M860/M861/M862 work to be reviewed.
+
 TASK 2026-12-15 (success check at the end of every pick and place; David's answers: 1 yes, a success check at the end of every pick and every place; 3 the stand-in may cheat (the no-peeking rule, success checks only). Row M860. Branch: main, local commits only, not pushed).
 PLAN: 1 orchestrator: the success check runs when a pick or place routine is done and decides; gripper events logged only (done). 2 mpvi_modules done() waits for a pending re-attempt (done). 3 run: forced_failed_pick_test, mpvi_pipeline_test, a perception pick+place seed 1 (CAP_GB=6, tmux, log under data/logs). 4 check the expectation changes (postprocess test is unchanged). 5 design plan 6 and 8 status, decision row M860 (done), progress, commit.
 CURRENT STEP: 3 (tests).

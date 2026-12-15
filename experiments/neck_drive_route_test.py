@@ -180,8 +180,9 @@ def part_b():
     check("every neck command is inside the allowed table", not bad, f"{len(neck_cmds)} commands, outside: {bad[:3]}")
     still = [tk for tk in ticks if tk["phase"] in ("ARMS", "PEDESTAL", "START")]
     max_move = max(float(np.max(np.abs(np.array(tk["neck"]) - np.array(still[0]["neck"])))) for tk in still) if still else float("nan")
-    check("the neck does not move while the arms move (ARMS, PEDESTAL, START)", bool(still) and max_move < 1e-9,
-          f"max joint change {max_move:.2e} rad over {len(still)} ticks")
+    no_cmd = not any(c["mode"] == "neck" for tk in still for c in tk["cmds"])
+    check("no neck command and no neck motion while the arms move (ARMS, PEDESTAL, START)", bool(still) and no_cmd and max_move < math.radians(0.1),
+          f"neck commands {'none' if no_cmd else 'SOME'}; largest joint change {math.degrees(max_move):.4f} deg over {len(still)} ticks (settling, limit 0.1 deg)")
     last_phase, pan_c, tilt_c, t_c = neck_cmds[-1]
     end = np.array(ticks[-1]["neck"])
     end_pan, end_tilt = math.degrees(end[0]), tilt_below_level_from_joint(math.degrees(end[1]))

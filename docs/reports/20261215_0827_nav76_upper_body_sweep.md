@@ -60,13 +60,19 @@ Start 25 is the harsh start. In this run the retry drive was not blocked (the ma
 4. **Stepped turns (NAV-116).** 5 deg steps with a 0.5 s stop: about 2.5 times the time to handover (median 59 s, main 24 s).
 5. **Own-body neighbourhood (NAV-117, 1 px).** A small classification change to fix a single-point block; PROVISIONAL.
 
-## 7. Tests
+## 7. Tests (run 20261215_0827, sequential, run_capped CAP_GB=4)
 
-See section 8 (filled in after the targeted run).
+| test | result |
+|---|---|
+| self_orientation_test | exit 0 (PASS lines, none FAIL) |
+| localizer_test | exit 0 |
+| nav_n7_forward_gate_test | exit 0, 17 of 17 PASS |
+| camera_position_check_wiring_test | exit 0 |
+| four_doors_guard_test | **exit 1: STOPPED, not re-pinned** |
 
-## 8. Test results
+four_doors_guard_test fails on its static pins, as expected from the new reads and moved lines: (a) "no unlisted read of simulator state outside the doors": src/depth_check.py has 23 unlisted reads (the home-pose `upper_body_points`: MjData, model.joint, d.qpos, geom reads), and src/self_orientation.py has 23 (the home-pose arm points at line 312); (b) "the known-open counts match the code": the LABELS entries for src/depth_check.py (lines 57 to 68) and src/self_orientation.py (lines 305 to 358) point at lines that have moved. The brief says never change what a test checks and to stop on a failure, so the pins are not changed. Decision needed: re-pin the labels to the new lines and label the new reads (as the study did for the earlier build, NAV-70 to NAV-76), or move the home-pose geometry out of the two files. The test checks are unchanged.
 
-Pending (targeted run `data/logs/p3g4/targeted_20261215_0827.summary`, logs `data/logs/p3g4/test_*_20261215_0827.log`).
+Nothing else was run: no push, no merge, no install.
 
 ## 9. Commits (branch p3g4-lost-sweep, not pushed)
 

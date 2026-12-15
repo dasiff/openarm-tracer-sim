@@ -196,7 +196,8 @@ def main():
     worst = min(closest["d"], exact["d"])                          # the margin is checked against the smaller of the two labelled numbers
     margin_ok = worst >= margin if worst != float("inf") else False
     completes = outcome == "SUCCESS"
-    clean_stop = labelled and stall_seen and recovery_seen
+    # expectation changed by David's decision 2026-12-14 (D5), row M783: a stalled TIMEOUT counts as a FAILURE (a clean stop is a labelled outcome other than TIMEOUT, with the stall and the recovery reported)
+    clean_stop = labelled and outcome != "TIMEOUT" and stall_seen and recovery_seen
     ok = crashed is None and margin_ok and (completes or clean_stop)
     def mm_or_na(x):
         return "n/a (no cylinder pair)" if x is None or x == float("inf") else f"{1000 * x:.2f} mm"

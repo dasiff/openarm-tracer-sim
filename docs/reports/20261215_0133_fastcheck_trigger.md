@@ -50,7 +50,11 @@ Run on the VM: 2026-12-15 01:33 UTC.
 |---|---|---|
 | fastcheck_trigger_test | direct, pure numpy | PASS, exit 0 (20 checks: config, shrink 25 % yes / 15 % no / sigma growing no, move 11 mm yes / 9 mm no, 3-D diagonal cases, same viewpoint never triggers with a control, new viewpoint shrink fires, no repeat after ran(), held object, nothing due before the first check, copy of the estimate) |
 | four_doors_guard_test | direct (static AST scan, no simulation) | PASS, exit 0 |
-| perception_detector_test, perception_locator_test, perception_fusion_test, perception_switch_test, perception_shared_source_test, perception_camera_log_test, perception_no_peek_test, perception_kinds_test | run_capped SIM_MAX_JOBS=2 CAP_GB=4, one after another, 150 s apart (chain tmux p2e_tests, summary data/logs/p2e_tests_20261215_013419.txt) | PENDING at the time of writing: the chain has been waiting for a 4 GB slot since 01:34 UTC (the VM budget is held by another 6 GB job). Results to be added below. |
+| perception_detector_test, perception_locator_test, perception_fusion_test, perception_switch_test, perception_shared_source_test, perception_camera_log_test, perception_no_peek_test, perception_kinds_test | run_capped SIM_MAX_JOBS=2 CAP_GB=4, one after another (chain tmux p2e_tests, summary data/logs/p2e_tests_20261215_013419.txt; per-test logs in data/logs/) | PASS, exit 0 for all 8 (queued from 01:34 UTC until about 06:20 UTC behind another 6 GB job) |
+| fastcheck_trigger_test (chain run) | run_capped CAP_GB=4 (same chain) | PASS, exit 0 |
+| four_doors_guard_test (chain run) | same chain | PASS, exit 0 |
+
+Note: the sim tests above ran on the trigger-only change (no pipeline caller), so no behaviour difference is expected; the manager's byte check is still the proof.
 
 Byte check: NOT run (the manager runs it). By construction nothing reads the new keys or the trigger module, so the stand-in pipeline should be identical; the manager's check is the proof.
 

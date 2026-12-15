@@ -11,7 +11,7 @@ to work (David 2026-10-19), and they depend on the pedestal height, so the heigh
 Two more requirements are measured on the eagle camera's image. The camera is FIXED to the torso (David 2026-10-22, M153: no neck), so "the camera checks" are all one question, "inside the fixed view"
 (the limits are in task_config.STANCE_REQUIREMENTS):
   view margin       the beaker's and hotplate's corners and both grippers (tool point, hand, finger tips) are inside the image with at least 10 % of the image from every edge (src/eagle_view.py);
-  occlusion         the robot hides none of the beaker's pixels and at most 20 % of the hotplate's (OcclusionMeter: a segmentation render of the eagle camera with the robot and one with the
+  occlusion         the robot hides at most 40 % of the beaker's pixels and of the hotplate's (M382, row M780; OcclusionMeter: a segmentation render of the eagle camera with the robot and one with the
                     robot invisible; this replaces the old 18-point ray test, which let a hand hide a quarter of the hotplate). Objects on the table count too (R2i, M139).
 
 A preference, not a requirement (David 2026-10-20): the arm coverage, the share of the eagle image's pixels the robot's arms cover (hands protruding into the image); the same render gives it.
@@ -106,7 +106,15 @@ class OcclusionMeter:
                 for g in range(m.ngeom):
                     if under_root(int(m.geom_bodyid[g])) or (self.occluders == "all" and g in self.extra_geoms):
                         self._free_model.geom_rgba[g, 3] = 0.0
-            r = mujoco.Renderer(self._free_model if key == "free" else self.model, self.height, self.width)
+            # MuJoCo reads the anti-aliasing sample count when the renderer is made, so it is set for this renderer only and restored at once (row M782):
+            # the label images get OCCLUSION_LABEL_MSAA_SAMPLES, and every normal camera image keeps the model's own count.
+            mdl = self._free_model if key == "free" else self.model
+            saved = int(mdl.vis.quality.offsamples)
+            mdl.vis.quality.offsamples = int(STANCE_REQUIREMENTS["occlusion_label_msaa_samples"])
+            try:
+                r = mujoco.Renderer(mdl, self.height, self.width)
+            finally:
+                mdl.vis.quality.offsamples = saved
             r.enable_segmentation_rendering()
             self._renderers[key] = r
         return self._renderers[key]
@@ -187,9 +195,15 @@ class OcclusionMeter:
         self._renderers = {}
 
 
-def occlusion_ok(occ, limits=STANCE_REQUIREMENTS["occlusion_max_hidden"]):
-    """True if the measured hidden shares are within the limits (a share of exactly 0 for the beaker: not one pixel hidden)."""
-    return all(occ[f"{name}_hidden_frac"] <= lim + (1e-12 if lim == 0.0 else 0.0) for name, lim in limits.items())
+def occlusion_ok(occ, limits=STANCE_REQUIREMENTS["occlusion_max_hidden"], skip=()):
+    """True if the measured hidden shares are within the limits (a share of exactly 0 for the beaker: not one pixel hidden).
+
+    Args:
+        occ (dict): OcclusionMeter.measure's result.
+        limits (dict): {target name: largest hidden share allowed}.
+        skip (iterable of str): Targets not counted (the held beaker while it is held, decision D5 of 2026-12-14, row M781). Defaults to none.
+    """
+    return all(occ[f"{name}_hidden_frac"] <= lim + (1e-12 if lim == 0.0 else 0.0) for name, lim in limits.items() if name not in skip)
 
 
 class StanceChecks:
@@ -380,12 +394,14 @@ class StanceChecks:
             out[f"{name}_hidden_frac"] = 1.0 - r["fraction"]
         return out
 
-    def requirements(self, stance, req=STANCE_REQUIREMENTS):
+    def requirements(self, stance, req=STANCE_REQUIREMENTS, held=()):
         """All the requirements of the stance checks at a stance (not the reach tolerance, which comes from the finder), cheap ones first; later ones are skipped when an earlier one fails.
 
         Args:
             stance (tuple): (x, y, yaw, pedestal command), see place().
             req (dict): The limits. Defaults to STANCE_REQUIREMENTS.
+            held (iterable of str): Objects in the gripper at this state, not counted by the occlusion requirement ("beaker" while it is held; the hotplate always counts;
+                decision D5 of 2026-12-14, row M781). Defaults to none: the stance search places the beaker on the bench, so nothing is held there.
 
         Returns:
             dict: "home_clearance" (home_clearance's), "placed_beaker_mm" (the arms' distance to a beaker on the hotplate, millimetres, or None if the scene has none), "view" (view_margin's, or None
@@ -404,7 +420,7 @@ class StanceChecks:
                 out["failed"].append("view")
             else:
                 out["occlusion"] = self.occlusion(stance)
-                if not occlusion_ok(out["occlusion"], req["occlusion_max_hidden"]):
+                if not occlusion_ok(out["occlusion"], req["occlusion_max_hidden"], skip=tuple(held)):
                     out["failed"].append("occlusion")
         out["ok"] = not out["failed"]
         return out

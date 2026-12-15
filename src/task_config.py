@@ -265,8 +265,14 @@ STANCE_REQUIREMENTS = {
     "view_min_margin": 0.10,            # fraction of the image: the beaker's and hotplate's corners and both grippers (tool point, hand, finger tips) are at least this far from every image edge (src/eagle_view.py) [row M087, M153]
     # Occlusion by the pixel-area measure (src/stance_checks.OcclusionMeter): the share of the object's pixels in the eagle camera image that the robot hides.
     # An object counts as visible when at least this share of it is visible in the eagle image (M382, DECIDED by David 2026-12-02; he will revisit it after the data). Was: the robot hides at most 0.05 of the beaker and 0.20 of the hotplate (M087; beaker relaxed from 0.0 for the analytic inverse test, 2026-11-08).
+    # Unit: a fraction of the object's pixels. 0.60 visible = at most 40 % hidden, for both objects. The design plan's old "5 %" was out of date; David's decision of 2026-12-14 (item 1c, D5, row M780) keeps 40 %.
     "occlusion_min_visible": 0.60,
     "occlusion_max_hidden": None,       # computed below: 1 - occlusion_min_visible for each object (M382)
+    # Anti-aliasing samples of the OCCLUSION MEASURE's label (segmentation) renders only, the eagle camera's renders that OcclusionMeter makes. 0 = off, so every edge pixel holds one geom's id and no
+    # blended id appears. Unit: samples per pixel. Why 0: with the model's 4 the carry post's edges carried colour blends that no geom owns (docs/reports/20261214_2225_transit_crash_trace_fixA.md);
+    # David decided on 2026-12-14 (item 1c, D5), row M782. The normal camera images keep the model's own setting (4): only the OcclusionMeter's renderers read this value. Changes the beaker's
+    # pixel counts by about 8 % and the hotplate's by about 2 %, so occlusion numbers move.
+    "occlusion_label_msaa_samples": 0,
 }
 
 # ----------------------------------------------------------------------------------------------------------

@@ -4,7 +4,7 @@
 #   python experiments/run_timed.py --name <test> --tag <suite TAG> [--limit S] -- <command...>
 # Limit = max(MULT x the test's usual time, FLOOR_S). The usual time is the median of the test's last HISTORY_N successful (exit 0) runs, read from
 # data/runner_history.csv; every exit-0 run appends its counted guest seconds there (automatic, David Dec 14, M650). A test with no history yet uses its
-# median in experiments/test_medians.csv (the M630 seed); a test with neither gets FLOOR_S. --limit overrides it (self-test only).
+# median in experiments/test_medians.csv (the M630 seed); a test with neither gets NO_RECORD_S (1 h, David Dec 14 item 10, M792). --limit overrides it (self-test only).
 # Only the time the guest actually ran counts (VM_STOP below): a VM stop is logged with its length and not counted.
 # On timeout: capture the evidence (capture_hang), stop the test (TERM, then KILL), and exit TIMEOUT_EXIT. If the process is still alive after KILL: HUNG_EXIT.
 # Logs: data/logs/suite_<TAG>_runner.log (one line per event); captures in data/logs/suite_<TAG>/hang_<name>_<HHMMSS>/.
@@ -20,7 +20,8 @@ HOOK_DIR = os.path.join(HERE, "runner_hook")          # sitecustomize.py that re
 
 MULT = 3.0            # PROVISIONAL: limit = 3 x the usual run time of the test (its median, see HISTORY_N)
 HISTORY_N = 5         # PROVISIONAL: the usual time is the median of the test's last 5 successful runs (David Dec 14: "last few"; 5 chosen by the worker). With 1 to 4 runs on record the median of those runs is used.
-FLOOR_S = 600.0       # PROVISIONAL: minimum limit, seconds; also the limit of a test with no record. From the data: 239 normal runs, worst run 1.86 x its median, none over 3 x
+FLOOR_S = 600.0       # PROVISIONAL: minimum limit, seconds. From the data: 239 normal runs, worst run 1.86 x its median, none over 3 x
+NO_RECORD_S = 3600.0  # PROVISIONAL reading: the LIMIT itself, seconds, of a test with neither a run on record nor a row in test_medians.csv (was FLOOR_S, 600 s, until Dec 15). David Dec 14 item 10 said "else 1 h"; the manager's reading (Dec 15, row M775) is the limit itself, not 1 h x MULT. Open for David: 1 h as the usual time (limit 3 h) instead. Rows M775, M792. Needs a decision.
 STOP_GAP_S = 30.0     # PROVISIONAL: VM-stop threshold, seconds. A clock gap longer than this (with a 1 s poll) is a VM stop; shorter gaps are normal load
 POLL_S = 1.0          # seconds between checks of the child
 STACK_WAIT_S = 5.0    # seconds to wait for the SIGUSR1 stack dump to be written
@@ -98,7 +99,7 @@ def limit_for(name, override=None, path=None):
         return float(override), "override"
     usual = usual_time(name, path)
     if usual is None:
-        return FLOOR_S, "no record: floor"
+        return NO_RECORD_S, "no record and no seed: 1 h"
     med, how = usual
     return max(MULT * med, FLOOR_S), "%d x %.1f s, %s" % (MULT, med, how)
 

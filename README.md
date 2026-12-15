@@ -347,7 +347,8 @@ the suite; run them by hand. Known failures and their reasons are in `experiment
 ```bash
 python experiments/<name>_test.py                                     # one light test
 CAP_GB=4 bash experiments/run_capped.sh data/logs/<name>.log python experiments/<name>_test.py   # one heavy test
-[SKIP="test_a test_b"] bash experiments/run_tests.sh [TAG]            # the full suite, in a detached tmux session (about an hour)
+[SKIP="test_a test_b"] bash experiments/run_tests.sh [TAG]            # the full suite, in a detached tmux session (about 3 hours; overnight)
+bash experiments/run_tests.sh quick [TAG]                             # the quick set: 65 tests, about 12.5 minutes (daytime; same as QUICK=1)
 ```
 
 **Memory budget.** Many tests load the simulator, and the VM has about 9 GB of RAM. `experiments/run_capped.sh <log> <command...>`
@@ -358,6 +359,8 @@ to the log), and keep it at 4 GB or less unless a job needs more. `run_tests.sh`
 Any number of MuJoCo jobs may run at once as long as the budget fits (`pgrep -af -i 'mujoco|python.*teleop'` shows what is running).
 
 **The full suite** writes `data/logs/suite_<TAG>_summary.txt` (one line per test: start, exit code, last line of its log, then `ALL_DONE`).
+
+**The quick set** (`bash experiments/run_tests.sh quick [TAG]`, or `QUICK=1`) runs only the 65 names in `experiments/quick_set.txt`, in the same order and with the same caps and summary. The list is the quick column of the 4b audit (`docs/reports/20261214_1545_test_suite_audit.md`); tests added after the audit are not in it. Nothing is retired by it. The default (no quick) still runs everything. A test with no run on record and no row in `experiments/test_medians.csv` gets a 1 h time limit (PROVISIONAL, M792); a test that hangs past KILL is marked `HUNG: reboot needed` in the summary and the run goes on.
 Tests in `known_failing.txt` are reported as `KNOWN FAILING` and are not hidden. Add a new test to the list in `run_tests.sh`.
 
 **The lanes runner** (`experiments/run_tests_lanes.sh`, same tests and caps; about 25 % less wall time in the 2026-12-11 run) is on the branch `suite-speedup`

@@ -15,8 +15,8 @@ Method (the same poses and rays as experiments/look_coverage.py, imported from i
 Outputs (git-ignored, data/furniture_tally/): tally.csv (one row per layout and geom), cells.csv (one row per layout and "O" cell: the geoms that
 blocked it, or none), summary.json (pooled per geom and attribution counts). Written to temp files, then renamed.
 
-Options: --layouts all | comma list; --max-cands N (0 = all); --cand-stride K (use every K-th candidate; 1 = all). A subset run is labelled
-as such in summary.json ("candidate_stride", "candidates_used") and its attribution is a lower bound, not a full tally.
+Options: --layouts all | comma list; --spread N (per layout, N candidates spread evenly over its list; 0 = all); --max-cands N (first N).
+A subset run is labelled as such in summary.json ("spread", "candidates_used") and its attribution is a lower bound, not a full tally.
 
 Run (one MuJoCo process, capped, detached):
     tmux new-session -d -s furn_tally "cd <worktree> && source .venv/bin/activate && SIM_MAX_JOBS=2 CAP_GB=4 bash experiments/run_capped.sh data/logs/furniture_tally_<stamp>.log python experiments/furniture_tally.py"
@@ -71,7 +71,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--layouts", type=str, default="all", help="'all' or comma list of layout indices")
     ap.add_argument("--max-cands", type=int, default=0, help="at most this many candidates per layout (0 = all)")
-    ap.add_argument("--cand-stride", type=int, default=1, help="use every K-th candidate (1 = all)")
+    ap.add_argument("--spread", type=int, default=0, help="per layout, this many candidates spread evenly over its list (0 = all)")
     ap.add_argument("--ref", type=str, default=str(REF_LAYOUTS), help="layouts.json of the 2026-12-13 look-coverage run")
     ap.add_argument("--out", type=str, default=str(DEFAULT_OUT))
     args = ap.parse_args()
@@ -102,7 +102,9 @@ def main():
         omask = np.zeros((KX, KY), bool)
         for (a, b) in o_cells[i]:
             omask[a, b] = True
-        cands = lc.load_candidates(i)[:: max(1, args.cand_stride)]
+        cands = lc.load_candidates(i)
+        if args.spread and args.spread < len(cands):
+            cands = [cands[k] for k in np.unique(np.round(np.linspace(0, len(cands) - 1, args.spread)).astype(int))]
         if args.max_cands:
             cands = cands[: args.max_cands]
         t_l = time.time()
@@ -191,7 +193,7 @@ def main():
     total_named = sum(v["o_cells_with_named_blocker"] for v in per_layout.values())
     summary = dict(
         status="PROVISIONAL reading of the study's cells; kinematic only, no stepping",
-        ref_layouts=str(args.ref), layouts_run=idx, candidate_stride=args.cand_stride, max_cands=args.max_cands,
+        ref_layouts=str(args.ref), layouts_run=idx, spread=args.spread, max_cands=args.max_cands,
         candidates_used=sum(v["candidates_used"] for v in per_layout.values()),
         o_cells_total=total_o, o_cells_with_named_blocker=total_named,
         seconds=round(elapsed, 1), per_layout=per_layout, geoms_pooled=pooled_out,

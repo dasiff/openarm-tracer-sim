@@ -174,8 +174,10 @@ class RobotShapes:
         self._adr_fing = {s: np.array([model.jnt_qposadr[j] for j in self._finger[s]]) for s in SIDES}
         self._qbuf, self._kin_q, self._kin_done = np.array(model.qpos0, float), np.array(model.qpos0, float), False
         # NAV-108 (David 2026-12-15, item 3): the neck's two joints. The neck sits at qpos0 (the working pose) until set_neck gives it a fixed pose.
-        self._neck_adr = tuple(int(model.jnt_qposadr[self._jid(n)]) for n in NECK_JOINTS) if all(
-            mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, n) >= 0 for n in NECK_JOINTS) else None
+        try:
+            self._neck_adr = tuple(int(model.jnt_qposadr[self._jid(n)]) for n in NECK_JOINTS)
+        except ValueError:                                  # a model without the neck (no head): no neck pose can be set
+            self._neck_adr = None
         self._neck = None
         self.largest_radius = max((s["radius"] for s in self.specs if s["kind"] == "capsule"), default=0.0)
 

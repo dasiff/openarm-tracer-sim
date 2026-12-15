@@ -19,7 +19,7 @@ Everything below was only exercised with injected keys (scripted `held()` functi
 - [x] **Planner** (answered by Dan, 2026-10-15): implement MPVI as in the paper first: the LLM decides the step order, the scripted staging stands in for its navigation module, the VLA does the manipulation, no LLM fine-tuning (no annotated lab plans). The A* task-level search is our own extension, LATER. Staging takes a reachability-map stance instead of the paper's handoff distance. Details and build order: `docs/design_plan.md` §§8 and 9. Still to build (B7): the LLM step order, the orchestrator and the world model; staging must accept a stance input by B4.
 - [ ] **Neck** (waiting on: the hardware team): the neck is the pan-tilt head on the torso (`src/head.py`, rows M456 and M463, PROVISIONAL, sim only). The real mount
   position, the servo gains and the camera mass are sim placeholders. The neck moves only while the base drives, inside the allowed-angle table (`src/neck_allowed_angles.json`,
-  rows NAV-81 to NAV-85, NAV-105 to NAV-108). The tilt range (0 to 82 deg below level) stays PROVISIONAL (NAV-109).
+  rows NAV-81 to NAV-85, NAV-105 to NAV-110). The tilt range (0 to 82 deg below level) stays PROVISIONAL (NAV-109).
 - [ ] **Eagle camera** (waiting on: Luke / whoever owns mounting): the real mount position. Also the real Orbbec model, field of view and resolution of the eagle and wrist
   cameras; their poses, field of view and resolution in `CAMERA_SPECS` are all placeholders.
 - [ ] **Wrist cameras and the camera model** (waiting on: the hardware team): where each wrist camera is mounted on the hand (position and angle; the sim has the same placeholder

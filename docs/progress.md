@@ -3,7 +3,8 @@ PLAN: 1 runner: no-record fallback 1 h (run_timed.py, was the 600 s floor); HUNG
 STEP 1 DONE: no-record fallback 1 h (3600 s, PROVISIONAL reading = the limit itself, per manager, M775); HUNG path already marked and run goes on (I8 static check).
 STEP 2 DONE: experiments/quick_set.txt (65 = audit Y rows); run_tests.sh quick mode (arg quick or QUICK=1); default list unchanged (100 names in list mode).
 STEP 3 DONE: self-test 56 of 56 (I1-I8 new; expectations G unknown-test and H6 changed from the floor to 1 h, named in the report).
-CURRENT: step 4 (docs: README, design plan section 20, rows M790-M794, report). Commits are local, not pushed.
+STEP 4 DONE: README, design plan section 20, rows M790-M794 (M792 PROVISIONAL, needs David: 1 h as limit or usual time), report docs/reports/20261215_0322_runner_quick_set.md.
+DONE 2026-12-15 03:25 UTC (Dec 14 run item 4b build / D7 + D10; branch p1b2-runner-quick, commits 729bc41 and the docs commit; not pushed, not merged). Open: M792 reading; header M794; 4 red safety tests in the quick set; 6 post-audit tests unclassified.
 
 DONE 2026-12-14 21:03 UTC (item 3g, lost moves and camera confirmation; branch p3g-lost-moves, not pushed, not merged): depth check (src/depth_check.py) and camera confirmation (share 0.90, tol 0.05 m, occlusion 0.10 m; PROVISIONAL, NAV-70 to NAV-76); 30 lost starts with the camera: 28/30 confident, 0 false confidences (pass line 0.95 not met); tests self_orientation 22/22, n7 17/17, localizer 10/10, four_doors exit 0 (re-pinned +9 lines), nav_follow 4/4. Open: NAV-75 wiring, NAV-76 unseen space, 10 false refusals under 1 cm while turning (undiagnosed), start 25 corridor block (inspect25 not run). Report docs/reports/20261214_2103_lost_moves_camera_confirm.md.
 TASK 2026-12-14 18:00 UTC (Dec 14 run item 4a, worker; worktree /home/vboxuser/projects/ot-p4a, branch p4a-filter-hold from main; READ-ONLY for src/ and config; experiments/ and one report; no push, no merge).

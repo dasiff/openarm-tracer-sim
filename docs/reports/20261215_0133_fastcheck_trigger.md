@@ -27,3 +27,37 @@ Brief (David): re-run the stance fast check when the perceived beaker estimate c
 2. Trigger module src/perception/fastcheck_trigger.py, config keys in PERCEPTION_CFG (rows M750, M751), a public same-viewpoint wrapper in fusion (row M752). Not wired into any pipeline module.
 3. Pure-numpy test experiments/fastcheck_trigger_test.py (no MuJoCo), entry in experiments/run_tests.sh; targeted tests and experiments/four_doors_guard_test.py.
 4. Docs: design plan 17.7 status, decisions rows, progress log, this report.
+
+## 2. What was built (step 2, commit fd8a13c)
+
+| Item | Where | Value |
+|---|---|---|
+| Shrink rule (M750, PROVISIONAL) | src/task_config.py PERCEPTION_CFG `fastcheck_shrink_frac` | 0.20: re-run when sigma <= 0.8 x sigma at the last fast check |
+| Move rule (M751, PROVISIONAL) | src/task_config.py PERCEPTION_CFG `fastcheck_move_m` | 0.010 m, 3-D, strictly more than 10 mm |
+| Same viewpoint (M752) | src/perception/fusion.py `is_new_viewpoint` (public wrapper of `_same_viewpoint`, no behaviour change) | the fusion's own redraw thresholds: redraw_angle_deg 10 deg, redraw_move_m 0.3 m (rows M475, M479, both PROVISIONAL from Dec 8). No new numbers. |
+| Trigger | src/perception/fastcheck_trigger.py `FastCheckTrigger`, `adds_evidence` | `due()` needs a check recorded by `ran()` first, a new-evidence update (not held, new viewpoint), then shrink OR move |
+| Not wired | no change in src/stance_select.py, src/mpvi_pipeline.py, src/perception/source.py | the fast check does not exist (section 1) |
+
+Spread = sigma_m, the 1-D position sd the fusion keeps. The fusion keeps no covariance matrix, so "covariance size" is not used.
+
+## 3. Tests
+
+Unit test: experiments/fastcheck_trigger_test.py (pure numpy, no MuJoCo, exit 0). Added to experiments/run_tests.sh.
+
+Run on the VM: 2026-12-15 01:33 UTC.
+
+| Test | How run | Result |
+|---|---|---|
+| fastcheck_trigger_test | direct, pure numpy | PASS, exit 0 (22 checks: config, shrink 25 % yes / 15 % no / sigma growing no, move 11 mm yes / 9 mm no, 3-D diagonal cases, same viewpoint never triggers with a control, new viewpoint shrink fires, no repeat after ran(), held object, nothing due before the first check, copy of the estimate) |
+| four_doors_guard_test | direct (static AST scan, no simulation) | PASS, exit 0 |
+| perception_detector_test, perception_locator_test, perception_fusion_test, perception_switch_test, perception_shared_source_test, perception_camera_log_test, perception_no_peek_test, perception_kinds_test | run_capped SIM_MAX_JOBS=2 CAP_GB=4, one after another, 150 s apart (chain tmux p2e_tests, summary data/logs/p2e_tests_20261215_013419.txt) | PENDING at the time of writing: the chain has been waiting for a 4 GB slot since 01:34 UTC (the VM budget is held by another 6 GB job). Results to be added below. |
+
+Byte check: NOT run (the manager runs it). By construction nothing reads the new keys or the trigger module, so the stand-in pipeline should be identical; the manager's check is the proof.
+
+## 4. Needs a decision
+
+1. **Build the fast check (M561 tier (b)) or leave the trigger unwired?** The trigger has no caller: today nothing re-runs a stance check. A wiring needs the fast check itself (which checks, leaning optimistic, its own settings). M561 leaves those to David, and N8 (M585) says to leave the stance twins until the fast tier is chosen. Options: (a) build the fast check and wire the trigger into the drive-in, (b) keep the trigger unwired until the fast tier is decided.
+2. **The 10 s rate limit of tier (b).** M561 says the fast check re-runs at most 10 s apart. The Dec 14 brief does not mention it, so it is not in the trigger. Yes or no?
+3. **The first check.** The trigger fires only after a check has been recorded with `ran()`. Who records the first check (the stance choice at src/stance_select.py:403)?
+4. **Held objects.** Held objects never trigger (they take no evidence). The brief did not say; this is my choice, marked here.
+5. **Values.** 0.20 and 0.010 m are the brief's values, PROVISIONAL. The same-viewpoint test reuses the Dec 8 redraw thresholds (10 deg, 0.3 m), also PROVISIONAL.

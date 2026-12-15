@@ -145,7 +145,7 @@ def run_process(i, spot, max_gb, attempt, code_hash):
     cap, waited = wait_for_start(f"layout {i} {tag} ({attempt})", max_gb)
     log_path = d / f"run_{tag}_{attempt}_{stamp()}.log"
     if spot is None:
-        inner = ["python", "experiments/layouts30_episode.py", "--layout", str(i), "--out", str(d)]
+        inner = ["python", "experiments/layouts30_episode_p3h.py", "--layout", str(i), "--out", str(d)]
     else:
         inner = ["python", "experiments/layouts30_pedestal.py", "--layout", str(i), "--spot", spot, "--folder", str(d), "--out", str(out_file)]
     cmd = ["bash", "experiments/run_capped.sh", str(log_path)] + inner

@@ -54,6 +54,7 @@ run safety_filter_sequential_push_test python experiments/safety_filter_sequenti
 run safety_filter_neck_margin_test python experiments/safety_filter_neck_margin_test.py
 run perception_detector_test python experiments/perception_detector_test.py
 run perception_locator_test python experiments/perception_locator_test.py
+run scene_builder_same_test python experiments/scene_builder_same_test.py
 run perception_fusion_test python experiments/perception_fusion_test.py
 run perception_switch_test python experiments/perception_switch_test.py
 run perception_no_peek_test python experiments/perception_no_peek_test.py

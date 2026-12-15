@@ -65,4 +65,57 @@ One function does the start state for the task: `src/episode_start.py:32` `apply
 - The safety filter stays on its own loader (see Needs a decision).
 - `experiments/scene_builder_same_test.py` compiles ten configurations through their public entry points and compares each with `experiments/baselines/scene_builder_reference.json`, made from the code before this change: counts, names in order (one hash per kind), geometry hash, start state and timestep.
 
-Status of the steps is in the sections below; this section is extended as each step lands.
+## 3. What changed (step 2)
+
+Commit: see the commit list in section 5.
+
+| File | Change |
+|---|---|
+| `src/scene_builder.py` (new) | `build_spec(scene_path, *, arm_actuators, base_contacts, battery, pedestal_lift, head, cameras, face, spec_hooks)`: loads the file and adds the parts in A's order (arm actuators, base contacts, battery, pedestal lift, eagle body, cameras, face, hooks). Returns the spec, not compiled. Defaults = RobotSimulator's. |
+| `src/simulator.py` | `RobotSimulator.__init__` calls `build_spec` with the same arguments it had. Imports of the add-helpers removed (only RobotSimulator imports this module). Compile, timestep, noslip, data unchanged. |
+| `experiments/arm_hold_drive_test.py` | `Drive.__init__` calls `build_spec` with its own subset: arm actuators only when NEW, pedestal, no battery, base contacts, eagle body, face. The same parts as before. |
+| `experiments/branch_jump_demo.py` | `load_model` calls `build_spec` with arm actuators only (no battery, base contacts, eagle body, face, pedestal). The same parts as before. |
+| `experiments/scene_builder_same_test.py` (new, step 1) | Compiles ten configurations through their public entry points and compares them with the reference. |
+| `experiments/baselines/scene_builder_reference.json` (new) | The reference: made from the code before the change (commit e2669d5; the scratch copy of that tree, `~/scratch/p5a_pre`, because the worktree already had the new module at the time). |
+| `experiments/run_tests.sh` | One `run` line for the new test (after perception_locator_test). |
+| `README.md` | Project tree line for `src/scene_builder.py`. |
+| `docs/mpvi_decisions.md` | Row M740 (PROVISIONAL). |
+| `docs/design_plan.md` | Section 21 with the status marker. |
+| `docs/progress.md` | Task entry (replaces nothing; the task's own entry). |
+
+Not changed: `src/task_beaker_hotplate.py` (load_task), `src/replay.py`, `src/safety_filter/robot_model.py`, `tools/survey_lab_map.py`, the spec-hook modules. So no line-pinned table in the four-doors guard moved.
+
+Order: the new function calls the same add functions in the same order as RobotSimulator did before. The only change in the call sequence is that the file is loaded through `Path(...).resolve()` inside the builder, where RobotSimulator already resolved it; the path is the same.
+
+## 4. Tests (step 3)
+
+Reference write: from the pre-change tree (scratch copy), `--write-reference`, through run_capped CAP_GB=4, peak RSS 2.5 GB. Log `data/logs/scene_builder_ref_20261215_0214.log`. (A first attempt at 02:14 failed on a missing git-ignored data file in the scratch copy; the link was added and the rerun passed. No model was measured in the failed attempt.)
+
+Check against the reference, after the change (CAP_GB=4, peak RSS 2.6 GB, log `data/logs/scene_builder_same_20261215_0215.log`):
+
+| Check | Result |
+|---|---|
+| `experiments/scene_builder_same_test.py` | 12 of 12 PASS (exit 0) |
+| `experiments/four_doors_guard_test.py` | exit 0 (no pinned line moved; `src/simulator.py` and `src/scene_builder.py` have no pins) |
+| `experiments/safety_filter_structure_test.py` | exit 0 (robot_model.py untouched) |
+
+Sensitivity of the fingerprint (from the reference itself): the NEW and OLD drive models have the same names and counts, and differ in the geometry hash (actuator gains); the cameras config differs from the no-camera config in its names. So the check does see the parts it is meant to see. Not run: a deliberate reorder as a negative control (the names hash is taken over the ordered list, so a reorder changes it; not tested by hand).
+
+Targeted tests of the callers (run through run_capped CAP_GB=4, one at a time, 150 s apart; summary `data/logs/p5a_targeted_20261215_0215_summary.txt`): PENDING, queued behind another worker's 6 GB job. scene_heights_test: exit 0. Queued: rest_contacts_test, pedestal_lift_test, gravity_ff_test. This table is filled in when they finish.
+
+Not run by me: the stand-in byte check (the manager runs it). Pipeline tests not run (the byte check covers the pipeline output; the reference test covers the models).
+
+## Needs a decision
+
+1. **Safety filter robot-only loader** (`src/safety_filter/robot_model.py`, `load_robot_only_model`): still builds its own model (battery and eagle body). Its package may import only the robot helpers (`experiments/safety_filter_structure_test.py:27`, ALLOWED_PROJECT_IMPORTS). Options: (a) leave as it is (current; the robot-only model has its own fingerprint, SF-5); (b) add `src.scene_builder` to that allowlist, which changes what the structure test checks (David's call); (c) move the two add steps into a module the package may already import. Not changed.
+2. **Subset experiments** (`arm_hold_drive_test` NEW and OLD, `branch_jump_demo`): they leave out the battery, the eagle body, base contacts, face and (for branch) the pedestal. Should they carry the full robot? That would change what they measure. Not changed.
+3. **Experiments that pass their own knobs to RobotSimulator** (`rest_contacts_test` battery on, face off; `camera_head_episode_test`, `head_test` face off; `combined_controller` and the `cc_*` family at the defaults; robot-only versus combined scene). Named presets (for example "combined scene for the controller", "robot only, no face") would fix each set of choices in one place. That is a choice of which parts each experiment should have, so it is David's. Not done.
+4. **`tools/survey_lab_map.py`** loads the raw scene with no robot parts (a survey of the lab map). Outside src/ and experiments/, so not changed. If it should use the builder, it would be `build_spec(..., arm_actuators=False, base_contacts=False, battery=False, head=False, face=False)`; compiled model identical in principle. Not checked.
+5. **Scene variants by text edit** (`self_orientation_check.py`, `localization_map_test.py`): these copy the XML text. They are built by load_task, so they share the builder already. Left as they are.
+
+## 5. Commits
+
+- e2669d5: step 1 survey, report section 1, test file (reference to follow).
+- STEP2_COMMIT: builder, callers, reference, docs (step 2 and 3).
+
+Row M740 is PROVISIONAL. Not pushed.

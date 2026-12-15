@@ -191,6 +191,7 @@ more inset updates cost real time. All the switches (`CC_*` environment variable
 openarm-tracer-sim/
 ├── src/
 │   ├── simulator.py         # Generic MuJoCo simulator (injects the cameras at load)
+│   ├── scene_builder.py     # build_spec(): loads a scene and adds the robot's parts in one fixed order (RobotSimulator and the subset loaders use it)
 │   ├── cameras.py           # Simulated Orbbec cameras, offscreen rendering
 │   ├── control_loop.py      # run_loop(): the control loop (router, command validation, optional exclusivity / hold); headless-capable
 │   ├── commands.py          # Mode-tagged command format (base / pedestal / arms / idle / request_teleop; gripper position + max_force) and validate_command()

@@ -11,13 +11,9 @@ from pathlib import Path
 import mujoco
 import numpy as np
 from src import robot_specs
-from src.arm_actuators import add_arm_actuators
-from src.base_contacts import add_base_contacts
-from src.battery import add_battery
-from src.cameras import add_cameras, make_offscreen_big_enough
-from src.head import add_head
-from src.face import Face, add_face, is_enabled
-from src.pedestal import add_pedestal_lift
+from src.cameras import make_offscreen_big_enough
+from src.face import Face
+from src.scene_builder import build_spec
 
 
 class RobotSimulator:
@@ -81,23 +77,9 @@ class RobotSimulator:
         if not model_path.exists():
             raise FileNotFoundError(f"Model not found: {model_path}")
 
-        # Sim choice: the arm/finger position actuators (always), cameras and the pedestal lift
-        # are added programmatically so the scene XMLs stay free of them and their numbers live
-        # in robot_specs.
-        spec = mujoco.MjSpec.from_file(str(model_path))
-        add_arm_actuators(spec)
-        add_base_contacts(spec, robot_specs.BASE_CONTACT_SPECS)
-        if battery:
-            add_battery(spec, robot_specs.BATTERY_SPECS if battery is True else battery)
-        if pedestal_lift:
-            add_pedestal_lift(spec, pedestal_lift)
-        add_head(spec)                                        # the bracket, the pan and tilt links and the camera's body on the tilt link (src/head.py, HEAD_CFG)
-        if cameras:
-            add_cameras(spec, cameras)
-        if is_enabled() if face is None else face:
-            add_face(spec)
-        for hook in spec_hooks or []:
-            hook(spec)
+        # Sim choice: the parts are added programmatically so the scene XMLs stay free of them and their numbers live in robot_specs.
+        # The order (and the parts) are in src/scene_builder.build_spec, the one place that shares them with the other callers.
+        spec = build_spec(model_path, battery=battery, pedestal_lift=pedestal_lift, cameras=cameras, face=face, spec_hooks=spec_hooks)
         self.model = spec.compile()
         self.face = Face(self.model)
         if cameras:

@@ -121,12 +121,14 @@ def agreement(expected, measured, self_mask, tol_m, occlusion_m):
 
 
 def upper_points(depth, self_mask, dirs, cam_pos, cam_R, base_z):
-    """The points of the measured depth that are not the robot's own body, in the BASE frame (base origin at the floor-level base height,
-    x forward, y left, z up from the base origin), with their height above the floor (m). Returns (points (N, 3), heights (N,))."""
+    """The points of the measured depth that are not the robot's own body, in the frame of cam_pos/cam_R (camera_pose places the base at
+    base_z above the floor, so with base pose (0, 0, 0) this is the base frame in x, y and the world in z: z is already the height above
+    the floor). Returns (points (N, 3), heights above the floor (N,)). base_z is kept for the call signature and not added again: adding it
+    counted the base height twice and started the band at about 0.10 m instead of upper_band_low_m (found by the 3g follow-up study, report 20261214_2337_3g_followup_study.md)."""
     keep = np.isfinite(depth) & ~np.asarray(self_mask, bool)
     pts_cam = dirs[keep] * depth[keep][:, None]
     pts = pts_cam @ np.asarray(cam_R, float).T + np.asarray(cam_pos, float)
-    return pts, pts[:, 2] + float(base_z)
+    return pts, pts[:, 2].copy()
 
 
 def band_points(pts, heights, low_m):

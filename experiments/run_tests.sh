@@ -70,6 +70,7 @@ run perception_no_peek_test python experiments/perception_no_peek_test.py
 run perception_shared_source_test python experiments/perception_shared_source_test.py
 run perception_camera_log_test python experiments/perception_camera_log_test.py
 run perception_kinds_test python experiments/perception_kinds_test.py     # item 2c (M720-M723): known kinds reported, unknown not, per-kind sd and misses; pure
+run perception_kinds_world_test python experiments/perception_kinds_world_test.py     # item 5 (M820-M826): every known kind, one box per object, the hotplate fit, stool and test objects as own entries, supports; pure
 run runner_limits_selftest python experiments/runner_limits_selftest.py      # the runner's own time limits (M630); pure, no MuJoCo
 if [ -z "$LIST_ONLY" ]; then
 bash experiments/run_timeout_reruns.sh "$TAG"      # the timed-out tests, rerun once alone (M630); nothing else is running now

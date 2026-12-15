@@ -332,11 +332,16 @@ class DepthChecker:
         dm = np.asarray(view["depth"], float)
         dm = np.where(np.isfinite(dm), dm, np.inf)
         nearest = dm[row, col]
-        own = view["mask"][row, col]
         tol = float(self.s["seen_tol_m"])
+        # the robot's own body counts within own_neighbour_px pixels: the depth and own-body samples can differ at the robot's edge
+        k = int(self.s["own_neighbour_px"])
+        own_near = np.zeros(r.shape, dtype=bool)
+        for dr in range(-k, k + 1):
+            for dc in range(-k, k + 1):
+                own_near |= view["mask"][np.clip(row + dr, 0, rows_n - 1), np.clip(col + dc, 0, cols_n - 1)]
         code = np.full(r.shape, OUTSIDE, dtype=int)
         code[inside & (nearest < r - tol)] = UNSEEN
-        code[inside & (nearest < r - tol) & own] = HIDDEN
+        code[inside & (nearest < r - tol) & own_near] = HIDDEN
         code[inside & (nearest >= r - tol)] = EMPTY
         return code
 

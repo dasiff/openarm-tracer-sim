@@ -413,6 +413,7 @@ DEPTH_CHECK_SPECS = {
     # down to about 1.26 m at 0.3 m); the views tilted 50 deg below level see it. Pan 0 at 50 deg is not in the table (not used).
     "sweep_views_deg": ((-90.0, 0.0), (0.0, 0.0), (90.0, 0.0), (-90.0, 50.0), (-70.0, 50.0), (70.0, 50.0), (90.0, 50.0)),
     "seen_tol_m": 0.05,                   # m: a point is seen as empty space when the nearest return at its pixel is at least this much beyond it (less the tolerance). PROVISIONAL. [row NAV-117]
+    "own_neighbour_px": 1,                # px: a point is hidden by the robot's own body when an own-body pixel lies this many pixels from its pixel (the depth and own-body samples differ at the robot's edge; one point of 1282 at start pose). PROVISIONAL. [row NAV-117]
 }
 
 # NAV-81 to NAV-83 (David 2026-12-14): the neck's allowed (pan, tilt) while the base drives (src/neck_drive.py). The table is written by

@@ -70,10 +70,9 @@ def main():
         for a, col in zip(arm_adr, [f"left_joint{k}" for k in range(1, 8)] + [f"right_joint{k}" for k in range(1, 8)]):
             data.qpos[a] = float(r[col])
         res = {}
-        for lab, (p, t) in (("aim", (aim_p, aim_t)), ("clamped_aim", used), ("working_clamped", None)):
-            if t is None:
-                c = nd.clamp(WORK[0], WORK[1], table)
-                p, t = (WORK if c["hold"] else (c["pan_deg"], c["tilt_below_level_deg"]))
+        wc = nd.clamp(WORK[0], WORK[1], table)
+        working = WORK if wc["hold"] else (wc["pan_deg"], wc["tilt_below_level_deg"])
+        for lab, (p, t) in (("aim", (aim_p, aim_t)), ("clamped_aim", used), ("working_clamped", working)):
             data.qpos[pan_adr] = math.radians(p)
             data.qpos[tilt_adr] = math.radians(H.tilt_joint_from_below_level(t))
             mujoco.mj_kinematics(model, data)

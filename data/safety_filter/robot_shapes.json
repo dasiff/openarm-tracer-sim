@@ -9,25 +9,28 @@
   "build": {
     "tool": "tools/build_filter_shapes.py (neck shapes); arm shapes kept verbatim from the M464 file",
     "config": "src/safety_filter/config.py SHAPE_BUILD",
-    "note": "camera-head CAD neck (row M465): arm and common shapes kept verbatim; the five neck boxes from assets/neck/neck_cad.json"
+    "note": "camera-head CAD neck (row M465): arm and common shapes kept verbatim; the five neck boxes from assets/neck/neck_cad.json",
+    "m800": "tools/patch_filter_links.py: left link 1 middle capsule split in two, link 2 two capsules on both arms"
   },
   "link_fit": {
     "left": {
       "link1": {
-        "count": 3,
+        "count": 4,
         "radii": [
           0.013909193223049567,
-          0.04544030940119268,
+          0.01372848936278176,
+          0.006605086201644832,
           0.056107467911011615
         ],
-        "volume_m3": 0.0029853986206641366
+        "volume_m3": 0.0019545240678678524
       },
       "link2": {
-        "count": 1,
+        "count": 2,
         "radii": [
-          0.049158988734421386
+          0.03628772584429647,
+          0.04900811746352148
         ],
-        "volume_m3": 0.0016277046379379997
+        "volume_m3": 0.0015085945022018771
       },
       "link3": {
         "count": 2,
@@ -78,11 +81,12 @@
         "volume_m3": 0.0033867626776726673
       },
       "link2": {
-        "count": 1,
+        "count": 2,
         "radii": [
-          0.049158988734421365
+          0.03628772141056978,
+          0.04900810254652415
         ],
-        "volume_m3": 0.0016277046719556424
+        "volume_m3": 0.0015089563466423592
       },
       "link3": {
         "count": 1,
@@ -160,29 +164,58 @@
       "frame": "openarm_left_link1",
       "ends_local": [
         [
-          -0.0225496492537395,
-          0.05540627732622419,
-          0.005758341359286636
+          -0.02034764314920461,
+          0.06295037477023546,
+          0.033848544781606135
         ],
         [
-          -0.028657658576264865,
-          -0.05468884912542504,
-          0.0051897547159792945
+          -0.02743730038647884,
+          -0.02838140730814484,
+          -0.0003505357854772777
         ]
       ],
       "ends_body": [
         "openarm_left_link1",
         "openarm_left_link1"
       ],
-      "radius": 0.04544030940119268,
+      "radius": 0.01372848936278176,
       "geoms": [
         "openarm_left_link1_collision"
       ],
-      "note": "capsule 2 of 3 on link 1 (own frame, SF-18)",
+      "note": "capsule 2 of 4 on link 1 (own frame, SF-18; M800: the old middle capsule, now two)",
       "segment": "upper_arm"
     },
     {
       "id": "left_link1_3",
+      "arm": "left",
+      "part": "link1",
+      "kind": "capsule",
+      "frame": "openarm_left_link1",
+      "ends_local": [
+        [
+          -0.02861072790666768,
+          -0.046655091890956304,
+          0.04928007913349433
+        ],
+        [
+          -0.0023904669952622354,
+          -0.04458559894961496,
+          0.0014827756803890107
+        ]
+      ],
+      "ends_body": [
+        "openarm_left_link1",
+        "openarm_left_link1"
+      ],
+      "radius": 0.006605086201644832,
+      "geoms": [
+        "openarm_left_link1_collision"
+      ],
+      "note": "capsule 3 of 4 on link 1 (own frame, SF-18; M800: the old middle capsule, now two)",
+      "segment": "upper_arm"
+    },
+    {
+      "id": "left_link1_4",
       "arm": "left",
       "part": "link1",
       "kind": "capsule",
@@ -207,36 +240,65 @@
       "geoms": [
         "openarm_left_link1_collision"
       ],
-      "note": "capsule 3 of 3 on link 1 (own frame, SF-18)",
+      "note": "capsule 4 of 4 on link 1 (own frame, SF-18; M800: the old capsule 3, renamed)",
       "segment": "upper_arm"
     },
     {
-      "id": "left_link2",
+      "id": "left_link2_1",
       "arm": "left",
       "part": "link2",
       "kind": "capsule",
       "frame": "openarm_left_link2",
       "ends_local": [
         [
-          -0.020793961441108864,
-          0.0009376534064465861,
-          -0.05420243981265799
+          0.07825093382418202,
+          0.00046056764260549144,
+          0.07586938548923097
         ],
         [
-          0.02500492530629273,
-          -0.001422639786204439,
-          0.08740929062521655
+          -0.01009464525356393,
+          -0.0007283462716112115,
+          0.050421775770603305
         ]
       ],
       "ends_body": [
         "openarm_left_link2",
         "openarm_left_link2"
       ],
-      "radius": 0.049158988734421386,
+      "radius": 0.03628772584429647,
       "geoms": [
         "openarm_left_link2_collision"
       ],
-      "note": "capsule 1 of 1 on link 2 (own frame, SF-18)",
+      "note": "capsule 1 of 2 on link 2 (own frame, SF-18; M800: two capsules, was one)",
+      "segment": "upper_arm"
+    },
+    {
+      "id": "left_link2_2",
+      "arm": "left",
+      "part": "link2",
+      "kind": "capsule",
+      "frame": "openarm_left_link2",
+      "ends_local": [
+        [
+          -0.0063299115330892166,
+          0.0247165885517314,
+          0.04338310022278244
+        ],
+        [
+          -0.0006073446736391934,
+          -0.004259731564889634,
+          -0.006130199775110973
+        ]
+      ],
+      "ends_body": [
+        "openarm_left_link2",
+        "openarm_left_link2"
+      ],
+      "radius": 0.04900811746352148,
+      "geoms": [
+        "openarm_left_link2_collision"
+      ],
+      "note": "capsule 2 of 2 on link 2 (own frame, SF-18; M800: two capsules, was one)",
       "segment": "upper_arm"
     },
     {
@@ -704,32 +766,61 @@
       "segment": "upper_arm"
     },
     {
-      "id": "right_link2",
+      "id": "right_link2_1",
       "arm": "right",
       "part": "link2",
       "kind": "capsule",
       "frame": "openarm_right_link2",
       "ends_local": [
         [
-          -0.02079396324990606,
-          -0.0009376537689091275,
-          -0.05420244560796865
+          0.07825376697883468,
+          -0.0004610872810203238,
+          0.07586879301262994
         ],
         [
-          0.0250049248374817,
-          0.001422640140085002,
-          0.08740928909442285
+          -0.010093657729048999,
+          0.000728415622957581,
+          0.05042226654641882
         ]
       ],
       "ends_body": [
         "openarm_right_link2",
         "openarm_right_link2"
       ],
-      "radius": 0.049158988734421365,
+      "radius": 0.03628772141056978,
       "geoms": [
         "openarm_right_link2_collision"
       ],
-      "note": "capsule 1 of 1 on link 2 (own frame, SF-18)",
+      "note": "capsule 1 of 2 on link 2 (own frame, SF-18; M800: two capsules, was one)",
+      "segment": "upper_arm"
+    },
+    {
+      "id": "right_link2_2",
+      "arm": "right",
+      "part": "link2",
+      "kind": "capsule",
+      "frame": "openarm_right_link2",
+      "ends_local": [
+        [
+          -0.006345192394595816,
+          -0.024695315337348107,
+          0.04333991680821071
+        ],
+        [
+          -0.0006066817865114329,
+          0.004307174538587427,
+          -0.006211253784904461
+        ]
+      ],
+      "ends_body": [
+        "openarm_right_link2",
+        "openarm_right_link2"
+      ],
+      "radius": 0.04900810254652415,
+      "geoms": [
+        "openarm_right_link2_collision"
+      ],
+      "note": "capsule 2 of 2 on link 2 (own frame, SF-18; M800: two capsules, was one)",
       "segment": "upper_arm"
     },
     {
@@ -1643,52 +1734,6 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link1_2",
-        "b": "right_link1_2",
-        "variables": [
-          "left_joint1",
-          "right_joint1"
-        ],
-        "steps": {
-          "left_joint1": 1.0,
-          "right_joint1": 1.0
-        },
-        "step_units": {
-          "left_joint1": "deg",
-          "right_joint1": "deg"
-        },
-        "bound_m": 0.0010444744282072564,
-        "min_gap_m": 0.18799944395800267,
-        "min_pose": {
-          "left_joint1": 1.396263,
-          "right_joint1": -1.396263
-        },
-        "margin_m": 0.03
-      },
-      {
-        "a": "left_link1_2",
-        "b": "right_link1_3",
-        "variables": [
-          "left_joint1",
-          "right_joint1"
-        ],
-        "steps": {
-          "left_joint1": 1.0,
-          "right_joint1": 1.0
-        },
-        "step_units": {
-          "left_joint1": "deg",
-          "right_joint1": "deg"
-        },
-        "bound_m": 0.0010444744282072564,
-        "min_gap_m": 0.18799944395800267,
-        "min_pose": {
-          "left_joint1": 1.396263,
-          "right_joint1": -1.396263
-        },
-        "margin_m": 0.03
-      },
-      {
         "a": "left_link1_3",
         "b": "right_link1_1",
         "variables": [
@@ -1712,8 +1757,54 @@
         "margin_m": 0.03
       },
       {
+        "a": "left_link1_2",
+        "b": "right_link1_2",
+        "variables": [
+          "left_joint1",
+          "right_joint1"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "right_joint1": 1.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "right_joint1": "deg"
+        },
+        "bound_m": 0.0010444744282072564,
+        "min_gap_m": 0.18799944395800267,
+        "min_pose": {
+          "left_joint1": 1.396263,
+          "right_joint1": -1.396263
+        },
+        "margin_m": 0.03
+      },
+      {
         "a": "left_link1_3",
         "b": "right_link1_2",
+        "variables": [
+          "left_joint1",
+          "right_joint1"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "right_joint1": 1.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "right_joint1": "deg"
+        },
+        "bound_m": 0.0010444744282072564,
+        "min_gap_m": 0.18799944395800267,
+        "min_pose": {
+          "left_joint1": 1.396263,
+          "right_joint1": -1.396263
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_2",
+        "b": "right_link1_3",
         "variables": [
           "left_joint1",
           "right_joint1"
@@ -1758,8 +1849,104 @@
         "margin_m": 0.03
       },
       {
+        "a": "left_link1_4",
+        "b": "right_link1_1",
+        "variables": [
+          "left_joint1",
+          "right_joint1"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "right_joint1": 1.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "right_joint1": "deg"
+        },
+        "bound_m": 0.0010444744282072564,
+        "min_gap_m": 0.18799944395800267,
+        "min_pose": {
+          "left_joint1": 1.396263,
+          "right_joint1": -1.396263
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_4",
+        "b": "right_link1_2",
+        "variables": [
+          "left_joint1",
+          "right_joint1"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "right_joint1": 1.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "right_joint1": "deg"
+        },
+        "bound_m": 0.0010444744282072564,
+        "min_gap_m": 0.18799944395800267,
+        "min_pose": {
+          "left_joint1": 1.396263,
+          "right_joint1": -1.396263
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_4",
+        "b": "right_link1_3",
+        "variables": [
+          "left_joint1",
+          "right_joint1"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "right_joint1": 1.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "right_joint1": "deg"
+        },
+        "bound_m": 0.0010444744282072564,
+        "min_gap_m": 0.18799944395800267,
+        "min_pose": {
+          "left_joint1": 1.396263,
+          "right_joint1": -1.396263
+        },
+        "margin_m": 0.03
+      },
+      {
         "a": "left_link1_1",
-        "b": "right_link2",
+        "b": "right_link2_1",
+        "variables": [
+          "left_joint1",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.006759290281766653,
+        "min_gap_m": 0.19814042580646912,
+        "min_pose": {
+          "left_joint1": 0.7256053933781033,
+          "right_joint1": 1.638848317434982,
+          "right_joint2": -0.1032578165333072
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_1",
+        "b": "right_link2_2",
         "variables": [
           "left_joint1",
           "right_joint1",
@@ -1786,7 +1973,34 @@
       },
       {
         "a": "left_link1_2",
-        "b": "right_link2",
+        "b": "right_link2_1",
+        "variables": [
+          "left_joint1",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.006759290281766653,
+        "min_gap_m": 0.19814042580646912,
+        "min_pose": {
+          "left_joint1": 0.7256053933781033,
+          "right_joint1": 1.638848317434982,
+          "right_joint2": -0.1032578165333072
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_2",
+        "b": "right_link2_2",
         "variables": [
           "left_joint1",
           "right_joint1",
@@ -1813,7 +2027,88 @@
       },
       {
         "a": "left_link1_3",
-        "b": "right_link2",
+        "b": "right_link2_1",
+        "variables": [
+          "left_joint1",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.006759290281766653,
+        "min_gap_m": 0.19814042580646912,
+        "min_pose": {
+          "left_joint1": 0.7256053933781033,
+          "right_joint1": 1.638848317434982,
+          "right_joint2": -0.1032578165333072
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_3",
+        "b": "right_link2_2",
+        "variables": [
+          "left_joint1",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.006759290281766653,
+        "min_gap_m": 0.19814042580646912,
+        "min_pose": {
+          "left_joint1": 0.7256053933781033,
+          "right_joint1": 1.638848317434982,
+          "right_joint2": -0.1032578165333072
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_4",
+        "b": "right_link2_1",
+        "variables": [
+          "left_joint1",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.006759290281766653,
+        "min_gap_m": 0.19814042580646912,
+        "min_pose": {
+          "left_joint1": 0.7256053933781033,
+          "right_joint1": 1.638848317434982,
+          "right_joint2": -0.1032578165333072
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_4",
+        "b": "right_link2_2",
         "variables": [
           "left_joint1",
           "right_joint1",
@@ -1878,6 +2173,25 @@
       },
       {
         "a": "left_link1_3",
+        "b": "right_shoulder_mount",
+        "variables": [
+          "left_joint1"
+        ],
+        "steps": {
+          "left_joint1": 0.5
+        },
+        "step_units": {
+          "left_joint1": "deg"
+        },
+        "bound_m": 0.0002611186070518141,
+        "min_gap_m": 0.1249993046735107,
+        "min_pose": {
+          "left_joint1": 1.396263
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_4",
         "b": "right_shoulder_mount",
         "variables": [
           "left_joint1"
@@ -1943,6 +2257,29 @@
       },
       {
         "a": "left_link1_3",
+        "b": "base_base_link_geom",
+        "variables": [
+          "left_joint1",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.0015222372141036281,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_4",
         "b": "base_base_link_geom",
         "variables": [
           "left_joint1",
@@ -2034,6 +2371,29 @@
         "margin_m": 0.03
       },
       {
+        "a": "left_link1_4",
+        "b": "base_right_link_geom",
+        "variables": [
+          "left_joint1",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.0015222372141036281,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
         "a": "left_link1_1",
         "b": "base_left_Link_geom",
         "variables": [
@@ -2081,6 +2441,29 @@
       },
       {
         "a": "left_link1_3",
+        "b": "base_left_Link_geom",
+        "variables": [
+          "left_joint1",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.0015222372141036281,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_4",
         "b": "base_left_Link_geom",
         "variables": [
           "left_joint1",
@@ -2172,6 +2555,29 @@
         "margin_m": 0.03
       },
       {
+        "a": "left_link1_4",
+        "b": "base_right_front_link_geom",
+        "variables": [
+          "left_joint1",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.0015222372141036281,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
         "a": "left_link1_1",
         "b": "base_right_rear_link_geom",
         "variables": [
@@ -2219,6 +2625,29 @@
       },
       {
         "a": "left_link1_3",
+        "b": "base_right_rear_link_geom",
+        "variables": [
+          "left_joint1",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.0015222372141036281,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_4",
         "b": "base_right_rear_link_geom",
         "variables": [
           "left_joint1",
@@ -2310,6 +2739,29 @@
         "margin_m": 0.03
       },
       {
+        "a": "left_link1_4",
+        "b": "base_left_front_link_geom",
+        "variables": [
+          "left_joint1",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.0015222372141036281,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
         "a": "left_link1_1",
         "b": "base_left_rear_link_geom",
         "variables": [
@@ -2357,6 +2809,29 @@
       },
       {
         "a": "left_link1_3",
+        "b": "base_left_rear_link_geom",
+        "variables": [
+          "left_joint1",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.0015222372141036281,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_4",
         "b": "base_left_rear_link_geom",
         "variables": [
           "left_joint1",
@@ -2448,6 +2923,29 @@
         "margin_m": 0.03
       },
       {
+        "a": "left_link1_4",
+        "b": "pedestal_base",
+        "variables": [
+          "left_joint1",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.0015222372141036281,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
         "a": "left_link1_1",
         "b": "pedestal_top",
         "variables": [
@@ -2505,6 +3003,25 @@
         "margin_m": 0.03
       },
       {
+        "a": "left_link1_4",
+        "b": "pedestal_top",
+        "variables": [
+          "left_joint1"
+        ],
+        "steps": {
+          "left_joint1": 0.5
+        },
+        "step_units": {
+          "left_joint1": "deg"
+        },
+        "bound_m": 0.0002611186070518141,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659
+        },
+        "margin_m": 0.03
+      },
+      {
         "a": "left_link1_1",
         "b": "torso",
         "variables": [
@@ -2544,6 +3061,25 @@
       },
       {
         "a": "left_link1_3",
+        "b": "torso",
+        "variables": [
+          "left_joint1"
+        ],
+        "steps": {
+          "left_joint1": 0.5
+        },
+        "step_units": {
+          "left_joint1": "deg"
+        },
+        "bound_m": 0.0002611186070518141,
+        "min_gap_m": 0.06399972265075976,
+        "min_pose": {
+          "left_joint1": 1.396263
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link1_4",
         "b": "torso",
         "variables": [
           "left_joint1"
@@ -2631,7 +3167,30 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_4",
+        "b": "battery",
+        "variables": [
+          "left_joint1",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.0015222372141036281,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "right_link1_1",
         "variables": [
           "left_joint1",
@@ -2658,7 +3217,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "right_link1_1",
+        "variables": [
+          "left_joint1",
+          "left_joint2",
+          "right_joint1"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "left_joint2": 3.0000000000000004,
+          "right_joint1": 3.0000000000000004
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg",
+          "right_joint1": "deg"
+        },
+        "bound_m": 0.006759290281766651,
+        "min_gap_m": 0.19814044945939954,
+        "min_pose": {
+          "left_joint1": -1.675192000181537,
+          "left_joint2": 0.10243856079110447,
+          "right_joint1": -1.1224732394431378
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "right_link1_2",
         "variables": [
           "left_joint1",
@@ -2685,7 +3271,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "right_link1_2",
+        "variables": [
+          "left_joint1",
+          "left_joint2",
+          "right_joint1"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "left_joint2": 3.0000000000000004,
+          "right_joint1": 3.0000000000000004
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg",
+          "right_joint1": "deg"
+        },
+        "bound_m": 0.006759290281766651,
+        "min_gap_m": 0.19814044945939954,
+        "min_pose": {
+          "left_joint1": -1.675192000181537,
+          "left_joint2": 0.10243856079110447,
+          "right_joint1": -1.1224732394431378
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "right_link1_3",
         "variables": [
           "left_joint1",
@@ -2712,7 +3325,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "right_link1_3",
+        "variables": [
+          "left_joint1",
+          "left_joint2",
+          "right_joint1"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "left_joint2": 3.0000000000000004,
+          "right_joint1": 3.0000000000000004
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg",
+          "right_joint1": "deg"
+        },
+        "bound_m": 0.006759290281766651,
+        "min_gap_m": 0.19814044945939954,
+        "min_pose": {
+          "left_joint1": -1.675192000181537,
+          "left_joint2": 0.10243856079110447,
+          "right_joint1": -1.1224732394431378
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "right_shoulder_mount",
         "variables": [
           "left_joint1",
@@ -2735,7 +3375,30 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "right_shoulder_mount",
+        "variables": [
+          "left_joint1",
+          "left_joint2"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "left_joint2": 1.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg"
+        },
+        "bound_m": 0.0017308595464852552,
+        "min_gap_m": 0.135140298686544,
+        "min_pose": {
+          "left_joint1": -1.605703407846124,
+          "left_joint2": 0.10472000690888583
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "base_base_link_geom",
         "variables": [
           "left_joint1",
@@ -2762,7 +3425,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "base_base_link_geom",
+        "variables": [
+          "left_joint1",
+          "left_joint2",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "left_joint2": 3.0000000000000004,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.006192578639455766,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "left_joint2": -3.316125327,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "base_right_link_geom",
         "variables": [
           "left_joint1",
@@ -2789,7 +3479,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "base_right_link_geom",
+        "variables": [
+          "left_joint1",
+          "left_joint2",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "left_joint2": 3.0000000000000004,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.006192578639455766,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "left_joint2": -3.316125327,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "base_left_Link_geom",
         "variables": [
           "left_joint1",
@@ -2816,7 +3533,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "base_left_Link_geom",
+        "variables": [
+          "left_joint1",
+          "left_joint2",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "left_joint2": 3.0000000000000004,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.006192578639455766,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "left_joint2": -3.316125327,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "base_right_front_link_geom",
         "variables": [
           "left_joint1",
@@ -2843,7 +3587,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "base_right_front_link_geom",
+        "variables": [
+          "left_joint1",
+          "left_joint2",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "left_joint2": 3.0000000000000004,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.006192578639455766,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "left_joint2": -3.316125327,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "base_right_rear_link_geom",
         "variables": [
           "left_joint1",
@@ -2870,7 +3641,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "base_right_rear_link_geom",
+        "variables": [
+          "left_joint1",
+          "left_joint2",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "left_joint2": 3.0000000000000004,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.006192578639455766,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "left_joint2": -3.316125327,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "base_left_front_link_geom",
         "variables": [
           "left_joint1",
@@ -2897,7 +3695,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "base_left_front_link_geom",
+        "variables": [
+          "left_joint1",
+          "left_joint2",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "left_joint2": 3.0000000000000004,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.006192578639455766,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "left_joint2": -3.316125327,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "base_left_rear_link_geom",
         "variables": [
           "left_joint1",
@@ -2924,7 +3749,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "base_left_rear_link_geom",
+        "variables": [
+          "left_joint1",
+          "left_joint2",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "left_joint2": 3.0000000000000004,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.006192578639455766,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "left_joint2": -3.316125327,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "pedestal_base",
         "variables": [
           "left_joint1",
@@ -2951,7 +3803,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "pedestal_base",
+        "variables": [
+          "left_joint1",
+          "left_joint2",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "left_joint2": 3.0000000000000004,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.006192578639455766,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "left_joint2": -3.316125327,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "pedestal_top",
         "variables": [
           "left_joint1",
@@ -2974,7 +3853,30 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "pedestal_top",
+        "variables": [
+          "left_joint1",
+          "left_joint2"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "left_joint2": 1.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg"
+        },
+        "bound_m": 0.0017308595464852552,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "left_joint2": -3.316125327
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
         "b": "torso",
         "variables": [
           "left_joint1",
@@ -2997,7 +3899,57 @@
         "margin_m": 0.03
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_2",
+        "b": "torso",
+        "variables": [
+          "left_joint1",
+          "left_joint2"
+        ],
+        "steps": {
+          "left_joint1": 1.0,
+          "left_joint2": 1.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg"
+        },
+        "bound_m": 0.0017308595464852552,
+        "min_gap_m": 0.07414066995210934,
+        "min_pose": {
+          "left_joint1": -1.5707968228062374,
+          "left_joint2": 0.10472000690888583
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_1",
+        "b": "battery",
+        "variables": [
+          "left_joint1",
+          "left_joint2",
+          "pedestal"
+        ],
+        "steps": {
+          "left_joint1": 3.0000000000000004,
+          "left_joint2": 3.0000000000000004,
+          "pedestal": 2.0
+        },
+        "step_units": {
+          "left_joint1": "deg",
+          "left_joint2": "deg",
+          "pedestal": "mm"
+        },
+        "bound_m": 0.006192578639455766,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "left_joint1": -3.490659,
+          "left_joint2": -3.316125327,
+          "pedestal": 0.0
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_link2_2",
         "b": "battery",
         "variables": [
           "left_joint1",
@@ -3190,7 +4142,30 @@
       },
       {
         "a": "left_shoulder_mount",
-        "b": "right_link2",
+        "b": "right_link2_1",
+        "variables": [
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "right_joint1": 1.0,
+          "right_joint2": 1.0
+        },
+        "step_units": {
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.0017308595464852559,
+        "min_gap_m": 0.13514029865785976,
+        "min_pose": {
+          "right_joint1": 1.605703313430247,
+          "right_joint2": -0.1047195031202268
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "left_shoulder_mount",
+        "b": "right_link2_2",
         "variables": [
           "right_joint1",
           "right_joint2"
@@ -4156,7 +5131,7 @@
         "margin_m": 0.03
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_1",
         "b": "base_base_link_geom",
         "variables": [
           "pedestal",
@@ -4183,7 +5158,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_base_link_geom",
+        "variables": [
+          "pedestal",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "pedestal": 2.0,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "pedestal": "mm",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.0061925786394557685,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "pedestal": 0.0,
+          "right_joint1": -1.396263,
+          "right_joint2": -0.1745326732
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "right_link2_1",
         "b": "base_right_link_geom",
         "variables": [
           "pedestal",
@@ -4210,7 +5212,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_right_link_geom",
+        "variables": [
+          "pedestal",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "pedestal": 2.0,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "pedestal": "mm",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.0061925786394557685,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "pedestal": 0.0,
+          "right_joint1": -1.396263,
+          "right_joint2": -0.1745326732
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "right_link2_1",
         "b": "base_left_Link_geom",
         "variables": [
           "pedestal",
@@ -4237,7 +5266,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_left_Link_geom",
+        "variables": [
+          "pedestal",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "pedestal": 2.0,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "pedestal": "mm",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.0061925786394557685,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "pedestal": 0.0,
+          "right_joint1": -1.396263,
+          "right_joint2": -0.1745326732
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "right_link2_1",
         "b": "base_right_front_link_geom",
         "variables": [
           "pedestal",
@@ -4264,7 +5320,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_right_front_link_geom",
+        "variables": [
+          "pedestal",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "pedestal": 2.0,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "pedestal": "mm",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.0061925786394557685,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "pedestal": 0.0,
+          "right_joint1": -1.396263,
+          "right_joint2": -0.1745326732
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "right_link2_1",
         "b": "base_right_rear_link_geom",
         "variables": [
           "pedestal",
@@ -4291,7 +5374,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_right_rear_link_geom",
+        "variables": [
+          "pedestal",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "pedestal": 2.0,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "pedestal": "mm",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.0061925786394557685,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "pedestal": 0.0,
+          "right_joint1": -1.396263,
+          "right_joint2": -0.1745326732
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "right_link2_1",
         "b": "base_left_front_link_geom",
         "variables": [
           "pedestal",
@@ -4318,7 +5428,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_left_front_link_geom",
+        "variables": [
+          "pedestal",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "pedestal": 2.0,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "pedestal": "mm",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.0061925786394557685,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "pedestal": 0.0,
+          "right_joint1": -1.396263,
+          "right_joint2": -0.1745326732
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "right_link2_1",
         "b": "base_left_rear_link_geom",
         "variables": [
           "pedestal",
@@ -4345,7 +5482,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_left_rear_link_geom",
+        "variables": [
+          "pedestal",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "pedestal": 2.0,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "pedestal": "mm",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.0061925786394557685,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "pedestal": 0.0,
+          "right_joint1": -1.396263,
+          "right_joint2": -0.1745326732
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "right_link2_1",
         "b": "pedestal_base",
         "variables": [
           "pedestal",
@@ -4372,7 +5536,34 @@
         "margin_m": 0.03
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "pedestal_base",
+        "variables": [
+          "pedestal",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "pedestal": 2.0,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "pedestal": "mm",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.0061925786394557685,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "pedestal": 0.0,
+          "right_joint1": -1.396263,
+          "right_joint2": -0.1745326732
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "right_link2_1",
         "b": "pedestal_top",
         "variables": [
           "right_joint1",
@@ -4395,7 +5586,30 @@
         "margin_m": 0.03
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "pedestal_top",
+        "variables": [
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "right_joint1": 1.0,
+          "right_joint2": 1.0
+        },
+        "step_units": {
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.0017308595464852559,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "right_joint1": -1.396263,
+          "right_joint2": -0.1745326732
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "right_link2_1",
         "b": "torso",
         "variables": [
           "right_joint1",
@@ -4418,7 +5632,57 @@
         "margin_m": 0.03
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "torso",
+        "variables": [
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "right_joint1": 1.0,
+          "right_joint2": 1.0
+        },
+        "step_units": {
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.0017308595464852559,
+        "min_gap_m": 0.0741406699210074,
+        "min_pose": {
+          "right_joint1": 1.5707967283903603,
+          "right_joint2": -0.1047195031202268
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "right_link2_1",
+        "b": "battery",
+        "variables": [
+          "pedestal",
+          "right_joint1",
+          "right_joint2"
+        ],
+        "steps": {
+          "pedestal": 2.0,
+          "right_joint1": 3.0000000000000004,
+          "right_joint2": 3.0000000000000004
+        },
+        "step_units": {
+          "pedestal": "mm",
+          "right_joint1": "deg",
+          "right_joint2": "deg"
+        },
+        "bound_m": 0.0061925786394557685,
+        "min_gap_m": 0.5,
+        "min_pose": {
+          "pedestal": 0.0,
+          "right_joint1": -1.396263,
+          "right_joint2": -0.1745326732
+        },
+        "margin_m": 0.03
+      },
+      {
+        "a": "right_link2_2",
         "b": "battery",
         "variables": [
           "pedestal",
@@ -4661,7 +5925,6 @@
   "never_close_pairs": {
     "rule": "SF-23 (stage1, sweep) + SF-27 (stage2, divide and conquer); merge DNC-4",
     "model_fingerprint": "f4ec055fbb67934e9de41fddfdc40797fca2439c9c90c68f1d908cc39e1b3cc0",
-    "fingerprint": "f29c4abbeabd779e2107d1c89cf3b7c0e666a286a6bcb505bb427d3bd1bf9cb5",
     "sources": {
       "stage1": {
         "file": "never_close_sweep.json",
@@ -4680,6 +5943,7 @@
       "decided": 22
     },
     "removed": [],
+    "note": "camera-head (2026-12-07): pairs kept, re-stamped to the new model fingerprint (see never_close note). Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED.",
     "pairs": [
       {
         "a": "left_link1_1",
@@ -4702,23 +5966,23 @@
         "source": "stage1"
       },
       {
-        "a": "left_link1_2",
-        "b": "right_link1_2",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "right_link1_3",
-        "source": "stage1"
-      },
-      {
         "a": "left_link1_3",
         "b": "right_link1_1",
         "source": "stage1"
       },
       {
+        "a": "left_link1_2",
+        "b": "right_link1_2",
+        "source": "stage1"
+      },
+      {
         "a": "left_link1_3",
         "b": "right_link1_2",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_2",
+        "b": "right_link1_3",
         "source": "stage1"
       },
       {
@@ -4727,272 +5991,447 @@
         "source": "stage1"
       },
       {
-        "a": "left_link1_1",
-        "b": "right_link2",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "right_link2",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "right_link2",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
-        "b": "right_shoulder_mount",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "right_shoulder_mount",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "right_shoulder_mount",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
-        "b": "base_base_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "base_base_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "base_base_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
-        "b": "base_right_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "base_right_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "base_right_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
-        "b": "base_left_Link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "base_left_Link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "base_left_Link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
-        "b": "base_right_front_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "base_right_front_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "base_right_front_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
-        "b": "base_right_rear_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "base_right_rear_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "base_right_rear_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
-        "b": "base_left_front_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "base_left_front_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "base_left_front_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
-        "b": "base_left_rear_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "base_left_rear_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "base_left_rear_link_geom",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
-        "b": "pedestal_base",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "pedestal_base",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "pedestal_base",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
-        "b": "pedestal_top",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "pedestal_top",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "pedestal_top",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
-        "b": "torso",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "torso",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "torso",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_1",
-        "b": "battery",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_2",
-        "b": "battery",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link1_3",
-        "b": "battery",
-        "source": "stage1"
-      },
-      {
-        "a": "left_link2",
+        "a": "left_link1_4",
         "b": "right_link1_1",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_4",
         "b": "right_link1_2",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_4",
         "b": "right_link1_3",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_1",
+        "b": "right_link2_1",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
+        "b": "right_link2_2",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_2",
+        "b": "right_link2_1",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_2",
+        "b": "right_link2_2",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "right_link2_1",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "right_link2_2",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "right_link2_1",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "right_link2_2",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
         "b": "right_shoulder_mount",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_2",
+        "b": "right_shoulder_mount",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "right_shoulder_mount",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "right_shoulder_mount",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
         "b": "base_base_link_geom",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_2",
+        "b": "base_base_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "base_base_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "base_base_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
         "b": "base_right_link_geom",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_2",
+        "b": "base_right_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "base_right_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "base_right_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
         "b": "base_left_Link_geom",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_2",
+        "b": "base_left_Link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "base_left_Link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "base_left_Link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
         "b": "base_right_front_link_geom",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_2",
+        "b": "base_right_front_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "base_right_front_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "base_right_front_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
         "b": "base_right_rear_link_geom",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_2",
+        "b": "base_right_rear_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "base_right_rear_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "base_right_rear_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
         "b": "base_left_front_link_geom",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_2",
+        "b": "base_left_front_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "base_left_front_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "base_left_front_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
         "b": "base_left_rear_link_geom",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_2",
+        "b": "base_left_rear_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "base_left_rear_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "base_left_rear_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
         "b": "pedestal_base",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_2",
+        "b": "pedestal_base",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "pedestal_base",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "pedestal_base",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
         "b": "pedestal_top",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_2",
+        "b": "pedestal_top",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "pedestal_top",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "pedestal_top",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
         "b": "torso",
         "source": "stage1"
       },
       {
-        "a": "left_link2",
+        "a": "left_link1_2",
+        "b": "torso",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "torso",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "torso",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_1",
+        "b": "battery",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_2",
+        "b": "battery",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_3",
+        "b": "battery",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link1_4",
+        "b": "battery",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "right_link1_1",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "right_link1_1",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "right_link1_2",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "right_link1_2",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "right_link1_3",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "right_link1_3",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "right_shoulder_mount",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "right_shoulder_mount",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "base_base_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "base_base_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "base_right_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "base_right_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "base_left_Link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "base_left_Link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "base_right_front_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "base_right_front_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "base_right_rear_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "base_right_rear_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "base_left_front_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "base_left_front_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "base_left_rear_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "base_left_rear_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "pedestal_base",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "pedestal_base",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "pedestal_top",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "pedestal_top",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "torso",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "torso",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "battery",
+        "source": "stage1"
+      },
+      {
+        "a": "left_link2_2",
         "b": "battery",
         "source": "stage1"
       },
@@ -5033,7 +6472,12 @@
       },
       {
         "a": "left_shoulder_mount",
-        "b": "right_link2",
+        "b": "right_link2_1",
+        "source": "stage1"
+      },
+      {
+        "a": "left_shoulder_mount",
+        "b": "right_link2_2",
         "source": "stage1"
       },
       {
@@ -5257,57 +6701,112 @@
         "source": "stage1"
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_1",
         "b": "base_base_link_geom",
         "source": "stage1"
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_base_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "right_link2_1",
         "b": "base_right_link_geom",
         "source": "stage1"
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_right_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "right_link2_1",
         "b": "base_left_Link_geom",
         "source": "stage1"
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_left_Link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "right_link2_1",
         "b": "base_right_front_link_geom",
         "source": "stage1"
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_right_front_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "right_link2_1",
         "b": "base_right_rear_link_geom",
         "source": "stage1"
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_right_rear_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "right_link2_1",
         "b": "base_left_front_link_geom",
         "source": "stage1"
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_left_front_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "right_link2_1",
         "b": "base_left_rear_link_geom",
         "source": "stage1"
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "base_left_rear_link_geom",
+        "source": "stage1"
+      },
+      {
+        "a": "right_link2_1",
         "b": "pedestal_base",
         "source": "stage1"
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "pedestal_base",
+        "source": "stage1"
+      },
+      {
+        "a": "right_link2_1",
         "b": "pedestal_top",
         "source": "stage1"
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "pedestal_top",
+        "source": "stage1"
+      },
+      {
+        "a": "right_link2_1",
         "b": "torso",
         "source": "stage1"
       },
       {
-        "a": "right_link2",
+        "a": "right_link2_2",
+        "b": "torso",
+        "source": "stage1"
+      },
+      {
+        "a": "right_link2_1",
+        "b": "battery",
+        "source": "stage1"
+      },
+      {
+        "a": "right_link2_2",
         "b": "battery",
         "source": "stage1"
       },
@@ -5392,12 +6891,37 @@
         "source": "stage2"
       },
       {
-        "a": "left_link2",
-        "b": "right_link2",
+        "a": "left_link1_4",
+        "b": "right_link3",
         "source": "stage2"
       },
       {
-        "a": "left_link2",
+        "a": "left_link2_1",
+        "b": "right_link2_1",
+        "source": "stage2"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "right_link2_2",
+        "source": "stage2"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "right_link2_1",
+        "source": "stage2"
+      },
+      {
+        "a": "left_link2_2",
+        "b": "right_link2_2",
+        "source": "stage2"
+      },
+      {
+        "a": "left_link2_1",
+        "b": "right_link3",
+        "source": "stage2"
+      },
+      {
+        "a": "left_link2_2",
         "b": "right_link3",
         "source": "stage2"
       },
@@ -5418,7 +6942,12 @@
       },
       {
         "a": "left_link3_1",
-        "b": "right_link2",
+        "b": "right_link2_1",
+        "source": "stage2"
+      },
+      {
+        "a": "left_link3_1",
+        "b": "right_link2_2",
         "source": "stage2"
       },
       {
@@ -5488,7 +7017,12 @@
       },
       {
         "a": "left_link3_2",
-        "b": "right_link2",
+        "b": "right_link2_1",
+        "source": "stage2"
+      },
+      {
+        "a": "left_link3_2",
+        "b": "right_link2_2",
         "source": "stage2"
       },
       {
@@ -6567,7 +8101,32 @@
         "source": "decided"
       }
     ],
-    "note": "camera-head (2026-12-07): pairs kept, re-stamped to the new model fingerprint (see never_close note). Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED. Re-stamped 2026-12-08 (row M464) without the sweep: the sweep file is for an older model; the stage 1 and stage 2 pairs name no neck shape; decided pairs added from cfg.NEVER_CLOSE_ADDED."
+    "fingerprint": "7dc6d1f023c9205ec44b918f064127dc17b0451788171b850fe4e60311c4de4e",
+    "m800": {
+      "pairs_before": 377,
+      "pairs_after": 431,
+      "renames": {
+        "left_link1_1": [
+          "left_link1_1"
+        ],
+        "left_link1_2": [
+          "left_link1_2",
+          "left_link1_3"
+        ],
+        "left_link1_3": [
+          "left_link1_4"
+        ],
+        "left_link2": [
+          "left_link2_1",
+          "left_link2_2"
+        ],
+        "right_link2": [
+          "right_link2_1",
+          "right_link2_2"
+        ]
+      },
+      "rule": "pairs of a changed link carried to its new capsules by geometry (same real geoms)"
+    }
   },
-  "shapes_fingerprint": "d2d2d018bd5dc2d8a7d00bdbbb85bd71b98533aee14c4811da14808589a0cca4"
+  "shapes_fingerprint": "042572f8382000dd15cba69a9d6ad03dce50397bbe1508a45ccd0ece3467ae38"
 }

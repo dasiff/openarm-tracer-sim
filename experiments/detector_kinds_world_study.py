@@ -8,12 +8,19 @@ offset). Each view: the stand-in camera's own capture (CameraFrames, one label p
 For the stool (a fused loose object, row M824): its located point on the floor (the source's _sighting) against its body origin.
 Truth is read here (this is a study script, not a robot path): the hotplate's and the stool's body origins (on the bench top and on the floor).
 
+Two camera poses are used for each detection: the BELIEVED camera (what the robot would use; the camera stand-in's capture) and the ORACLE camera
+(the true camera of the same frame, fr.oracle_cam_pos / oracle_cam_R). The ORACLE rows isolate the METHOD error (the fit or the ray against the
+true camera); the BELIEVED rows add the camera error. The camera error is reported per view too. A box that touches the image edge is counted as
+clipped (its centre is not the silhouette's centre), and the medians are given for the unclipped boxes and for all.
+
 Outputs: data/detector_kinds/world_summary.json (git-ignored) and the table on the console.
 Run (through the capped runner, in tmux):
     SIM_MAX_JOBS=2 CAP_GB=4 bash experiments/run_capped.sh data/logs/detector_kinds_world_<stamp>.log python experiments/detector_kinds_world_study.py
 """
 
+import dataclasses
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -44,19 +51,34 @@ QUIET = dks.QUIET
 OBJECTS = ("hotplate", "lab_stool")                                # the two objects this study reports
 
 
-def _errs_for(fr, det, rec_after, truth_xy, bench_z):
-    """(after error m, before error m) of one detection, horizontal, against the truth (None when the ray misses)."""
+def _errs_for(fr, det, psrc, world, truth_xy, bench_z):
+    """(after error m, before error m) of one detection for one camera (fr), horizontal, against the truth (None when the ray misses).
+    after: the source's own located point (the fit for the hotplate, the floor ray for the stool); before: the mid-height ray on the bench (hotplate only)."""
     if det.label == "hotplate":
+        rec = psrc._kind_record(world, det, fr, 0.0)
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
         ray = locate(det.center_uv, det.sigma_px, *cam, bench_z, 2 * 0.03, 0.0, float(PERCEPTION_CFG["box_bias_coef"]))
         before = None if ray is None else float(np.linalg.norm(np.asarray(ray[0], float)[:2] - truth_xy))
-        after = None if rec_after["located"] is None else float(np.linalg.norm(np.asarray(rec_after["located"], float)[:2] - truth_xy))
+        after = None if rec["located"] is None else float(np.linalg.norm(np.asarray(rec["located"], float)[:2] - truth_xy))
         return after, before
-    # the stool: the fused path's sighting (the ray on the floor), no before value
-    s = rec_after
+    s = psrc._sighting(world, det, fr)
     if s is None:
         return None, None
     return float(np.linalg.norm(np.asarray(s.pos, float)[:2] - truth_xy)), None
+
+
+def _clipped(box, width, height):
+    """True when the detected box touches the image edge (its centre is then not the silhouette's centre)."""
+    u0, v0, u1, v1 = box[0], box[1], box[2], box[3]
+    return bool(u0 <= 0.0 or v0 <= 0.0 or u1 >= width or v1 >= height)
+
+
+def _camera_error(fr):
+    """(position error m, orientation error deg) of the believed camera against the true camera of the frame."""
+    dp = float(np.linalg.norm(np.asarray(fr.cam_pos, float) - np.asarray(fr.oracle_cam_pos, float)))
+    fb, fo = -np.asarray(fr.cam_R, float)[:, 2], -np.asarray(fr.oracle_cam_R, float)[:, 2]
+    ang = math.degrees(math.acos(float(np.clip(np.dot(fb, fo), -1.0, 1.0))))
+    return dp, ang
 
 
 def main():
@@ -81,32 +103,47 @@ def main():
         frames._last = None
         fr = frames.capture(pbd._BelievedWorld(base_world, believed), 0.0)
         fwd = -np.asarray(fr.cam_R, float)[:, 2]
+        oracle_fr = dataclasses.replace(fr, cam_pos=fr.oracle_cam_pos, cam_R=fr.oracle_cam_R)
+        cam_dp, cam_ang = _camera_error(fr)
         px = {k: (int(fr.boxes[k][4]) if k in fr.boxes else 0) for k in OBJECTS}
-        quiet = {}
+        clip = {k: (_clipped(fr.boxes[k], fr.width, fr.height) if k in fr.boxes else None) for k in OBJECTS}
+        quiet_b, quiet_o = {}, {}
         for d in StandInDetector(QUIET, 0, glass_objects=("beaker",), label_kinds=kinds).detect(fr.boxes, fr.cam_pos, fwd, 0.0, 0.0):
             if d.label in OBJECTS:
-                quiet[d.label] = _errs_for(fr, d, _located(psrc, base_world, d, fr), truth[d.label], bench_z)
+                quiet_b[d.label] = _errs_for(fr, d, psrc, base_world, truth[d.label], bench_z)
+                quiet_o[d.label] = _errs_for(oracle_fr, d, psrc, base_world, truth[d.label], bench_z)
         hits = {k: 0 for k in OBJECTS}
-        after = {k: [] for k in OBJECTS}
-        before = {k: [] for k in OBJECTS}
+        errs = {k: {"after_b": [], "before_b": [], "after_o": [], "before_o": [], "clipped": 0} for k in OBJECTS}
         for draw in range(K_DRAWS):
             for d in StandInDetector(PERCEPTION_CFG, draw + 1, glass_objects=("beaker",), label_kinds=kinds).detect(fr.boxes, fr.cam_pos, fwd, 0.0, 0.0):
                 if d.label not in OBJECTS:
                     continue
                 hits[d.label] += 1
-                a, b = _errs_for(fr, d, _located(psrc, base_world, d, fr), truth[d.label], bench_z)
-                if a is not None:
-                    after[d.label].append(a)
-                if b is not None:
-                    before[d.label].append(b)
-        row = {"view": v["name"], "px": px, "detected_share": {k: hits[k] / K_DRAWS for k in OBJECTS},
-               "hotplate_before_median_cm": _cm(before["hotplate"]), "hotplate_after_median_cm": _cm(after["hotplate"]),
-               "hotplate_before_geometry_cm": _cm1(quiet.get("hotplate", (None, None))[1]), "hotplate_after_geometry_cm": _cm1(quiet.get("hotplate", (None, None))[0]),
-               "stool_median_cm": _cm(after["lab_stool"]), "stool_geometry_cm": _cm1(quiet.get("lab_stool", (None, None))[0])}
+                e = errs[d.label]
+                if clip[d.label]:
+                    e["clipped"] += 1
+                ab, bb = _errs_for(fr, d, psrc, base_world, truth[d.label], bench_z)
+                ao, bo = _errs_for(oracle_fr, d, psrc, base_world, truth[d.label], bench_z)
+                for key, val in (("after_b", ab), ("before_b", bb), ("after_o", ao), ("before_o", bo)):
+                    if val is not None and not clip[d.label]:
+                        e[key].append(val)
+                    if val is not None and clip[d.label]:
+                        e.setdefault("clip_" + key, []).append(val)
+        def med(key, kind):
+            return _cm(errs[kind][key])
+        row = {"view": v["name"], "px": px, "clipped": clip, "detected_share": {k: hits[k] / K_DRAWS for k in OBJECTS},
+               "camera_error_cm": round(100 * cam_dp, 2), "camera_angle_deg": round(cam_ang, 3),
+               "hotplate_cm": {"before_believed": med("before_b", "hotplate"), "after_believed": med("after_b", "hotplate"),
+                               "before_oracle": med("before_o", "hotplate"), "after_oracle": med("after_o", "hotplate"),
+                               "geometry_before_oracle": _cm1(quiet_o.get("hotplate", (None, None))[1]),
+                               "geometry_after_oracle": _cm1(quiet_o.get("hotplate", (None, None))[0]),
+                               "geometry_after_believed": _cm1(quiet_b.get("hotplate", (None, None))[0])},
+               "lab_stool_cm": {"after_believed": med("after_b", "lab_stool"), "after_oracle": med("after_o", "lab_stool"),
+                                "geometry_oracle": _cm1(quiet_o.get("lab_stool", (None, None))[0]), "geometry_believed": _cm1(quiet_b.get("lab_stool", (None, None))[0])},
+               "clipped_draws": {k: errs[k]["clipped"] for k in OBJECTS}}
         rows.append(row)
-        print(f"{row['view']}: px {px}; detected {row['detected_share']}; hotplate median (cm) before {row['hotplate_before_median_cm']} "
-              f"after {row['hotplate_after_median_cm']}; geometry only before {row['hotplate_before_geometry_cm']} after {row['hotplate_after_geometry_cm']}; "
-              f"stool median {row['stool_median_cm']} geometry {row['stool_geometry_cm']}", flush=True)
+        print(f"{row['view']}: px {px}; clipped {clip}; camera error {row['camera_error_cm']} cm / {row['camera_angle_deg']} deg; "
+              f"hotplate {row['hotplate_cm']}; stool {row['lab_stool_cm']}", flush=True)
     summary = {"k_draws": K_DRAWS, "views": rows}
     tmp = OUT_DIR / "world_summary.json.tmp"                       # written to a temporary file, then renamed (the rule for outputs)
     tmp.write_text(json.dumps(summary, indent=2))
@@ -127,6 +164,7 @@ def _cm(vals):
 
 def _cm1(v):
     return None if v is None else round(100.0 * v, 3)
+
 
 
 if __name__ == "__main__":

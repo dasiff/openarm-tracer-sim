@@ -31,6 +31,8 @@ import numpy as np
 
 from src import head, robot_specs
 from src.fixture_map import fixtures
+from src.localization_map import robot_body_ids
+from src.robot_helpers import arm_ids
 from src.task_config import TASK_CFG
 
 DC = robot_specs.DEPTH_CHECK_SPECS
@@ -157,13 +159,91 @@ def sample_grid(full, stride):
     return np.asarray(full)[::int(stride), ::int(stride)]
 
 
+GEOM_PLANE, GEOM_MESH, GEOM_BOX = 0, 7, 6
+ARM_SIDES = ("left", "right")
+EMPTY, UNSEEN, HIDDEN = 0, 1, 2     # NAV-117: a point's class in one view (the lowest class over the views is kept)
+
+
+def upper_body_points(model, base_z, sample_m):
+    """NAV-115/116: the points of the upper body that turn and move with the base: every robot geom below each arm's first joint body (both arms
+    and the grippers), at the HOME pose, in the base frame (the base origin is the turning centre; z is the height above the floor). Boxes are
+    sampled every sample_m, meshes by their vertices, other shapes by their centre; then one point per sample_m cube (its centre). Built from a
+    private copy of the model (no running simulation)."""
+    d = mujoco.MjData(model)
+    adr = model.joint("base_float").qposadr[0]
+    d.qpos[adr:adr + 7] = [0.0, 0.0, float(base_z), 1.0, 0.0, 0.0, 0.0]
+    d.qpos[model.joint("pedestal_joint").qposadr[0]] = float(TASK_CFG["pedestal_q"])
+    for side, home in (("left", TASK_CFG["home_q_left"]), ("right", TASK_CFG["home_q_right"])):
+        ids = arm_ids(model, side)
+        for i, q in enumerate(home):
+            d.qpos[ids["qadr"][i]] = q
+    mujoco.mj_forward(model, d)
+    roots = {int(model.jnt_bodyid[arm_ids(model, side)["jnt"][0]]) for side in ARM_SIDES}
+
+    def under_arm(b):
+        while b > 0:
+            if b in roots:
+                return True
+            b = int(model.body_parentid[b])
+        return False
+
+    robot = set(robot_body_ids(model))
+    out = []
+    for g in range(model.ngeom):
+        b = int(model.geom_bodyid[g])
+        if b not in robot or not under_arm(b):
+            continue
+        gt = int(model.geom_type[g])
+        if gt == GEOM_PLANE:
+            continue
+        rot = d.geom_xmat[g].reshape(3, 3)
+        if gt == GEOM_MESH:
+            mid = int(model.geom_dataid[g])
+            va, vn = int(model.mesh_vertadr[mid]), int(model.mesh_vertnum[mid])
+            out.append(d.geom_xpos[g] + model.mesh_vert[va:va + vn] @ rot.T)
+        elif gt == GEOM_BOX:
+            half = np.asarray(model.geom_size[g], float)
+            axes = [np.arange(-h, h + 1e-9, float(sample_m)) for h in half]
+            local = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, 3)
+            out.append(d.geom_xpos[g] + local @ rot.T)
+        else:
+            out.append(d.geom_xpos[g][None, :])
+    pts = np.vstack(out)
+    # one point per sample_m cube: the arm's meshes are dense, and the sweep is checked per point (the cubes keep the count small)
+    cells = np.unique(np.floor(pts / float(sample_m)).astype(np.int64), axis=0)
+    return (cells + 0.5) * float(sample_m)
+
+
+def turned(pts, angle_rad):
+    """The points turned about the base origin (z unchanged), by angle_rad (positive = counter-clockwise, as the turn command)."""
+    c, s = math.cos(angle_rad), math.sin(angle_rad)
+    x, y = pts[:, 0], pts[:, 1]
+    return np.stack([c * x - s * y, s * x + c * y, pts[:, 2]], axis=1)
+
+
+def swept_by_turn(pts, angle_rad):
+    """The points the arms cover when the base turns in place from its current heading by angle_rad (signed): the points turned through the
+    angle in steps of 2 degrees, the start excluded (the arms' current place is their own body, not a move)."""
+    n = max(1, int(math.ceil(abs(float(angle_rad)) / math.radians(2.0))))
+    return np.vstack([turned(pts, float(angle_rad) * k / n) for k in range(1, n + 1)])
+
+
+def swept_by_drive(pts, length_m, sample_m):
+    """The points the arms cover when the base drives straight ahead by length_m: the points moved forward in steps of sample_m, start excluded."""
+    n = max(1, int(math.ceil(float(length_m) / float(sample_m))))
+    return np.vstack([pts + np.array([float(length_m) * k / n, 0.0, 0.0]) for k in range(1, n + 1)])
+
+
 class DepthChecker:
     """The depth check on the neck camera. Built once per robot (the model, the camera stand-in and the base's rest height).
 
     The camera stand-in is any object with measure(pan_rad, tilt_rad) -> (depth, self_mask), both already on the sampled grid (see sample_grid):
-    the depth of
-    the robot's camera at the commanded neck angles (planar, m; NaN or inf where nothing is seen) and the boolean mask of the robot's own body.
-    The camera's pixel rays and the pinhole model come from the lens spec (robot_specs.CAMERA_SPECS "eagle_cam").
+    the depth of the robot's camera at the commanded neck angles (planar, m; NaN or inf where nothing is seen) and the boolean mask of the robot's
+    own body. The camera's pixel rays and the pinhole model come from the lens spec (robot_specs.CAMERA_SPECS "eagle_cam").
+
+    NAV-115 to NAV-117 (item 3g follow-up): the checks are made only at a stop (the robot calls begin_look() at each stop, and the views of that look
+    are rendered once). The band check (NAV-70) looks at the points above the scan plane in the clear circle or the strip. The unseen check looks
+    only at the points the arms cover in the planned move (turn_sweep, drive_sweep): such a point blocks when no view sees it as empty space.
     """
 
     def __init__(self, model, camera, base_z, specs=None):
@@ -171,41 +251,116 @@ class DepthChecker:
         self.s = dict(DC if specs is None else specs)
         lens = next(c for c in robot_specs.CAMERA_SPECS if c["name"] == "eagle_cam")
         width, height = (int(v) for v in lens["resolution"])
+        self.width, self.height, self.fovy = width, height, float(lens["fovy"])
         self.dirs, self.rows, self.cols = pixel_rays(width, height, float(lens["fovy"]), int(self.s["stride_px"]))
         self.names = fixtures().exact_names()
         self.level_rad = math.radians(float(head.tilt_joint_from_below_level(0.0)))
         self.reads = 0                      # the measurements taken (renders), for the report
+        self.upper = upper_body_points(model, self.base_z, float(self.s["sweep_sample_m"]))
+        self.upper = self.upper[self.upper[:, 2] >= float(self.s["upper_band_low_m"])]    # the lidar covers the floor-level slice below the band
+        self._poses = {}
+        self._views = {}
+        self.last_sweep = None              # (checked, unseen, hidden) of the last sweep check
 
-    def _view(self, pan_rad, tilt_rad=None):
-        """The camera's measurement at the neck angles (the stand-in's render), counted."""
-        self.reads += 1
-        tilt = self.level_rad if tilt_rad is None else float(tilt_rad)
-        depth, self_mask = self.camera.measure(float(pan_rad), tilt)
-        depth = np.where(np.asarray(depth, float) >= float(self.s["max_depth_m"]), np.nan, depth)    # no return beyond the range (the background)
-        return depth, self_mask
+    def begin_look(self):
+        """A stop: the views of this look are rendered once (a view is reused by the band check and the sweep check of the same stop)."""
+        self._views = {}
 
-    def band_points(self, pan_rad):
-        """The measured points of the upper band (at least upper_band_low_m above the floor), in the BASE frame, at one neck pan (level tilt),
-        with the robot's own body removed. The camera pose is the robot model's, at the base origin (the base frame)."""
-        depth, self_mask = self._view(pan_rad)
-        pos, R = camera_pose(self.model, (0.0, 0.0, 0.0), (float(pan_rad), self.level_rad), self.base_z)
-        pts, heights = upper_points(depth, self_mask, self.dirs, pos, R, self.base_z)
+    def _pose(self, pan_rad, tilt_rad):
+        """The camera's position and axes (base frame, base origin at the rest height) for a pan and a tilt (joint angles, rad). Cached."""
+        key = (round(float(pan_rad), 9), round(float(tilt_rad), 9))
+        if key not in self._poses:
+            self._poses[key] = camera_pose(self.model, (0.0, 0.0, 0.0), (float(pan_rad), float(tilt_rad)), self.base_z)
+        return self._poses[key]
+
+    def views(self, pans_deg, tilt_below_level_deg=0.0):
+        """The camera's measurement at each pan, at one tilt (degrees below level), at this stop. Each is a dict with the pan and tilt (rad, joint
+        angles), the depth on the sampled grid (no return at or beyond the range is NaN) and the robot's own-body mask. Counted once per look."""
+        return self.views_at([(p, tilt_below_level_deg) for p in pans_deg])
+
+    def views_at(self, poses_deg):
+        """The same for (pan, tilt below level) pairs in degrees. Each pose is rendered once per look."""
+        out = []
+        for p, below in poses_deg:
+            key = (round(float(p), 6), round(float(below), 6))
+            if key not in self._views:
+                pan = math.radians(float(p))
+                tilt = math.radians(float(head.tilt_joint_from_below_level(float(below))))
+                self.reads += 1
+                depth, mask = self.camera.measure(pan, tilt)
+                depth = np.where(np.asarray(depth, float) >= float(self.s["max_depth_m"]), np.nan, depth)
+                self._views[key] = {"pan": pan, "tilt": tilt, "depth": depth, "mask": np.asarray(mask, bool)}
+            out.append(self._views[key])
+        return out
+
+    def _band_of(self, view):
+        """The points of one view in the upper band (at least upper_band_low_m above the floor), in the BASE frame, own body removed."""
+        pos, R = self._pose(view["pan"], view["tilt"])
+        pts, heights = upper_points(view["depth"], view["mask"], self.dirs, pos, R, self.base_z)
         return band_points(pts, heights, float(self.s["upper_band_low_m"]))
 
-    def sweep_points(self, pans_deg):
-        """The band points of every pan in pans_deg, stacked (base frame)."""
-        out = [self.band_points(math.radians(p)) for p in pans_deg]
-        return np.vstack(out) if out else np.zeros((0, 3))
-
-    def circle_blocked(self, radius_m, pans_deg=None):
-        """The upper-body check over a circle: True when a band point lies within radius_m of the base origin in any sweep pan. Returns
-        (blocked, nearest xy distance m or None)."""
-        pts = self.sweep_points(self.s["upper_check_pans_deg"] if pans_deg is None else pans_deg)
+    def circle_blocked(self, radius_m):
+        """The NAV-70 band check over the clear circle (neck pans upper_check_pans_deg, level tilt): True when a band point lies within radius_m of
+        the base origin. Returns (blocked, nearest xy distance m or None)."""
+        views = self.views(self.s["upper_check_pans_deg"], 0.0)
+        pts = np.vstack([self._band_of(v) for v in views])
         return blocked_in_circle(pts, radius_m)
 
     def forward_blocked(self, x_lo, x_hi, half_width):
-        """The upper-body check over the forward strip (neck at pan 0): True when a band point lies in it. Returns (blocked, count)."""
-        return blocked_in_corridor(self.band_points(0.0), x_lo, x_hi, half_width)
+        """The NAV-70 band check over the forward strip (neck at pan 0, level): True when a band point lies in it. Returns (blocked, count)."""
+        views = self.views([0.0], 0.0)
+        return blocked_in_corridor(self._band_of(views[0]), x_lo, x_hi, half_width)
+
+    def _classify(self, pts, view):
+        """NAV-117: the class of each point in one view at this stop: EMPTY (the point's pixel is in the image and in range, and the nearest return
+        is at or beyond the point less seen_tol_m: the ray reaches the point, so the point is seen as empty space), HIDDEN (a nearer return of the
+        robot's own body: the point is behind the robot's own arm, so this view cannot check it) or UNSEEN (anything else: outside the image or the
+        range, or a nearer return that is not the robot's own body)."""
+        pos, R = self._pose(view["pan"], view["tilt"])
+        c = (np.asarray(pts, float) - pos) @ R
+        r = -c[:, 2]
+        f = 0.5 * float(self.height) / math.tan(math.radians(self.fovy) / 2.0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            u = self.width / 2.0 + f * c[:, 0] / r
+            v = self.height / 2.0 - f * c[:, 1] / r
+        maxd = float(self.s["max_depth_m"])
+        inside = (r > 0.0) & (r <= maxd) & (u >= 0.0) & (u < self.width) & (v >= 0.0) & (v < self.height)
+        stride = int(self.s["stride_px"])
+        rows_n, cols_n = view["depth"].shape
+        row = np.clip(np.round((np.where(inside, v, 0.5) - 0.5) / stride).astype(int), 0, rows_n - 1)
+        col = np.clip(np.round((np.where(inside, u, 0.5) - 0.5) / stride).astype(int), 0, cols_n - 1)
+        dm = np.asarray(view["depth"], float)
+        dm = np.where(np.isfinite(dm), dm, np.inf)
+        nearest = dm[row, col]
+        own = view["mask"][row, col]
+        tol = float(self.s["seen_tol_m"])
+        code = np.full(r.shape, UNSEEN, dtype=int)
+        code[inside & (nearest < r - tol) & own] = HIDDEN
+        code[inside & (nearest >= r - tol)] = EMPTY
+        return code
+
+    def sweep_check(self, pts):
+        """NAV-115: the unseen check of the points the arms cover in the planned move. Each point gets the lowest class over the sweep views (the
+        (pan, tilt) poses of sweep_views_deg, all inside the neck clamp table). Blocked when a point is UNSEEN in every view that reaches it and seen
+        in none; a point hidden by the robot's own body in every view that reaches it is not checked (it is the arm's own place). Returns a dict:
+        blocked, checked, unseen, hidden."""
+        views = self.views_at(self.s["sweep_views_deg"])
+        code = np.full(pts.shape[0], HIDDEN, dtype=int)
+        for v in views:
+            code = np.minimum(code, self._classify(pts, v))
+        unseen = int(np.count_nonzero(code == UNSEEN))
+        hidden = int(np.count_nonzero(code == HIDDEN))
+        self.last_sweep = (int(pts.shape[0]) - hidden, unseen, hidden)
+        blocked = bool(self.s["sweep_unseen_counts_as_blocked"]) and unseen > 0
+        return {"blocked": blocked, "checked": int(pts.shape[0]) - hidden, "unseen": unseen, "hidden": hidden}
+
+    def turn_sweep(self, angle_rad):
+        """NAV-115: the unseen check of the arms' sweep over a planned turn in place (signed angle, rad) from this stop."""
+        return self.sweep_check(swept_by_turn(self.upper, float(angle_rad)))
+
+    def drive_sweep(self, length_m):
+        """NAV-115: the unseen check of the arms' sweep over a planned straight drive of length_m from this stop."""
+        return self.sweep_check(swept_by_drive(self.upper, float(length_m), float(self.s["sweep_sample_m"])))
 
     def confirm(self, believed_pose):
         """The camera confirmation at the BELIEVED pose (x, y, heading): the neck is aimed at the candidate pan with the most depth structure in
@@ -219,8 +374,8 @@ class DepthChecker:
         aim = pans[int(np.argmax(scores))]
         pos, R = camera_pose(self.model, believed_pose, (math.radians(aim), self.level_rad), self.base_z)
         expected = expected_depth(self.names, pos, R, self.dirs)
-        depth, self_mask = self._view(math.radians(aim))
-        share, n, hits = agreement(expected, depth, self_mask, float(self.s["confirm_tol_m"]), float(self.s["confirm_occlusion_m"]))
+        view = self.views([aim], 0.0)[0]
+        share, n, hits = agreement(expected, view["depth"], view["mask"], float(self.s["confirm_tol_m"]), float(self.s["confirm_occlusion_m"]))
         passed = share is not None and n >= int(self.s["confirm_min_samples"]) and share >= float(self.s["confirm_share"])
         return {"passed": bool(passed), "share": None if share is None else round(share, 4), "comparable": n, "expected_hits": hits,
                 "aim_pan_deg": aim, "aim_jumps": scores, "tol_m": float(self.s["confirm_tol_m"]),

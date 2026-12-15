@@ -379,6 +379,10 @@ SELF_ORIENTATION_SPECS = {
     # check show it clear, upper body included (src/depth_check.py). True lets the retry drive run when a camera is given to the procedure
     # (the study and any run that supplies one); without a camera the retry gate is allow_forward_before_confident (False: the N7 rule).
     "allow_checked_moves_while_lost": True,
+    # NAV-116 (David 2026-12-14, decision 2): with a camera the camera checks run only while the robot stands still. The turn in place is made in
+    # steps; before each step, the creep step and the retry drive, the robot stops for look_dwell_s and the checks of that move run at the stop.
+    "look_turn_step_deg": 20.0,           # deg: the turn in place per step (the arms' sweep of one step must lie in the view from the stop). PROVISIONAL. [row NAV-116]
+    "look_dwell_s": 0.5,                  # s: the stop before the checks of a move (the base comes to rest; the checks then see a still robot). PROVISIONAL. [row NAV-116]
 }
 
 # NAV-70 to NAV-73 (David, 2026-12-14, item 3g): the depth check on the neck camera (src/depth_check.py). Every value PROVISIONAL, not measured
@@ -399,6 +403,16 @@ DEPTH_CHECK_SPECS = {
     "confirm_share": 0.90,                # no unit: the share of comparable samples that must agree for the camera to confirm ("most pixels"). 0.90 passes the
                                           # 12 calibration poses at the true pose (lowest 0.99) and catches a 10 cm along or heading error in all 12. PROVISIONAL. [row NAV-71]
     "confirm_min_samples": 300,           # count: fewest comparable samples; fewer means the view is not enough to confirm. PROVISIONAL. [row NAV-71]
+    # NAV-115 to NAV-118 (David 2026-12-14, decision 2): the unseen check looks only at the points the ARMS cover in the planned move (not the whole clear
+    # circle, which includes the sector behind the neck and the field below the camera's view). A covered point blocks when no sweep view sees it as
+    # empty space; a point hidden by the robot's own arm in every view is not checked.
+    "sweep_unseen_counts_as_blocked": True,   # True: an unseen point the arms cover blocks the move (the build). False: the band check only. [row NAV-115]
+    "sweep_sample_m": 0.02,               # m: spacing of the sample points of the arm (boxes; meshes by their vertices) and of the drive's steps. PROVISIONAL. [row NAV-116]
+    # NAV-118: the sweep views (pan deg, tilt deg below level), each inside the neck clamp table (src/neck_allowed_angles.json, the 30 mm
+    # margin, NAV-81/82). Level (0): the arms sit at 1.07 to 1.37 m, so a level view misses the lower part (the vertical field reaches
+    # down to about 1.26 m at 0.3 m); the views tilted 50 deg below level see it. Pan 0 at 50 deg is not in the table (not used).
+    "sweep_views_deg": ((-90.0, 0.0), (0.0, 0.0), (90.0, 0.0), (-90.0, 50.0), (-70.0, 50.0), (70.0, 50.0), (90.0, 50.0)),
+    "seen_tol_m": 0.05,                   # m: a point is seen as empty space when the nearest return at its pixel is at least this much beyond it (less the tolerance). PROVISIONAL. [row NAV-117]
 }
 
 # NAV-81 to NAV-83 (David 2026-12-14): the neck's allowed (pan, tilt) while the base drives (src/neck_drive.py). The table is written by

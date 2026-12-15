@@ -226,7 +226,14 @@ def make_orchestrator(plan, modules, cfg=None):
                 deciding = bool(entry.get("decides")) and entry["kind"] == "dropped"
                 say(f"[{m['name']}] {entry['kind']}: " + ", ".join(f"{k}={v:.4f}" if isinstance(v, float) else f"{k}={v}" for k, v in entry.items() if k != "kind") + ("" if deciding else " [logged only]"))
                 if deciding and not S["failure"] and not S["finished"] and S["status"][S["index"]] in ("running", "checking"):
-                    fail(f"the object was dropped: the finger opening is {1000 * entry['finger_opening_m']:.1f} mm, it held {1000 * entry['held_width_m']:.1f} mm (the sim oracle's held verdict at that tick, logged beside: {entry['oracle_held']})", "drop", oracle=entry["oracle_held"])
+                    reason = f"the finger opening is {1000 * entry['finger_opening_m']:.1f} mm, it held {1000 * entry['held_width_m']:.1f} mm (the sim oracle's held verdict at that tick, logged beside: {entry['oracle_held']})"
+                    seg_m = module_of(S["cur"]) if S["cur"] is not None and S["cur"]["type"] == "manipulation" else None
+                    if seg_m is not None and seg_m.get("dropped") is not None:      # a routine takes the drop: it re-picks (row M862), or gives up (its error() says so)
+                        seg_m["dropped"](reason)
+                        say(f"the object was dropped ({reason}); the routine takes it: {'re-pick' if seg_m['error']() is None else 'gave up'}")
+                        S["status"][S["index"]] = "running"
+                        return cmds
+                    fail(f"the object was dropped: {reason}", "drop", oracle=entry["oracle_held"])
                     return None
         return cmds
 

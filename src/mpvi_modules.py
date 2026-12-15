@@ -281,6 +281,11 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         """The orchestrator reports that the completion check failed at a gripper event of this routine: the routine re-attempts it (as fail) or gives up."""
         fail(f"completion check failed: {reason}")
 
+    def dropped(reason):
+        """The orchestrator's drop monitor reports that the object left the grip during this routine's pick (a sensed rule: the finger travel). The routine re-attempts the
+        pick as a failed check does: the arm goes to its zombie pose, then the pick is planned again from the world as it is now (a re-pick, row M862)."""
+        fail(f"the object was dropped: {reason}")
+
     def move(name, target, speed, R):
         return {"kind": "move", "name": name, "target": np.asarray(target, float), "speed": speed, "R": R}
 
@@ -711,7 +716,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         print(f"[manipulation] weighing pause ended (M369): the routine's command set to the measured joints at t={rs.clock(data):.2f} s")
 
     return {"name": "scripted manipulation", "start": start, "step": step, "done": done, "plan": lambda: S["steps"], "error": lambda: S["error"], "phase": lambda: S["phase"], "events": pop_events,
-            "check_failed": check_failed, "reattempts": lambda: list(S["reattempt_log"]),
+            "check_failed": check_failed, "dropped": dropped, "reattempts": lambda: list(S["reattempt_log"]),
             "resume": lambda: None, "weigh_resume": weigh_resume, "report": lambda: {"steps_done": S["i"], "error": S["error"], "task_text": S["ctx"].get("task_text"), "lift_rise_m": S["ctx"].get("lift_rise_m")}, "end_report": end_report, "recover": recover, "side": side, "pad_pose": lambda: arm.pad_pose(sense()), "arm": arm, "state": S}
 
 

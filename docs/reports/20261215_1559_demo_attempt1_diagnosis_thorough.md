@@ -102,3 +102,9 @@ A and B are the minimum for "the robot arrives at the exact position and never p
 - The geom that touched the beaker at 161.6 s (contact list not dumped).
 - A unit reproduction of the done()-before-resume order (the log is direct evidence; a test would confirm it).
 - Localizer rows after hand-over (not logged by the run; base checked at hand-over only).
+
+## Correction (2026-12-15, after David's answers)
+
+Point 2b above is incomplete. The pick never had a decisive check by design, not only because CLOSE never ran. The plan's check tag (`src/mpvi_postprocess.py:100`, the paper's per-unit rule) puts the check only on the last manipulation step of a unit, here the place. The pick (segment 2) is followed by the place (segment 3), so its tag is False. Even a `gripper_closed` event would have been logged only.
+
+Decision (David, 2026-12-15, row M860): a success check runs at the end of every pick and every place and decides. The gripper events are logged only. A failed check goes to the scripted routine (re-attempt, then give up). The check may read the sim's truth (the no-peeking rule: success checks only; robot decisions may not). Also `done()` now waits while a re-attempt is pending (`src/mpvi_modules.py`). Status and test results: docs/progress.md.

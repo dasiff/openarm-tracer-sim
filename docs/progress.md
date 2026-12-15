@@ -1638,3 +1638,5 @@ PLAN: 1 staging DRIVE sends one neck command (working pose through neck_drive.cl
 CURRENT STEP: 1 (code).
 RUN 2026-12-15 20261215_0322 UTC: tmux p3g3_route, command: CAP_GB=4 SIM_MAX_JOBS=2 bash experiments/run_capped.sh data/logs/p3g3_neck_route_test_20261215_0322.log python experiments/neck_drive_route_test.py; log data/logs/p3g3_neck_route_test_20261215_0322.log
 RUN 20261215_0324 UTC (aim version): tmux p3g3_route, CAP_GB=4 SIM_MAX_JOBS=2 bash experiments/run_capped.sh data/logs/p3g3_neck_route_test_20261215_0324.log python experiments/neck_drive_route_test.py
+TESTS 20261215_0327 UTC: tmux p3g3_tests, script data/logs/p3g3_chain_20261215_0327.sh, summary data/logs/p3g3_chain_20261215_0327_summary.txt
+VIEW 20261215_0327 UTC: tmux p3g3_view, log data/logs/p3g3_bench_aim_view_20261215_0327.log, out data/logs/neck_bench_aim_view.json

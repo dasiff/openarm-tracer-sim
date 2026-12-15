@@ -372,6 +372,10 @@ STAGING_CFG = {
     "creep_in_max_pos": 0.35,              # m: the largest along-heading travel (the arms-first spot is 0.21 m behind the staging pose) [row M109 PENDING David: no decision recorded]
     "creep_in_timeout": 90.0,              # s (0.21 m at the creep speed of 0.02 m/s takes about 11 s plus the ramps) [row M109 PENDING David: no decision recorded]
     "creep_in_trace_mm": 10.0,             # mm of travel between the clearance samples kept in the correction record's "trace" [row M109 PENDING David: no decision recorded]
+    # Planned and alarm distances for the creep (item 3e, PROVISIONAL, two arrivals only; rows NAV-90, NAV-91). Both are along-heading distances in mm from the staging pose,
+    # the reference the bench-distance measurement used. Not read by the creep yet: the reference is David's decision (NAV-91).
+    "creep_planned_mm": 19.4,              # mm: planned stop = 15 mm standoff + 3 sigma of the arrival along error (sigma 1.47 mm, n = 2, the along column of data/logs/bench_distance/summary.json) [row NAV-90]
+    "creep_alarm_mm": 17.1,                # mm: alarm = planned - 3 sigma of the creep jumps and overshoot, in quadrature (sigma 0.79 mm, n = 205; overshoot 0) so a normal stop never alarms [row NAV-91]
     # PEDESTAL
     "pedestal_speed": 0.10,                # m/s of command change (the lift's jog speed; the command is now the height, so this moves the torso as fast as the old 0.05 m/s of stage travel) [row M109 PENDING David: no decision recorded]
     "pedestal_tol": 0.006,                 # m (the old 0.003 m of stage travel) [row M109 PENDING David: no decision recorded]

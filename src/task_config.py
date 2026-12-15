@@ -1086,3 +1086,28 @@ PERCEPTION_CFG = {
         },
     },
 }
+
+# ----------------------------------------------------------------------------------------------------------
+# Viewpoint plan for the look (design plan 14.5; src/viewpoint_plan.py; rows M850 to M859). A planning module only: NOT wired into the episode.
+# Every value PROVISIONAL (David has not decided the look; M580 is DECIDED but NOT BUILT, and wiring it is a separate decision).
+# ----------------------------------------------------------------------------------------------------------
+VIEWPOINT_CFG = {
+    "surface_suffixes": ("_top", "_worktop"),   # map fixture names that are work surfaces (the bench top, the back counter top, the fume hood's worktop); [row M851, PROVISIONAL]
+    "surface_top_min_m": 0.4,        # m: a work surface's top is at least this high above the floor (below: a shelf or a seat). Same value as src/usable_edges.py TOP_MIN_M. [row M851, PROVISIONAL]
+    "surface_top_max_m": 1.2,        # m: and at most this high (above: a wall or a tall unit). Same value as src/usable_edges.py TOP_MAX_M. [row M851, PROVISIONAL]
+    "coverage_min": 0.95,            # share of each work surface's area the eagle camera must see (David's brief, item 5d). Checked on the cell grid below. [row M852, PROVISIONAL]
+    "cell_check_m": 0.02,            # m: the cell size of the check (the same 2 cm cells as the look study, docs/reports/20261213_1205_look_coverage.md). [row M852, PROVISIONAL]
+    "cell_select_m": 0.10,           # m: the coarser cell size the greedy selection uses to rank views (the check above decides when to stop). Why: speed; 704 cells on the bench. [row M857, PROVISIONAL]
+    "near_depth_m": 0.05,            # m: points closer to the camera than this are not seen (src/eagle_view.py NEAR_DEPTH). [row M853, PROVISIONAL]
+    "base_rest_height_m": 0.1527,    # m: the base_link height at rest (robot_specs BASE_CONTACT_SPECS: the settled height). The camera's height is this plus the pedestal and the neck. [row M853]
+    "torso_above_base_m": 0.3048,    # m: the torso origin above the pedestal base at pedestal command 0 (PEDESTAL_SPECS collapsed_height). Torso = this + the pedestal command. [row M853]
+    "pedestal_m": 0.1550,            # m: pedestal command the plan uses for every viewpoint (the reference stance, TASK_CFG pedestal_q). One value: a later plan may add pedestal choices. [row M853, PROVISIONAL]
+    "base_radius_m": 0.46,           # m: the base origin keeps this far from every fixed fixture (a circle; the footprint corner is 0.46 m from base_link's origin, TASK_CFG spawn note). [row M855, PROVISIONAL]
+    "base_grid_m": 0.25,             # m: grid of the candidate base positions (the robot's floor positions, flood-filled from the approach). [row M855, PROVISIONAL]
+    "base_search_m": 2.5,            # m: candidate base positions are at most this far from the surface's centre. Why: the bench's front is the approach side; farther stands see the surface at a grazing angle. [row M855, PROVISIONAL]
+    "heading_step_deg": 45.0,        # deg: candidate base headings (8 of them). With pan +-90 the camera covers every direction. [row M855, PROVISIONAL]
+    "pan_step_deg": 5.0,             # deg: pan candidates inside each allowed interval of the neck table (its ends are always candidates). [row M856, PROVISIONAL]
+    "tilt_step_deg": 5.0,            # deg below level: tilt candidates (0 to 82, the built range; the table is read for each whole degree). [row M856, PROVISIONAL]
+    "travel_share_per_m": 0.005,     # share of the surface per metre of drive from the last viewpoint (or the approach): a small penalty so the order is short. [row M857, PROVISIONAL]
+    "max_viewpoints": 12,            # count: the greedy stops after this many views even if the target is not reached (then the plan says so). [row M858, PROVISIONAL]
+}

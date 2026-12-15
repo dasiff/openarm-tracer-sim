@@ -1640,3 +1640,7 @@ RUN 2026-12-15 20261215_0322 UTC: tmux p3g3_route, command: CAP_GB=4 SIM_MAX_JOB
 RUN 20261215_0324 UTC (aim version): tmux p3g3_route, CAP_GB=4 SIM_MAX_JOBS=2 bash experiments/run_capped.sh data/logs/p3g3_neck_route_test_20261215_0324.log python experiments/neck_drive_route_test.py
 TESTS 20261215_0327 UTC: tmux p3g3_tests, script data/logs/p3g3_chain_20261215_0327.sh, summary data/logs/p3g3_chain_20261215_0327_summary.txt
 VIEW 20261215_0327 UTC: tmux p3g3_view, log data/logs/p3g3_bench_aim_view_20261215_0327.log, out data/logs/neck_bench_aim_view.json
+VIEW RERUN 20261215_0332 UTC (fixed loop): tmux p3g3_view2, log data/logs/p3g3_bench_aim_view_20261215_0332.log
+VIEW every 1 20261215_0335: tmux p3g3_view3
+ROUTE RERUN 20261215_0341: tmux p3g3_route2, log data/logs/p3g3_neck_route_test_20261215_0341.log
+DONE 2026-12-15 05:06 UTC (Dec 14 run, item 3 + David 2026-12-15 item 1: neck route while driving, aim at the bench; branch p3g3-neck-drive; not pushed, not merged): report docs/reports/20261215_0506_neck_while_driving.md. Route test 18/18 PASS (log data/logs/p3g3_neck_route_test_20261215_0341.log); clamp PASS; camera_position_check_wiring 9 PASS; self_orientation 22 PASS; localizer 10 PASS; four_doors PASS (line re-pin only). Bench share: clamped aim median 0.87 (min 0.59) vs working pose 0.008. Byte check not run (manager). Needs decision: path to the first aim, the first-turn sweep, bench point, pivot approximation.

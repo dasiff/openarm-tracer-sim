@@ -1697,3 +1697,8 @@ CURRENT STEP: 2 (code: config, OcclusionMeter label render, held parameter).
 CURRENT STEP: 6 (tests running), then 7 (report, commit, progress).
 - 2026-12-15 06:40 UTC: DONE (item 1c build, D5). Tests: transit_view_test 9/9 (rerun after reorder), home_pose 34/34, transit_clearance 14/15 (check 15 fails as decided: TIMEOUT), full_check 32/32, four_doors guard PASS. Report docs/reports/20261215_0638_transit_view_decisions.md. Not pushed. Open: carry-time check (no caller for held rule), renderer interaction, place stall (M784).
 CURRENT STEP: none (waiting for manager).
+
+## Demo video (Dec 15, worker p-demo-video; brief docs/reports/20261215_0500_david_demo_video_brief.md)
+- Task: demo video of one normal episode (new seed), overlays in the render scene only; report docs/reports/20261215_<HHMM>_demo_video.md.
+- Plan: (1) run pass per seed with recording (experiments/demo_episode_video.py run); (2) render pass by replay (render); (3) with/without compare; up to 3 seeds.
+- Seeds tried: 20261216 (attempt 1, run pass in progress, tmux pdemo).

@@ -26,7 +26,7 @@ Gripper verdict = the gripper_closed check (src/oracle.py), which is non-decidin
 Other facts from the runs:
 - Seed 1 and seed 2 stances are the same with perception on and off. Seed 3 has the same stance in both runs too (xy 1.130, 1.002; yaw -2.78 rad). So the stance is not what separates the seed 3 outcomes; the grasp is.
 - Localizer reads answered every base-pose read in all six runs; no stand-in or error reads (fallback_warning false).
-- The sim-truth seed 3 grasp failure is not explained yet. The pipeline has no stochastic step we control between the two modes except the perception stand-in's random draws, which change the arm targets slightly, so the two runs diverge in the grasp. Not investigated further (out of scope).
+- The sim-truth seed 3 grasp failure is not explained. The two seed 3 runs share the stance and the seed, but the grasp differs. Not investigated (out of scope for this item).
 
 ## Findings
 

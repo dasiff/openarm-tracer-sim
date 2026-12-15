@@ -1640,3 +1640,5 @@ CURRENT STEP: 2 (code: config, OcclusionMeter label render, held parameter).
 - Tests RUNNING (tmux p1c2_chain, script in the scratchpad, summary data/logs/p1c2_chain_20261215_0321.txt): transit_view_test (CAP 4), home_pose_test (CAP 4), transit_clearance_test (CAP 6 alone), full_check_test (CAP 6 alone). four_doors_guard_test PASS (run before the commit).
 - Diagnosis (step 5, read-only, from data/logs and data/safety_filter in ot-p1c): the first place stall is OVER (172 mm from its waypoint); BACK 50 mm is the recovery. Cause: safety filter gap rule and braking with the held beaker passing the carry post. Report in progress.
 CURRENT STEP: 6 (tests running), then 7 (report, commit, progress).
+- 2026-12-15 06:40 UTC: DONE (item 1c build, D5). Tests: transit_view_test 9/9 (rerun after reorder), home_pose 34/34, transit_clearance 14/15 (check 15 fails as decided: TIMEOUT), full_check 32/32, four_doors guard PASS. Report docs/reports/20261215_0638_transit_view_decisions.md. Not pushed. Open: carry-time check (no caller for held rule), renderer interaction, place stall (M784).
+CURRENT STEP: none (waiting for manager).

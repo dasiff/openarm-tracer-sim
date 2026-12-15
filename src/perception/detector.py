@@ -51,6 +51,7 @@ class Detection:
     t_ready: float                  # sim time when the detection can be used: t_capture + delay_s, s
     sigma_px: float                 # total sd of the error per axis, pixels (steady + wobble + blur)
     offset_sigma_px: float = 0.0    # the steady-offset part only, pixels (the fusion floor, M479)
+    kind: str = ""                  # the object's kind (row M820): the label's kind; "" when the caller gave no label-to-kind map (the label is the kind)
 
 
 def boxes_from_segmentation(seg_geom_ids, geom_to_object):
@@ -91,7 +92,7 @@ def miss_chance(px, cfg):
 class StandInDetector:
     """PERCEPTION STAND-IN. Call due(t); when it is True, call detect(...) with the frame; call ready(t) to get the results."""
 
-    def __init__(self, cfg, seed, glass_objects=("beaker",)):
+    def __init__(self, cfg, seed, glass_objects=("beaker",), label_kinds=None):
         if cfg["miss_curve"] != "linear":
             raise ValueError(f"miss_curve {cfg['miss_curve']!r} is not built (only \"linear\")")
         if cfg["false_alarm_rate"] != 0:
@@ -101,6 +102,7 @@ class StandInDetector:
         self.cfg = cfg
         self.glass = set(glass_objects)
         self.kinds = tuple(cfg.get("known_kinds", ("beaker",)))       # the open-vocabulary prompt set (row M720): the only kinds reported
+        self.label_kinds = dict(label_kinds) if label_kinds is not None else {}   # row M821: each object (label, one per body) has a kind; no entry: the label is the kind
         self.per_kind = cfg.get("per_kind", {})
         for kind, values in self.per_kind.items():
             unknown = set(values) - set(PER_KIND_KEYS)
@@ -121,8 +123,8 @@ class StandInDetector:
         return self._last_t is None or t - self._last_t >= self._period - 1e-9
 
     def detect(self, boxes, cam_pos, cam_forward, cam_speed_mps, t):
-        """Run one frame. boxes: {name: (u0, v0, u1, v1, px)} from boxes_from_segmentation. Returns the new detections
-        (they are also queued for ready()). Returns [] if the frame is not due. A label that is not a known kind is skipped (row M720)."""
+        """Run one frame. boxes: {label: (u0, v0, u1, v1, px)} from boxes_from_segmentation, one box per object (row M821). Returns the new detections
+        (they are also queued for ready()). Returns [] if the frame is not due. An object whose kind is not a known kind is skipped (row M720)."""
         if not self.due(t):
             return []
         self._last_t = t
@@ -131,9 +133,10 @@ class StandInDetector:
         fwd = fwd / np.linalg.norm(fwd)
         out = []
         for label in sorted(boxes):                  # sorted: the same draw order every run
-            if label not in self.kinds:
+            kind = self.kind_of(label)
+            if kind not in self.kinds:
                 continue                             # not a known kind: not reported
-            cfg = self._kind_cfg(label)              # this kind's values (row M721)
+            cfg = self._kind_cfg(kind)               # this kind's values (row M721)
             rng = self._rng_of(label)
             u0, v0, u1, v1, px = boxes[label]
             if rng.random() < miss_chance(px, cfg):
@@ -151,6 +154,7 @@ class StandInDetector:
             total_sd = k * math.sqrt(float(cfg["offset_px"]) ** 2 + float(cfg["wobble_px"]) ** 2 + blur_sd ** 2)
             det = Detection(
                 label=label,
+                kind=kind,
                 box=box,
                 center_uv=((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0),
                 px=int(px),
@@ -169,12 +173,17 @@ class StandInDetector:
         self._queue = [d for d in self._queue if d.t_ready > t]
         return ready
 
-    def _kind_cfg(self, label):
+    def kind_of(self, label):
+        """The kind of an object label (row M821): the label_kinds entry, else the label itself."""
+        return self.label_kinds.get(label, label)
+
+    def _kind_cfg(self, kind):
         """The values for one kind: the top-level PERCEPTION_CFG values, with the kind's own per_kind entries over them (row M721)."""
-        return {**self.cfg, **self.per_kind.get(label, {})}
+        return {**self.cfg, **self.per_kind.get(kind, {})}
 
     def _rng_of(self, label):
-        """The random stream of one kind: the beaker's stream, or the kind's own stream (made once from the run's seed and the kind's name; row M722)."""
+        """The random stream of one object: the beaker's stream, or the object's own stream (made once from the run's seed and the label; row M722).
+        Per label (one per body, row M821), so two objects of one kind never share draws."""
         if label == "beaker":
             return self.rng
         if label not in self._kind_rngs:

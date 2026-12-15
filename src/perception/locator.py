@@ -102,3 +102,84 @@ def locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface
     bias_m = float(bias_coef) * float(object_radius_m) / t          # row M710: the box-centre pull along the line of sight
     sigma_m = math.sqrt(pixel_m * pixel_m + bias_m * bias_m)
     return pos, sigma_m, grazing
+
+
+def _project(p, cam_pos, cam_R, fovy_deg, width, height):
+    """Pixel (u, v) of a world point through the pinhole model above, or None if the point is not in front of the camera."""
+    rel = np.asarray(cam_R, dtype=float).T @ (np.asarray(p, dtype=float) - np.asarray(cam_pos, dtype=float))
+    depth = -float(rel[2])
+    if depth <= 0.0:
+        return None
+    f = 0.5 * float(height) / math.tan(math.radians(float(fovy_deg)) / 2.0)
+    return width / 2.0 + f * float(rel[0]) / depth, height / 2.0 - f * float(rel[1]) / depth
+
+
+def _silhouette_centre(x, y, base_z, half, cam_pos, cam_R, fovy_deg, width, height):
+    """The image centre (u, v) of the bounding box of the 8 projected corners of an axis-aligned box (half sizes half, base at base_z, centre (x, y)).
+    The convex hull of the corners is the box's silhouette, so this is the centre of the box as the camera sees it (no hidden-face test needed)."""
+    hx, hy, hz = (float(v) for v in half)
+    us, vs = [], []
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            for sz in (-1.0, 1.0):
+                uv = _project((x + sx * hx, y + sy * hy, base_z + hz + sz * hz), cam_pos, cam_R, fovy_deg, width, height)
+                if uv is None:
+                    return None
+                us.append(uv[0])
+                vs.append(uv[1])
+    return 0.5 * (min(us) + max(us)), 0.5 * (min(vs) + max(vs))
+
+
+def locate_flat_box(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, base_z, half_m, iters=12):
+    """Base position of a FLAT (or any axis-aligned) box from the centre of its image box, with the catalogue size (row M822, PROVISIONAL).
+
+    The mid-height ray (locate with object_height_m = 2 x half z) assumes the box centre projects to the centre of the image box. For a flat box
+    seen from above that is not so: the top face and the base project to different places, and the error is 0.3 to 6 cm (docs/reports/20261215_*).
+    Here the correction is geometric: the image centre of the box's silhouette (the box of the 8 projected corners, half_m from the catalogue,
+    axis-aligned, base on base_z) is computed for a trial (x, y), and (x, y) is moved (Gauss-Newton, numeric Jacobian) until that centre
+    equals the detected centre. The silhouette of a box is the hull of its corners, so this is the image box's centre without a face test; the
+    top face is seen for the hotplate, and the fit uses the whole silhouette either way.
+
+    Args:
+        center_uv: (u, v), px: the detected box centre.
+        sigma_px: the total pixel sd of that centre (detector sigma_px); the position sd follows from the Jacobian.
+        cam_pos, cam_R, fovy_deg, width, height: the camera (as locate()).
+        base_z: m, the support's height (the box's bottom).
+        half_m: (hx, hy, hz) m, the catalogue half sizes (OBJECT_CATALOG "half_m" for a box).
+        iters: the most Gauss-Newton steps.
+
+    Returns:
+        (pos3, sigma_m, None) with pos3 = (x, y, base_z) (the base point, as locate() gives), sigma_m the position sd in metres (the
+        square root of half the trace of the covariance: an average of the two axes), or None when the fit does not converge in front of the camera.
+        The third entry is kept for the same shape as locate() (the grazing angle is not computed here; the caller takes it from locate()).
+    """
+    start = locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, base_z, 2.0 * float(half_m[2]))
+    if start is None:
+        return None
+    x, y = float(start[0][0]), float(start[0][1])
+    target = (float(center_uv[0]), float(center_uv[1]))
+    h = 1e-5                                                  # m: the numeric Jacobian's step
+    J = None
+    for _ in range(iters):
+        c = _silhouette_centre(x, y, base_z, half_m, cam_pos, cam_R, fovy_deg, width, height)
+        if c is None:
+            return None
+        r = np.array([c[0] - target[0], c[1] - target[1]])
+        cx = _silhouette_centre(x + h, y, base_z, half_m, cam_pos, cam_R, fovy_deg, width, height)
+        cy = _silhouette_centre(x, y + h, base_z, half_m, cam_pos, cam_R, fovy_deg, width, height)
+        if cx is None or cy is None:
+            return None
+        J = np.array([[(cx[0] - c[0]) / h, (cy[0] - c[0]) / h], [(cx[1] - c[1]) / h, (cy[1] - c[1]) / h]])
+        if abs(np.linalg.det(J)) < 1e-12:
+            return None
+        step = np.linalg.solve(J, -r)
+        x, y = x + float(step[0]), y + float(step[1])
+        if float(np.hypot(step[0], step[1])) < 1e-9:
+            break
+    else:
+        return None
+    # the position's covariance: sigma_px^2 (J^-1 J^-T) (J maps metres to pixels, so its inverse maps the pixel error to metres)
+    Ji = np.linalg.inv(J)
+    cov = float(sigma_px) ** 2 * (Ji @ Ji.T)
+    sigma_m = math.sqrt(max(0.5 * float(np.trace(cov)), 0.0))
+    return np.array([x, y, float(base_z)]), sigma_m, None

@@ -1067,10 +1067,17 @@ PERCEPTION_CFG = {
     "seed_offset": 7001,             # count: the detector's random seed is the run seed plus this, so its numbers differ from other random streams in a run. Why: a fixed number; any value works. [M549 PROVISIONAL, David to review]
     "box_bias_coef": 0.25,           # count (times the object's radius, over the range): the box centre of a round object is pulled along the line of sight by about this x radius / range (the silhouette's top and bottom rims differ in perspective). It is added to the sigma of a known kind, in quadrature with the pixel part. Why: the largest value in a cylinder model at 10 deg grazing (0.23 x r / R at R 0.3 to 1.8 m; docs/reports/20261214_locator_uncertainty.md). PROVISIONAL. [row M710]
     # ---- Item 2c (Dec 14 run, David): the detector reports every object of a KNOWN kind in view, like an open-vocabulary detector (GroundingDINO-like), with per-kind errors. PROVISIONAL. ----
-    "known_kinds": ("beaker", "hotplate"),   # the kinds the stand-in detector reports (its open-vocabulary prompt set): every object of these kinds in view is reported; unknown things are not. The kinds are the scene's labelled objects that map to OBJECT_CATALOG kinds (bench_top is a surface, not an object, so it is not one). Why: the scene bodies that have a kind (src/perception/camera_frames.py). PROVISIONAL, for David to decide (the prompt set is open). [row M720]
-    "kind_bodies": {"hotplate": "task_hotplate"},   # the scene body of each known kind other than the beaker (the beaker's body is BEAKER_CFG["body"]). Why: the hotplate's body name in models/objects/hotplate.xml. [row M720]
+    "known_kinds": ("beaker", "hotplate", "stool", "scene_object"),   # the kinds the stand-in detector reports (its open-vocabulary prompt set): every object of these kinds in view is reported; unknown things are not. Row M820 (David, Dec 14 list item 5): all known kinds: the beaker and the hotplate (catalogue), the lab stool (loose furniture, the one stool in the scene), and the test-added objects (scene_<id> bodies, M385). No chair body exists in any scene, so no chair kind is listed (not built). PROVISIONAL.
+    "kind_bodies": {"hotplate": "task_hotplate"},   # the scene body of each MAP FIXTURE kind other than the beaker: the hotplate (a fixture of the lab map, row M825: logged, not fused). Why: the hotplate's body name in models/objects/hotplate.xml. [row M720]
+    "loose_kinds": {"lab_stool": "stool"},   # row M820: the loose furniture bodies (free-jointed) that are known kinds, body name -> kind. Only the stool; the other loose things (waste bin, cart, bench equipment) have no kind, so they are not reported. Why: the scene's stool body (models/scenes/chemistry_lab_beaker_hotplate.xml). PROVISIONAL.
+    "map_fixture_kinds": ("hotplate",),      # row M825: the kinds that are map fixtures (lab map or the world's fixture entries): detections are located and LOGGED only (perception_kinds_log.csv), never fused, never written to the world model. Why: the world already holds the fixture from the map; a fused copy would duplicate it. PROVISIONAL.
+    "floor_z_m": 0.0,                        # m: the floor's height (the bench legs stand on z 0 in the lab map). Used as the support of a floor-standing kind (the stool). Why: the lab map's bench legs (data/safety_filter/lab_map.json bench_leg_*: bottom at z 0). [row M823]
+    # Support of each kind (row M823): the planes tried in order; the first whose hit lies on it wins. "hotplate": the hotplate's top (footprint from the world entry); "bench": the bench top (for a kind other than the beaker, the hit must lie in the bench outline); "floor": floor_z_m. The beaker's list is the one before row M823 (hotplate, then bench with no outline test), so its numbers stay as they were.
+    "support": {"beaker": ("hotplate", "bench"), "hotplate": ("bench",), "stool": ("floor",), "scene_object": ("hotplate", "bench", "floor")},
+    # Furniture kinds (row M827): a known loose kind's size, as the robot would know it from a catalogue. PROVISIONAL: the stool's seat radius and height from the scene XML (seat radius 0.22 m; base at z 0.03 to seat top 0.49 m above its origin, so about 0.46 m tall).
+    "furniture_kinds": {"stool": {"shape": "cylinder", "radius_m": 0.22, "half_height_m": 0.23}},
     # Per-kind errors (row M721): the same keys as the top-level values above (offset_px, wobble_px, miss_full_px, miss_none_px). A kind not listed uses the top-level values.
-    # The beaker's entries equal the top-level values (checked by experiments/perception_kinds_test.py); the hotplate's are PROVISIONAL guesses.
+    # The beaker's entries equal the top-level values (checked by experiments/perception_kinds_test.py); the hotplate's are the beaker's values without the glass term (row M826, PROVISIONAL, David's list item 5).
     "per_kind": {
         "beaker": {
             "offset_px": 3,          # px: steady error (sd), the same as the top-level offset_px (David's Dec 8 value; clear glass). [row M721]
@@ -1079,10 +1086,10 @@ PERCEPTION_CFG = {
             "miss_none_px": 50,      # px: never seen below this many pixels, the same as the top-level miss_none_px. [row M721]
         },
         "hotplate": {
-            "offset_px": 2,          # px: steady error (sd) for the hotplate. Why (PROVISIONAL guess): the hotplate is an opaque box (alpha 1, no see-through) with straight edges, so its edges are sharper than the glass beaker's; two thirds of the beaker's 3 px. To be measured on the real network. [row M721]
-            "wobble_px": 1,          # px: error drawn each frame (sd) for the hotplate. Why (PROVISIONAL guess): half the beaker's 2 px, the frame-to-frame jitter of a crisp edge. [row M721]
-            "miss_full_px": 200,     # px: always seen at this many pixels for the hotplate. Why (PROVISIONAL guess): an opaque plate is easier to see, so the rise is half the beaker's 400 px. [row M721]
-            "miss_none_px": 25,      # px: never seen below this many pixels for the hotplate. Why (PROVISIONAL guess): half the beaker's 50 px. [row M721]
+            "offset_px": 3,          # px: steady error (sd) for the hotplate: the beaker's value without the glass term (glass_factor applies to the beaker only). Why: David's list item 5 (Dec 14), "hotplate noise = beaker values without the glass term" (PROVISIONAL). Replaces the guess of row M721. [row M826]
+            "wobble_px": 2,          # px: error drawn each frame (sd) for the hotplate: the beaker's value. [row M826]
+            "miss_full_px": 400,     # px: always seen at this many pixels for the hotplate: the beaker's value. [row M826]
+            "miss_none_px": 50,      # px: never seen below this many pixels for the hotplate: the beaker's value. [row M826]
         },
     },
 }

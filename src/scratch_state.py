@@ -59,14 +59,17 @@ class SensedKinematics:
         robot_qadr (list of int): The qpos addresses of the robot's own joints (the sensed ones).
     """
 
-    def __init__(self, model, world):
+    def __init__(self, model, world, base_fn=None):
         """Makes the scratch state.
 
         Args:
             model (mujoco.MjModel): The compiled model.
             world (WorldModel): The knowledge base, with its base pose written by a source (src/world_model.BaseTruthSource).
+            base_fn (callable or None): Gives the base pose (a BasePose). None: the world model's base pose (the control loop's default, unchanged). The scripted manipulation
+                passes the sim's true base (row M863).
         """
         self.model, self.world = model, world
+        self.base_fn = base_fn if base_fn is not None else world.base_pose
         self.data = mujoco.MjData(model)
         self.data.qpos[:] = model.qpos0
         self.robot_qadr = list(robot_joint_addresses(model).keys())
@@ -81,7 +84,7 @@ class SensedKinematics:
             mujoco.MjData: The scratch state (self.data).
         """
         d = self.data
-        base = self.world.base_pose()
+        base = self.base_fn()
         d.qpos[0:3] = (base.x, base.y, base.z)
         d.qpos[3:7] = base.quat
         for adr, val in sensed.items():

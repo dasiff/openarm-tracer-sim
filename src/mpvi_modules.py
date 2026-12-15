@@ -61,7 +61,7 @@ from src.open_catch import stall_done
 from src.task_config import SCRIPT_RELEASE_FEEDBACK_CFG                    # M365 (2026-12-01): the place's release feedback switch
 from src.task_config import BEAKER_CFG, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, ROUTINE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
 from src.weight_estimate import live_held_weight
-from src.world_model import SimGroundTruthSource, WorldModel
+from src.world_model import SimGroundTruthSource, WorldModel, robot_base_pose      # robot_base_pose: the sim truth base (M863)
 
 log = logging.getLogger(__name__)                        # DEBUG only: no handler is set in this project, so these lines print nothing and every stdout and CSV stays byte-identical
 
@@ -209,7 +209,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
     """
     ids = arm_ids(model, side)
     act_ids = ids["act"]                                     # the arm's 7 position actuators (start() has its own local "ids")
-    kin = SensedKinematics(model, world)                     # the routine's kinematics: sensed joints + the world model's base, in a scratch copy (never the live state)
+    kin = SensedKinematics(model, world, base_fn=lambda: robot_base_pose(model, data))     # the routine's kinematics: sensed joints + the sim's TRUE base (row M863), in a scratch copy (never the live state)
 
     def sense():
         """The routine's scratch state now: this moment's sensed joints (src/robot_sensors) and the base from the world model; kinematics computed."""
@@ -245,7 +245,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
 
     def forward():
         """The robot's forward direction in the world (horizontal unit vector), from the world model's base heading (STAND-IN: sim truth until the localizer exists)."""
-        yaw = world.base_pose().yaw
+        yaw = robot_base_pose(model, data).yaw           # the sim's true heading (row M863)
         return np.array([math.cos(yaw), math.sin(yaw), 0.0])
 
     def pick_bin_index():

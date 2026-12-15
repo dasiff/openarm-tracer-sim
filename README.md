@@ -324,11 +324,12 @@ reads the robot's own camera pose and encoders.
   direction (`camera_x_m` ... `camera_fwd_z`, `camera_capture_t_s` = the frame's time), then the TRUE pose in ORACLE columns
   (`oracle_camera_*`) at the end of each row. The columns are blank before the first frame.
 - Tests (pure, no scene): `experiments/perception_switch_test.py`, `experiments/perception_no_peek_test.py`, `experiments/perception_camera_log_test.py`; the step-1 tests
-  `perception_detector_test.py`, `perception_locator_test.py`, `perception_fusion_test.py`; the known-kinds test `experiments/perception_kinds_test.py`.
-- Known kinds (design plan 18.11; rows M720 to M723; PROVISIONAL): the stand-in reports every object of a known kind in view, not only the beaker
-  (`PERCEPTION_CFG["known_kinds"]`: the beaker and the hotplate), with the errors of each kind (`per_kind`). Unknown things are not reported.
-  The other kinds are located on the bench top and written to `perception_kinds_log.csv` in the run folder (with `--perception`); they are not
-  fused into the world model yet (a decision, row M723).
+  `perception_detector_test.py`, `perception_locator_test.py`, `perception_fusion_test.py`; the known-kinds test `experiments/perception_kinds_test.py`; the list-5 test `experiments/perception_kinds_world_test.py` (pure).
+- Known kinds (design plan 18.11 and 18.13; rows M720 to M723 and M820 to M829; PROVISIONAL): the stand-in reports every object of a known kind in
+  view (`PERCEPTION_CFG["known_kinds"]`: the beaker, the hotplate, the lab stool and the test-added objects), one box per object, with the errors of
+  each kind (`per_kind`). Unknown things are not reported. The loose stool and the test objects are fused and written to the world model as their own
+  entries (for example `lab_stool_0`); the hotplate is a map fixture, located (flat-box fit, row M822) and written to `perception_kinds_log.csv`
+  in the run folder (with `--perception`), never fused.
 - Open items and the interim choices are in design plan section 18.8 (the locator's box-centre bias for oblique views is the first one to decide).
 
 ## Record live, render offline

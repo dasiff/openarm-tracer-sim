@@ -1025,7 +1025,7 @@ If an object's position is uncertain by sigma: the comfortable middle of the she
 3. Whether the world model gets a noise setting (true position plus random error, with its size reported), for testing this before perception exists.
 4. Per-object carrying cost (17.6).
 
-## 18. Perception stand-in: fake object detector, 3D locator and world-model fusion [DECIDED 2026-12-08; PARTLY BUILT (Job 13, branch perception-standin): detector, locator, fusion, switch; numbers PROVISIONAL; item 2c (known kinds, section 18.11) BUILT Dec 14, PROVISIONAL]
+## 18. Perception stand-in: fake object detector, 3D locator and world-model fusion [DECIDED 2026-12-08; PARTLY BUILT (Job 13, branch perception-standin): detector, locator, fusion, switch; numbers PROVISIONAL; item 2c (known kinds, section 18.11) BUILT Dec 14, PROVISIONAL; list item 5 (kinds in the world, section 18.13, rows M820 to M829) BUILT Dec 15, PROVISIONAL]
 
 Decision rows M472 to M485 and M670 (docs/mpvi_decisions.md). Plain-language summary below; the rows hold the decision text. Builds on section 17 (the stance score reads the world model this section fills).
 
@@ -1095,7 +1095,7 @@ Only the fake detector reads object truth from the simulator. Everything downstr
 - The reference object size behind the pixel values (18.2), and whether errors scale linearly with object size.
 - The shape of the miss rise between 50 and 400 px.
 - Whether the beaker and the other objects carry colour or marking identity in the sim, which the detector's labels need.
-- Known kinds (18.11): the prompt set (the beaker and the hotplate) and whether the other kinds are fused into the world model (row M723; needs a decision).
+- Known kinds (18.11, 18.13): the prompt set is now beaker, hotplate, stool and test objects (row M820), and loose furniture and test objects are fused into the world model (M824); still open: a chair kind (none in any scene), the stool's duplicate truth entry in perception mode (M824), the test objects' catalogue (M828), the fused sigma of round objects (M829).
 
 ### 18.8 Build notes (Job 13, branch perception-standin; M549 and M550)
 
@@ -1177,7 +1177,9 @@ view whose kind is in a known list, with errors that depend on the kind. Unknown
 | random streams | the beaker keeps its own stream (its draws are unchanged: identical to the pre-change detector); each other kind has its own stream | M722 | build choice |
 | other kinds | located on the bench plane with the known height (the mid-height ray, 18.3), recorded, written to perception_kinds_log.csv (ORACLE body position beside them). NOT fused and NOT in the world model: the world model has one entry per fixture and the hotplate is a truth fixture, so there is no place for another entry yet | M723 | BUILT as logging; fusion needs a decision |
 
-Not built: false alarms (false_alarm_rate stays 0 for every kind; refused above 0); two objects of one kind in one scene (the camera labels one body per kind, so their pixels would merge into one box; the scene has one of each); an object standing on the hotplate is located on the bench plane (the hotplate top is not tried).
+Superseded in part by 18.13 (David's list item 5, Dec 14 run): the other kinds are no longer all "logged only": the loose stool and the test objects are fused and written to the world model (M824); the hotplate stays logged only (M825). The hotplate's located point (M822), its noise (M826) and the support planes (M823, the hotplate top for an object on the plate) are also 18.13.
+
+Not built: false alarms (false_alarm_rate stays 0 for every kind; refused above 0).
 The default pipeline (PERCEPTION_CFG source "sim_truth") does not call any of this; the byte check is run by the manager.
 Measurement (read-only, experiments/detector_kinds_study.py, the locator study's views): see docs/reports/ for the item 2c report.
 
@@ -1187,6 +1189,26 @@ David's decision (Dec 14 evening, item 9): the depth the robot uses comes from t
 
 - Not built. When built: the noise model and its size (ours, PROVISIONAL; config with its own row), and the depth-based checks that read it (NAV-70 to NAV-76 are unchanged by this).
 - This replaces the stereo route named as LATER in 18.7. The camera model (the Gemini 335 stand-in, 14.4) and the glass handling stay as they are.
+
+### 18.13 Kinds in the world: all known kinds, one box per object, the hotplate fit (item 5 of the Dec 14 run list; BUILT Dec 15, PROVISIONAL; rows M820 to M829)
+
+David's decisions (docs/reports/20261215_0420_david_decisions_2.md, item 5, approved): the stand-in detector reports ALL known kinds (beaker, hotplate, stools, chairs, test-added objects); loose furniture and test objects enter the world model as their own entries; detections of map fixtures are logged only; the hotplate is located with a geometric correction from its catalogue size; an object resting on the hotplate uses the hotplate's top from the world model; one box per object; hotplate noise = the beaker's values without the glass term (PROVISIONAL).
+
+| item | what is built | row | status |
+|---|---|---|---|
+| known kinds | beaker, hotplate (map fixture), stool (lab_stool, the scene's one stool), scene_object (test-added bodies). No chair: no scene has one, so no chair kind | M820 | PROVISIONAL; a chair kind waits for a scene with one (NEEDS A DECISION) |
+| one box per object | the camera labels each body by its object id (one label per body); the detector keys boxes and draws by label, per-kind values by kind; two objects of one kind are two boxes and two fused objects | M821 | BUILT |
+| hotplate located | a box-shaped kind is placed by the silhouette fit: the position whose 8-corner box centre matches the detected centre (catalogue half sizes, base on the support). The cylinders keep the ray (M700, M710) | M822 | BUILT; method is the agent's, PROVISIONAL |
+| support planes | per kind, in order: hotplate top (footprint), bench top (outline for every kind but the beaker), floor (z 0). The beaker's order and numbers are unchanged (checked against the old code) | M823 | BUILT |
+| world entries | the confirmed loose stool and test objects are fused and written as their own entries (lab_stool_0, <id>_0), removed when the fusion drops them. The truth loose entries stay (navigation stand-in), so perception mode has a second, perceived stool | M824 | BUILT; the duplicate NEEDS A DECISION |
+| fixtures | the hotplate is located and written to the kinds log only: not fused, not a world entry | M825 | BUILT |
+| hotplate noise | offset 3 px, wobble 2 px, miss 50 to 400 px: the beaker's values without the glass term (replaces the M721 guesses) | M826 | BUILT, PROVISIONAL |
+| stool size | radius 0.22 m, height 0.46 m (scene XML) | M827 | PROVISIONAL, for David to confirm |
+| test objects | size from the scene body's geom, a stand-in, taken upright; filter geometry on the entry | M828 | stand-in; a catalogue NEEDS A DECISION |
+| fusion | unchanged; the round objects' sigma can understate a systematic bias (recorded) | M829 | recorded, not changed |
+
+Default and checks: the default source (sim_truth) does not call any of this. With the perception source, the beaker's detections and sightings are the old ones (checked: 360 frames and 60 sightings identical to the code before this item). The new checks are in experiments/perception_kinds_world_test.py (28 checks). Measurements: docs/reports/ (the item 5 report) and experiments/detector_kinds_world_study.py (the hotplate's located point before and after, and the stool's).
+Not built: a chair kind; a catalogue for test objects; removing the truth loose entries in perception mode; the fusion's floor for systematic biases (M829).
 
 ## 19. Heuristic stance score [DECIDED 2026-12-08, NOT WIRED INTO THE ROBOT; numbers PROVISIONAL]
 

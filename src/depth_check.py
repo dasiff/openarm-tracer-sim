@@ -161,7 +161,7 @@ def sample_grid(full, stride):
 
 GEOM_PLANE, GEOM_MESH, GEOM_BOX = 0, 7, 6
 ARM_SIDES = ("left", "right")
-EMPTY, UNSEEN, HIDDEN = 0, 1, 2     # NAV-117: a point's class in one view (the lowest class over the views is kept)
+EMPTY, UNSEEN, HIDDEN, OUTSIDE = 0, 1, 2, 3     # NAV-117: a point's class in one view (the lowest class over the views is kept)
 
 
 def upper_body_points(model, base_z, sample_m):
@@ -314,8 +314,8 @@ class DepthChecker:
     def _classify(self, pts, view):
         """NAV-117: the class of each point in one view at this stop: EMPTY (the point's pixel is in the image and in range, and the nearest return
         is at or beyond the point less seen_tol_m: the ray reaches the point, so the point is seen as empty space), HIDDEN (a nearer return of the
-        robot's own body: the point is behind the robot's own arm, so this view cannot check it) or UNSEEN (anything else: outside the image or the
-        range, or a nearer return that is not the robot's own body)."""
+        robot's own body: the point is behind the robot's own arm, so this view cannot check it), UNSEEN (a nearer return that is not the robot's
+        own body: something else is in front) or OUTSIDE (not in this view's image or range: this view does not reach the point)."""
         pos, R = self._pose(view["pan"], view["tilt"])
         c = (np.asarray(pts, float) - pos) @ R
         r = -c[:, 2]
@@ -334,25 +334,28 @@ class DepthChecker:
         nearest = dm[row, col]
         own = view["mask"][row, col]
         tol = float(self.s["seen_tol_m"])
-        code = np.full(r.shape, UNSEEN, dtype=int)
+        code = np.full(r.shape, OUTSIDE, dtype=int)
+        code[inside & (nearest < r - tol)] = UNSEEN
         code[inside & (nearest < r - tol) & own] = HIDDEN
         code[inside & (nearest >= r - tol)] = EMPTY
         return code
 
     def sweep_check(self, pts):
         """NAV-115: the unseen check of the points the arms cover in the planned move. Each point gets the lowest class over the sweep views (the
-        (pan, tilt) poses of sweep_views_deg, all inside the neck clamp table). Blocked when a point is UNSEEN in every view that reaches it and seen
-        in none; a point hidden by the robot's own body in every view that reaches it is not checked (it is the arm's own place). Returns a dict:
-        blocked, checked, unseen, hidden."""
+        (pan, tilt) poses of sweep_views_deg, all inside the neck clamp table). The lowest class wins: a point seen as empty in any view is checked;
+        a point occluded by something other than the robot's own body in a view that reaches it is unseen; a point that no view reaches is unseen;
+        a point only hidden by the robot's own body is the arm's own place and is not checked. Blocked when any point is unseen. Returns a dict:
+        blocked, checked, unseen (includes outside), hidden, outside."""
         views = self.views_at(self.s["sweep_views_deg"])
-        code = np.full(pts.shape[0], HIDDEN, dtype=int)
+        code = np.full(pts.shape[0], OUTSIDE, dtype=int)
         for v in views:
             code = np.minimum(code, self._classify(pts, v))
-        unseen = int(np.count_nonzero(code == UNSEEN))
+        outside = int(np.count_nonzero(code == OUTSIDE))     # in no view's image: not seen by any view, so unseen
+        unseen = int(np.count_nonzero(code == UNSEEN)) + outside
         hidden = int(np.count_nonzero(code == HIDDEN))
         self.last_sweep = (int(pts.shape[0]) - hidden, unseen, hidden)
         blocked = bool(self.s["sweep_unseen_counts_as_blocked"]) and unseen > 0
-        return {"blocked": blocked, "checked": int(pts.shape[0]) - hidden, "unseen": unseen, "hidden": hidden}
+        return {"blocked": blocked, "checked": int(pts.shape[0]) - hidden, "unseen": unseen, "hidden": hidden, "outside": outside}
 
     def turn_sweep(self, angle_rad):
         """NAV-115: the unseen check of the arms' sweep over a planned turn in place (signed angle, rad) from this stop."""

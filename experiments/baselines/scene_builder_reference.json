@@ -1,0 +1,292 @@
+{
+ "arm_hold_drive_new": {
+  "counts": {
+   "actuator": 19,
+   "body": 54,
+   "camera": 3,
+   "equality": 2,
+   "geom": 209,
+   "joint": 33,
+   "mesh": 72,
+   "sensor": 5,
+   "site": 1,
+   "tendon": 2
+  },
+  "geometry": "6e481bf814e92b7dd81aff9685c7f7216dbec01f1cc3305f06e84b8ff3442a20",
+  "names": {
+   "actuator": "f1a9c292872aae715c3d4ab2660ade54a070b5947bac188f17103d596a3903d4",
+   "body": "86aab5538b2df3efaf183b09ff0e54f7bdab8c4d1b9f02b15602496979cc7866",
+   "camera": "6618befa8ae417e0d5b3a1d147926ab5ca28d9d2ee5554761c2e0bdc1301c205",
+   "equality": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+   "geom": "766394ec4ba622fce911b64d994a926d9c29080fb40fbbab27d8dea231931f7f",
+   "joint": "5c2e3fb15be4a787d027972f40bc9e779fb73b116cdad0621dd3a0b34a8c473c",
+   "mesh": "1e75137e87688c0fc82cda63237efa024bff5cf64694dfe3e0c067fa00512e36",
+   "sensor": "00f69885f75d6a991c75856df30f5bdb488254c244d7f292297337b86cf421be",
+   "site": "1931cbb2260ed2a978244e520092ed0d34c026c45a7d45ea063527ba1ce5ed08",
+   "tendon": "2ff46ed30f80a4a6e4892525efcac2f6d5053b168ee1239d79efea60ecc7fb76"
+  },
+  "start_state": "ecefbed590473a449591de2a184826d575f55d692a8d6a9e80f2006b1acf6eeb",
+  "timestep": 0.0013333333333333333
+ },
+ "arm_hold_drive_old": {
+  "counts": {
+   "actuator": 19,
+   "body": 54,
+   "camera": 3,
+   "equality": 2,
+   "geom": 209,
+   "joint": 33,
+   "mesh": 72,
+   "sensor": 5,
+   "site": 1,
+   "tendon": 2
+  },
+  "geometry": "47d4f98650ef92097066315ef8f2a8a11829e8a21f699bc80a72ad5d037a6ff9",
+  "names": {
+   "actuator": "f1a9c292872aae715c3d4ab2660ade54a070b5947bac188f17103d596a3903d4",
+   "body": "86aab5538b2df3efaf183b09ff0e54f7bdab8c4d1b9f02b15602496979cc7866",
+   "camera": "6618befa8ae417e0d5b3a1d147926ab5ca28d9d2ee5554761c2e0bdc1301c205",
+   "equality": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+   "geom": "766394ec4ba622fce911b64d994a926d9c29080fb40fbbab27d8dea231931f7f",
+   "joint": "5c2e3fb15be4a787d027972f40bc9e779fb73b116cdad0621dd3a0b34a8c473c",
+   "mesh": "1e75137e87688c0fc82cda63237efa024bff5cf64694dfe3e0c067fa00512e36",
+   "sensor": "00f69885f75d6a991c75856df30f5bdb488254c244d7f292297337b86cf421be",
+   "site": "1931cbb2260ed2a978244e520092ed0d34c026c45a7d45ea063527ba1ce5ed08",
+   "tendon": "2ff46ed30f80a4a6e4892525efcac2f6d5053b168ee1239d79efea60ecc7fb76"
+  },
+  "start_state": "ecefbed590473a449591de2a184826d575f55d692a8d6a9e80f2006b1acf6eeb",
+  "timestep": 0.0013333333333333333
+ },
+ "branch_jump_demo": {
+  "counts": {
+   "actuator": 18,
+   "body": 54,
+   "camera": 3,
+   "equality": 2,
+   "geom": 209,
+   "joint": 33,
+   "mesh": 72,
+   "sensor": 5,
+   "site": 1,
+   "tendon": 2
+  },
+  "geometry": "80521d888e89932411eaf09edb4b891b13b3243b4fa452c36888e65a5e9a602c",
+  "names": {
+   "actuator": "fa8b9e83db71cb0b10815fbb2219a71394fb7f61c18e04d8b4d50613c7192e67",
+   "body": "86aab5538b2df3efaf183b09ff0e54f7bdab8c4d1b9f02b15602496979cc7866",
+   "camera": "6618befa8ae417e0d5b3a1d147926ab5ca28d9d2ee5554761c2e0bdc1301c205",
+   "equality": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+   "geom": "766394ec4ba622fce911b64d994a926d9c29080fb40fbbab27d8dea231931f7f",
+   "joint": "5c2e3fb15be4a787d027972f40bc9e779fb73b116cdad0621dd3a0b34a8c473c",
+   "mesh": "1e75137e87688c0fc82cda63237efa024bff5cf64694dfe3e0c067fa00512e36",
+   "sensor": "00f69885f75d6a991c75856df30f5bdb488254c244d7f292297337b86cf421be",
+   "site": "1931cbb2260ed2a978244e520092ed0d34c026c45a7d45ea063527ba1ce5ed08",
+   "tendon": "2ff46ed30f80a4a6e4892525efcac2f6d5053b168ee1239d79efea60ecc7fb76"
+  },
+  "start_state": null,
+  "timestep": 0.0013333333333333333
+ },
+ "combined_scene_rest": {
+  "counts": {
+   "actuator": 21,
+   "body": 59,
+   "camera": 3,
+   "equality": 2,
+   "geom": 241,
+   "joint": 35,
+   "mesh": 97,
+   "sensor": 5,
+   "site": 1,
+   "tendon": 2
+  },
+  "geometry": "acd6b4b327085cee9c36824cc8b925e91e165c150bf60b149d2963e0678f2128",
+  "names": {
+   "actuator": "9aaac0f45255237830abb3e52e7177ed74e66009f4af26c25a5fd8dba1a6f459",
+   "body": "b35ddaa4fb689ac7a4f0b40314ade69d1cdb7d107b47700f2d535d8f10a7d76e",
+   "camera": "6618befa8ae417e0d5b3a1d147926ab5ca28d9d2ee5554761c2e0bdc1301c205",
+   "equality": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+   "geom": "c51d3f391af8c243fc3157e667db82e21e0074e5fc0612e93ed759b251b5c697",
+   "joint": "eb01af8df9d361213d1207ad60d3a89a9dbd2be335dbf474a3b48e71c58e05c2",
+   "mesh": "3c7e2c340ddac8c19f1a836cee3ec6819a071de860b49bc8198cbbd8c7966971",
+   "sensor": "00f69885f75d6a991c75856df30f5bdb488254c244d7f292297337b86cf421be",
+   "site": "1931cbb2260ed2a978244e520092ed0d34c026c45a7d45ea063527ba1ce5ed08",
+   "tendon": "2ff46ed30f80a4a6e4892525efcac2f6d5053b168ee1239d79efea60ecc7fb76"
+  },
+  "start_state": "7473bcd79eac3eb79cc7db7baab077f7007e445dc8e6ebe546794e47f17114ec",
+  "timestep": 0.0013333333333333333
+ },
+ "robot_only_with_cameras": {
+  "counts": {
+   "actuator": 21,
+   "body": 40,
+   "camera": 5,
+   "equality": 2,
+   "geom": 128,
+   "joint": 24,
+   "mesh": 97,
+   "sensor": 5,
+   "site": 1,
+   "tendon": 2
+  },
+  "geometry": "225c7dead9b6cb52e1789af6f53d7cf83e02cf76721f98d650aeab935f2dac54",
+  "names": {
+   "actuator": "9aaac0f45255237830abb3e52e7177ed74e66009f4af26c25a5fd8dba1a6f459",
+   "body": "00432ce7896dea4a97d698a759d46064c6c5ada43d75f68e8040ce4d8619ae9c",
+   "camera": "6b3100bdd4c2cce762aff765205fc42c1377f7f58caf5dcca1bf975c1d64a1c5",
+   "equality": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+   "geom": "4d0b11cc9d4a044463a49c608ad2bd9951d1e8591927f09520a73dab5f5e0991",
+   "joint": "14dbacc5681e513c1b1959ff3fb8b13440e7dc26e19ab320fbca5a881a239acf",
+   "mesh": "3c7e2c340ddac8c19f1a836cee3ec6819a071de860b49bc8198cbbd8c7966971",
+   "sensor": "00f69885f75d6a991c75856df30f5bdb488254c244d7f292297337b86cf421be",
+   "site": "1931cbb2260ed2a978244e520092ed0d34c026c45a7d45ea063527ba1ce5ed08",
+   "tendon": "2ff46ed30f80a4a6e4892525efcac2f6d5053b168ee1239d79efea60ecc7fb76"
+  },
+  "start_state": "208321152926a514147309958f44ffade1149b41a444f047df90ebd776a5f44a",
+  "timestep": 0.0013333333333333333
+ },
+ "safety_filter_robot_model": {
+  "counts": {
+   "actuator": 20,
+   "body": 40,
+   "camera": 2,
+   "equality": 2,
+   "geom": 122,
+   "joint": 24,
+   "mesh": 97,
+   "sensor": 5,
+   "site": 1,
+   "tendon": 2
+  },
+  "geometry": "618d6cb4efc608da15b75c38380e675d176469dc8e65aaecf726b918f2923d35",
+  "names": {
+   "actuator": "b9149d3f1ca864793b0d6a15e0c371ef5ee778c726c8ced3428329eb4a3e10ca",
+   "body": "00432ce7896dea4a97d698a759d46064c6c5ada43d75f68e8040ce4d8619ae9c",
+   "camera": "3d0e58791caf866030277134a2ec1b007bf0d4d9d86f1312a1449af7e9d90757",
+   "equality": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+   "geom": "ac7df532bad38505e637fb10380880e21b0da9e3ec720eddc536379d145bcb80",
+   "joint": "14dbacc5681e513c1b1959ff3fb8b13440e7dc26e19ab320fbca5a881a239acf",
+   "mesh": "3c7e2c340ddac8c19f1a836cee3ec6819a071de860b49bc8198cbbd8c7966971",
+   "sensor": "00f69885f75d6a991c75856df30f5bdb488254c244d7f292297337b86cf421be",
+   "site": "1931cbb2260ed2a978244e520092ed0d34c026c45a7d45ea063527ba1ce5ed08",
+   "tendon": "2ff46ed30f80a4a6e4892525efcac2f6d5053b168ee1239d79efea60ecc7fb76"
+  },
+  "start_state": null,
+  "timestep": 0.002
+ },
+ "task_bench_open": {
+  "counts": {
+   "actuator": 21,
+   "body": 60,
+   "camera": 3,
+   "equality": 2,
+   "geom": 288,
+   "joint": 35,
+   "mesh": 97,
+   "sensor": 5,
+   "site": 3,
+   "tendon": 2
+  },
+  "geometry": "66fa5ddc28028057b0192d9d84c1da3a6747833d96acdd41de98c0873316b700",
+  "names": {
+   "actuator": "9aaac0f45255237830abb3e52e7177ed74e66009f4af26c25a5fd8dba1a6f459",
+   "body": "b417368d96fd1ba0e01489ddf82fb034994019801570e62131e3f46f299008a2",
+   "camera": "6618befa8ae417e0d5b3a1d147926ab5ca28d9d2ee5554761c2e0bdc1301c205",
+   "equality": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+   "geom": "44a32e36cf56cc69647567952c6365f120156fcfd9fa6d189d5269c9246e7030",
+   "joint": "120b52afc87a9839a5aba6a68b05962eab24733a2a9e9daad596d6987c481cb6",
+   "mesh": "3c7e2c340ddac8c19f1a836cee3ec6819a071de860b49bc8198cbbd8c7966971",
+   "sensor": "00f69885f75d6a991c75856df30f5bdb488254c244d7f292297337b86cf421be",
+   "site": "0910468f26cdc3a2106698b70fe597188f5debcb33aaf8f803c5d979011925b0",
+   "tendon": "2ff46ed30f80a4a6e4892525efcac2f6d5053b168ee1239d79efea60ecc7fb76"
+  },
+  "start_state": "832cca492ecb212751b020f20a15f151426a8f178f17c34a25df8eae754e5c7d",
+  "timestep": 0.0013333333333333333
+ },
+ "task_pour": {
+  "counts": {
+   "actuator": 21,
+   "body": 110,
+   "camera": 3,
+   "equality": 2,
+   "geom": 385,
+   "joint": 85,
+   "mesh": 97,
+   "sensor": 5,
+   "site": 4,
+   "tendon": 2
+  },
+  "geometry": "ad1f3ac4f03907d5915c750571192fa7ac09ede61d23187d2ad07ff2c4fdc286",
+  "names": {
+   "actuator": "9aaac0f45255237830abb3e52e7177ed74e66009f4af26c25a5fd8dba1a6f459",
+   "body": "09da3899bb0428546b3620a345867cee34e0154f9d209040c98a045a029139c6",
+   "camera": "6618befa8ae417e0d5b3a1d147926ab5ca28d9d2ee5554761c2e0bdc1301c205",
+   "equality": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+   "geom": "0be0419f1c1197621ce089dcd1d2650e134f12e8847c15eac813739108078fa1",
+   "joint": "8b9adbb94dfdc55d821492c7d31614fa6d7616665609ccd623d3231a379d8429",
+   "mesh": "3c7e2c340ddac8c19f1a836cee3ec6819a071de860b49bc8198cbbd8c7966971",
+   "sensor": "00f69885f75d6a991c75856df30f5bdb488254c244d7f292297337b86cf421be",
+   "site": "7bc9542c9cef43a02ddc1d360d669c881222295d0de62480fae4082184aaa024",
+   "tendon": "2ff46ed30f80a4a6e4892525efcac2f6d5053b168ee1239d79efea60ecc7fb76"
+  },
+  "start_state": "641e634d5e3f7862bdee90f421c5f3c4710afec62359ce2a2836402c33348c73",
+  "timestep": 0.0013333333333333333
+ },
+ "task_with_cameras": {
+  "counts": {
+   "actuator": 21,
+   "body": 60,
+   "camera": 6,
+   "equality": 2,
+   "geom": 288,
+   "joint": 35,
+   "mesh": 97,
+   "sensor": 5,
+   "site": 3,
+   "tendon": 2
+  },
+  "geometry": "05210888def29d00e0cad033125afe29e2396bca780e5b6c8291fd3fb3af9690",
+  "names": {
+   "actuator": "9aaac0f45255237830abb3e52e7177ed74e66009f4af26c25a5fd8dba1a6f459",
+   "body": "b417368d96fd1ba0e01489ddf82fb034994019801570e62131e3f46f299008a2",
+   "camera": "2499864771706fde16c99af91551bfc379c814ff61d647c93051fc85cddead65",
+   "equality": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+   "geom": "44a32e36cf56cc69647567952c6365f120156fcfd9fa6d189d5269c9246e7030",
+   "joint": "120b52afc87a9839a5aba6a68b05962eab24733a2a9e9daad596d6987c481cb6",
+   "mesh": "3c7e2c340ddac8c19f1a836cee3ec6819a071de860b49bc8198cbbd8c7966971",
+   "sensor": "00f69885f75d6a991c75856df30f5bdb488254c244d7f292297337b86cf421be",
+   "site": "0910468f26cdc3a2106698b70fe597188f5debcb33aaf8f803c5d979011925b0",
+   "tendon": "2ff46ed30f80a4a6e4892525efcac2f6d5053b168ee1239d79efea60ecc7fb76"
+  },
+  "start_state": "832cca492ecb212751b020f20a15f151426a8f178f17c34a25df8eae754e5c7d",
+  "timestep": 0.0013333333333333333
+ },
+ "task_without_cameras": {
+  "counts": {
+   "actuator": 21,
+   "body": 60,
+   "camera": 3,
+   "equality": 2,
+   "geom": 288,
+   "joint": 35,
+   "mesh": 97,
+   "sensor": 5,
+   "site": 3,
+   "tendon": 2
+  },
+  "geometry": "66fa5ddc28028057b0192d9d84c1da3a6747833d96acdd41de98c0873316b700",
+  "names": {
+   "actuator": "9aaac0f45255237830abb3e52e7177ed74e66009f4af26c25a5fd8dba1a6f459",
+   "body": "b417368d96fd1ba0e01489ddf82fb034994019801570e62131e3f46f299008a2",
+   "camera": "6618befa8ae417e0d5b3a1d147926ab5ca28d9d2ee5554761c2e0bdc1301c205",
+   "equality": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+   "geom": "44a32e36cf56cc69647567952c6365f120156fcfd9fa6d189d5269c9246e7030",
+   "joint": "120b52afc87a9839a5aba6a68b05962eab24733a2a9e9daad596d6987c481cb6",
+   "mesh": "3c7e2c340ddac8c19f1a836cee3ec6819a071de860b49bc8198cbbd8c7966971",
+   "sensor": "00f69885f75d6a991c75856df30f5bdb488254c244d7f292297337b86cf421be",
+   "site": "0910468f26cdc3a2106698b70fe597188f5debcb33aaf8f803c5d979011925b0",
+   "tendon": "2ff46ed30f80a4a6e4892525efcac2f6d5053b168ee1239d79efea60ecc7fb76"
+  },
+  "start_state": "832cca492ecb212751b020f20a15f151426a8f178f17c34a25df8eae754e5c7d",
+  "timestep": 0.0013333333333333333
+ }
+}

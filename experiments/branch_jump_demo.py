@@ -288,10 +288,9 @@ def load_model():
     (no MuJoCo gravcomp any more, M185: the callers add the calculated gravity feedforward with src.gravity_ff.for_tests(model).apply(ctrl, data)).
     """
     import mujoco
-    from src.arm_actuators import add_arm_actuators
+    from src.scene_builder import build_spec
     scene = PROJECT_ROOT / "models" / "scenes" / "chemistry_lab_combined.xml"
-    spec = mujoco.MjSpec.from_file(str(scene))
-    add_arm_actuators(spec)
+    spec = build_spec(scene, base_contacts=False, battery=False, head=False, face=False)      # this demo's own parts: the arm actuators only (src/scene_builder.py)
     m = spec.compile()
     m.opt.timestep = robot_specs.SIMULATION_TIMESTEP
     return m

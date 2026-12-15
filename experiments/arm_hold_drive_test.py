@@ -30,9 +30,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src import robot_specs  # noqa: E402
-from src.arm_actuators import add_arm_actuators  # noqa: E402
+from src.scene_builder import build_spec  # noqa: E402
 from legacy.controller import RobotController  # noqa: E402
-from src.pedestal import add_pedestal_lift  # noqa: E402
 
 SCENE = PROJECT_ROOT / "models" / "scenes" / "chemistry_lab_combined.xml"
 SPAWN = [-1.0, 3.5, 0.22]
@@ -47,10 +46,9 @@ np.set_printoptions(precision=3, suppress=True, linewidth=150)
 class Drive:
     def __init__(self, new, lock_tilt=False):
         self.new, self.lock_tilt = new, lock_tilt
-        spec = mujoco.MjSpec.from_file(str(SCENE))
-        if new:                                            # position actuators, armature, gravcomp
-            add_arm_actuators(spec)
-        add_pedestal_lift(spec, robot_specs.PEDESTAL_SPECS)
+        # The shared builder (src/scene_builder.py) with this test's own parts: the arm actuators (position, armature, gravcomp) only in NEW, the pedestal,
+        # and no battery, base contacts, eagle body or face (as before the builder was shared)
+        spec = build_spec(SCENE, arm_actuators=new, base_contacts=False, battery=False, pedestal_lift=robot_specs.PEDESTAL_SPECS, head=False, face=False)
         self.m = m = spec.compile()
         m.opt.timestep = DT
         self.d = mujoco.MjData(m)

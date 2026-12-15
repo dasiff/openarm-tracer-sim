@@ -1095,7 +1095,7 @@ Only the fake detector reads object truth from the simulator. Everything downstr
 - The reference object size behind the pixel values (18.2), and whether errors scale linearly with object size.
 - The shape of the miss rise between 50 and 400 px.
 - Whether the beaker and the other objects carry colour or marking identity in the sim, which the detector's labels need.
-- Known kinds (18.11, 18.13): the prompt set is now beaker, hotplate, stool and test objects (row M820), and loose furniture and test objects are fused into the world model (M824); still open: a chair kind (none in any scene), the stool's duplicate truth entry in perception mode (M824), the test objects' catalogue (M828), the fused sigma of round objects (M829).
+- Known kinds (18.11, 18.13): the prompt set is now beaker, hotplate, stool and test objects (row M820), and test objects are fused into the world model (M824); the loose stool is located and logged only (M824, logged_only_kinds); still open: a chair kind (none in any scene), the stool's duplicate truth entry in perception mode (M824), the test objects' catalogue (M828), the fused sigma of round objects (M829).
 
 ### 18.8 Build notes (Job 13, branch perception-standin; M549 and M550)
 
@@ -1177,7 +1177,7 @@ view whose kind is in a known list, with errors that depend on the kind. Unknown
 | random streams | the beaker keeps its own stream (its draws are unchanged: identical to the pre-change detector); each other kind has its own stream | M722 | build choice |
 | other kinds | located on the bench plane with the known height (the mid-height ray, 18.3), recorded, written to perception_kinds_log.csv (ORACLE body position beside them). NOT fused and NOT in the world model: the world model has one entry per fixture and the hotplate is a truth fixture, so there is no place for another entry yet | M723 | BUILT as logging; fusion needs a decision |
 
-Superseded in part by 18.13 (David's list item 5, Dec 14 run): the other kinds are no longer all "logged only": the loose stool and the test objects are fused and written to the world model (M824); the hotplate stays logged only (M825). The hotplate's located point (M822), its noise (M826) and the support planes (M823, the hotplate top for an object on the plate) are also 18.13.
+Superseded in part by 18.13 (David's list item 5, Dec 14 run): the other kinds are no longer all "logged only": the test objects are fused and written to the world model (M824); the loose stool is logged only (M824, NEEDS A DECISION); the hotplate stays logged only (M825). The hotplate's located point (M822), its noise (M826) and the support planes (M823, the hotplate top for an object on the plate) are also 18.13.
 
 Not built: false alarms (false_alarm_rate stays 0 for every kind; refused above 0).
 The default pipeline (PERCEPTION_CFG source "sim_truth") does not call any of this; the byte check is run by the manager.

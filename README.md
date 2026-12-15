@@ -327,9 +327,10 @@ reads the robot's own camera pose and encoders.
   `perception_detector_test.py`, `perception_locator_test.py`, `perception_fusion_test.py`; the known-kinds test `experiments/perception_kinds_test.py`; the list-5 test `experiments/perception_kinds_world_test.py` (pure).
 - Known kinds (design plan 18.11 and 18.13; rows M720 to M723 and M820 to M829; PROVISIONAL): the stand-in reports every object of a known kind in
   view (`PERCEPTION_CFG["known_kinds"]`: the beaker, the hotplate, the lab stool and the test-added objects), one box per object, with the errors of
-  each kind (`per_kind`). Unknown things are not reported. The loose stool and the test objects are fused and written to the world model as their own
-  entries (for example `lab_stool_0`); the hotplate is a map fixture, located (flat-box fit, row M822) and written to `perception_kinds_log.csv`
-  in the run folder (with `--perception`), never fused.
+  each kind (`per_kind`). Unknown things are not reported. The test-added objects are fused and written to the world model as their own entries
+  (named by the fusion, `<object id>_0`, row M824). The loose stool is logged only (`logged_only_kinds`, row M824; NEEDS A DECISION): it is written to
+  `perception_kinds_log.csv` and never fused. The hotplate is a map fixture, located (flat-box fit, row M822) and logged the same way, never fused.
+  The log is written in the run folder (with `--perception`).
 - Open items and the interim choices are in design plan section 18.8 (the locator's box-centre bias for oblique views is the first one to decide).
 
 ## Record live, render offline

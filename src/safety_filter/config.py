@@ -10,7 +10,7 @@ SHAPE_BUILD = {
     "random_poses_second_set": 1000,  # count: random poses added in the second set, so the total is 2000 (plus corners) [SF-5]
     "seed": 0,                        # the random generator seed for the pose samples (fixed so the build is repeatable) [SF-5]
     "fit_steps": 20000,               # count: the largest number of Nelder-Mead steps in each capsule fit [SF-5]
-    "link_capsules": {                # count per link, per arm (SF-18, M468): the capsules of the approved arm shapes (the fewest that meet SF-16, 1 to 3; set by experiments/safety_filter_link_counts.py). Approved by David 2026-12-08; matches link_fit in data/safety_filter/robot_shapes.json
+    "link_capsules": {                # count per link, per arm (SF-18, M468): the capsules of the approved arm shapes (the fewest that meet SF-16, 1 to 3; set by experiments/safety_filter_link_counts.py). Approved by David 2026-12-08; matches link_fit in data/safety_filter/robot_shapes.json before M800. M800 (David, Dec 14 late, item 1): the committed file now has left link 1 = 4 capsules (the middle capsule split in two) and link 2 = 2 capsules on both arms; this table is not updated for them (tools/patch_filter_links.py applies M800 to the file; tools/build_filter_shapes.py does not reproduce multi-capsule links)
         "left": {1: 3, 2: 1, 3: 2, 4: 1, 5: 2, 6: 1},
         "right": {1: 3, 2: 1, 3: 1, 4: 1, 5: 2, 6: 1},
     },

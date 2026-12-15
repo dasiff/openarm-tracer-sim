@@ -1,3 +1,7 @@
+TASK 2026-12-15 (Dec 14 run, worker p1a2; worktree /home/vboxuser/projects/ot-p1a2, branch p1a2-order-line from main dbbc47e; rows M830 and NAV-98; no push, no merge).
+PLAN: 1 print the "exact check part order: COMPUTED" line only in analysis mode (FULLCHECK_PART_CFG run_all_parts) or with EXACT_ORDER_PRINT=1; FALLBACK lines stay (row M830). Commit. 2 run stance_select_pipeline_test alone (CAP_GB=6), edge_sampling_test and full_check_test via run_capped; check the normal output has no order line. 3 NAV-98 row in docs/mpvi_decisions.md and the 3e entry (SHELVED) in docs/design_plan.md; test table in this file. Commit after each step.
+CURRENT: step 1 (code).
+
 TASK 2026-12-15 03:20 UTC (Dec 14 run item 4b-build / D7 + D10, worker; worktree /home/vboxuser/projects/ot-p1b2, branch p1b2-runner-quick from main b8e2b44; rows M790 to M794; decisions in docs/reports/20261215_0300_david_decisions.md items 7 and 10; no push, no merge).
 PLAN: 1 runner: no-record fallback 1 h (run_timed.py, was the 600 s floor); HUNG path checked (already marked and run carries on). 2 experiments/quick_set.txt = the audit's 65 Y names; run_tests.sh quick mode (QUICK=1 or first arg quick), default unchanged. 3 self-test: new cases I1 to I5, expectations H6/G changed to 1 h (named in report). 4 docs: README, design plan section 20, rows M790-M794, report docs/reports/<UTC>_runner_quick_set.md. Commit after each step.
 STEP 1 DONE: no-record fallback 1 h (3600 s, PROVISIONAL reading = the limit itself, per manager, M775); HUNG path already marked and run goes on (I8 static check).

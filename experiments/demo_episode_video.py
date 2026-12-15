@@ -82,11 +82,7 @@ def run_mode(args):
     rec["chosen_stance"] = chosen
     clock = {"t": 0.0}
     captured = {}
-    orig_register, orig_route_controller = base_pose_source.register, nav_follower.route_controller
-
-    def register_and_keep(runtime):                                  # keeps the localizer's own log rows (src/localizer_runtime.py: rows, events); nothing is changed
-        captured["localizer"] = runtime
-        orig_register(runtime)
+    orig_route_controller = nav_follower.route_controller
 
     def route_controller_keep(cfg, plan_fn, final_ctl, clearance_at=None, max_ang=0.4):
         def plan_and_keep(x, y, yaw):                                # keeps the route the planner returned, with its time (the route line of the video)
@@ -103,20 +99,18 @@ def run_mode(args):
     def make_localizer_keep(model, data, seed=None, **kw):           # keeps the localizer the runner builds (its log rows; nothing is changed)
         rt = orig_make_localizer(model, data, seed=seed, **kw)
         captured["localizer"] = rt
-        print("DIAG make_localizer built", type(rt).__name__, flush=True)
         return rt
 
     episode_runner.make_localizer_runtime = make_localizer_keep
-    base_pose_source.register, nav_follower.route_controller = register_and_keep, route_controller_keep
+    nav_follower.route_controller = route_controller_keep
     def extra(model, data):                                          # the passive log sources (the runner calls this with the model and data)
-        print("DIAG extra: registered", type(base_pose_source.registered()).__name__, "setting", base_pose_source.setting(), flush=True)
         return {"perception log": make_perception_log(model, data, out / "perception_log.csv"),
                 "demo clock": {"name": "demo clock", "step": lambda obs: clock.__setitem__("t", float(obs["time"]))}}
     try:
         s = run_episode(task, sim.model, sim.data, out_dir=out / "episode", extra_sources=extra,
                         record_dir=(out / "recording") if not args.no_record else None)
     finally:
-        base_pose_source.register, nav_follower.route_controller = orig_register, orig_route_controller
+        nav_follower.route_controller = orig_route_controller
         episode_runner.make_localizer_runtime = orig_make_localizer
     loc = captured.get("localizer")
     if loc is not None:

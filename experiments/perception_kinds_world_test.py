@@ -98,6 +98,9 @@ def check_config():
     check("the hotplate is a map fixture (logged, not fused)", tuple(CFG["map_fixture_kinds"]) == ("hotplate",))
     check("the floor is at z 0", CFG["floor_z_m"] == 0.0)
     check("the stool's support is the floor", tuple(CFG["support"]["stool"]) == ("floor",))
+    check("the stool is logged only by default (its box is not a cylinder; row M824, NEEDS A DECISION)", tuple(CFG["logged_only_kinds"]) == ("stool",))
+    objs = source.default_objects(CFG, BEAKER_CFG)
+    check("default_objects: the stool is not fused; the hotplate is not fused; the beaker is", (not objs["lab_stool"].fused) and (not objs["hotplate"].fused) and objs["beaker"].fused)
     hp, be = CFG["per_kind"]["hotplate"], CFG["per_kind"]["beaker"]
     check("hotplate noise = the beaker's values without the glass term (row M826)",
           all(hp[k] == be[k] for k in ("offset_px", "wobble_px", "miss_full_px", "miss_none_px")) and CFG["glass_factor"] == 1.5,
@@ -264,7 +267,7 @@ def check_hotplate_logged():
 
 # ---------------------------------------------------------------- 6. the stool: fused, its own entry on the floor
 def check_stool_entry():
-    print("6. the loose stool is fused and written as its own entry")
+    print("6. the loose stool, if fused (a test of the fusion path with the logged-only list emptied), is written as its own entry")
     stool = {"lab_stool": source.ObjectInfo("lab_stool", "stool", "lab_stool", "cylinder", 2 * STOOL_HH, radius_m=STOOL_R, fused=True,
                                             entry_kind="furniture", support=("floor",))}
     objects = objects_table(stool)
@@ -284,6 +287,12 @@ def check_stool_entry():
         check("its position is within the box-centre bias bound of the stool (noise off, 0.25 r / R at 1.1 m = 5 cm)", err < 0.06,
               f"error {100 * err:.2f} cm, fused sigma {100 * float(e.properties['sigma_m']):.2f} cm")
     check("the stool is not a kind record (fused, not logged as a fixture)", all(r["kind"] != "lab_stool" for r in src.kind_rows))
+    logged = {"lab_stool": source.ObjectInfo("lab_stool", "stool", "lab_stool", "cylinder", 2 * STOOL_HH, radius_m=STOOL_R, fused=False,
+                                             entry_kind="furniture", support=("floor",))}
+    src2 = run(Frames(boxes_of), objects_table(logged), make_world(), ["lab_stool"], t_end=2.0)
+    recs = [r for r in src2.kind_rows if r["kind"] == "lab_stool"]
+    check("a logged-only stool (row M824 default) gives kind records and no fused object", len(recs) > 0 and not any(o.label == "lab_stool" for o in src2.fusion.objects.values()),
+          f"{len(recs)} records")
 
 
 # ---------------------------------------------------------------- 7. objects on the hotplate and on the bench

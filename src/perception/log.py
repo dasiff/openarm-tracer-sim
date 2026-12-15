@@ -72,6 +72,7 @@ def make_kinds_log(model, data, path):
         dict: {"name", "step": step(obs), "state"}; state["rows"] counts the rows written.
     """
     bodies = dict(PERCEPTION_CFG["kind_bodies"])                         # the scene body of each known kind other than the beaker (row M720)
+    bodies.update({kind: body for body, kind in PERCEPTION_CFG["loose_kinds"].items()})   # the logged-only loose kinds (the stool, row M824): their ORACLE body too
     f = open(path, "w", newline="")
     writer = csv.writer(f)
     writer.writerow(KINDS_COLUMNS)

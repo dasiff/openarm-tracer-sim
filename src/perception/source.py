@@ -95,6 +95,7 @@ def default_objects(cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None):
 
     sup = cfg["support"]
     fixtures = set(cfg["map_fixture_kinds"])
+    logged_only = set(cfg.get("logged_only_kinds", ()))     # row M824: located and logged, not fused (the stool; NEEDS A DECISION)
     out = {}
     bc = OBJECT_CATALOG["beaker"]
     out[BEAKER] = ObjectInfo(BEAKER, BEAKER, beaker_cfg["body"], "cylinder", 2.0 * bc["half_height_m"], radius_m=bc["radius_m"],
@@ -108,8 +109,8 @@ def default_objects(cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None):
         if model is not None and not body_present(model, body):
             continue                                          # this scene has no such loose body
         fk = cfg["furniture_kinds"][kind]
-        out[body] = ObjectInfo(body, kind, body, fk["shape"], 2.0 * fk["half_height_m"], radius_m=fk["radius_m"], fused=True, entry_kind="furniture",
-                               support=sup[kind])
+        out[body] = ObjectInfo(body, kind, body, fk["shape"], 2.0 * fk["half_height_m"], radius_m=fk["radius_m"], fused=kind not in logged_only,
+                               entry_kind="furniture", support=sup[kind])
     if model is not None:
         for oid, (shape, size) in scene_object_sizes(model).items():     # the test-added objects (row M828, stand-in sizes from the body's geom)
             if shape == "cylinder":

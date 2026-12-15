@@ -25,6 +25,8 @@ import os
 import sys
 from pathlib import Path
 
+import mujoco
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT / "experiments"))
@@ -73,6 +75,39 @@ def _clipped(box, width, height):
     return bool(u0 <= 0.0 or v0 <= 0.0 or u1 >= width or v1 >= height)
 
 
+def _full_box(model, data, body, cam, R, fovy, width, height):
+    """The image box (u0, v0, u1, v1) of the FULL silhouette of a body: the bounding box of the projected corners of every geom's box (a cylinder or
+    a capsule as its box; a diagnostic approximation of the unoccluded silhouette). Truth, read here (study only)."""
+    from src.perception.locator import _project
+    bid = model.body(body).id
+    us, vs = [], []
+    for g in range(model.ngeom):
+        if model.geom_bodyid[g] != bid:
+            continue
+        gc = np.array(data.geom_xpos[g], float)
+        Rg = np.array(data.geom_xmat[g], float).reshape(3, 3)
+        half = np.array(model.geom_size[g], float)
+        if int(model.geom_type[g]) == int(mujoco.mjtGeom.mjGEOM_CAPSULE):
+            half = np.array([half[0], half[0], half[1] + half[0]])
+        elif int(model.geom_type[g]) == int(mujoco.mjtGeom.mjGEOM_CYLINDER):
+            half = np.array([half[0], half[0], half[1]])
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for sz in (-1, 1):
+                    uv = _project(gc + Rg @ np.array([sx * half[0], sy * half[1], sz * half[2]]), cam, R, fovy, width, height)
+                    if uv is None:
+                        return None
+                    us.append(uv[0]); vs.append(uv[1])
+    return (min(us), min(vs), max(us), max(vs))
+
+
+def _complete(seg_box, full, tol=2.0):
+    """True when the detected box matches the full silhouette on every edge (no occlusion, no clipping) within tol px."""
+    if full is None:
+        return False
+    return all(abs(a - b) <= tol for a, b in zip(seg_box[:4], full))
+
+
 def _camera_error(fr):
     """(position error m, orientation error deg) of the believed camera against the true camera of the frame."""
     dp = float(np.linalg.norm(np.asarray(fr.cam_pos, float) - np.asarray(fr.oracle_cam_pos, float)))
@@ -112,8 +147,12 @@ def main():
             if d.label in OBJECTS:
                 quiet_b[d.label] = _errs_for(fr, d, psrc, base_world, truth[d.label], bench_z)
                 quiet_o[d.label] = _errs_for(oracle_fr, d, psrc, base_world, truth[d.label], bench_z)
+        full_hp = _full_box(model, data, "task_hotplate", oracle_fr.cam_pos, oracle_fr.cam_R, fr.fovy_deg, fr.width, fr.height)
+        full_st = _full_box(model, data, "lab_stool", oracle_fr.cam_pos, oracle_fr.cam_R, fr.fovy_deg, fr.width, fr.height)
+        full = {"hotplate": full_hp, "lab_stool": full_st}
         hits = {k: 0 for k in OBJECTS}
-        errs = {k: {"after_b": [], "before_b": [], "after_o": [], "before_o": [], "clipped": 0} for k in OBJECTS}
+        errs = {k: {"after_b": [], "before_b": [], "after_o": [], "before_o": [], "clipped": 0, "complete_after_o": [], "complete_before_o": [],
+                    "occluded_after_o": [], "occluded_before_o": [], "complete_n": 0, "occluded_n": 0} for k in OBJECTS}
         for draw in range(K_DRAWS):
             for d in StandInDetector(PERCEPTION_CFG, draw + 1, glass_objects=("beaker",), label_kinds=kinds).detect(fr.boxes, fr.cam_pos, fwd, 0.0, 0.0):
                 if d.label not in OBJECTS:
@@ -124,6 +163,12 @@ def main():
                     e["clipped"] += 1
                 ab, bb = _errs_for(fr, d, psrc, base_world, truth[d.label], bench_z)
                 ao, bo = _errs_for(oracle_fr, d, psrc, base_world, truth[d.label], bench_z)
+                done = _complete(fr.boxes[d.label], full[d.label]) if full[d.label] is not None else False
+                e["complete_n" if done else "occluded_n"] += 1
+                if ao is not None:
+                    e["complete_after_o" if done else "occluded_after_o"].append(ao)
+                if bo is not None:
+                    e["complete_before_o" if done else "occluded_before_o"].append(bo)
                 for key, val in (("after_b", ab), ("before_b", bb), ("after_o", ao), ("before_o", bo)):
                     if val is not None and not clip[d.label]:
                         e[key].append(val)
@@ -133,6 +178,9 @@ def main():
             return _cm(errs[kind][key])
         row = {"view": v["name"], "px": px, "clipped": clip, "detected_share": {k: hits[k] / K_DRAWS for k in OBJECTS},
                "camera_error_cm": round(100 * cam_dp, 2), "camera_angle_deg": round(cam_ang, 3),
+               "hotplate_split_cm": {"complete_draws": errs["hotplate"]["complete_n"], "occluded_draws": errs["hotplate"]["occluded_n"],
+                                     "before_complete": _cm(errs["hotplate"]["complete_before_o"]), "after_complete": _cm(errs["hotplate"]["complete_after_o"]),
+                                     "before_occluded": _cm(errs["hotplate"]["occluded_before_o"]), "after_occluded": _cm(errs["hotplate"]["occluded_after_o"])},
                "hotplate_cm": {"before_believed": med("before_b", "hotplate"), "after_believed": med("after_b", "hotplate"),
                                "before_oracle": med("before_o", "hotplate"), "after_oracle": med("after_o", "hotplate"),
                                "geometry_before_oracle": _cm1(quiet_o.get("hotplate", (None, None))[1]),
@@ -140,7 +188,9 @@ def main():
                                "geometry_after_believed": _cm1(quiet_b.get("hotplate", (None, None))[0])},
                "lab_stool_cm": {"after_believed": med("after_b", "lab_stool"), "after_oracle": med("after_o", "lab_stool"),
                                 "geometry_oracle": _cm1(quiet_o.get("lab_stool", (None, None))[0]), "geometry_believed": _cm1(quiet_b.get("lab_stool", (None, None))[0])},
-               "clipped_draws": {k: errs[k]["clipped"] for k in OBJECTS}}
+               "clipped_draws": {k: errs[k]["clipped"] for k in OBJECTS},
+               "full_box": {k: (None if full[k] is None else [round(float(x), 1) for x in full[k]]) for k in OBJECTS},
+               "seg_box": {k: (None if k not in fr.boxes else [round(float(x), 1) for x in fr.boxes[k][:4]]) for k in OBJECTS}}
         rows.append(row)
         print(f"{row['view']}: px {px}; clipped {clip}; camera error {row['camera_error_cm']} cm / {row['camera_angle_deg']} deg; "
               f"hotplate {row['hotplate_cm']}; stool {row['lab_stool_cm']}", flush=True)

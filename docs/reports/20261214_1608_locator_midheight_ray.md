@@ -43,9 +43,9 @@ Noise off, after: 0.53 to 1.14 cm, inside the 0.3 to 1.5 cm range of the F7 what
 
 ## Needs a decision (David)
 
-1. Whether the 0.3 to 1.5 cm target is the bar for the noise-on case: seed 2's noise-on median is 1.60 cm. The noise-off case meets the range.
+1. Whether the 0.3 to 1.5 cm target is the bar for the noise-on case: seed 2's noise-on median is 1.60 cm. The noise-off case meets the range. ACCEPTED 2026-12-15 (David, Dec 14 evening, item 11; M779): the 1.60 cm stands.
 2. M701 (catalogue height as the known-kind source) and M702 (the same raised plane for the hotplate test and the floor): PROVISIONAL build choices.
-3. The F7 what-if's psrc check (above): whether to retire it or point it at the new path.
+3. The F7 what-if's psrc check (above): whether to retire it or point it at the new path. ACCEPTED 2026-12-15 (David; M779): the script is unchanged and its self-check fails by design.
 4. Bottom-edge option (the box's bottom row) stays unbuilt; it was the alternative in the 18.8 open question.
 
 Default runs are unchanged: PERCEPTION_CFG source stays "sim_truth", and locate() is not called on that path.

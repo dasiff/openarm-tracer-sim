@@ -17,9 +17,7 @@ Everything below was only exercised with injected keys (scripted `held()` functi
 ## QUESTIONS FOR THE TEAM
 
 - [x] **Planner** (answered by Dan, 2026-10-15): implement MPVI as in the paper first: the LLM decides the step order, the scripted staging stands in for its navigation module, the VLA does the manipulation, no LLM fine-tuning (no annotated lab plans). The A* task-level search is our own extension, LATER. Staging takes a reachability-map stance instead of the paper's handoff distance. Details and build order: `docs/design_plan.md` §§8 and 9. Still to build (B7): the LLM step order, the orchestrator and the world model; staging must accept a stance input by B4.
-- [ ] **Neck** (waiting on: the team, via Slack): which 4 SO-101 joints are active (assumed shoulder pan / lift / elbow flex / wrist flex), the real mount location and height
-  (now the top of the torso plate, `NECK_SPECS`), and the camera mass. The STS3215 gains and the camera module on the end are placeholders; the neck adds 0.655 kg, which already
-  changes the arm-swing transient when the base starts (see the base yaw transient below).
+- [ ] **Neck** (waiting on: the team, via Slack): the pan-tilt neck on the torso top (design plan 14.5; rows M456, M457, M463). Pan -90 to +90 deg; tilt 0 to 82 deg below level, PROVISIONAL (M773, 2026-12-15). Real joint limits and the servo model are not on the VM (the CAD STEP is geometry only). The servo gains and the camera mass (0.25 kg) are placeholders.
 - [ ] **Eagle camera** (waiting on: Luke / whoever owns mounting): the real mount position. Also the real Orbbec model, field of view and resolution of the eagle and wrist
   cameras; their poses, field of view and resolution in `CAMERA_SPECS` are all placeholders.
 - [ ] **Wrist cameras and the camera model** (waiting on: the hardware team): where each wrist camera is mounted on the hand (position and angle; the sim has the same placeholder

@@ -1,3 +1,7 @@
+TASK 2026-12-15 (success check at the end of every pick and place; David's answers: 1 yes, a success check at the end of every pick and every place; 3 the stand-in may cheat (the no-peeking rule, success checks only). Row M860. Branch: main, local commits only, not pushed).
+PLAN: 1 orchestrator: the success check runs when a pick or place routine is done and decides; gripper events logged only (done). 2 mpvi_modules done() waits for a pending re-attempt (done). 3 run: forced_failed_pick_test, mpvi_pipeline_test, a perception pick+place seed 1 (CAP_GB=6, tmux, log under data/logs). 4 check the expectation changes (postprocess test is unchanged). 5 design plan 6 and 8 status, decision row M860 (done), progress, commit.
+CURRENT STEP: 3 (tests).
+
 TASK 2026-12-15 (Dec 14 run, worker p1a2; worktree /home/vboxuser/projects/ot-p1a2, branch p1a2-order-line from main dbbc47e; rows M830 and NAV-98; no push, no merge).
 PLAN: 1 print the "exact check part order: COMPUTED" line only in analysis mode (FULLCHECK_PART_CFG run_all_parts) or with EXACT_ORDER_PRINT=1; FALLBACK lines stay (row M830). Commit. 2 run stance_select_pipeline_test alone (CAP_GB=6), edge_sampling_test and full_check_test via run_capped; check the normal output has no order line. 3 NAV-98 row in docs/mpvi_decisions.md and the 3e entry (SHELVED) in docs/design_plan.md; test table in this file. Commit after each step.
 STEP 1 DONE (commit ba3c8d0): COMPUTED line gated by analysis mode or EXACT_ORDER_PRINT=1; FALLBACK always printed; row M830; NAV-98 row (record only).

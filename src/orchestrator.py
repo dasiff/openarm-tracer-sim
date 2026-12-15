@@ -320,7 +320,7 @@ def make_orchestrator(plan, modules, cfg=None):
         late_pass = False                                        # a passing decisive check after a failed one (DECIDED, M436): the step ends
         for ev in mod["events"]():
             prim = seg.get("primitive")
-            decides = seg["check"] and ev == CHECK_EVENT.get(prim)
+            decides = False                                      # the gripper events are logged only (row M860, David 2026-12-15): the success check at the end of every pick and place decides
             S["tick_events"].append((ev, seg))
             if decides:
                 S["status"][i] = "checking"
@@ -361,6 +361,25 @@ def make_orchestrator(plan, modules, cfg=None):
             else:
                 fail(err, "module")
             return None
+        if seg["type"] == "manipulation" and seg.get("primitive") in CHECK_EVENT and mod["done"]() and S.get("pending_check") != i:
+            # the success check at the end of every pick and every place (row M860, David 2026-12-15): it decides. It is the check the gripper event would have run
+            # (the pick: the beaker is held; the place: on the hotplate and the gripper open). The checker may read the sim's truth (the no-peeking rule: success checks only).
+            prim = seg["primitive"]
+            v = modules["checker"]["check"](with_group(seg), CHECK_EVENT[prim], obs, True)
+            S["verdicts"].append({"time": S["t"], "segment": i, "event": f"end of {prim}", "decides": True, **v})
+            S["last_check"] = v
+            say(f"end of {prim}: the success check says {'PASS' if v['passed'] else 'FAIL'}" + (f" ({v['reason']})" if v["reason"] else ""))
+            if not v["passed"]:
+                if (v.get("details") or {}).get("pipeline_problem"):
+                    pipeline_problem(i, v["details"]["pipeline_problem"])
+                    return None
+                if mod.get("check_failed") is not None:          # the scripted routine takes the failed check: it re-attempts, or gives up (its error() says so)
+                    mod["check_failed"](v["reason"])
+                    say(f"the routine takes the failed check: {'re-attempt' if mod['error']() is None else 'gave up'}")
+                    S["status"][i] = "running"
+                    return cmds
+                fail(f"success check failed: {v['reason']}", "check")
+                return None
         pending = S.get("pending_check") == i
         if (mod["done"]() and not pending) or late_pass:
             S["status"][i] = "done"

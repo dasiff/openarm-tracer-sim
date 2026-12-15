@@ -681,7 +681,8 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         return out
 
     def done():
-        return S["started"] and S["error"] is None and S["i"] >= len(S["steps"])
+        # not done while a re-attempt is waiting (fail() set resume_segment): the re-attempt starts in the next step(), so the recovery's end is not the step's end (row M860)
+        return S["started"] and S["error"] is None and S["i"] >= len(S["steps"]) and S.get("resume_segment") is None
 
     def end_report():
         """What the skill that just ended left behind, for the log (not part of any check): after a place the arm's return to home; nothing for a pick (it ends holding at the carry height)."""

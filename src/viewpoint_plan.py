@@ -77,6 +77,14 @@ def fixture_boxes(fm=None):
     return boxes
 
 
+def footprint_halves(box):
+    """The half extents of a box's shadow on the floor (x, y), metres: the box's extent along x and y after its rotation (the axis-aligned bound of
+    the box's footprint). Exact for level boxes; for a turned box (the faucet spout) it is the bound, which is slightly larger."""
+    R = np.abs(np.asarray(box["rot"], float))
+    h = np.asarray(box["half"], float)
+    return float(R[0] @ h), float(R[1] @ h)
+
+
 def surface_points(surf, cell_m):
     """Centres of the cells of a work surface's top face, metres, shape (N, 3); the cells tile the face (cell_m, or the nearest even split)."""
     hx, hy, hz = (float(v) for v in surf["half"])
@@ -189,11 +197,9 @@ def _free_grid(boxes, approach_xy):
     X, Y = np.meshgrid(xs, ys, indexing="ij")
     free = np.ones(X.shape, bool)
     for b in boxes:
-        # distance from each grid point to the box's footprint (the box's rotation is about up; the map's boxes are level)
-        R = np.asarray(b["rot"], float)
-        d = np.stack([X - b["centre"][0], Y - b["centre"][1]], axis=-1) @ R[:2, :2]
-        dx = np.maximum(np.abs(d[..., 0]) - b["half"][0], 0.0)
-        dy = np.maximum(np.abs(d[..., 1]) - b["half"][1], 0.0)
+        hx, hy = footprint_halves(b)                                  # the box's shadow on the floor: distance from each grid point
+        dx = np.maximum(np.abs(X - b["centre"][0]) - hx, 0.0)
+        dy = np.maximum(np.abs(Y - b["centre"][1]) - hy, 0.0)
         free &= np.hypot(dx, dy) >= r
     ia = int(np.argmin(np.abs(xs - approach_xy[0])))
     ja = int(np.argmin(np.abs(ys - approach_xy[1])))
@@ -207,8 +213,9 @@ def _free_grid(boxes, approach_xy):
 def _visible(C, F, Rt, U, P, tan_v, tan_h, near, occluders):
     """Visibility of points P (N, 3) from cameras C (V, 3) with axes F, Rt, U (V, 3) each: bool (V, N).
 
-    occluders: boxes (dict with centre, half, rot) that can block a segment from the camera to a point; the test is exact for axis-aligned and
-    rotated boxes (slab test in each box's frame). A point exactly on a box's top face is not blocked by that box (the segment ends there).
+    A point is seen when it is inside the image and no occluder box lies on the segment from the camera to the point. The occluder test is the
+    exact slab test in each box's frame, run only on the pairs that are inside the image (the rest are not seen anyway). A point exactly on a
+    box's top face is not blocked by that box (the segment ends there).
     """
     D = P[None, :, :] - C[:, None, :]                                 # (V, N, 3)
     depth = np.einsum("vnk,vk->vn", D, F)
@@ -216,32 +223,42 @@ def _visible(C, F, Rt, U, P, tan_v, tan_h, near, occluders):
     xr = np.einsum("vnk,vk->vn", D, Rt) / safe
     yu = np.einsum("vnk,vk->vn", D, U) / safe
     vis = (depth > near) & (np.abs(xr) <= tan_h) & (np.abs(yu) <= tan_v)
+    if not occluders:
+        return vis
     eps = 1e-6
+    vi, ni = np.nonzero(vis)
+    if vi.size == 0:
+        return vis
+    Cv = C[vi]
+    Dv = P[ni] - Cv                                                   # (M, 3): the segments, camera to point (t in [0, 1])
+    blocked = np.zeros(vi.size, bool)
     for b in occluders:
         R = np.asarray(b["rot"], float)
         h = np.asarray(b["half"], float)
-        o = (C - b["centre"]) @ R                                     # (V, 3): camera in the box frame
-        dd = D @ R                                                    # (V, N, 3): the segment's direction (not normalised: t in [0, 1])
+        o = (Cv - b["centre"]) @ R                                    # the camera in the box frame
+        dd = Dv @ R
         dd = np.where(np.abs(dd) < 1e-12, 1e-12, dd)
-        t1 = (-h[None, None, :] - o[:, None, :]) / dd
-        t2 = (h[None, None, :] - o[:, None, :]) / dd
-        t_in = np.minimum(t1, t2).max(axis=2)
-        t_out = np.maximum(t1, t2).min(axis=2)
-        hit = (t_out >= t_in) & (np.maximum(t_in, 0.0) < np.minimum(t_out, 1.0 - eps))
-        vis &= ~hit
+        t1 = (-h - o) / dd
+        t2 = (h - o) / dd
+        t_in = np.minimum(t1, t2).max(axis=1)
+        t_out = np.maximum(t1, t2).min(axis=1)
+        blocked |= (t_out >= t_in) & (np.maximum(t_in, 0.0) < np.minimum(t_out, 1.0 - eps))
+    vis[vi[blocked], ni[blocked]] = False
     return vis
 
 
 def _occluders_for(surf, boxes):
     """The boxes that can block a sight line to this surface: the boxes whose top is not below the surface (a segment to the surface stays above it),
-    and that are within reach of the surface (base_search_m, a half metre, and the surface's half diagonal)."""
-    reach = VIEWPOINT_CFG["base_search_m"] + 0.5 + math.hypot(surf["half"][0], surf["half"][1])
+    and whose footprint lies within reach of the surface: every point of a sight line is within max(base_search_m, the surface's half diagonal)
+    of the surface's centre in plan, plus 0.3 m for the camera's offset from the base origin."""
+    reach = max(float(VIEWPOINT_CFG["base_search_m"]), math.hypot(surf["half"][0], surf["half"][1])) + 0.3
     out = []
     for b in boxes:
         if b["top_z"] < surf["top_z"] - 1e-9:
             continue
-        dx = max(abs(b["centre"][0] - surf["centre"][0]) - b["half"][0] - surf["half"][0], 0.0)
-        dy = max(abs(b["centre"][1] - surf["centre"][1]) - b["half"][1] - surf["half"][1], 0.0)
+        hx, hy = footprint_halves(b)
+        dx = max(abs(b["centre"][0] - surf["centre"][0]) - hx, 0.0)
+        dy = max(abs(b["centre"][1] - surf["centre"][1]) - hy, 0.0)
         if math.hypot(dx, dy) <= reach:
             out.append(b)
     return out
@@ -267,7 +284,7 @@ def _stands(xs, ys, reach, surf):
     return out
 
 
-def plan_viewpoints(surface_name, approach_xy=None, pedestal_m=None, table=None, fm=None):
+def plan_viewpoints(surface_name, approach_xy=None, pedestal_m=None, table=None, fm=None, edge_margin=None):
     """The viewpoint plan for one work surface of the map.
 
     Args:
@@ -276,6 +293,7 @@ def plan_viewpoints(surface_name, approach_xy=None, pedestal_m=None, table=None,
         pedestal_m (float or None): the pedestal command for every stand (m). None: VIEWPOINT_CFG pedestal_m.
         table (dict or None): the neck table as neck_drive.load_table() returns it. None: the loader's default (the file in force).
         fm (FixtureMap or None): the map. None: the default lab map.
+        edge_margin (float or None): the share of the image a point must be inside the edges (0 = the full frame). None: VIEWPOINT_CFG edge_margin.
 
     Returns:
         dict: "surface", "top_z", "viewpoints" (list, in order: {"order", "base_xy", "base_yaw_deg", "pan_deg", "tilt_below_level_deg",
@@ -294,6 +312,8 @@ def plan_viewpoints(surface_name, approach_xy=None, pedestal_m=None, table=None,
     boxes = fixture_boxes(fm)
     occ = _occluders_for(surf, boxes)
     tan_v, tan_h = _camera_optics()
+    m = float(VIEWPOINT_CFG["edge_margin"] if edge_margin is None else edge_margin)
+    tan_v, tan_h = tan_v * (1.0 - 2.0 * m), tan_h * (1.0 - 2.0 * m)     # a point at the margin's edge: |u| = 1 - 2m (src/eagle_view.py margin rule)
     near = float(VIEWPOINT_CFG["near_depth_m"])
     P_sel = surface_points(surf, float(VIEWPOINT_CFG["cell_select_m"]))
     P_chk = surface_points(surf, float(VIEWPOINT_CFG["cell_check_m"]))
@@ -352,4 +372,4 @@ def plan_viewpoints(surface_name, approach_xy=None, pedestal_m=None, table=None,
     return {"surface": surface_name, "top_z": round(float(surf["top_z"]), 4), "viewpoints": picked, "coverage": round(coverage, 4),
             "coverage_min": target, "reached": bool(coverage >= target), "n_viewpoints": len(picked), "check_cells": int(len(P_chk)),
             "select_cells": int(len(P_sel)), "candidates": {"stands": len(stands), "necks": len(necks), "views": int(len(idx_s))},
-            "table_variant": str(robot_specs.NECK_DRIVE_SPECS["variant_in_force"]), "reason": reason}
+            "table_variant": str(robot_specs.NECK_DRIVE_SPECS["variant_in_force"]), "edge_margin": m, "reason": reason}

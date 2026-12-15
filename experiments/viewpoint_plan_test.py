@@ -12,8 +12,8 @@ Checks:
   4 every stand is on free floor: base_radius_m clear of every fixed fixture.
   5 deterministic: a second plan of the same surface is identical.
   6 the order: the running coverage rises with each viewpoint, and the number of viewpoints is at most max_viewpoints.
-  7 the camera geometry in the plan's own frame: pan turns the camera left (positive pan at yaw 0 looks to +y), tilt 0 is level, tilt 50 looks down
-    50 deg (checked on the forward axis).
+  7 the camera geometry in the plan's own frame: pan turns the camera left (at yaw 0, pan 90 looks to +y, plus the tilt subassembly's yaw), tilt 0
+    is level, tilt 50 looks down 50 deg (checked on the forward axis).
 """
 
 import math
@@ -44,6 +44,8 @@ def recount_coverage(surface_name, viewpoints, fm):
     boxes = vp.fixture_boxes(fm)
     occ = vp._occluders_for(surf, boxes)
     tan_v, tan_h = vp._camera_optics()
+    m = float(VIEWPOINT_CFG["edge_margin"])
+    tan_v, tan_h = tan_v * (1.0 - 2.0 * m), tan_h * (1.0 - 2.0 * m)
     P = vp.surface_points(surf, float(VIEWPOINT_CFG["cell_check_m"]))
     seen = np.zeros(len(P), bool)
     for v in viewpoints:
@@ -60,10 +62,9 @@ def stands_free(stands, fm):
     ok_free = True
     for x, y in stands:
         for b in boxes:
-            R = np.asarray(b["rot"], float)
-            d = (np.array([x - b["centre"][0], y - b["centre"][1]]) @ R[:2, :2])
-            dx = max(abs(d[0]) - b["half"][0], 0.0)
-            dy = max(abs(d[1]) - b["half"][1], 0.0)
+            hx, hy = vp.footprint_halves(b)
+            dx = max(abs(x - b["centre"][0]) - hx, 0.0)
+            dy = max(abs(y - b["centre"][1]) - hy, 0.0)
             if math.hypot(dx, dy) < r - 1e-9:
                 ok_free = False
     return ok_free
@@ -101,7 +102,9 @@ def main():
     _, F0, _, _ = vp.camera_pose((0.0, 0.0, 0.0), 0.155, 0.0, 0.0)
     _, F90, _, _ = vp.camera_pose((0.0, 0.0, 0.0), 0.155, 90.0, 0.0)
     _, F50, _, _ = vp.camera_pose((0.0, 0.0, 0.0), 0.155, 0.0, 50.0)
-    left_ok = F90[1] > 0.99 and abs(F90[0]) < 0.01
+    psi = math.radians(robot_specs.HEAD_CFG["tilt_subassembly_yaw_deg"])          # the tilt subassembly's own yaw (-0.745 deg, the CAD)
+    heading90 = math.atan2(F90[1], F90[0])
+    left_ok = abs(heading90 - (math.pi / 2 + psi)) < 1e-9
     level_ok = abs(F0[2]) < 1e-9 and F0[0] > 0.999
     down_ok = abs(math.degrees(math.asin(-F50[2])) - 50.0) < 1e-6
     check("7 camera axes: pan left, tilt 0 level, tilt 50 down", left_ok and level_ok and down_ok,

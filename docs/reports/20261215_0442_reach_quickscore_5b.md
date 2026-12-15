@@ -7,7 +7,7 @@ Branch p5b-reach-quickscore (worktree ot-p5b), from main 883ac43e. Commit a77fe1
 - **Part 1 (D4) built.** The quick score (src/stance_score.py) now has a hard max reach of 0.745 m, a soft preference from 0.65 m (cost 0 to 1 at 0.745 m, equal weight in the total), and no 0.634 m elbow limit. All values PROVISIONAL.
 - **Part 2 (5b reach margin) NOT BUILT.** The exact check runs at the selection, not on arrival (the on-arrival check is M561 tier (c), not built). The choices of sigma, the reachability test and the sample count are David's; see Needs a decision.
 - **Part 3 (rescoring, no new episodes):** Dec 3 set: 60 to 65 passing stances, 1 layout with a prior choice changes its chosen stance (none of them loses all candidates). Shabbat set: 52 to 59 passing, 1 layout changes its chosen stance. Each set gains one layout's first candidate, and that candidate is not an exact pass.
-- **Tests:** stance_score_test 65 of 66: one expectation fails because of the change (see Needs a decision). The other three test runs are in the Tests section.
+- **Tests:** stance_score_test 65 of 66: one expectation fails because of the change (see Needs a decision). The other three test runs passed (exit 0), see Tests.
 
 ## Part 1: what changed (src/task_config.py STANCE_SCORE_CFG, src/stance_score.py)
 
@@ -64,7 +64,11 @@ Caveats: calc rules (body, home clearance, eagle view with grippers, path-in thr
 ## Tests
 
 - experiments/stance_score_test.py (run directly): 65 of 66 pass. One fails: "over-extension: a target 1 cm beyond X x max reach is a hard fail". Cause: overext_frac is now 1.0, so the target is now a "reach:" fail (0.755 m beyond the 0.745 m limit). Before: "overext:" fail at 0.630 m. Not edited (the test expectation is David's to decide, see Needs a decision). Log data/logs/p5b_score_test_20261215.log.
-- Queued through run_capped (tmux p5b_tests, data/logs/p5b/queue_20261215_0500.status): stance_select_pipeline_test (CAP_GB=6, alone), edge_sampling_test and four_doors_guard_test (CAP_GB=4). The VM was full of other workers' jobs, so the 6 GB job waited for a slot. Results: see the update at the end of this report.
+- experiments/stance_select_pipeline_test.py (CAP_GB=6, alone, through run_capped): exit 0, all checks PASS. Chosen stance x 1.0314, y 1.1156, heading -123 deg, pedestal 0.0657 m, the same stance as the Dec 13 reference runs. The stance finder does not use the score, so this is expected. Log data/logs/p5b/stance_select_pipeline_20261215_0500.log.
+- experiments/edge_sampling_test.py (CAP_GB=4): exit 0, ALL PASS (39 checks). Log data/logs/p5b/edge_sampling_20261215_0500.log.
+- experiments/four_doors_guard_test.py (CAP_GB=4): exit 0. Log data/logs/p5b/four_doors_guard_20261215_0500.log.
+- The stance-select and edge tests waited for memory slots for 25 to 35 min (other workers' jobs); no run was cut short.
+- Byte baselines: not run (the manager's check). The stance outputs of these tests did not change.
 
 ## Needs a decision (David)
 

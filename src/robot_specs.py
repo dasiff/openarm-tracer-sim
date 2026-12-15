@@ -381,7 +381,7 @@ SELF_ORIENTATION_SPECS = {
     "allow_checked_moves_while_lost": True,
     # NAV-116 (David 2026-12-14, decision 2): with a camera the camera checks run only while the robot stands still. The turn in place is made in
     # steps; before each step, the creep step and the retry drive, the robot stops for look_dwell_s and the checks of that move run at the stop.
-    "look_turn_step_deg": 20.0,           # deg: the turn in place per step (the arms' sweep of one step must lie in the view from the stop). PROVISIONAL. [row NAV-116]
+    "look_turn_step_deg": 5.0,            # deg: the turn in place per step (the arms' sweep of one step must lie in the view from the stop: at 10 and 20 deg the far-side arm points fall outside every sweep view). PROVISIONAL. [row NAV-116]
     "look_dwell_s": 0.5,                  # s: the stop before the checks of a move (the base comes to rest; the checks then see a still robot). PROVISIONAL. [row NAV-116]
 }
 

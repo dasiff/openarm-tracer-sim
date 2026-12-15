@@ -222,7 +222,8 @@ def make_overlay_hook(d, model_holder):
         # GHOST 1: the localizer's estimate (its own belief, from its own log rows)
         j = _at(loc_t, t)
         est = loc[j] if j >= 0 else None
-        if est is not None and est["x"] is not None and _f(est["x"]) == _f(est["x"]) and ped is not None:
+        localizer_running = est is not None and t <= loc_t[-1] + 0.2        # the localizer's log stops at the handover (its rows end there)
+        if localizer_running and _f(est["x"]) == _f(est["x"]) and ped is not None:
             info["ghost"] = ({"x": _f(est["x"]), "y": _f(est["y"]), "yaw": _f(est["h"]), "pedestal": ped}, VIDEO_CFG["blue"])
         # GHOST 2: the chosen stance (green); the old one, if the choice changed, fades for fade_s
         cur = [h for h in stance_hist if h[0] <= t]
@@ -241,15 +242,15 @@ def make_overlay_hook(d, model_holder):
         info["tiles"] = False
         # caption
         line1 = f"{PHASE_TEXT.get(phase, phase)}  [t {t:6.1f} s]"
-        if est is not None:
+        if est is not None and localizer_running:
             sdxy, sdh = _f(est["sd_xy_m"]), _f(est["sd_heading_rad"])
             line2 = f"BELIEF: base +-{1000 * sdxy:.0f} mm, +-{math.degrees(sdh):.2f} deg, localizer {est['phase']}"
             err_xy = 1000 * math.hypot(_f(est["x"]) - bx, _f(est["y"]) - by)
             err_h = abs(math.degrees((_f(est["h"]) - bh + math.pi) % (2 * math.pi) - math.pi))
             line3 = f"truth, not used by robot: base estimate error {err_xy:.0f} mm, {err_h:.2f} deg"
         else:
-            line2 = "BELIEF: n/a (no localizer rows)"
-            line3 = "truth, not used by robot: n/a"
+            line2 = "BELIEF: localizer stopped at handover (no estimate after it)" if est is not None else "BELIEF: n/a (no localizer rows)"
+            line3 = "truth, not used by robot: n/a (no estimate after handover)"
         p = _at(per_t, t)
         if p >= 0 and per[p].get("beaker_sigma_m"):
             line2 += f"; beaker +-{1000 * _f(per[p]['beaker_sigma_m']):.0f} mm"

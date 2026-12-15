@@ -12,11 +12,13 @@ Score v2 (David 2026-12-09, decision row M519). Hard rules rule a stance out; th
   HARD  approach      corridor clear for the pick and for the place (world_corridors; the hand half-width is the palm radius, M518)
   HARD  elbow         per target, one of the 12 elbow positions clears the obstacles by the margin
   HARD  voxel         every reach-map voxel within voxel_sigma_m (2 cm) of each PICK target is reachable in its approach bin (M516, pick only M523; needs reach_maps)
-  HARD  max reach     every target within arm_max_reach_m (0.663 m, M515)
-  HARD  over-extension every target within overext_frac (X) of arm_max_reach_m (M517); no cost term for it
+  HARD  max reach     every target within arm_max_reach_m (0.745 m, the kinematic max under the grasp rules; M840, replaces 0.663 m, M515)
+  HARD  over-extension every target within overext_frac x arm_max_reach_m (overext_frac 1.0 since M842: no separate limit)
+  HARD  elbow         (as above; beyond the two-link sum the forearm keeps its length and the upper arm stretches: M843)
   HARD  camera        above camera_max_hidden (40 %, M496, back in v2 by decision e, M524); the cost is the worst object's hidden share
   COST  load          held weight x horizontal shoulder-to-hand distance at the place targets / (planning mass x lever)
-  total = camera + load. Diagnostic only (not in the total): the largest target distance as a share of max reach, the elbow clearance cost, the corridor clearance cost.
+  COST  reach pref    soft: 0 up to reach_soft_start_m (0.65 m), linear to 1 at arm_max_reach_m (0.745 m); the largest target distance (M841)
+  total = camera + load + reach pref (equal weights, M519). Diagnostic only (not in the total): the largest target distance as a share of max reach, the elbow clearance cost, the corridor clearance cost.
   Removed in v2: the smooth reach score (M511 soft cost), the continuity term, the elbow and corridor clearance costs as costs.
 """
 
@@ -263,11 +265,31 @@ def capsule_clearances(P0, P1, radius, boxes):
     return best - radius
 
 
+def elbow_lengths(arm, dist):
+    """The two lengths of the elbow circle for a hand at dist (m) from the shoulder. Inside the two-link sum (upper_len + fore_len, 0.634 m) they are the
+    arm model's own. Beyond it (D4, 2026-12-15, M843) the forearm keeps its length and the upper arm is stretched to the hand: a straight arm, whose
+    elbow sits on the line. The real arm is nearly straight at its max reach (sum of the legs 749 mm against 745 mm straight; docs/reports/20261214_1610_arm_dimensions.md)."""
+    if dist > arm.upper_len + arm.fore_len:
+        return dist - arm.fore_len, arm.fore_len
+    return arm.upper_len, arm.fore_len
+
+
+def reach_pref_cost(dist, start=None, limit=None):
+    """The soft reach preference (D4, M841): 0 up to reach_soft_start_m, linear to 1 at arm_max_reach_m. Beyond the limit the target is a hard fail
+    (reach_terms), so the cost is only read inside the limit. dist: the largest target distance from the shoulder (m)."""
+    start = C["reach_soft_start_m"] if start is None else start
+    limit = C["arm_max_reach_m"] if limit is None else limit
+    if dist <= start:
+        return 0.0
+    return min(1.0, (dist - start) / (limit - start))
+
+
 def elbow_terms(shoulder, points, arm, obstacles, margin=C["arm_world_margin_m"], full=C["clearance_full_cost_m"]):
     """For each target: the best of the 12 elbow positions (clearance cost, the clear mask of the 12). Returns (cost_sum, masks, fail)."""
     cost, masks = 0.0, []
     for name, pt in points:
-        E = elbow_circle(shoulder, pt, arm.upper_len, arm.fore_len)
+        up, fo = elbow_lengths(arm, float(np.linalg.norm(np.asarray(pt, float) - np.asarray(shoulder, float))))
+        E = elbow_circle(shoulder, pt, up, fo)
         if E is None:
             return None, None, f"elbow: {name} out of reach"
         pt = np.asarray(pt, float)
@@ -594,7 +616,7 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_marg
     corr: the world's corridors (world_corridors(scene)), computed once per world by the caller; computed here if None. reach_maps: bin -> VoxelMap
     (the voxel rule); None skips the voxel rule. overext_frac: the over-extension limit (default: overext_frac in the config)."""
     fails = []
-    terms = {"overext": None, "elbow": None, "approach": None, "voxel": None, "load": None, "camera": None, "view": None}
+    terms = {"overext": None, "elbow": None, "approach": None, "voxel": None, "load": None, "camera": None, "view": None, "reach_pref": None}
     S = shoulder_world(stance, arm)
     # the approach direction for the pre-grasp and retreat: from the base toward the beaker (M489)
     d = _horizontal_dir((stance.x, stance.y), scene.beaker.centre[:2])
@@ -606,6 +628,7 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_marg
     if f:
         fails.append(f)
     terms["overext"] = float(max(dists) / C["arm_max_reach_m"]) if dists else None
+    terms["reach_pref"] = reach_pref_cost(max(dists)) if dists else None      # cost (M841): soft, inside the hard limit only
 
     obstacles = [scene.bench, *scene.others]
     elbow_cost, _mp, f1 = elbow_terms(S, pick_pts, arm, obstacles)   # hard: elbow clearance (the cost is diagnostic only)
@@ -668,7 +691,7 @@ def score_stance(scene, arm, stance, path_in_ok=None, base_margin_m=C["base_marg
 
     total = None
     if not fails:
-        total = terms["camera"] + terms["load"]                 # M519: equal weights, the two costs
+        total = terms["camera"] + terms["load"] + terms["reach_pref"]   # M519: equal weights, the costs (reach preference added by M841)
     return {"total": total, "fails": fails, "terms": terms, "pedestal": stance.pedestal,
             "approach_angle_deg": None if angle_idx["pick"] is None else float(corr["angles"][angle_idx["pick"]]),
             "approach_place_deg": None if angle_idx["place"] is None else float(corr["angles"][angle_idx["place"]])}

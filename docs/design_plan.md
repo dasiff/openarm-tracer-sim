@@ -1202,7 +1202,7 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 
 ### 19.3 Reach (M490)
 - Asymmetric Gaussian reach score per target, from the shoulder position (given base pose, heading and pedestal). Centre 0.40 m shoulder-to-target distance; sigma 0.15 m inside the centre, 0.10 m outside (M502 reverted to 0.10 m by David 2026-12-09; the 0.15 m study value is in the follow-up report).
-- Cost = 1/score - 1. Hard fail if any target scores below 0.3, or is beyond the measured max reach 0.634 m (M507).
+- Cost = 1/score - 1. Hard fail if any target scores below 0.3, or is beyond the measured max reach 0.634 m (M507). [SUPERSEDED 2026-12-15, D4: hard max reach 0.745 m and a soft preference from 0.65 m, section 19.21; rows M840 to M842.]
 - Arm lengths measured by kinematics (experiments/stance_score_arm_model.py, written to data/stance_score/arm_model.json; not from the sampler): upper arm (shoulder to elbow) 0.238 m; forearm (elbow to the tool point) 0.396 m; hand (wrist to the tool point) 0.198 m. Maximum reach about 0.634 m.
 
 ### 19.4 Arm-body clearance: elbow and forearm (M491)
@@ -1290,6 +1290,16 @@ Scope now: the LEFT arm only, one beaker picked and placed on one hotplate, a si
 - X study: no value in {85, 90, 95} % leaves no grid scene without a stance under the decided voxel rule. Cause: the place targets at 'above', 'set_down', 'release_retreat' have no reachable voxel in the level-grasp maps (M516 finding). Open for David.
 - D rerun on set C (pick targets, X = 95 % provisional): the over-extension ratio does not separate good from bad (AUC 0.21 on new stances); camera 0.91; voxel 0.84. Start condition (hard rules reject < 25 % of good): 23.0 % at X = 95 %, 41.5 % at 90 %.
 - Optimizer: NOT started. Spec not found in the workspace; needs David's definition and the decisions above.
+
+### 19.21 Reach limit and soft preference (2026-12-15; Dec 14 run item 4 (D4), rows M840 to M846; report docs/reports/20261215_0445_reach_quickscore_5b.md; supersedes 19.3, 19.20 reach values where they differ)
+- Hard max reach 0.745 m (M840): the kinematic maximum of the arm under the grasp rules (745.3 mm, docs/reports/20261214_1610_arm_dimensions.md). Replaces 0.663 m (M515) and the 0.634 m elbow limit.
+- Soft reach preference (M841): cost 0 up to 0.65 m from the shoulder, linear to 1 at 0.745 m; equal weight in the total (camera + load + reach). PROVISIONAL.
+- Over-extension backstop set to 1.0 (M842), so the only hard reach limit is 0.745 m. The reading of D4 is the agent's; David to confirm (0.95 would make 0.708 m a hard fail inside the soft zone).
+- Elbow beyond 0.634 m (M843): forearm kept, upper arm stretched to the target (straight arm). Approximation; PROVISIONAL.
+- Grasp sampler pool limit 0.6654 m (M300) kept as it is (M844).
+- Effect on the recorded candidates (M846; no new episodes): Dec 3 set 60 to 65 passing stances, Shabbat set 52 to 59; the chosen stance changes in 1 layout with a prior choice in each set; no layout loses all candidates.
+- Reach margin in the exact check on arrival (item 5b, M845): DECIDED, NOT BUILT. No exact check runs on arrival yet (M561 tier (c) not built); the closest hook is FullCheck.part_ik. Open choices listed in the report.
+- Status 2026-12-15: quick score part BUILT (branch p5b-reach-quickscore); the production stance pipeline does not call the score (only src/stance_twins.py uses its view rule), so its outputs are not expected to change; the score's unit test has one expectation that changed (see the report).
 
 ## 20. Test runner time limits [BUILT 2026-12-13, M630; automatic usual time BUILT 2026-12-14, M650 to M653; quick set and 1 h no-record limit BUILT 2026-12-15, M790 to M794; all numbers PROVISIONAL, not yet David's]
 - Per-test limit max(3 x usual time, 600 s floor). Usual time [DECIDED 2026-12-14, David: median of the last few successful runs, automatic; N = 5 PROVISIONAL, M650]: the median of the test's last 5 exit-0 runs, recorded in data/runner_history.csv (counted guest seconds, M651). A test with no history uses its M630 seed median (experiments/test_medians.csv) until its first run is recorded (M653, PROVISIONAL: David may prefer the floor). No record and no seed: 1 h (3600 s) as the limit itself (PROVISIONAL reading of M775 item (b), row M792; was the 600 s floor until Dec 15). Open for David: 1 h as the usual time (limit 3 h) instead; needs a decision. VM stop: a clock gap over 30 s is not counted.

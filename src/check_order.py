@@ -90,10 +90,12 @@ def write_order(path, order, stats, meta):
     return path
 
 
-def load_part_order(path, fallback, say=print):
+def load_part_order(path, fallback, say=print, print_computed=True):
     """The computed order, or the fallback (the caller's GROUPS order) when the file is missing or invalid. Returns (order tuple, source text).
 
     The source says which was used ("computed" or "fallback"), and why when it is the fallback. The file is read at each FullCheck start.
+    A FALLBACK line is always printed (it is a warning). The COMPUTED line is printed only when print_computed is True (row M830: analysis mode or
+    EXACT_ORDER_PRINT=1), so a normal run's output is the same as before the order existed.
     """
     p = Path(path)
     if not p.is_absolute():
@@ -112,5 +114,6 @@ def load_part_order(path, fallback, say=print):
     if bad:
         say(f"exact check part order: FALLBACK {list(fallback)} (file {p} invalid: {bad})")
         return fallback, f"fallback: invalid ({bad})"
-    say(f"exact check part order: COMPUTED {list(order)} (file {p.name}, generated {doc.get('generated', '?')})")
+    if print_computed:
+        say(f"exact check part order: COMPUTED {list(order)} (file {p.name}, generated {doc.get('generated', '?')})")
     return order, "computed"

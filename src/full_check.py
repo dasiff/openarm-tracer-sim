@@ -303,7 +303,9 @@ class FullCheck:
         """
         self.cfg, self.maps, self.say = cfg, maps or {}, say
         self.run_all_parts = FULLCHECK_PART_CFG["run_all_parts"] if run_all_parts is None else bool(run_all_parts)     # row M642
-        self.part_order, self.part_order_source = load_part_order(FULLCHECK_PART_CFG["order_file"], GROUPS, say=say)   # rows M640-M641: the computed order, else GROUPS
+        # rows M640-M641: the computed order, else GROUPS. The COMPUTED line is printed in analysis mode or on request (EXACT_ORDER_PRINT=1), row M830.
+        print_order = self.run_all_parts or os.environ.get("EXACT_ORDER_PRINT") == "1"
+        self.part_order, self.part_order_source = load_part_order(FULLCHECK_PART_CFG["order_file"], GROUPS, say=say, print_computed=print_order)
         self.pose_ik_log = []                                  # one entry per IK batch of a skill stop (see _log_ik)
         t0 = time.perf_counter()
         self.sim = load_task(task_cfg, cameras=True, extra_hooks=[lambda spec: add_object_slots(spec, cfg["object_slots"])])

@@ -69,6 +69,7 @@ import mujoco
 import numpy as np
 
 from src import base_pose_source
+from src import neck_drive                                           # NAV-85: the neck's allowed-angle clamp (the neck moves while the base drives, NAV-106)
 from src import robot_specs
 from src import robot_sensors as rs                                  # door 1: the robot's own joints (sensors)
 from src.localization_map import loose_furniture_bodies
@@ -716,6 +717,35 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         return {"pos_mm": 1000 * math.hypot(ex, ey), "yaw_deg": math.degrees(wrap(yaw - gyaw)),
                 "along_mm": 1000 * (ex * math.cos(gyaw) + ey * math.sin(gyaw)), "lateral_mm": 1000 * (-ex * math.sin(gyaw) + ey * math.cos(gyaw))}
 
+    # ------------------------------------------------------------------ NECK while driving (NAV-106, David 2026-12-14 item 3)
+    neck = {"sent": False, "cmd": None}
+
+    def neck_command(obs):
+        """The neck command for the DRIVE phase, sent once: the working pose (HEAD_CFG home pan and tilt) through the allowed-angle clamp
+        (src/neck_drive.py, the table without the never-close pair). The neck moves only while the arms are still: the command is sent at the
+        first DRIVE tick at which the arms' applied targets are at the zombie pose (within arms_tol), so the arms have stopped; it is sent once,
+        because a repeated command would restart the move on every tick. Nothing commands the neck aim while driving today (the depth check
+        renders on a scratch copy), so the working pose is what it holds. A clamp with no allowed angle sends nothing.
+
+        Args:
+            obs (dict): The observation; uses "applied" ("arm_targets").
+
+        Returns:
+            list: [{"mode": "neck", "pan_deg", "tilt_below_level_deg"}] on the sending tick, else [].
+        """
+        if neck["sent"]:
+            return []
+        applied = obs["applied"]["arm_targets"]
+        if max(np.abs(np.array(applied[sd], float) - home[sd]).max() for sd in sides) >= cfg["arms_tol"]:
+            return []                                                      # the arms are still moving (or away from home): no neck motion yet
+        neck["sent"] = True
+        hc = robot_specs.HEAD_CFG
+        res = neck_drive.clamp(hc["home_pan_deg"], hc["home_tilt_below_level_deg"])
+        neck["cmd"] = res
+        if res["hold"]:
+            return []
+        return [{"mode": "neck", "pan_deg": res["pan_deg"], "tilt_below_level_deg": res["tilt_below_level_deg"]}]
+
     # ------------------------------------------------------------------ DRIVE
     def drive(obs, t, dt):
         """Runs the DRIVE phase: go to the staging pose with the go-to-pose controller.
@@ -731,6 +761,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
         Returns:
             list: The base command from the controller (empty when it failed).
         """
+        neck_cmds = neck_command(obs)                           # NAV-106: the neck's one command, while the arms are still (see neck_command)
         ctl = drive_ctl
         if nav_cfg["follow"]:
             if nav["ctl"] is None:
@@ -759,7 +790,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
             e_t = pose_err({"base_pose": oracle.base_pose(model, data)})   # ORACLE: the true pose, through the same pose_err() target as the believed value above
             state["arrival_true"] = {"pos_err": e_t["pos_mm"] / 1000, "yaw_err_deg": abs(e_t["yaw_deg"])}
             finish_stage(t) if after_drive == "DONE" else enter(after_drive, t)
-        return cmds
+        return cmds + neck_cmds
 
     # ------------------------------------------------------------------ PEDESTAL
     def pedestal(obs, t, dt):

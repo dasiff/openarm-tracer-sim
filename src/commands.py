@@ -32,7 +32,7 @@ Adding a subsystem means adding its name to SUBSYSTEMS and a branch in validate_
 
 import math
 
-SUBSYSTEMS = ("base", "pedestal", "arms")
+SUBSYSTEMS = ("base", "pedestal", "arms", "neck")   # neck: the torso camera's pan and tilt (NAV-105, src/head.py)
 MODES = SUBSYSTEMS + ("idle", "request_teleop")
 SIDES = ("left", "right")
 
@@ -75,7 +75,7 @@ def validate_command(cmd, limits=None):
 
         * clean_command (dict or None): None if the command is malformed. Otherwise a new dict with plain floats and tuples:
           {"mode": "idle"}; {"mode": "request_teleop", "reason": str}; {"mode": "base", "twist": (vx, wz)};
-          {"mode": "pedestal", "height": float}; or {"mode": "arms"} with
+          {"mode": "pedestal", "height": float}; {"mode": "neck", "pan_deg": float, "tilt_below_level_deg": float}; or {"mode": "arms"} with
           the optional keys "arm_targets" ({side: list of 7 floats}), "gripper" ({side: finger travel as a float}) and, whenever "gripper" is
           present, "gripper_force" ({side: force limit in newtons, or None to mean the loop's hardware ceiling}).
         * messages (list of str): One text for each reason the command was rejected (then clean_command is None), or for each value that
@@ -100,6 +100,11 @@ def validate_command(cmd, limits=None):
         if tw is None or len(tw) != 2 or not all(_finite(v) for v in tw):
             return None, [f"base command needs a finite twist (vx, wz), got {tw!r}"]
         return {"mode": "base", "twist": (float(tw[0]), float(tw[1]))}, msgs
+    if mode == "neck":
+        p, t = cmd.get("pan_deg"), cmd.get("tilt_below_level_deg")
+        if not _finite(p) or not _finite(t):
+            return None, [f"neck command needs a finite pan_deg and tilt_below_level_deg, got {p!r}, {t!r}"]
+        return {"mode": "neck", "pan_deg": float(p), "tilt_below_level_deg": float(t)}, msgs
     if mode == "pedestal":
         h = cmd.get("height")
         if not _finite(h):

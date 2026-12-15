@@ -53,6 +53,7 @@ class SafetyFilterPlugin:
             raise ValueError(f"safety filter mode must be one of {MODES}, not {mode!r}")
         self.mode, self.filter_step, self.inputs_fn, self.hold_policy = mode, filter_step, inputs_fn, hold_policy
         self.braking, self.obstacle_fn = braking, obstacle_fn
+        self.neck_shapes = []         # NAV-108: the RobotShapes objects that get the fixed neck pose (set by make_sim_plugin)
         self._override = False        # braking asked the loop to override the command bridge (the look-ahead failed)
         self.override_log = []        # (sim time s, text) of every override
         self.run_name, self.out_dir, self.flush_every, self.clock = run_name, out_dir, int(flush_every), clock
@@ -70,6 +71,13 @@ class SafetyFilterPlugin:
         self.ctx = {"t": 0.0, "manip_started": False}   # read by the extra-objects test hook
         if self.out_dir is not None and self.mode != "off" and self._parts_path().exists():   # M394: a parts file left by an earlier run with this name is not part of this one
             self._parts_path().unlink()
+
+    # ------------------------------------------------------------------
+    def set_neck(self, pan_rad, tilt_joint_rad):
+        """NAV-108 (David 2026-12-15, item 3): gives the neck's fixed pose (the joint angles, rad) to every shapes object the filter uses. Called
+        once, when the arms start to move after a neck command; nothing is tracked live. The capsule shapes of the arms are not changed."""
+        for sh in self.neck_shapes:
+            sh.set_neck(pan_rad, tilt_joint_rad)
 
     # ------------------------------------------------------------------
     def process(self, arm_targets, holding, current_targets, t=0.0, manip=False, held_names=None, target_objects=None):
@@ -376,6 +384,7 @@ def make_sim_plugin(model, data, cfg, loop_handles):
 
     policy = pcfg["hold_policy"]
     braking, feed = None, None
+    feed_shapes = None
     if policy == "braking":                                         # Part 2: HOLD is a smooth stop (the braking S-curve), repeat_last_safe is not used
         from src.safety_filter.braking import BrakingLayer, make_tool_fn
         from src.safety_filter.braking import ObstacleFeed
@@ -394,5 +403,6 @@ def make_sim_plugin(model, data, cfg, loop_handles):
                               max_ticks=cfg.get("safety_filter_max_ticks", pcfg["max_ticks"]),
                               hold_stop_s=cfg.get("safety_filter_hold_stop_s", pcfg["hold_stop_s"]), braking=braking,
                               obstacle_fn=feed if braking is not None else None)
+    plugin.neck_shapes = [shapes] + ([feed_shapes] if feed_shapes is not None else [])   # NAV-108: the same fixed neck pose for the braking feed's shapes
     plugin_ref.append(plugin)
     return plugin

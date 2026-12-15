@@ -112,6 +112,9 @@ def _quat_to_mat(q):
     return out.reshape(3, 3)
 
 
+NECK_JOINTS = ("head_pan_joint", "head_tilt_joint")     # the neck's joints (src/head.py PAN_JOINT, TILT_JOINT; named here so the filter does not import the head)
+
+
 class RobotShapes:
     """The shapes of one robot model. Built from the JSON file and the robot-only MjModel."""
 
@@ -170,6 +173,10 @@ class RobotShapes:
         self._adr_arm = {s: np.array([model.jnt_qposadr[j] for j in self._joint[s]]) for s in SIDES}
         self._adr_fing = {s: np.array([model.jnt_qposadr[j] for j in self._finger[s]]) for s in SIDES}
         self._qbuf, self._kin_q, self._kin_done = np.array(model.qpos0, float), np.array(model.qpos0, float), False
+        # NAV-108 (David 2026-12-15, item 3): the neck's two joints. The neck sits at qpos0 (the working pose) until set_neck gives it a fixed pose.
+        self._neck_adr = tuple(int(model.jnt_qposadr[self._jid(n)]) for n in NECK_JOINTS) if all(
+            mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, n) >= 0 for n in NECK_JOINTS) else None
+        self._neck = None
         self.largest_radius = max((s["radius"] for s in self.specs if s["kind"] == "capsule"), default=0.0)
 
     def _jid(self, name):
@@ -178,12 +185,25 @@ class RobotShapes:
             raise ValueError(f"robot model has no joint {name}")
         return j
 
+    def set_neck(self, pan_rad, tilt_joint_rad):
+        """NAV-108: the neck's fixed pose for every later set_state / set_arms: the pan and the tilt JOINT angles (rad, the joint convention of
+        src/head.py). Given once when the arms start to move after a neck command; not tracked live. Raises ValueError if the model has no neck."""
+        if self._neck_adr is None:
+            raise ValueError("the robot model has no neck joints")
+        self._neck = (float(pan_rad), float(tilt_joint_rad))
+
+    def _put_neck(self, q):
+        """Writes the fixed neck pose (set_neck) into a joint-state buffer; nothing when no pose is set (the neck stays at qpos0)."""
+        if self._neck is not None:
+            q[self._neck_adr[0]], q[self._neck_adr[1]] = self._neck
+
     def set_arms(self, q, state: RobotState):
         """set_state(with_arms(state, q)) with the two arms given as a (2, 7) array (Phase K fix 3, SF-98): the same numbers (base, pedestal and
         fingers from the state), without building a state object and its tuples on every call (about 30 calls per tick)."""
         m, d = self.model, self.data
         q_buf = self._qbuf
         q_buf[:] = m.qpos0
+        self._put_neck(q_buf)
         q_buf[self._adr_base:self._adr_base + 3] = state.base_xyz
         q_buf[self._adr_base + 3:self._adr_base + 7] = state.base_quat
         q_buf[self._adr_ped] = state.pedestal_m
@@ -207,6 +227,7 @@ class RobotShapes:
         m, d = self.model, self.data
         q = self._qbuf
         q[:] = m.qpos0
+        self._put_neck(q)
         q[self._adr_base:self._adr_base + 3] = state.base_xyz
         q[self._adr_base + 3:self._adr_base + 7] = state.base_quat
         q[self._adr_ped] = state.pedestal_m

@@ -106,7 +106,8 @@ from src import episode_start                                    # SIMULATOR TOO
 from src.world_model import BaseTruthSource, WorldModel          # door 2: the base pose comes from the world model (the localizer's estimate in localizer mode, NAV-10/11; the sim-truth stand-in otherwise)
 from src.scratch_state import SensedKinematics, robot_joint_addresses   # the robot's kinematics from sensed joints and the world model's base (scratch copy)
 from src.cameras import CameraRig
-from src.head import HeadController, PAN_ACT, TILT_ACT     # the torso camera's pan and tilt servos (bracket and head, PROVISIONAL)
+from src.head import HeadController, PAN_ACT, TILT_ACT, tilt_joint_from_below_level     # the torso camera's pan and tilt servos (bracket and head, PROVISIONAL)
+from src import neck_drive                                    # NAV-85: the neck's allowed-angle clamp; every neck command goes through it here (NAV-107)
 from src.commands import validate_command
 from src.run_record import RunRecorder
 from src.held_load_valid import HeldLoadValidity                    # M362 (2026-12-01): the record flag, from the measured joint angles smoothed over 0.1 s (recording only)
@@ -186,7 +187,7 @@ LOOP_CFG = {
     "replay": None,                # src/replay.py: {"ctrl", "basevel", "on_start", "on_step", "on_tick_end"}: no sources, inputs from a recording [row M121 PENDING David: no decision recorded]
 }
 
-ROUTE_KEYS = ("base", "pedestal", "arms.left", "arms.right", "gripper.left", "gripper.right")
+ROUTE_KEYS = ("base", "pedestal", "arms.left", "arms.right", "gripper.left", "gripper.right", "neck")   # "neck": the torso camera's pan and tilt (NAV-105)
 DEFAULT_ROUTES = {k: "keyboard" for k in ROUTE_KEYS}
 
 
@@ -261,7 +262,7 @@ def _filter_by_route(cmd, name, routes):
     owns = lambda field: name in ((routes.get(field),) if not isinstance(routes.get(field), tuple) else routes[field])
     if mode == "idle":
         return cmd
-    if mode in ("base", "pedestal"):
+    if mode in ("base", "pedestal", "neck"):
         return cmd if owns(mode) else None
     at = {sd: q for sd, q in cmd.get("arm_targets", {}).items() if owns(f"arms.{sd}")}
     gr = {sd: g for sd, g in cmd.get("gripper", {}).items() if owns(f"gripper.{sd}")}
@@ -393,6 +394,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
     wheel_ids = [aid("left_motor"), aid("right_motor")]
     # The torso camera's pan and tilt servos (src/head.py): claimed by the head controller, which holds them at the working pose unless commanded.
     head = HeadController()
+    neck_fix = {"pending": None}        # NAV-108: the neck pose (joint rad) the safety filter has not been given yet; None: the filter keeps the working pose
     head_act_ids = [aid(PAN_ACT), aid(TILT_ACT)]
     claimed = set(wheel_ids) | set(cfg["claimed_ids"]) | set(head_act_ids)
     # Unclaimed actuators hold their settled position so the robot
@@ -653,6 +655,13 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             st["twist"] = cmd["twist"]
         elif mode == "pedestal":
             hold_qpos_targets[ped_aid] = cmd["height"]
+        elif mode == "neck":
+            # NAV-107 (David 2026-12-14, item 3): the neck command goes through the allowed-angle clamp here, whatever source sent it. A hold
+            # (no allowed angle at all) changes nothing; the neck keeps its setpoint.
+            res = neck_drive.clamp(cmd["pan_deg"], cmd["tilt_below_level_deg"])
+            if not res["hold"]:
+                head.command(res["pan_deg"], res["tilt_below_level_deg"])
+                neck_fix["pending"] = (np.radians(res["pan_deg"]), np.radians(tilt_joint_from_below_level(res["tilt_below_level_deg"])))
         elif mode == "arms":
             moved = []
             for s, q in cmd.get("arm_targets", {}).items():
@@ -1229,7 +1238,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
                         msgs_seen.add(("request", name))
                         print(f"[{name}] request_teleop ignored (only the auto source can ask, and only in auto mode)")
                     continue
-                if isinstance(cmd, dict) and cmd.get("mode") in ("base", "pedestal", "arms", "idle"):
+                if isinstance(cmd, dict) and cmd.get("mode") in ("base", "pedestal", "arms", "idle", "neck"):
                     cmd = _filter_by_route(cmd, name, routes)       # a malformed command goes on to validate_command
                 if cmd is None:
                     continue
@@ -1268,7 +1277,9 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
             if st["twist"] == (0.0, 0.0):
                 ctl["ramp"] = False
         measure_still()
-        to_apply = exclusive_select(cmds, t) if cfg["exclusive"] else [c for c in cmds if c["mode"] != "idle"]
+        # NAV-106 (David, item 3): the neck is not one of the exclusive subsystems; it moves while the base drives (the staging sends it only while the arms are still)
+        neck_cmds = [c for c in cmds if c["mode"] == "neck"]
+        to_apply = (exclusive_select([c for c in cmds if c["mode"] != "neck"], t) if cfg["exclusive"] else [c for c in cmds if c["mode"] not in ("idle", "neck")]) + neck_cmds
         arms_now = False                                    # stage 2 follow-up (David 2026-11-25, answer 1): did a new arm command arrive this tick?
         if not cfg["exclusive"] and any(c["mode"] == "idle" for c in cmds):
             stop_base()
@@ -1288,6 +1299,9 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
                         if ended is not None:
                             RELAX_LOG["events"].append((frame, s_, ended))
             if sf_plugin is not None and cmd.get("mode") == "arms" and cmd.get("arm_targets"):   # row SF-59: the safety filter sits after the helpers (open catch, weighing) and before the sag trim
+                if neck_fix["pending"] is not None:      # NAV-108: the arms start to move after a neck command: the filter gets the neck's commanded pose, once, and keeps it
+                    sf_plugin.set_neck(*neck_fix["pending"])
+                    neck_fix["pending"] = None
                 # The filter's current targets (read at its first call only). With the braking layer on: the targets it was given, as before SF-119.
                 # Otherwise the held targets, as before SF-119 (applied() now shows the commanded ones, which the filter must not read).
                 filter_now = applied()["arm_targets"] if (sf_plugin.mode == "on" and getattr(sf_plugin, "braking", None) is not None) else hold_arm_now()

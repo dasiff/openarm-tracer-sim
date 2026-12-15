@@ -2,7 +2,7 @@
 
 Date: 2026-12-15 (UTC). Worktree /home/vboxuser/projects/ot-p4a2, branch p4a2-braking from main dbbc47e. Rows M810 to M814 (PROVISIONAL).
 Status: step 1 (measurement) done, step 2 (constants) done and committed, step 3 (seed 1 rerun) done and it FAILS the place,
-step 4 (filter tests) NOT finished: queued, still waiting for the sim budget (section 5). No merge, no push.
+step 4 (filter tests) CANCELLED by the manager at 05:18 (section 5); split test done (section 6). No merge, no push.
 
 ## Summary
 
@@ -131,6 +131,37 @@ first test (four_doors_guard_test) was not admitted in an hour. It keeps running
 The change per test is therefore NOT known yet. No expectation was edited.
 
 Because the seed 1 place already fails with the new constants, the tests are for the record only until David decides on the constants.
+
+
+## 6. Split test (manager request, 05:19 UTC): which constant causes the seed 1 failure
+
+Step 4 (filter tests) was CANCELLED by the manager (constants will not merge); its queue (tmux p4a2_tests) was stopped at 05:18.
+Split runs, one after the other, alone at CAP_GB=6, 150 s apart, through the new `--set-braking` control path (no src change):
+
+- (a) accel 1.08, jerk 2.00: `data/logs/filter_hold/20261215_0518_split_a` (log `_split_a_cap6.log`)
+- (b) accel 0.50, jerk 46.4: `data/logs/filter_hold/20261215_0518_split_b` (log `_split_b_cap6.log`)
+Status file: `data/logs/filter_hold/20261215_0518_split_status.txt`. Meta of each run confirms the constants used (filter_trace_meta.json).
+
+| run | outcome | NAV DRIVE | PLACE OVER span | OVER duration | OVER release (sent speed L, OVER calls) | HOLD calls in OVER | hold distance (gap, worst pair) |
+|---|---|---|---|---|---|---|---|
+| (a) accel 1.08, jerk 2.00 | TIMEOUT (place completion check failed at 98.7 s) | 35.9 s | 83.6 to 97.8 s, ends in OVER (no PLACE DOWN) | 14.2 s, not completed | median 0.003 m/s (p10 0.001, p90 0.029, max 0.11); arm nearly stalled | 21 of 2129 (1 %), all SHAPE_RECHECK at 84.07 to 84.21 s | 23 to 15 mm to bench_top|left_link6 and beaker|left_link7_1; NOT the hotplate pair |
+| (b) accel 0.50, jerk 46.4 | SUCCESS | 22.7 s | 71.1 to 75.0 s | 3.9 s (old constants: 7.19 s) | median 0.046 m/s (p10 0.041, p90 0.088, max 0.11) on all 585 calls | 0 | none |
+| reference: both old (0.50 / 2.00), control on this code | SUCCESS | 24.4 s | 74.9 to 82.1 s | 7.19 s | median 0.022 m/s | 0 | none |
+
+Reading:
+- The jerk limit alone is the source of the faster OVER and the higher release (0.046 against 0.022 m/s, the expected effect of the
+  stop cap at a 46.4 jerk limit). With that change alone the place succeeds (run b).
+- The accel limit alone (1.08, with jerk 2.00) is the source of the failure: the arm creeps in OVER (median 3 mm/s) for 14 s, the
+  place never reaches PLACE DOWN and the run times out. Only 21 HOLD calls, so the failure is a stall, not a hold.
+- The hotplate hold distance was not logged in (a): the HOLD pairs there are bench and beaker pairs. Per-tick hand-to-hotplate
+  distance is not in the trace; not measured.
+- NAV DRIVE shifts with accel 1.08 (35.9 s against 24.4 s): the accel limit moves the staging (NAV START to DRIVE, not traced).
+- Both runs stay on this code (main dbbc47e plus the constants branch); only BRAKING values differ.
+
+Needs a decision (update): the accel limit is the one to change. Options: keep accel 0.50 with jerk 46.4 (run b succeeds; the
+release and OVER change), or find an accel value between 0.50 and 1.08 that does not stall (not tested; a sweep would cost one
+6 GB run each). The worker's recommendation: take accel 0.50 with jerk 46.4 if David accepts the faster OVER, and test a middle
+accel value separately before any change.
 
 ## Needs a decision (David)
 

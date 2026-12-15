@@ -125,6 +125,7 @@ Not run by me: the stand-in byte check (the manager runs it). Pipeline tests not
 ## 5. Commits
 
 - e2669d5: step 1 survey, report section 1, test file (reference to follow).
-- STEP2_COMMIT: builder, callers, reference, docs (step 2 and 3).
+- 9077d0a: step 2, builder, callers, reference, test in run_tests.sh, docs (M740, design plan 21, README).
+- 00f4284: step 3, targeted test results and progress.
 
 Row M740 is PROVISIONAL. Not pushed.

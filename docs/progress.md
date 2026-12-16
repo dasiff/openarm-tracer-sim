@@ -1,6 +1,6 @@
 TASK 2026-12-16 (M863 true base: IN stall; David: the robot uses the real base location; seed-3 and seed-2 true-base runs stall at IN)
 PLAN: 1 find why the IN waypoint is not reached with the true base (done in part: report docs/reports/20261216_0420_true_base_in_stall_sag_trim.md, commit b72a9d92). 2 instrumented seed-3 run to measure the sag trim vs the bridge output (commit 94fcbf6d, logging only). 3 seed 1 true-base result (running). 4 decide the fix with David (sag trim clip is a design choice).
-CURRENT: step 2 queued. Seed 1 true base running (tmux seed1_truthbase, log data/logs/pick_end_20261215/seed1_truthbase_20261216_0334.log). Then tmux seed3_sagtrim runs pick_contact_debug (seed 3, true base) -> log data/logs/pick_end_20261215/seed3_sagtrim_20261216_0421.log (.exit when done), out data/pick_end_20261215/s3_sagtrim.
+CURRENT: step 3 running: tmux seed3_bridge (seed 3, true base, bridge trace), log data/logs/pick_end_20261215/seed3_bridge_20261216_1602.log (.exit when done), out data/pick_end_20261215/s3_bridge (bridge_trace.csv). Seed 1 true base SUCCESS (4.8 mm); seed 3 sagtrim run TIMEOUT (IN 12.7 mm). Sag trim measured ~1 mrad: not the cause.
 RESULTS: seed 2 true base TIMEOUT (IN stall 6.7 mm); seed 3 true base TIMEOUT (IN stall 12.7 mm). Pre-M863 seed 2 and seed 3 with the truth grasp: seed 2 SUCCESS, seed 3 TIMEOUT (slip, pre-M862).
 Not pushed. M863 has its row in docs/mpvi_decisions.md (commit 9455aaec).
 

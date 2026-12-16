@@ -574,6 +574,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             TRACE[side]["rot_err_deg"] = float(np.degrees(np.linalg.norm(Rotation.from_matrix(R_ref @ R_now.T).as_rotvec())))
             try:
                 arm.step(sense(), p_ref, R_ref)                    # the sag correction is a layer in the control loop now (M262, src/sag_layer.py)
+                TRACE[side]["ik_err"] = arm.last_residual.copy()   # logging only: the IK's frame error this tick (mink_arm.py)
             except mink.NoSolutionFound:
                 fail(f"{st['name']}: mink found no solution (joint limits or collision avoidance leave no motion)")
                 return None

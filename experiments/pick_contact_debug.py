@@ -79,6 +79,12 @@ def make_debug(model, data, out_path):
                     row[f"routine_{key}_{k2}"] = None if v is None else round(float(v[ax]), 5)
             row["routine_err_mm"] = None if tr.get("err") is None else round(1000.0 * float(tr["err"]), 2)
             row["routine_frozen"] = tr.get("frozen")
+            # the IK's own frame error this tick (mink's 6-vector before the step, logged as is; c0-2 and c3-5 are the two halves)
+            ike = tr.get("ik_err")
+            for i in range(6):
+                row[f"ik_err_c{i}"] = None if ike is None else round(float(ike[i]), 6)
+            row["ik_pos_norm_mm"] = None if ike is None else round(1000.0 * float(np.linalg.norm(ike[:3])), 2)
+            row["ik_rot_norm_deg"] = None if ike is None else round(float(np.degrees(np.linalg.norm(ike[3:]))), 3)
             sag = SAG_TRACE.get("left") or {}
             corr = sag.get("p")
             for k2, ax in zip(("x", "y", "z"), range(3)):

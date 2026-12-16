@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import experiments.pipeline_pick_place_run as P  # noqa: E402
 from src.mpvi_modules import TRACE  # noqa: E402  (read-only: the routine's own trace)
 from src.sag_layer import SAG_TRACE  # noqa: E402  (read-only: the sag correction)
-from src.control_loop import SERVO_LOG  # noqa: E402  (read-only: the gravity offset the loop applied this tick)
+from src.control_loop import SERVO_LOG, BRIDGE_ACCEPTED_LOG  # noqa: E402  (read-only: the gravity offset the loop applied this tick; the bridge's output before the sag trim)
 
 T0_S, T1_S = 81.0, 89.0      # s: the window (the seed-3 log: CLOSE at 85.54 s, UP at 86.55 s, the drop at 87.12 s)
 PADS = {"pad_a": "openarm_left_left_finger_collision", "pad_b": "openarm_left_right_finger_collision"}
@@ -88,6 +88,12 @@ def make_debug(model, data, out_path):
             ff = SERVO_LOG.get("tau_ff")
             for i in range(7):
                 row[f"ff_off_left_joint{i+1}_rad"] = None if ff is None else round(float(ff[i]), 5)
+            # the joint-space sag trim added to the source's targets, and the bridge's output it starts from (both read-only)
+            sq = sag.get("q")
+            bl = BRIDGE_ACCEPTED_LOG.get("limited_L")
+            for i in range(7):
+                row[f"sag_trim_left_joint{i+1}_rad"] = None if sq is None else round(float(sq[i]), 5)
+                row[f"bridge_left_joint{i+1}_rad"] = None if bl is None else round(float(bl[i]), 5)
             rows.append(row)
         if t > T1_S and not state["written"]:
             state["written"] = True

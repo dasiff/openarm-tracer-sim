@@ -244,6 +244,7 @@ class SagLayer:
         hand_dq = J @ dq
         self.C["p"] = hand_dq[:3].copy()
         self.C["r"] = hand_dq[3:].copy()
+        self.C["q"] = dq.copy()          # logging only: the joint-space trim added to the source's targets (read by experiments/pick_contact_debug.py)
         self.last_cmd = cmd.copy()
         return cmd
 

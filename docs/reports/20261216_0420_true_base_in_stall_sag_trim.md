@@ -132,3 +132,20 @@ Runs: `seed3_ikerr` (IK residual, log `seed3_ikerr_20261216_1912.log`, TIMEOUT) 
 Open: log, at the same tick, the live simulator's TCP (`data.xpos` of the live state), the scratch state's TCP
 (sense()), the IK configuration's TCP and the scratch base pose. The first two should be equal; if they are not, the
 scratch state is wrong (a stale forward pass or a base mismatch).
+
+## Update 4: the scratch state is correct; the IK works from joints that differ from the ones the bridge sends
+
+Run: tmux `seed3_frames` (log `data/logs/pick_end_20261215/seed3_frames_20261216_2007.log`, TIMEOUT). Output
+`data/pick_end_20261215/s3_frames/`.
+
+- Live simulator TCP and scratch-state TCP agree to 0.00 mm at 85.5 s. Live and scratch base poses are equal (0.0 mm).
+  So the scratch state is NOT the problem; the earlier suspicion is withdrawn.
+- The live TCP (1.01311, 0.66563, 1.00771) is reproduced by the measured joints (FK 1.01362, 0.66542, 1.00772; 0.5 mm
+  apart, using the logged base and pedestal).
+- The IK's own TCP for its command (1.00213, 0.66158, 1.01382) is 12.7 mm from the TCP of the bridge's joints
+  (`scratchpad/tcp_from_joints.py`: FK(takes) = 1.01411, 0.66361, 1.00640).
+- The bridge's joints differ from the measured ones by at most 10 mrad (joints 5 and 7). The IK's TCP differs from the
+  TCP of the bridge's joints by 12.7 mm. So the IK is working from a joint vector that is not the one the bridge sends.
+- Likely candidate: the routine's command vector `arm.q_cmd` (the IK's integrated command), which is not logged. It is
+  the vector the IK's TCP is computed from. Next check: log `arm.q_cmd` (7 values) per tick in the routine trace and
+  compare it with the bridge takes and the measured joints.

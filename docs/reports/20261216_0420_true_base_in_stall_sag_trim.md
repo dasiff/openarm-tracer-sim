@@ -113,3 +113,22 @@ cost 0.5 and posture cost 0.01. Under the true-base kinematics it settles at a j
 12.6 mm (the IK's own residual decides this; it is not logged). Next check: log the IK's own position and orientation
 residual per tick (`frame.compute_error`) for the left arm during 84–87 s, and compare with the offline solver
 (which reached the IN target to 1.7 mm earlier).
+
+## Update 3: the IK's pad and the routine's measured pad disagree by 13 mm at the same joints
+
+Runs: `seed3_ikerr` (IK residual, log `seed3_ikerr_20261216_1912.log`, TIMEOUT) and `seed3_ikpad` (IK's own pad, log
+`seed3_ikpad_20261216_1932.log`, TIMEOUT). Outputs under `data/pick_end_20261215/s3_ikerr/` and `s3_ikpad/`.
+
+- The IK's own position residual is 1.8 mm from 85 s on, rotation residual 0.1°. Its own pad (tcp + R·pad_in_tcp, from
+  its configuration) is (0.99978, 0.66071, 1.01398) at 85.5 s, 1.8 mm from the reference (1.000, 0.660, 1.012).
+- The routine's measured pad, from the scratch state (pad_pose on sense()), is (1.01076, 0.66476, 1.00789) at the same
+  tick: 13.2 mm from the IK's pad, 12.6 mm from the reference.
+- Offline (scratchpad `ik_fk_check.py`, not in repo): a MinkArm built on the simulator state gives a TCP equal to the
+  simulator's TCP to 0.00 mm at the same joints. So the IK's forward kinematics agree with the simulator's.
+- Joints are not the cause: the bridge joints and the measured joints give pads 2–3 mm apart (`pad_delta_check.py`).
+- Both pad positions use the same formula (tcp + R·pad_in_tcp, pad_in_tcp 2.5 mm). The 13 mm gap therefore comes from
+  the state each computation reads, not from the formula. The routine's scratch state (sense()) is the suspect.
+
+Open: log, at the same tick, the live simulator's TCP (`data.xpos` of the live state), the scratch state's TCP
+(sense()), the IK configuration's TCP and the scratch base pose. The first two should be equal; if they are not, the
+scratch state is wrong (a stale forward pass or a base mismatch).

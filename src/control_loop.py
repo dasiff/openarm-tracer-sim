@@ -137,6 +137,9 @@ BRIDGE_ACCEPTED_LOG = {"tick": -1, "accepted_L": None, "accepted_R": None, "limi
 BRIDGE_CLAMP = {"target": {"left": np.zeros(7, int), "right": np.zeros(7, int)}, "updates": {"left": np.zeros(7, int), "right": np.zeros(7, int)}}
 BRIDGE_SHRINK = {"updates": 0, "min_factor": 1.0, "rule": {"speed": 0, "step": 0}, "arm": {"left": 0, "right": 0}}   # stage 3: the shrink counts of the run (updates shrunk, smallest factor, binding rule, arm)   # "target": source commands clamped (per command); "updates": bridge updates that used a clamped target (per joint)
 RELAX_LOG = {"active": {}, "events": []}    # M364 (logging only): per side, whether the relax is on at this tick; events (tick, side, reason) when a relax starts or ends
+# Logging only (read by experiments/pick_contact_debug.py): BRIDGE_TAKE holds (time, side, the source's target, the target after the buffer clamp) per arm
+# target the bridge takes; BRIDGE_TRACE holds (time, side, the bridge's target, its command before this update, the shrink factor, the binding rule)
+BRIDGE_TAKE, BRIDGE_TRACE = [], []
 BRIDGE_TIME = []    # SF-122 timing (logging only): seconds spent in each bridge call (bridge_take per arms command, bridge_update per update)
 
 LOOP_CFG = {
@@ -769,7 +772,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         if not bridge["on"] or cmd["mode"] != "arms" or not cmd.get("arm_targets"):
             return cmd
         for s, q in cmd["arm_targets"].items():
-            qc_, m_ = clamp_to_buffer(q, *bridge_buf[s])                                 # SF-122 stage 1: the buffer clamp (not a rejection)
+            qc_, m_ = clamp_to_buffer(q, *bridge_buf[s])
+            BRIDGE_TAKE.append((float(rs.clock(data)), s, np.array(q, float).copy(), qc_.copy()))                                 # SF-122 stage 1: the buffer clamp (not a rejection)
             BRIDGE_CLAMP["target"][s] += m_.astype(int)
             bridge["pending_clamp"][s] = bridge["pending_clamp"][s] | m_
             bridge["target"][s] = qc_
@@ -809,6 +813,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
                                          "peak_move_rad": float(peak_)})
         out = {}
         for s, tgt in bridge["target"].items():
+            BRIDGE_TRACE.append((float(rs.clock(data)), s, np.array(tgt, float).copy(), cmd_q[s].copy(), float(f), rule_))
             cmd_q[s] = apply_shrink(cmd_q[s], tgt, f)
             bridge["accepted"][s] = np.array(tgt, float).copy()
             out[s] = [float(v) for v in cmd_q[s]]

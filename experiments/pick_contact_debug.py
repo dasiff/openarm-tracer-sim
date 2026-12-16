@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import experiments.pipeline_pick_place_run as P  # noqa: E402
 from src.mpvi_modules import TRACE  # noqa: E402  (read-only: the routine's own trace)
 from src.sag_layer import SAG_TRACE  # noqa: E402  (read-only: the sag correction)
-from src.control_loop import SERVO_LOG, BRIDGE_ACCEPTED_LOG  # noqa: E402  (read-only: the gravity offset the loop applied this tick; the bridge's output before the sag trim)
+from src.control_loop import SERVO_LOG, BRIDGE_ACCEPTED_LOG, BRIDGE_TAKE, BRIDGE_TRACE  # noqa: E402  (read-only: the gravity offset the loop applied this tick; the bridge's output before the sag trim)
 
 T0_S, T1_S = 81.0, 89.0      # s: the window (the seed-3 log: CLOSE at 85.54 s, UP at 86.55 s, the drop at 87.12 s)
 PADS = {"pad_a": "openarm_left_left_finger_collision", "pad_b": "openarm_left_right_finger_collision"}
@@ -104,6 +104,33 @@ def make_debug(model, data, out_path):
                 w.writerows(rows)
             Path(tmp).replace(out_path)
             print(f"[pick_contact_debug] wrote {len(rows)} rows to {out_path}", flush=True)
+            # the bridge trace in the same window (read-only): the source's target, the buffered target, the bridge's target and its command before each update
+            brows = []
+            for tt, s, q, qc in BRIDGE_TAKE:
+                if T0_S <= tt <= T1_S:
+                    r_ = {"t": round(tt, 4), "kind": "take", "side": s, "factor": None, "rule": None}
+                    for i in range(7):
+                        r_[f"src_j{i+1}"] = round(float(q[i]), 5)
+                        r_[f"buf_j{i+1}"] = round(float(qc[i]), 5)
+                        r_[f"tgt_j{i+1}"] = None
+                        r_[f"before_j{i+1}"] = None
+                    brows.append(r_)
+            for tt, s, tgt, before, fac, rule in BRIDGE_TRACE:
+                if T0_S <= tt <= T1_S:
+                    r_ = {"t": round(tt, 4), "kind": "update", "side": s, "factor": round(fac, 5), "rule": rule}
+                    for i in range(7):
+                        r_[f"src_j{i+1}"] = None
+                        r_[f"buf_j{i+1}"] = None
+                        r_[f"tgt_j{i+1}"] = round(float(tgt[i]), 5)
+                        r_[f"before_j{i+1}"] = round(float(before[i]), 5)
+                    brows.append(r_)
+            btmp = out_path.with_name("bridge_trace.csv.tmp")
+            with open(btmp, "w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(brows[0].keys()) if brows else ["t"])
+                w.writeheader()
+                w.writerows(brows)
+            btmp.replace(out_path.with_name("bridge_trace.csv"))
+            print(f"[pick_contact_debug] wrote {len(brows)} bridge rows", flush=True)
         return None
 
     return {"name": "pick debug", "step": step}

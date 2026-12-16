@@ -149,3 +149,33 @@ Run: tmux `seed3_frames` (log `data/logs/pick_end_20261215/seed3_frames_20261216
 - Likely candidate: the routine's command vector `arm.q_cmd` (the IK's integrated command), which is not logged. It is
   the vector the IK's TCP is computed from. Next check: log `arm.q_cmd` (7 values) per tick in the routine trace and
   compare it with the bridge takes and the measured joints.
+
+## Update 5: the safety filter holds the elbow (root cause found in this path)
+
+Runs since Update 4 (all seed 3, true base, TIMEOUT, logging only):
+- `seed3_qcmd` (log `seed3_qcmd_20261216_2049.log`): the IK's command stays at 0.98041 (joint 4) and −0.88603 (joint 7)
+  from 85.3 s, while the measured elbow is 0.93773. The re-seeds of the IK's command are not the cause: one re-seed
+  in 84–87.5 s, after the stall began.
+- `seed3_sagio` (log `seed3_sagio_20261216_2111.log`): the sag layer's input for the elbow at 85.5 s is 0.93946, not
+  0.98041. Its own correction is about 1 mrad. So the change happens before the sag layer.
+- `seed3_chain` (log `seed3_chain_20261216_2131.log`, `data/pick_end_20261215/s3_chain/chain.csv`): the command is
+  0.98041 at the source and at the relax stage (relax inactive). At the safety-filter stage it is 0.93946, from
+  85.49 s on. The change happens in the safety filter.
+- The safety filter's own recording (`data/safety_filter/plugin_runs/run_20261216_213221.npz`, the run of the chain
+  logging): in 84–87.5 s the status is KONG_PUSH on 512 of 524 calls. The worst pair is `beaker | left_link7_1` (the
+  held beaker and the left wrist link), gap +0.0195 m (19.5 mm), and the braking layer's stop flag for the left arm
+  is set from 84.86 s. The filter holds the left elbow at 0.9395.
+- The margin is the gap rule of the safety filter (`src/safety_filter/config.py`, gap rule M294, provisional; the
+  arm-to-world margin is 0.01 m, and the held-object margin is set in the same file).
+
+Conclusion: in seed 3 with the true base, the held beaker comes within the filter's margin of the left wrist link during
+the IN move. The filter then pushes the arm targets back and holds them, which is what the routine sees as the IN stall.
+This also explains why the estimate-base runs before M863 did not stall: with the estimate, the beaker was not that
+close to the wrist in the pose the routine reached.
+
+Not yet tested: whether the beaker-to-wrist distance in this pose is real geometry (the grasp height and the wrist
+angle) or a filter margin set too large for a held object. Seeds 1 and 2 with the true base should be checked against
+the same pair before any change.
+
+Decision needed (David): whether the held object's margin against the wrist link should apply during a grasp approach,
+or the grasp approach should keep the wrist clear. Both are design choices; no change has been made.

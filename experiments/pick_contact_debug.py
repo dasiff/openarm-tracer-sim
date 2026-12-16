@@ -159,6 +159,25 @@ def make_debug(model, data, out_path):
                 w.writerows(brows)
             btmp.replace(out_path.with_name("bridge_trace.csv"))
             print(f"[pick_contact_debug] wrote {len(brows)} bridge rows", flush=True)
+            # every call of the sag layer in the window: the targets in, the command out, the dq and the previous command (logging only)
+            from src.sag_layer import SAG_IO
+            srows = []
+            for e_ in SAG_IO:
+                if T0_S <= e_["t"] <= T1_S:
+                    r_ = {"t": round(e_["t"], 4), "side": e_["side"]}
+                    for i in range(7):
+                        r_[f"q_in_j{i+1}"] = round(float(e_["q_in"][i]), 5)
+                        r_[f"q_out_j{i+1}"] = round(float(e_["q_out"][i]), 5)
+                        r_[f"dq_j{i+1}"] = round(float(e_["dq"][i]), 5)
+                        r_[f"prev_j{i+1}"] = None if e_["prev"] is None else round(float(e_["prev"][i]), 5)
+                    srows.append(r_)
+            stmp = out_path.with_name("sag_io.csv.tmp")
+            with open(stmp, "w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(srows[0].keys()) if srows else ["t", "side"])
+                w.writeheader()
+                w.writerows(srows)
+            stmp.replace(out_path.with_name("sag_io.csv"))
+            print(f"[pick_contact_debug] wrote {len(srows)} sag rows", flush=True)
             # every write to the IK's command made outside its step (the reset at a skill start, the speed cap, ...), in the window and the ones with no clock
             from src.mink_arm import RESEED_LOG
             rrows = []

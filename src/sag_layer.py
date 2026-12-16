@@ -47,7 +47,8 @@ TASK_OPEN = TASK_CFG.get("finger_open", 0.044)     # the open travel, as the scr
 HAND_POS_CLIP_M = float(PICK_PLACE_CFG["sag_max_m"])        # m: the hand move limit of dq (position), the same number the offset was clipped to
 HAND_ROT_CLIP_RAD = float(PICK_PLACE_CFG["sag_max_rad"])    # rad: the hand move limit of dq (rotation)
 
-SAG_TRACE = {}                    # logging only: side -> the correction dict {"p", "r"} of that side (the hand-space equivalent of dq; read by the run recorder)
+SAG_IO = []                        # logging only: every SagLayer.correct call (t, side, q_in, q_out, dq, the previous command); read by experiments/pick_contact_debug.py
+SAG_TRACE = {}                 # logging only: side -> the correction dict {"p", "r"} of that side (the hand-space equivalent of dq; read by the run recorder)
 SAG_LAYERS = {}                   # logging only: side -> the SagLayer of that side (read by the signal trace, see trace_values)
 PLAN_TRACE = {}                   # logging only: side -> {"label", "p", "R"}: the source's own step or waypoint label this tick and its planned pad pose
                                   # (None where there is none); the scripted module and the mock set it, the layer never reads it for control
@@ -169,7 +170,16 @@ class SagLayer:
         return np.vstack([jacp[:, self.arm.vadr], jacr[:, self.arm.vadr]])
 
     def correct(self, q_src, data, t, nominal_dt):
-        """The command (7 joint targets) for the source's targets q_src (7), at time t. nominal_dt: the source's command period (s)."""
+        """The command (7 joint targets) for the source's targets q_src (7), at time t. nominal_dt: the source's command period (s).
+        Logging only: every call is recorded in SAG_IO (time, side, the targets in, the command out, the dq and the previous command)."""
+        prev = None if self.last_cmd is None else self.last_cmd.copy()
+        out = self._correct_body(q_src, data, t, nominal_dt)
+        SAG_IO.append({"t": float(t), "side": self.side, "q_in": np.asarray(q_src, float).copy(), "q_out": np.asarray(out, float).copy(),
+                       "dq": np.asarray(self.dq, float).copy(), "prev": prev})
+        return out
+
+    def _correct_body(self, q_src, data, t, nominal_dt):
+        """The sag layer's rule (see correct)."""
         if not SAG_LAYER_CFG["enabled"]:
             return np.asarray(q_src, float).copy()
         if SAG_LAYER_CFG["rule"] == "nudge":

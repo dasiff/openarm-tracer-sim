@@ -73,3 +73,19 @@ code was 1 because the outcome was TIMEOUT; the EGL errors after "Done." come fr
   instrumented run shows. If the trim is the cause, the choice is whether the joint-space trim should be limited
   too (today only its hand-space move is clipped). That is a sag-layer design choice, so I will not change it
   without your OK.
+
+## Update: the sag trim is not the cause (instrumented run, seed 3, true base)
+
+Run: tmux `seed3_sagtrim`, log `data/logs/pick_end_20261215/seed3_sagtrim_20261216_0421.log` (exit 1, TIMEOUT: IN stall 12.7 mm, place stalls).
+Output: `data/pick_end_20261215/s3_sagtrim/pick_contacts.csv` (1200 rows, columns `sag_trim_left_joint*_rad`, `bridge_left_joint*_rad`).
+
+- The sag trim is about 1 mrad (joint 4: −0.001 rad; joint 7: up to 0.007 rad). It is not the 0.042 rad gap.
+- The bridge output (`bridge_left_joint*`) plus the trim equals the control minus feedforward to within 1 mrad, so the
+  sent control is the bridge output.
+- The gap is between the sources' target (`cmd_*`, flat at 0.98041 for joint 4 from 85.3 s) and the bridge output
+  (0.93818 at 85.5 s, 0.93902 at 86.5 s). The bridge's own log has no events (no suspension, no clamp, no shrink
+  event), so its tracking and step limits are not the explanation.
+- Open: why the bridge's target differs from the source's target. The next step is to log `bridge["target"]` and
+  `bridge["accepted"]` per update next to the source target.
+
+The earlier conclusion in this report (sag trim pulls the elbow down) was wrong and is withdrawn.

@@ -1,0 +1,75 @@
+# True-base IN stall: the elbow target is pulled down by the sag trim (not the gravity feedforward)
+
+Written for: David (the M863 review). Status: cause partly known; not fixed. M863 is still committed.
+
+## Summary
+
+- The IN stall is not seed-3 specific. Seed 2 with the true base also times out: the IN move stalls 6.7 mm short
+  (6.4 mm when the routine gives up), and the place then stalls as well. Before M863, seed 2 was a SUCCESS
+  (place 7.73 mm). Seed 1 with the true base is running now (tmux `seed1_truthbase`).
+- The gravity feedforward is not the cause. The servo follows the control it is given with the expected gravity
+  error (measured elbow = control minus feedforward, to within 0.5 mrad) on both seed-3 and during the stall.
+- The elbow's target is about 0.042 rad lower than the target the sources commanded (joint 4), and joint 7 is
+  about 0.050 rad lower. The difference between the sources' target and what the loop sends is the sag trim.
+- The guard that clamps arm targets near the bench (elbow guard, M269/M278) is switched off, so it is not the clamp.
+- Open: the joint-space difference moves the hand about 13.8 mm (arm Jacobian at the 85.5 s pose), but the sag
+  layer logs only 1.9 mm of hand-space trim for the same instant. The two do not match, so the chain between the
+  sources' target and the sent control has a step I have not measured yet.
+
+## Numbers
+
+Seed 3 with the true base (run `data/pick_end_20261215/s3_ctrl`, logs `data/logs/pick_end_20261215/seed3_ctrl_20261216_0345.log`).
+"cmd" is the sources' target before the sag trim (control_loop.py docstring, line 33); "ctrl" is the actuator control.
+
+| t (s) | cmd j4 (rad) | ctrl−ff j4 | measured j4 | ff j4 | (ctrl−ff)−cmd j4 |
+|---|---|---|---|---|---|
+| 84.0 | 1.00389 | 1.00019 | 1.00301 | 0.03726 | −0.0037 |
+| 85.0 | 0.98130 | 0.95639 | 0.95794 | 0.03869 | −0.0249 |
+| 85.5 | 0.98041 | 0.93820 | 0.93773 | 0.03845 | −0.0422 |
+| 86.5 | 0.98041 | 0.93888 | 0.93773 | 0.03843 | −0.0415 |
+| 87.4 | 0.98041 | 0.93975 | 0.93806 | 0.03844 | −0.0407 |
+
+From 85.3 s, cmd is flat at 0.98041 while ctrl−ff drifts slowly to 0.940. So the difference is a slow process
+(consistent with a low-pass estimate), not an instantaneous one.
+
+Sag trim, joint space, from the same run's (ctrl−ff)−cmd (rad):
+
+| t (s) | j1 | j3 | j4 | j7 | hand-space trim logged (mm) |
+|---|---|---|---|---|---|
+| 84.0 | +0.041 | −0.002 | +0.007 | −0.031 | 1.08 |
+| 85.5 | +0.011 | +0.017 | −0.042 | −0.050 | 1.92 |
+
+(The j1/j3/j4/j7 entries at 84.0 s are the per-joint differences; j4 at 84.0 is small because the arm was still moving.)
+
+Jacobian check (scratchpad `nullspace_check.py`, not in repo): the joint difference at 85.5 s has |dq| = 0.069 rad and
+moves the TCP by |J·dq| = 13.8 mm (the arm's singular values are 0.58, 0.48, 0.18 m/rad). The sag layer logs
+|J·dq| = 1.9 mm for its trim. Hypotheses to test (the instrumented run answers them):
+(a) the sag trim applied to the target is not the whole difference (another stage between the source's target and
+the ramp, e.g. the bridge output differs from the source's target); (b) the logged hand-space trim is computed on a
+clipped or earlier state; (c) the Jacobian point differs (the sag uses the pad point, I used the TCP body).
+
+Seed 2 with the true base (`data/logs/pick_end_20261215/seed2_truthbase_20261216_0334.log`): TIMEOUT. Pick:
+"STALL: IN (pick): the hand has stopped for 2.0 s, 6.7 mm from its waypoint" (at 91.39 s, after the routine
+gave up at 6.4 mm). Place: "STALL: OVER (transit) 197.2 mm" then "STALL: BACK (transit) 54.9 mm". The process exit
+code was 1 because the outcome was TIMEOUT; the EGL errors after "Done." come from renderer teardown at exit.
+
+## Ruled out
+
+- Gravity feedforward missing or lost: ctrl−ff equals the measured elbow (within 0.5 mrad) through the stall.
+- Elbow guard clamp: ELBOW_GUARD_CFG enabled = False (task_config.py, M278).
+- Joint limits: earlier check, minimum margin 31 degrees.
+- Finger contact, bench clearance: earlier checks (no finger contact; nearest bench distance 16.8 mm).
+
+## What is queued
+
+- Instrumented run: seed 3, true base, `experiments/pick_contact_debug.py` with the new columns
+  `sag_trim_left_joint1..7_rad` and `bridge_left_joint1..7_rad` (commit 94fcbf6d, logging only). It starts when the
+  seed-1 run finishes (the 8 GB budget allows one job at a time at cap 5 GB). Log under `data/logs/pick_end_20261215/`.
+
+## Decisions for David
+
+- M863 stays as it is (the true base is what you asked for). The IN stall is a real harness problem: the
+  arm cannot reach the IN waypoint with the true base under the current sag trim. The fix depends on what the
+  instrumented run shows. If the trim is the cause, the choice is whether the joint-space trim should be limited
+  too (today only its hand-space move is clipped). That is a sag-layer design choice, so I will not change it
+  without your OK.

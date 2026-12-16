@@ -85,6 +85,12 @@ def make_debug(model, data, out_path):
                 row[f"ik_err_c{i}"] = None if ike is None else round(float(ike[i]), 6)
             row["ik_pos_norm_mm"] = None if ike is None else round(1000.0 * float(np.linalg.norm(ike[:3])), 2)
             row["ik_rot_norm_deg"] = None if ike is None else round(float(np.degrees(np.linalg.norm(ike[3:]))), 3)
+            # the pad centre the IK's own model gives for the command it sent (before this tick's step), and its distance from the measured pad
+            ikp = tr.get("ik_pad")
+            for k2, ax in zip(("x", "y", "z"), range(3)):
+                row[f"ik_pad_{k2}"] = None if ikp is None else round(float(ikp[ax]), 5)
+            meas_p = tr.get("meas")
+            row["ik_pad_minus_meas_mm"] = None if (ikp is None or meas_p is None) else round(1000.0 * float(np.linalg.norm(np.asarray(ikp) - np.asarray(meas_p))), 2)
             sag = SAG_TRACE.get("left") or {}
             corr = sag.get("p")
             for k2, ax in zip(("x", "y", "z"), range(3)):

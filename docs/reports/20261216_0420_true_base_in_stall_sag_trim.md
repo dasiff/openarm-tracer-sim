@@ -89,3 +89,27 @@ Output: `data/pick_end_20261215/s3_sagtrim/pick_contacts.csv` (1200 rows, column
   `bridge["accepted"]` per update next to the source target.
 
 The earlier conclusion in this report (sag trim pulls the elbow down) was wrong and is withdrawn.
+
+## Update 2: the bridge passes the routine's IK output through unchanged (instrumented run, bridge trace)
+
+Run: tmux `seed3_bridge`, log `data/logs/pick_end_20261215/seed3_bridge_20261216_1602.log` (exit 1, TIMEOUT: IN stall 12.7 mm;
+place stalls). Output: `data/pick_end_20261215/s3_bridge/bridge_trace.csv` (commit b6d3b097, logging only).
+
+- Source takes equal the buffered targets for every arm and joint (the buffer clamp is inactive; joint 4's buffer is
+  [0.12, 2.32] rad, joint 7's is [−1.41, 1.41] rad).
+- The source's target for joint 4 falls from 0.9564 (84.9 s) to 0.9382 (85.5 s) and then creeps up to 0.9384 (85.7 s).
+  The bridge's target equals it, with shrink factor 1 and no rule binding in any update (800 updates, none shrunk).
+- So the 0.98041 in `episode_log.csv` (`cmd_*`) is NOT the signal sent to the bridge; the bridge never sees 0.98041.
+  The sag-trim and bridge explanations in the earlier sections are withdrawn. The "cmd" column does not carry the
+  routine's target. Logged joints (measured) match the bridge's target to within 0.5 mrad, so the arm follows it.
+- The routine's pad reference is (1.000, 0.660, 1.012) m; the measured pad is 12.6 mm away at 85.5 s
+  (`routine_err_mm`). The IK's target is the reference with the pad offset removed (mink_arm.py:150), so the IK
+  itself converges to joints that leave the pad 12.6 mm short.
+- A rough FK check (scratchpad `pad_fk_check.py`, not in repo) is not calibrated: at the measured joints it places the
+  pad 16 mm from the logged pad, so absolute positions from it are not reliable.
+
+Leading hypothesis (not yet tested): the per-tick differential IK (mink_arm.py) trades off position cost 1.0, orientation
+cost 0.5 and posture cost 0.01. Under the true-base kinematics it settles at a joint solution whose position residual is
+12.6 mm (the IK's own residual decides this; it is not logged). Next check: log the IK's own position and orientation
+residual per tick (`frame.compute_error`) for the left arm during 84–87 s, and compare with the offline solver
+(which reached the IN target to 1.7 mm earlier).

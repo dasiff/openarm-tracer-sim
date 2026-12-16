@@ -32,6 +32,7 @@ def make_debug(model, data, out_path):
     beaker_body = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "task_beaker")
     beaker_site = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "beaker_base")
     beaker_geoms = {g for g in range(model.ngeom) if model.geom_bodyid[g] == beaker_body}
+    ctrl_ids = [mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, f"left_joint{i}_ctrl") for i in range(1, 8)]   # read-only: the actuators' control values
     rows = []
     state = {"written": False}
     force6 = np.zeros(6)
@@ -82,6 +83,8 @@ def make_debug(model, data, out_path):
             corr = sag.get("p")
             for k2, ax in zip(("x", "y", "z"), range(3)):
                 row[f"sag_corr_{k2}_mm"] = None if corr is None else round(1000.0 * float(corr[ax]), 3)
+            for i in range(7):
+                row[f"ctrl_left_joint{i+1}"] = round(float(data.ctrl[ctrl_ids[i]]), 5)
             ff = SERVO_LOG.get("tau_ff")
             for i in range(7):
                 row[f"ff_off_left_joint{i+1}_rad"] = None if ff is None else round(float(ff[i]), 5)

@@ -581,10 +581,15 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             TRACE[side]["scratch_base"] = np.array(_scr.qpos[_free:_free + 3], float).copy()
             TRACE[side]["rot_err_deg"] = float(np.degrees(np.linalg.norm(Rotation.from_matrix(R_ref @ R_now.T).as_rotvec())))
             try:
+                arm.clock = rs.clock(data)                         # logging only: the time of this step (for RESEED_LOG)
                 arm.step(sense(), p_ref, R_ref)                    # the sag correction is a layer in the control loop now (M262, src/sag_layer.py)
                 TRACE[side]["ik_err"] = arm.last_residual.copy()   # logging only: the IK's frame error this tick (mink_arm.py)
                 TRACE[side]["ik_pad"] = arm.last_ik_pad.copy()     # logging only: the pad centre the IK's own model gives for the command it sent this tick
                 TRACE[side]["ik_tcp"] = arm.last_ik_tcp.copy()     # logging only: the TCP the IK's own model gives for that command
+                TRACE[side]["q_pre"] = arm.last_q_pre.copy()       # logging only: the IK's command this step starts from (7)
+                TRACE[side]["q_post"] = arm.last_q_post.copy()     # logging only: the command this step produced (7)
+                TRACE[side]["sensed_q"] = np.asarray(rs.joint_angles(data, arm.qadr), float).copy()     # logging only: the measured joints (live, 7)
+                TRACE[side]["ctrl_q"] = np.asarray(rs.commanded(data), float)[arm.qadr].copy()          # logging only: the actuator control (7; includes the gravity offset)
             except mink.NoSolutionFound:
                 fail(f"{st['name']}: mink found no solution (joint limits or collision avoidance leave no motion)")
                 return None

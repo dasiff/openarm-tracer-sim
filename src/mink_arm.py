@@ -21,9 +21,15 @@ Contents:
     MinkArm: the solver for one arm.
 """
 
+import sys
+
 import mink
 import mujoco
 import numpy as np
+
+# Logging only (read by experiments/pick_contact_debug.py): every write to MinkArm.q_cmd made outside step() (the caller's function, its line,
+# the clock the routine set, the value before and after). step()'s own integration is not listed (it is every tick).
+RESEED_LOG = []
 
 from src import robot_sensors as rs
 from src.gripper_geometry import gripper_frame
@@ -159,6 +165,21 @@ class MinkArm:
             prev = now
         return arc, np.abs(prev - self.q_cmd)
 
+    @property
+    def q_cmd(self):
+        """The IK's command vector (7 joints, radians)."""
+        return self._q_cmd
+
+    @q_cmd.setter
+    def q_cmd(self, value):
+        """Stores the command; a write from outside step() is logged to RESEED_LOG (logging only)."""
+        f = sys._getframe(1)
+        if f.f_code.co_name != "step":
+            RESEED_LOG.append({"where": f"{f.f_code.co_name}:{f.f_lineno}", "t": getattr(self, "clock", None),
+                               "before": None if getattr(self, "_q_cmd", None) is None else np.asarray(self._q_cmd, float).copy(),
+                               "after": np.asarray(value, float).copy()})
+        self._q_cmd = value
+
     def reset(self, data):
         """Starts from the arm's measured joints: the command equals them."""
         self.q_cmd = rs.joint_angles(data, self.qadr)
@@ -193,6 +214,7 @@ class MinkArm:
         q = data.qpos.copy()
         q[self.qadr] = self.q_cmd
         self.config.update(q)
+        self.last_q_pre = np.asarray(self._q_cmd, float).copy()        # logging only: the command this step starts from
         R_tcp = np.asarray(rotation, float) @ self.R_pad_in_tcp.T
         p_tcp = np.asarray(position, float) - R_tcp @ self.pad_in_tcp
         self.frame.set_target(mink.SE3.from_rotation_and_translation(mink.SO3.from_matrix(R_tcp), p_tcp))
@@ -205,4 +227,5 @@ class MinkArm:
         if self.cfg.get("uniform_speed_scaling"):
             va = va * min(1.0, self.cfg["max_joint_speed"] / max(float(np.max(np.abs(va))), 1e-12))      # all joints scaled by one factor: the fastest at most at the limit, the direction kept
         self.q_cmd = self.q_cmd + va * self.dt
+        self.last_q_post = np.asarray(self._q_cmd, float).copy()       # logging only: the command this step produced
         return self.q_cmd.copy()

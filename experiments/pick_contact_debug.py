@@ -100,6 +100,11 @@ def make_debug(model, data, out_path):
             row["live_minus_scratch_tcp_mm"] = None if (lt is None or st_ is None) else round(1000.0 * float(np.linalg.norm(np.asarray(lt) - np.asarray(st_))), 2)
             it = tr.get("ik_tcp")
             row["ik_minus_live_tcp_mm"] = None if (it is None or lt is None) else round(1000.0 * float(np.linalg.norm(np.asarray(it) - np.asarray(lt))), 2)
+            # the IK's command before and after this tick's step, the measured joints and the actuator control (7 each; logging only)
+            for key in ("q_pre", "q_post", "sensed_q", "ctrl_q"):
+                v = tr.get(key)
+                for i in range(7):
+                    row[f"{key}_j{i+1}"] = None if v is None else round(float(v[i]), 5)
             lb, sb = tr.get("live_base"), tr.get("scratch_base")
             row["live_minus_scratch_base_mm"] = None if (lb is None or sb is None) else round(1000.0 * float(np.linalg.norm(np.asarray(lb) - np.asarray(sb))), 2)
             sag = SAG_TRACE.get("left") or {}
@@ -154,6 +159,23 @@ def make_debug(model, data, out_path):
                 w.writerows(brows)
             btmp.replace(out_path.with_name("bridge_trace.csv"))
             print(f"[pick_contact_debug] wrote {len(brows)} bridge rows", flush=True)
+            # every write to the IK's command made outside its step (the reset at a skill start, the speed cap, ...), in the window and the ones with no clock
+            from src.mink_arm import RESEED_LOG
+            rrows = []
+            for e_ in RESEED_LOG:
+                if e_["t"] is None or T0_S <= e_["t"] <= T1_S:
+                    r_ = {"t": None if e_["t"] is None else round(float(e_["t"]), 4), "where": e_["where"]}
+                    for i in range(7):
+                        r_[f"before_j{i+1}"] = None if e_["before"] is None else round(float(e_["before"][i]), 5)
+                        r_[f"after_j{i+1}"] = round(float(e_["after"][i]), 5)
+                    rrows.append(r_)
+            rtmp = out_path.with_name("reseed_log.csv.tmp")
+            with open(rtmp, "w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(rrows[0].keys()) if rrows else ["t", "where"])
+                w.writeheader()
+                w.writerows(rrows)
+            rtmp.replace(out_path.with_name("reseed_log.csv"))
+            print(f"[pick_contact_debug] wrote {len(rrows)} reseed rows", flush=True)
         return None
 
     return {"name": "pick debug", "step": step}

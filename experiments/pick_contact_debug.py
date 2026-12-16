@@ -91,6 +91,17 @@ def make_debug(model, data, out_path):
                 row[f"ik_pad_{k2}"] = None if ikp is None else round(float(ikp[ax]), 5)
             meas_p = tr.get("meas")
             row["ik_pad_minus_meas_mm"] = None if (ikp is None or meas_p is None) else round(1000.0 * float(np.linalg.norm(np.asarray(ikp) - np.asarray(meas_p))), 2)
+            # the same tick from the live simulator and from the routine's scratch state, and the IK's own TCP (logging only)
+            for key in ("live_pad", "live_tcp", "scratch_tcp", "ik_tcp", "live_base", "scratch_base"):
+                v = tr.get(key)
+                for k2, ax in zip(("x", "y", "z"), range(3)):
+                    row[f"{key}_{k2}"] = None if v is None else round(float(v[ax]), 5)
+            lt, st_ = tr.get("live_tcp"), tr.get("scratch_tcp")
+            row["live_minus_scratch_tcp_mm"] = None if (lt is None or st_ is None) else round(1000.0 * float(np.linalg.norm(np.asarray(lt) - np.asarray(st_))), 2)
+            it = tr.get("ik_tcp")
+            row["ik_minus_live_tcp_mm"] = None if (it is None or lt is None) else round(1000.0 * float(np.linalg.norm(np.asarray(it) - np.asarray(lt))), 2)
+            lb, sb = tr.get("live_base"), tr.get("scratch_base")
+            row["live_minus_scratch_base_mm"] = None if (lb is None or sb is None) else round(1000.0 * float(np.linalg.norm(np.asarray(lb) - np.asarray(sb))), 2)
             sag = SAG_TRACE.get("left") or {}
             corr = sag.get("p")
             for k2, ax in zip(("x", "y", "z"), range(3)):

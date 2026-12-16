@@ -571,11 +571,20 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             p_now, R_now = arm.pad_pose(sense())                       # the measured pad pose: what the arm really does under the beaker's weight
             dt = obs["timestep"] * obs["steps_per_frame"]
             TRACE[side]["meas"] = p_now.copy()
+            # logging only: the same tick read from the live simulator and from the scratch state, to find which one differs
+            _scr = sense()
+            _free = next(int(model.jnt_qposadr[j]) for j in range(model.njnt) if model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE)
+            TRACE[side]["live_pad"] = arm.pad_pose(data)[0].copy()
+            TRACE[side]["live_tcp"] = np.array(data.xpos[arm.tcp], float).copy()
+            TRACE[side]["scratch_tcp"] = np.array(rs.link_pose(_scr, arm.tcp)[0], float).copy()
+            TRACE[side]["live_base"] = np.array(data.qpos[_free:_free + 3], float).copy()
+            TRACE[side]["scratch_base"] = np.array(_scr.qpos[_free:_free + 3], float).copy()
             TRACE[side]["rot_err_deg"] = float(np.degrees(np.linalg.norm(Rotation.from_matrix(R_ref @ R_now.T).as_rotvec())))
             try:
                 arm.step(sense(), p_ref, R_ref)                    # the sag correction is a layer in the control loop now (M262, src/sag_layer.py)
                 TRACE[side]["ik_err"] = arm.last_residual.copy()   # logging only: the IK's frame error this tick (mink_arm.py)
                 TRACE[side]["ik_pad"] = arm.last_ik_pad.copy()     # logging only: the pad centre the IK's own model gives for the command it sent this tick
+                TRACE[side]["ik_tcp"] = arm.last_ik_tcp.copy()     # logging only: the TCP the IK's own model gives for that command
             except mink.NoSolutionFound:
                 fail(f"{st['name']}: mink found no solution (joint limits or collision avoidance leave no motion)")
                 return None

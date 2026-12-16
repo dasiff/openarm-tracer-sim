@@ -199,6 +199,7 @@ class MinkArm:
         self.last_residual = np.asarray(self.frame.compute_error(self.config), float).copy()     # logging only: the IK's frame error before this step (6, as mink returns it)
         _T = self.config.get_transform_frame_to_world(f"openarm_{self.side}_hand_tcp", "body")   # logging only: the TCP pose the IK's own model gives for this command
         self.last_ik_pad = _T.translation() + _T.rotation().as_matrix() @ self.pad_in_tcp
+        self.last_ik_tcp = np.array(_T.translation(), float).copy()
         v = mink.solve_ik(self.config, [self.frame, self.posture], self.dt, self.cfg["solver"], damping=self.cfg["damping"], limits=self.limits, constraints=[self.freeze])
         va = v[self.vadr]
         if self.cfg.get("uniform_speed_scaling"):

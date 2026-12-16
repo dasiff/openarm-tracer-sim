@@ -18,8 +18,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import experiments.pipeline_pick_place_run as P  # noqa: E402
+from src.mpvi_modules import TRACE  # noqa: E402  (read-only: the routine's own trace)
+from src.sag_layer import SAG_TRACE  # noqa: E402  (read-only: the sag correction)
 
-T0_S, T1_S = 84.0, 89.0      # s: the window (the seed-3 log: CLOSE at 85.54 s, UP at 86.55 s, the drop at 87.12 s)
+T0_S, T1_S = 81.0, 89.0      # s: the window (the seed-3 log: CLOSE at 85.54 s, UP at 86.55 s, the drop at 87.12 s)
 PADS = {"pad_a": "openarm_left_left_finger_collision", "pad_b": "openarm_left_right_finger_collision"}
 
 
@@ -66,6 +68,19 @@ def make_debug(model, data, out_path):
                 row[f"{k}_normal_N"] = round(per_pad[k], 3)
             row["n_beaker_contacts"] = len(contacts)
             row["contacts"] = " | ".join(contacts)
+            # the routine's own trace of the left arm (read-only): the waypoint's label, the reference pad position, the measured pad, the error, the sag correction
+            tr = TRACE.get("left") or {}
+            row["routine_label"] = tr.get("label")
+            for key in ("ref", "meas"):
+                v = tr.get(key)
+                for k2, ax in zip(("x", "y", "z"), range(3)):
+                    row[f"routine_{key}_{k2}"] = None if v is None else round(float(v[ax]), 5)
+            row["routine_err_mm"] = None if tr.get("err") is None else round(1000.0 * float(tr["err"]), 2)
+            row["routine_frozen"] = tr.get("frozen")
+            sag = SAG_TRACE.get("left") or {}
+            corr = sag.get("p")
+            for k2, ax in zip(("x", "y", "z"), range(3)):
+                row[f"sag_corr_{k2}_mm"] = None if corr is None else round(1000.0 * float(corr[ax]), 3)
             rows.append(row)
         if t > T1_S and not state["written"]:
             state["written"] = True

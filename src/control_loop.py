@@ -140,6 +140,9 @@ RELAX_LOG = {"active": {}, "events": []}    # M364 (logging only): per side, whe
 # Logging only (read by experiments/pick_contact_debug.py): BRIDGE_TAKE holds (time, side, the source's target, the target after the buffer clamp) per arm
 # target the bridge takes; BRIDGE_TRACE holds (time, side, the bridge's target, its command before this update, the shrink factor, the binding rule)
 BRIDGE_TAKE, BRIDGE_TRACE = [], []
+# Logging only (read by experiments/pick_contact_debug.py): each arm target as it passes the stages between a source and the sag layer:
+# (time, side, stage, source name, the 7 targets, whether the relax is active for that side). Stages: "source", "relax", "safety".
+CMD_CHAIN = []
 BRIDGE_TIME = []    # SF-122 timing (logging only): seconds spent in each bridge call (bridge_take per arms command, bridge_update per update)
 
 LOOP_CFG = {
@@ -751,6 +754,13 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         bridge_take (targets) and bridge_update (commands); validate_command clips them to the hard limits first, as before."""
         return cmd
 
+    def log_chain(stage, cmd_, name_):
+        """Logging only: records the arm targets of one command at one stage (CMD_CHAIN)."""
+        if cmd_.get("mode") != "arms" or not cmd_.get("arm_targets"):
+            return
+        for s__, q__ in cmd_["arm_targets"].items():
+            CMD_CHAIN.append((float(rs.clock(data)), s__, stage, name_, np.asarray(q__, float).copy(), bool(relax.active(s__))))
+
     def sag_correct(cmd):
         """M262, S5 (Phase S): the sag trim layer for one command (src/sag_layer.py correct_command): every arm target; each arm's trim holds while its command stands still."""
         nominal = cmd.get("period_steps", steps_per_frame) * model.opt.timestep
@@ -1283,6 +1293,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
                     p_ = OpenCatch.position(v_)
                     if p_ is not None and p_ < OPEN_CATCH_CFG["open_command_min_m"] and relax.gripper_close(s_):
                         RELAX_LOG["events"].append((frame, s_, "gripper close"))
+            log_chain("source", cmd, name)                       # logging only
             if cmd.get("mode") == "arms" and cmd.get("arm_targets"):
                 src_arm_targets.update({s_: [float(v) for v in q_] for s_, q_ in cmd["arm_targets"].items()})   # SF-119: the sources' view (applied()) is what the source commanded here
             if cmd.get("mode") == "arms" and cmd.get("arm_targets"):
@@ -1292,11 +1303,13 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
                         cmd = {**cmd, "arm_targets": {**cmd["arm_targets"], s_: [float(v) for v in use]}}
                         if ended is not None:
                             RELAX_LOG["events"].append((frame, s_, ended))
+            log_chain("relax", cmd, name)                        # logging only
             if sf_plugin is not None and cmd.get("mode") == "arms" and cmd.get("arm_targets"):   # row SF-59: the safety filter sits after the helpers (open catch, weighing) and before the sag trim
                 # The filter's current targets (read at its first call only). With the braking layer on: the targets it was given, as before SF-119.
                 # Otherwise the held targets, as before SF-119 (applied() now shows the commanded ones, which the filter must not read).
                 filter_now = applied()["arm_targets"] if (sf_plugin.mode == "on" and getattr(sf_plugin, "braking", None) is not None) else hold_arm_now()
                 cmd = {**cmd, "arm_targets": sf_plugin.process(cmd["arm_targets"], {s_: hold_det[s_].holding for s_ in sides}, filter_now, t, bool(cmd.get("manip")), cmd.get("held_object"), cmd.get("target_object"))}
+                log_chain("safety", cmd, name)                   # logging only
                 if sf_plugin.limit_reached() and stop_req[0] is None:
                     stop_req[0] = "safety_filter_limit"
             if cmd.get("mode") == "arms" and cmd.get("arm_targets"):

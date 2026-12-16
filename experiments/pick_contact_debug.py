@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import experiments.pipeline_pick_place_run as P  # noqa: E402
 from src.mpvi_modules import TRACE  # noqa: E402  (read-only: the routine's own trace)
 from src.sag_layer import SAG_TRACE  # noqa: E402  (read-only: the sag correction)
-from src.control_loop import SERVO_LOG, BRIDGE_ACCEPTED_LOG, BRIDGE_TAKE, BRIDGE_TRACE  # noqa: E402  (read-only: the gravity offset the loop applied this tick; the bridge's output before the sag trim)
+from src.control_loop import SERVO_LOG, BRIDGE_ACCEPTED_LOG, BRIDGE_TAKE, BRIDGE_TRACE, CMD_CHAIN  # noqa: E402  (read-only: the gravity offset the loop applied this tick; the bridge's output before the sag trim)
 
 T0_S, T1_S = 81.0, 89.0      # s: the window (the seed-3 log: CLOSE at 85.54 s, UP at 86.55 s, the drop at 87.12 s)
 PADS = {"pad_a": "openarm_left_left_finger_collision", "pad_b": "openarm_left_right_finger_collision"}
@@ -159,6 +159,21 @@ def make_debug(model, data, out_path):
                 w.writerows(brows)
             btmp.replace(out_path.with_name("bridge_trace.csv"))
             print(f"[pick_contact_debug] wrote {len(brows)} bridge rows", flush=True)
+            # every arm target at each stage between the sources and the sag layer, in the window (logging only)
+            crows = []
+            for tt, s, stage, src_name, q, rel in CMD_CHAIN:
+                if T0_S <= tt <= T1_S:
+                    r_ = {"t": round(tt, 4), "side": s, "stage": stage, "source": src_name, "relax_active": rel}
+                    for i in range(7):
+                        r_[f"j{i+1}"] = round(float(q[i]), 5)
+                    crows.append(r_)
+            ctmp = out_path.with_name("chain.csv.tmp")
+            with open(ctmp, "w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(crows[0].keys()) if crows else ["t", "side"])
+                w.writeheader()
+                w.writerows(crows)
+            ctmp.replace(out_path.with_name("chain.csv"))
+            print(f"[pick_contact_debug] wrote {len(crows)} chain rows", flush=True)
             # every call of the sag layer in the window: the targets in, the command out, the dq and the previous command (logging only)
             from src.sag_layer import SAG_IO
             srows = []

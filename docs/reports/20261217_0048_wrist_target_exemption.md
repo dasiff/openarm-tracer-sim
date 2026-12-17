@@ -1,0 +1,54 @@
+# Wrist target exemption (M864): seed 3 true base
+
+Written for: David (decision needed in section 4).
+
+## 1. What was asked
+
+David, 2026-12-17: "when the wrist needs to approach the beaker for a grasp the filter shouldnt keep the wrist from the beaker."
+
+The M384 note had kept link 7 (the wrist) out of the target-object exemption. M864 reverses that for the wrist only.
+
+## 2. What changed (commit 0501d51a)
+
+- `src/safety_filter/touch.py` `TARGET_PARTS`: `("palm", "finger")` becomes `("palm", "finger", "link7")`. While a hand's target object is set, its link 7 gets no margin and no push against that object, the same as the palm and fingers.
+- `experiments/safety_filter_touch_test.py` `target_exemption()`: five checks. The target arm's wrist is exempt; the target arm's palm is exempt (M384); the wrist is checked against another object; the other arm's wrist is checked against the target; the target arm's forearm (link 5) is still checked.
+- `docs/mpvi_decisions.md` row M864 (amends M384).
+- Touch test: exit 0.
+
+Not changed: forearm (links 5 and 6) against the target; the other arm against the target; every other object's margin; the exemption end (place OPEN, skill end or fail).
+
+## 3. Result: seed 3, true base (run_20261217_003438)
+
+Command: `CAP_GB=5 bash experiments/run_capped.sh data/logs/pick_end_20261215/seed3_wrist_20261217_0033.log .venv/bin/python experiments/pipeline_pick_place_run.py --seed 3 --out data/pick_end_20261215/s3_wrist --perception` (exit 1, outcome TIMEOUT).
+
+- The wrist no longer holds the beaker. Before (run_20261216_213221): `beaker | left_link7_1` KONG_PUSH from 86 s, gap 19.5 mm, IN stalled 12.7 mm short. Now: no `beaker | left_link7_1` pair at all.
+- The pick now stops earlier, in DOWN. Routine log: "STALL: DOWN (pick): the hand has stopped for 2.0 s, 44.3 mm from its waypoint" (DOWN started at 75.91 s). The routine then gave up, the beaker was not held (finger travel 43.9 mm), and the place failed because the beaker was on the bench (offset 352 mm).
+- The stopping pair is `bench_top | left_link5_2` (forearm), at 13.8 mm, HOLD from 81.6 s, 897 samples between 77.6 s and 83.6 s. Its stop is the bench top's work-surface push-stop (margin 10 mm + 5 mm = 15 mm; the gap reached 13.8 mm).
+- The same bench-top hold occurs in the previous run at 78–82 s (13.8 mm). The old run then reached IN, so this forearm hold is not new. It was hidden by the wrist hold that came later.
+- After the wrist is free, the forearm and link 6 come close to the beaker (`beaker | left_link5_2` min 44.9 mm, `beaker | left_link6` min 56.2 mm). These are not stops: the filter does not hold the beaker away from them.
+
+Conclusion: M864 does what was asked for the wrist. It does not make seed 3 succeed. The seed-3 blocker is now the forearm against the bench top during the DOWN move.
+
+## 4. Decision needed (David)
+
+The forearm must stay about 14 mm above the bench top to reach the beaker from the current stance and posture. Options, none chosen:
+
+1. Posture or stance: change the arm posture or the stance search so the forearm does not come down to the bench top on the grasp (a stance/posture change; affects the stance pipeline).
+2. Bench-top stop for the forearm: the forearm is held by the work-surface push-stop (margin + 5 mm, Phase D fix 1). Decide whether the forearm should keep that stop on the bench top during a grasp, or whether the reach must come from posture (option 1).
+3. The DOWN waypoint: the routine's DOWN target is below what the forearm can reach with the filter's stop. Change the waypoint height (routine, M-row).
+4. Also exempt the forearm (links 5 and 6) from the target object, as the wrist now is. This would extend M864 beyond what was asked. Note the forearm is not in contact with the beaker, so this option would not fix the DOWN stop.
+
+I have not chosen one because it is a posture, stance or touch-rule decision.
+
+## 5. Seeds 1 and 2 (regression check)
+
+Queued in tmux `seed12_wrist` (sequential, CAP_GB=5), logs `data/logs/pick_end_20261215/seed{1,2}_wrist_20261217_0100.log`, outputs `data/pick_end_20261215/s{1,2}_wrist`. Results: see section 6.
+
+## 6. Results of seeds 1 and 2
+
+(pending)
+
+## 7. Not done
+
+- Baselines: the bench scenarios (manual, teleop, policy) cannot reach M864, because only the scripted pick and place routine sets a target object (grep: `src/mpvi_modules.py`, `src/commands.py`, `src/control_loop.py`, `src/safety_filter_plugin.py`). Not byte-checked by running.
+- Nothing pushed. M864 is not a complete fix while seed 3 times out.

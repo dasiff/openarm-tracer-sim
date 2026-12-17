@@ -46,7 +46,15 @@ Queued in tmux `seed12_wrist` (sequential, CAP_GB=5), logs `data/logs/pick_end_2
 
 ## 6. Results of seeds 1 and 2
 
-(pending)
+Both ran with M864 (sequential, CAP_GB=5, queue `data/logs/pick_end_20261215/queue_wrist_20261217_0100.sh`, done marker written).
+
+| seed | before M864 (true base) | with M864 | place offset |
+|---|---|---|---|
+| 1 | SUCCESS, place 4.8 mm | SUCCESS (exit 0) | 1.65 mm |
+| 2 | TIMEOUT, IN stalled 6.7 mm | SUCCESS (exit 0) | 5.75 mm |
+| 3 | TIMEOUT, IN stalled 12.7 mm | TIMEOUT, DOWN stalled 44.3 mm (forearm vs bench top) | n/a |
+
+Seed 1 is not a regression; its place is closer. Seed 2 now completes the pick and place. Seed 3 still needs the decision in section 4.
 
 ## 7. Not done
 

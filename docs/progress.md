@@ -2,7 +2,8 @@ TASK 2026-12-17 (David: "when the wrist needs to approach the beaker for a grasp
 PLAN: 1 link7 in TARGET_PARTS (src/safety_filter/touch.py), the target exemption test (experiments/safety_filter_touch_test.py target_exemption) and row M864. 2 commit. 3 seed 3 true base run (pipeline_pick_place_run.py --seed 3 --perception, out data/pick_end_20261215/s3_wrist): does the IN move complete, and the filter's pair and status in its npz. 4 seeds 1 and 2 with the same change. 5 baseline check (experiments/baselines/, data/cc_baseline/): which outputs contain a pick and now change. 6 report docs/reports/<date>_<time>_wrist_target_exemption.md; progress; commit.
 STEP 1 DONE (touch test exit 0, 5 new checks). STEP 2 committing. 
 STEP 3 DONE 00:46 (exit 1, TIMEOUT): the wrist no longer holds the beaker, but DOWN now stalls 44 mm short: bench_top | left_link5_2 (forearm) HOLD at 13.8 mm. Report docs/reports/20261217_0048_wrist_target_exemption.md (decision needed: posture or stance, bench-top stop for the forearm, or DOWN waypoint).
-CURRENT: step 4 running: tmux seed12_wrist (queue data/logs/pick_end_20261215/queue_wrist_20261217_0100.sh, sequential CAP_GB=5), logs data/logs/pick_end_20261215/seed{1,2}_wrist_20261217_0100.log (.exit and queue .done when finished). Seed 1 succeeded before this change; check for regression.
+STEP 4 DONE 01:50: seed 1 SUCCESS (place 1.65 mm, was 4.8); seed 2 SUCCESS (place 5.75 mm, was TIMEOUT at IN); seed 3 TIMEOUT (decision needed, report section 4). Report section 6 has the table.
+CURRENT: waiting for David's decision on the seed-3 forearm/bench-top blocker (report section 4). Step 5 (baselines) not done. Not pushed.
 Not pushed. Push waits for David's review of the complete fix.
 
 TASK 2026-12-16 (M863 true base: IN stall; David: the robot uses the real base location; seed-3 and seed-2 true-base runs stall at IN)

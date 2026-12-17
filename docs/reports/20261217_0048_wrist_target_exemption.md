@@ -23,7 +23,7 @@ Command: `CAP_GB=5 bash experiments/run_capped.sh data/logs/pick_end_20261215/se
 
 - The wrist no longer holds the beaker. Before (run_20261216_213221): `beaker | left_link7_1` KONG_PUSH from 86 s, gap 19.5 mm, IN stalled 12.7 mm short. Now: no `beaker | left_link7_1` pair at all.
 - The pick now stops earlier, in DOWN. Routine log: "STALL: DOWN (pick): the hand has stopped for 2.0 s, 44.3 mm from its waypoint" (DOWN started at 75.91 s). The routine then gave up, the beaker was not held (finger travel 43.9 mm), and the place failed because the beaker was on the bench (offset 352 mm).
-- The stopping pair is `bench_top | left_link5_2` (forearm), at 13.8 mm, HOLD from 81.6 s, 897 samples between 77.6 s and 83.6 s. Its stop is the bench top's work-surface push-stop (margin 10 mm + 5 mm = 15 mm; the gap reached 13.8 mm).
+- The stopping pair is `bench_top | left_link5_2` (forearm), at 13.8 mm, HOLD from 81.6 s, 897 samples between 77.6 s and 83.6 s. The filter does push: KONG_PUSH runs 77.7–81.1 s and moves the left arm 0.44 rad (joint 1) and 0.55 rad (elbow) away from the raw command at 79.7 s. But the remaining shortfall is still 30–70 mm, and after the push the shape re-check (SF-35, pass line stop_m = 0.5 mm) fails. The filter then holds (HOLD SHAPE_RECHECK, 81.1–83.6 s). So the push tries and fails; the 13.8 mm gap is where the hold leaves the arm, not a designed stop. (Corrects the earlier wording "work-surface push-stop".)
 - The same bench-top hold occurs in the previous run at 78–82 s (13.8 mm). The old run then reached IN, so this forearm hold is not new. It was hidden by the wrist hold that came later.
 - After the wrist is free, the forearm and link 6 come close to the beaker (`beaker | left_link5_2` min 44.9 mm, `beaker | left_link6` min 56.2 mm). These are not stops: the filter does not hold the beaker away from them.
 
@@ -34,7 +34,7 @@ Conclusion: M864 does what was asked for the wrist. It does not make seed 3 succ
 The forearm must stay about 14 mm above the bench top to reach the beaker from the current stance and posture. Options, none chosen:
 
 1. Posture or stance: change the arm posture or the stance search so the forearm does not come down to the bench top on the grasp (a stance/posture change; affects the stance pipeline).
-2. Bench-top stop for the forearm: the forearm is held by the work-surface push-stop (margin + 5 mm, Phase D fix 1). Decide whether the forearm should keep that stop on the bench top during a grasp, or whether the reach must come from posture (option 1).
+2. Why the forearm push fails: the push moves the arm by 25–30 degrees but the shortfall stays at 30 mm, so the SF-35 re-check holds. Find out whether the pushed pose lifts the forearm at all (forward kinematics of the pushed vs raw pose), and whether a joint limit or the solver stops it. This is a diagnosis, not yet a decision.
 3. The DOWN waypoint: the routine's DOWN target is below what the forearm can reach with the filter's stop. Change the waypoint height (routine, M-row).
 4. Also exempt the forearm (links 5 and 6) from the target object, as the wrist now is. This would extend M864 beyond what was asked. Note the forearm is not in contact with the beaker, so this option would not fix the DOWN stop.
 

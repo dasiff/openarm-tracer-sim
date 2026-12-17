@@ -1,3 +1,7 @@
+TASK 2026-12-17 b (read-only sweep stall diagnosis; David's pasted brief; no config, src/ or decisions change; deliverable docs/reports/20261217_sweep_stall_diagnosis.md)
+PLAN: 1 capture run check (exit file, pickle, npz compare): done, exit 1 is the EGL teardown only, captured 241 poses, npz identical. 2 render tick 81.113 (new script stall_views/render_series_tick.py). 3 contact numbers (gap, required, shortfall; FK vs collision gap). 4 too-close chart explanation. 5 replay of rounds 10/20/30 at 81.073 and 81.113 (new script stall_views/replay_sweeps.py, results stall_views/replay_results.md). 6 stop_m sensitivity 0.45/0.40/0.30 mm, replay only. 7 report.
+CURRENT: step 2 (render).
+
 TASK 2026-12-17 (David: "when the wrist needs to approach the beaker for a grasp the filter shouldnt keep the wrist from the beaker"; row M864 amends M384: link 7 joins TARGET_PARTS)
 PLAN: 1 link7 in TARGET_PARTS (src/safety_filter/touch.py), the target exemption test (experiments/safety_filter_touch_test.py target_exemption) and row M864. 2 commit. 3 seed 3 true base run (pipeline_pick_place_run.py --seed 3 --perception, out data/pick_end_20261215/s3_wrist): does the IN move complete, and the filter's pair and status in its npz. 4 seeds 1 and 2 with the same change. 5 baseline check (experiments/baselines/, data/cc_baseline/): which outputs contain a pick and now change. 6 report docs/reports/<date>_<time>_wrist_target_exemption.md; progress; commit.
 STEP 1 DONE (touch test exit 0, 5 new checks). STEP 2 committing. 

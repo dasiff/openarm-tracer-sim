@@ -34,7 +34,7 @@ Conclusion: M864 does what was asked for the wrist. It does not make seed 3 succ
 The forearm must stay about 14 mm above the bench top to reach the beaker from the current stance and posture. Options, none chosen:
 
 1. Posture or stance: change the arm posture or the stance search so the forearm does not come down to the bench top on the grasp (a stance/posture change; affects the stance pipeline).
-2. Why the forearm push fails: the push moves the arm by 25–30 degrees but the shortfall stays at 30 mm, so the SF-35 re-check holds. Find out whether the pushed pose lifts the forearm at all (forward kinematics of the pushed vs raw pose), and whether a joint limit or the solver stops it. This is a diagnosis, not yet a decision.
+2. Why the forearm push fails: the sweeps do not converge. Each sweep fixes one pair and disturbs another (section 9). The fix is a decision about the sweep or the tolerance, not a change to the forearm push itself.
 3. The DOWN waypoint: the routine's DOWN target is below what the forearm can reach with the filter's stop. Change the waypoint height (routine, M-row).
 4. Also exempt the forearm (links 5 and 6) from the target object, as the wrist now is. This would extend M864 beyond what was asked. Note the forearm is not in contact with the beaker, so this option would not fix the DOWN stop.
 
@@ -76,4 +76,21 @@ No left arm joint is at its limit at these poses.
 
 Reading: the push lifts the forearm. Against the raw command (which would sink the forearm into the bench in this geometry), the filtered pose is about 38 mm higher at 81.5 s. The measured arm follows the filtered command.
 
-Open: the filter's shortfall after the push is 30 mm, while the pose it holds has a 13.8 mm gap in the filter's own shapes. The shortfall is measured against the gap at the last sent pose (src/safety_filter/tick.py:463, g0 = gap at self.last). The held pose and the last sent pose have the same gap here (26 mm in this check), so the 30 mm does not come from the held pose. The SF-35 re-check is run on the pushed pose, which HOLD does not send. That is the next thing to check.
+Superseded by section 9: the 30 mm is the shortfall before the sweeps (kong_style.py:288), not after them.
+
+## 9. Sweep trace (seed 3, run_20261217_123040, with the sweep log)
+
+The sweep log (commit fb65e914, recording only) shows the shortfall before each sweep and after the last one. The run's statuses and sent commands are identical to run_20261217_003438.
+
+Correction to sections 3 and 8: the recorded `worst_shortfall` (30 mm at 81–83 s) is the shortfall before any push (`kong_style.py:288`). After the sweeps the worst residual is 0.5–0.7 mm.
+
+What happens:
+- 81.0–81.05 s: one sweep fixes the forearm-to-bench pair (`bench_top | left_link5_2`) from 34 mm to 0.49 mm. Every tick starts again from the raw command, so the pair is fixed again on each tick.
+- From 81.05 s: pushing the forearm off the bench brings it into the beaker. `beaker | left_link5_2` (13 mm) and `bench_top | left_link6` (5 mm) appear. Each sweep fixes one of them and disturbs another.
+- 81.1 s on: all 10 sweeps are used. The final residual is 0.58–0.67 mm (`bench_top | left_link6` at 0.669 mm, stable from 81.3 s). That is just above the 0.5 mm line of the re-check (SF-35, stop_m), so the re-check fails and the filter holds from 81.12 to 83.6 s.
+
+Reading: the recheck is right. The pose really is 0.6 mm inside the rule. The sweeps stop before they converge, because the forearm is between two world objects and the two pushes pull against each other.
+
+Points for David:
+1. Whether the sweeps should converge (more rounds, or one solve for all active pairs). This is an algorithm change.
+2. Whether the forearm may be near the target beaker at all. M864 exempts the wrist from the target, not the forearm. The forearm-to-beaker pair is a real constraint in this run.

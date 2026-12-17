@@ -60,3 +60,20 @@ Seed 1 is not a regression; its place is closer. Seed 2 now completes the pick a
 
 - Baselines: the bench scenarios (manual, teleop, policy) cannot reach M864, because only the scripted pick and place routine sets a target object (grep: `src/mpvi_modules.py`, `src/commands.py`, `src/control_loop.py`, `src/safety_filter_plugin.py`). Not byte-checked by running.
 - Nothing pushed. M864 is not a complete fix while seed 3 times out.
+
+## 8. Forearm height check (forward kinematics, seed 3, run_20261217_003438)
+
+Script (scratch, not in repo): `/tmp/claude-1000/s/470487883653/scratchpad/forearm_fk.py`. It sets the base, pedestal and the left arm joints from the recording and reads the lowest point of the left link 5 and 6 geoms. The bench top (`bench_top`) is read after forward kinematics. The gap is an approximate MuJoCo geom bound, not the filter's own shapes, so compare the rows with each other rather than with the filter's 13.8 mm.
+
+| t (s) | raw command (lowest forearm z, gap to bench) | filtered (sent) | measured |
+|---|---|---|---|
+| 79.7 | 0.948 m, -11.7 mm | 1.039 m, 78.7 mm | 1.040 m, 79.7 mm |
+| 80.5 | 0.948 m, -11.8 mm | 1.020 m, 60.0 mm | 1.023 m, 62.6 mm |
+| 81.5 | 0.948 m, -11.8 mm | 0.986 m, 26.3 mm | 0.986 m, 26.4 mm |
+| 82.5 | 0.948 m, -11.8 mm | 0.986 m, 26.3 mm | 0.986 m, 26.3 mm |
+
+No left arm joint is at its limit at these poses.
+
+Reading: the push lifts the forearm. Against the raw command (which would sink the forearm into the bench in this geometry), the filtered pose is about 38 mm higher at 81.5 s. The measured arm follows the filtered command.
+
+Open: the filter's shortfall after the push is 30 mm, while the pose it holds has a 13.8 mm gap in the filter's own shapes. The shortfall is measured against the gap at the last sent pose (src/safety_filter/tick.py:463, g0 = gap at self.last). The held pose and the last sent pose have the same gap here (26 mm in this check), so the 30 mm does not come from the held pose. The SF-35 re-check is run on the pushed pose, which HOLD does not send. That is the next thing to check.

@@ -111,6 +111,12 @@ def _name(key):
     return "|".join(key)
 
 
+def _log_sweep(st, t, q, n):
+    """Recording only: the worst pair and its shortfall at the pose q after n sweeps (the sweep log of the run's recording)."""
+    w = t.worst(q, discover=True)
+    st.sweep_log.append((n, _name(w[0]) if w else "", float(w[1]) if w else 0.0))
+
+
 def list_pairs(t, q):
     """[(key, shortfall)] of the pairs whose shortfall at the pose q is at or above stop_m and that have a closing arm."""
     stop = cfg.RESOLVER["stop_m"]
@@ -294,6 +300,7 @@ def step(res, raw, last, state, world_objects=(), held=None):
         sweeps = 0
         while sweeps < cfg.RESOLVER["rounds"]:
             t.discover(q)
+            _log_sweep(st, t, q, sweeps)                    # recording only: the worst pair before this sweep
             pairs = order_pairs(list_pairs(t, q))          # the order is fixed at the start of the sweep
             if not pairs:                                   # every pair is under stop_m
                 break
@@ -309,6 +316,7 @@ def step(res, raw, last, state, world_objects=(), held=None):
                     if cfg.RESOLVER["kong_shortened_accuracy"] == "own_pose":
                         targets[side] = res.kin.hand_pose(res._state(t, q), side)
                 break
+        _log_sweep(st, t, q, sweeps)                        # recording only: the worst pair at the final pose (what the re-check then reads)
         pushed_any = st.pairs_pushed > 0
         st.rounds = sweeps
         reason = res._checks(t, q, targets)

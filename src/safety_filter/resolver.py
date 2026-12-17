@@ -52,6 +52,7 @@ class FilterStatus:
     max_limit_overshoot_rad: float = 0.0   # largest joint-limit overshoot at any intermediate pose (rad; 0 if none); nothing is clipped
     max_joint_change_rad: float = 0.0      # largest joint change between two consecutive intermediate poses (rad)
     pair_log: list = field(default_factory=list)   # [(pair name, "pushed" | "skipped" | "shortened")] in processing order
+    sweep_log: list = field(default_factory=list)  # recording only (kong_style): [(sweeps done, worst pair name, its shortfall m)] before each sweep and after the last one
     # Part 1 (task aa62 follow-up): recording only, no decision reads these. checked_pair, checked_gap (m): the pair that needed action at the checked
     # pose and its gap there (nan when the shape check did not run: a BRANCH_GUARD or NOT_FINITE hold). branch_side, branch_joint, branch_jump (rad):
     # the side, joint and size of the largest joint change tested against BRANCH_GUARD_RAD (set on a BRANCH_GUARD hold only).

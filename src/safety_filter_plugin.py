@@ -62,7 +62,7 @@ class SafetyFilterPlugin:
         self.history = deque(maxlen=int(history_len))
         self.rec = {k: [] for k in ("t", "raw", "filtered", "sent", "status", "reason", "filter_time", "braking_time", "rounds", "worst_gap",
                                     "worst_shortfall", "fraction", "worst_pair", "methods", "pairs_pushed", "pairs_skipped",
-                                    "pairs_shortened", "solver_calls", "q_meas", "base", "pedestal", "fingers", "held_ends",
+                                    "pairs_shortened", "solver_calls", "sweep_log", "q_meas", "base", "pedestal", "fingers", "held_ends",
                                     "brake_stop", "brake_limit", "brake_gap", "brake_room", "brake_sd", "brake_speed", "brake_pair", "brake_override",
                                     "brake_sgap", "held_name", "held_identity",
                                     "checked_gap", "checked_pair", "branch_side", "branch_joint", "branch_jump")}     # Part 1 (task aa62 follow-up): recording only
@@ -184,6 +184,7 @@ class SafetyFilterPlugin:
         r["branch_side"].append(st.branch_side); r["branch_joint"].append(st.branch_joint); r["branch_jump"].append(st.branch_jump)
         r["methods"].append(",".join(st.methods)); r["pairs_pushed"].append(st.pairs_pushed)
         r["pairs_skipped"].append(st.pairs_skipped); r["pairs_shortened"].append(st.pairs_shortened); r["solver_calls"].append(st.solver_calls)
+        r["sweep_log"].append(";".join(f"{n}:{name}:{s * 1000:.3f}" for n, name, s in st.sweep_log))   # recording only: sweeps done, worst pair, shortfall in mm, before each sweep and after the last
 
     def arrays(self):
         """The whole recording as arrays (raw, filtered, sent: [tick, arm, joint]; filter_time in s; text fields as strings): the rows on disk in the

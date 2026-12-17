@@ -30,7 +30,7 @@ from src.safety_filter.object_detector import FingerState, make_object_detector,
 from src.safety_filter.world import WorldObject, catalog_object
 
 HAND_PARTS = ("palm", "finger", "held")
-TARGET_PARTS = ("palm", "finger")      # task 4d5f item 1 (M384): the parts of a hand that a target object exempts (the whole hand but the held object)
+TARGET_PARTS = ("palm", "finger", "link7")      # task 4d5f item 1 (M384): the parts of a hand that a target object exempts (the hand but the held object); link7 = the wrist, added by M864 (David, 2026-12-17: the wrist may approach its grasp target)
 SIDES = ("left", "right")
 
 
@@ -83,7 +83,7 @@ def _pair_rule(a: PlacedShape, b: PlacedShape):
                 return Exempt("robot body against the world is not in the touch rules")
             return _rule("arm-world", cfg.NEVER_TOUCH_MARGIN_M)
         own = a if a.arm == "world" else b
-        if robot.part in TARGET_PARTS and robot.arm in own.exempt_arms:      # task 4d5f item 1 (M384): the hand's own target object: no margin, no push
+        if robot.part in TARGET_PARTS and robot.arm in own.exempt_arms:      # task 4d5f item 1 (M384), wrist added by M864: the hand's and wrist's own target object: no margin, no push
             return Exempt("the hand's own target object (task 4d5f item 1): no margin, no push")
         if robot.part == "finger":
             return Exempt("fingers are never checked against the world (M289)")

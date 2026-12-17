@@ -271,8 +271,20 @@ def never_close_list():
           f"(smallest real gap minus (margin + 1 cm): {worst * 1e3:+.1f} mm)")
 
 
+def target_exemption():
+    print("target object exemption (M384, wrist added by M864)")
+    beaker = replace(box("beaker", "world", "world"), exempt_arms=frozenset({"left"}))
+    plain = box("beaker", "world", "world")
+    check("M864: the target arm's wrist (link 7) is exempt from its target", isinstance(pair_rule(cap("l7", "left", "link7"), beaker), Exempt))
+    check("M384: the target arm's palm is exempt from its target", isinstance(pair_rule(cap("lp", "left", "palm"), beaker), Exempt))
+    check("M864: the wrist is checked against an object that is not its target", isinstance(pair_rule(cap("l7", "left", "link7"), plain), Rule))
+    check("M864: the other arm's wrist is checked against the target", isinstance(pair_rule(cap("r7", "right", "link7"), beaker), Rule))
+    check("M864: the forearm (link 5) is not exempt from the target (only the wrist)", isinstance(pair_rule(cap("l5", "left", "link5"), beaker), Rule))
+
+
 def main():
     table()
+    target_exemption()
     never_close_list()
     held_and_broad()
     catalog_and_config()

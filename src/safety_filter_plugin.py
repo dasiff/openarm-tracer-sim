@@ -369,7 +369,7 @@ def make_sim_plugin(model, data, cfg, loop_handles):
         import dataclasses
         tg = plugin_ctx().get("target_objects") or {}
         objs = []
-        for o in view.objects():                                # task 4d5f item 1 (M384): the arm whose target this object is is exempt from it (palm and fingers)
+        for o in view.objects():                                # task 4d5f item 1 (M384): the arm whose target this object is is exempt from it (palm, fingers, and the wrist link 7 by M864)
             ex = frozenset(s_ for s_, n_ in tg.items() if n_ == o.id)
             objs.append(dataclasses.replace(o, exempt_arms=ex) if ex != o.exempt_arms else o)
         return state, objs, tracker

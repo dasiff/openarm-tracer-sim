@@ -94,3 +94,12 @@ Reading: the recheck is right. The pose really is 0.6 mm inside the rule. The sw
 Points for David:
 1. Whether the sweeps should converge (more rounds, or one solve for all active pairs). This is an algorithm change.
 2. Whether the forearm may be near the target beaker at all. M864 exempts the wrist from the target, not the forearm. The forearm-to-beaker pair is a real constraint in this run.
+
+## 10. Camera views of the stall (seed 3, run_20261217_123040, t = 81.5 s)
+
+Rendered headless from the recording with the beaker at the run's position (episode log, 81.5 s). The forearm (left link 5 and 6) is orange, the bench top is cyan (highlighted), the beaker is green (the cylinder at the left edge of the close views). Images are in the git-ignored data folder:
+- `data/safety_filter/stall_views/stall_sent_side.png`: the stuck pose (last command sent), side view.
+- `data/safety_filter/stall_views/stall_sent_close.png`: the stuck pose, close view of the forearm over the bench.
+- `data/safety_filter/stall_views/raw_command_close.png`: the raw command for the same tick, close view. It sits lower, nearer the bench.
+
+Script (scratch): `/tmp/claude-1000/s/470487883653/scratchpad/stall_view.py`.

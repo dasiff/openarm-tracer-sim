@@ -102,4 +102,4 @@ Rendered headless from the recording with the beaker at the run's position (epis
 - `data/safety_filter/stall_views/stall_sent_close.png`: the stuck pose, close view of the forearm over the bench.
 - `data/safety_filter/stall_views/raw_command_close.png`: the raw command for the same tick, close view. It sits lower, nearer the bench.
 
-Script (scratch): `/tmp/claude-1000/s/470487883653/scratchpad/stall_view.py`.
+Script: `data/safety_filter/stall_views/stall_view.py`. Sweep trace: `data/safety_filter/stall_views/sweep_trace_seed3.txt`. Forearm height script: `data/safety_filter/stall_views/forearm_fk.py`.

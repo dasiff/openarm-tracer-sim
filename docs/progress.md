@@ -1750,3 +1750,4 @@ TASK 2026-12-18 d (video of the seed 3 overshoot run, David's request):
 - 13:02 UTC replay verify (--video none): VERIFIED 16541 ticks, 110.3 s sim. Log data/logs/sweep_stall_diag_20261217/s3_replay_verify_*.log.
 - RUNNING: tmux s3_vid, viewer render (--video viewer --name seed3_overshoot --out data/videos), CAP_GB=4. Log data/logs/sweep_stall_diag_20261217/s3_video_viewer_20261218_130333.log, exit file alongside.
 - Not pushed; seeds 1-2 with overshoot still not run.
+- 14:06 UTC DONE: viewer video data/videos/seed3_overshoot.mp4 (exit 0, 3308 frames, 110 s). Replay verified. No handoff still: recording handoff_label is DONE, run ends PLAN DONE; still taken from the video instead (decision for David: set handoff_label in the MPVI recipe). Report docs/reports/20261218_1408_seed3_overshoot_video.md. Not pushed.

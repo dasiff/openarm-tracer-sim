@@ -1,3 +1,8 @@
+TASK 2026-12-18 c (David: kill the paused seed 1 run, add the recording flag, make a video of seed 3)
+DONE: paused seed 1 killed with its chain (no seed 2 run). Flag --record-run added to experiments/pipeline_pick_place_run.py (commit 394a0285, logging only).
+RUNNING: tmux s3_rec, CAP_GB=6, seed 3 with the 1 mm overshoot and --record-run data/recordings/s3_overshoot_20261218_124739; log data/logs/sweep_stall_diag_20261217/s3_recorded_20261218_124739.log (.exit). Then replay: experiments/replay_run.py data/recordings/s3_overshoot_20261218_124739 --video viewer --name seed3_overshoot --out data/videos (verify first with --video none).
+PAUSED seed 1 + seed 2 overshoot runs: NOT resumed; to do after the video.
+
 TASK 2026-12-18 b (M865 regression check, David: yes, run seeds 1 and 2 with the 1 mm overshoot)
 PLAN: tmux s12_ov runs seed 1 then seed 2 (CAP_GB=6 each, serial). Logs data/logs/sweep_stall_diag_20261217/s{1,2}_overshoot1mm_20261218_123136.log (.exit), outputs data/pick_end_20261215/s{1,2}_overshoot1mm. Compare with M864 results (report docs/reports/20261217_0048_wrist_target_exemption.md): seed 1 SUCCESS 1.65 mm, seed 2 SUCCESS 5.75 mm.
 PAUSED 2026-12-18 (David: pause, make a video of seed 3 first): seed 1 python pid 1514783 stopped with SIGSTOP (state T, holds its 6 GB cap; resume with kill -CONT 1514783 and the wrappers 1514741 1514782). Seed 2 not started. Video of seed 3 needs a recorded run (the pipeline has no --record-run; episode_runner accepts record_dir): not yet decided with David.

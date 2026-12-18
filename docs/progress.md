@@ -1744,3 +1744,9 @@ CURRENT STEP: 2 (code: config, OcclusionMeter label render, held parameter).
 CURRENT STEP: 6 (tests running), then 7 (report, commit, progress).
 - 2026-12-15 06:40 UTC: DONE (item 1c build, D5). Tests: transit_view_test 9/9 (rerun after reorder), home_pose 34/34, transit_clearance 14/15 (check 15 fails as decided: TIMEOUT), full_check 32/32, four_doors guard PASS. Report docs/reports/20261215_0638_transit_view_decisions.md. Not pushed. Open: carry-time check (no caller for held rule), renderer interaction, place stall (M784).
 CURRENT STEP: none (waiting for manager).
+
+TASK 2026-12-18 d (video of the seed 3 overshoot run, David's request):
+- 12:47 UTC recorded seed 3 run (overshoot 1 mm) DONE: outcome SUCCESS, place offset 7.27 mm, recording data/recordings/s3_overshoot_20261218_124739 (complete, 16541 frames, stopped by success). Log data/logs/sweep_stall_diag_20261217/s3_recorded_20261218_124739.log, exit 0 (EGL teardown traceback is the known harmless one).
+- 13:02 UTC replay verify (--video none): VERIFIED 16541 ticks, 110.3 s sim. Log data/logs/sweep_stall_diag_20261217/s3_replay_verify_*.log.
+- RUNNING: tmux s3_vid, viewer render (--video viewer --name seed3_overshoot --out data/videos), CAP_GB=4. Log data/logs/sweep_stall_diag_20261217/s3_video_viewer_20261218_130333.log, exit file alongside.
+- Not pushed; seeds 1-2 with overshoot still not run.

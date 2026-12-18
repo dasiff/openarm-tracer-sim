@@ -151,7 +151,8 @@ def main():
     # (fixtures.left_hand_at_y_shoulder_still): the old raw turned joint 1 by -0.014 rad, which closed the shoulder's link1_3 on the neck by 0.3 to 0.4 mm,
     # and with every pair forced short that gave SHORTEN_ZERO instead of the shape re-check (David 2026-12-11: neck always on, the case moves)
     raw_sr = left_hand_at_y_shoulder_still(res, 0.026, last_hh)
-    with patched(cfg.RESOLVER, stop_m=-1.0), patched(cfg.BRAKING, hand_speed_cap_m_s=0.01, accel_limit_m_s2=0.05):
+    # M865: the overshoot is 0 here (with stop_m -1 it would push pairs with no shortfall, and the branch guard fires first); this case tests the hold reasons
+    with patched(cfg.RESOLVER, stop_m=-1.0, push_overshoot_m=0.0), patched(cfg.BRAKING, hand_speed_cap_m_s=0.01, accel_limit_m_s2=0.05):
         forced["SHAPE_RECHECK"] = res.step(raw_sr, last_hh, BASE)
     saved = kin.limits["left"].copy()
     kin.limits["left"] = np.tile([[-1e-3, 1e-3]], (7, 1))

@@ -197,7 +197,8 @@ def _sweep(res, t, q, pairs, cons, r_cmd, targets, shorten, st):
             st.pairs_skipped += 1
             st.pair_log.append((_name(key), "skipped"))
             continue
-        c, action = _push_pair(res, t, q, key, short, cons, r_cmd, targets, shorten, st)
+        # M865: the push is the shortfall plus the overshoot (step 1 lands past the required gap; the re-check and the next tick see the margin)
+        c, action = _push_pair(res, t, q, key, short + cfg.RESOLVER["push_overshoot_m"], cons, r_cmd, targets, shorten, st)
         if action == "pushed":
             st.pairs_pushed += 1
         else:

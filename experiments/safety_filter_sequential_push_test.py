@@ -346,7 +346,8 @@ def sec_rounds_stop_determinism():
         rec.append(("|".join(key), tuple(r)))
         return r
 
-    with mock.patch.object(R._Tick, "closing", recording):
+    # M865: with the overshoot on, this case settles in one sweep; the check is about the closing arms per call, so it runs with the overshoot at 0 (its two-sweep premise)
+    with mock.patch.object(R._Tick, "closing", recording), mock.patch.dict(cfg.RESOLVER, {"push_overshoot_m": 0.0}):
         _, sb = new_resolver().step(raw_b, last_b, BASE)
     per_key = {}
     for k, v in rec:

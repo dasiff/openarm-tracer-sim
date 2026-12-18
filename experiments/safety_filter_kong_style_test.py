@@ -312,8 +312,9 @@ def sec_world_contact():
           f"(gap {t.gap(HOME, key) * 1000:.1f} -> {t.gap(raw, key) * 1000:.1f} mm, short {short * 1000:.2f} mm)")
     plan = sweep(res, t, [(key, short)])
     d = float(np.linalg.norm(plan.pushed["left"][2] - hand_pos(res, raw, "left"))) if "left" in plan.pushed else 0.0
-    check("world and one closing arm: only the arm is pushed, and it takes the whole shortfall (within 10%)",
-          set(plan.pushed) == {"left"} and abs(d - short) < 0.1 * short, f"(hand moved {d * 1000:.2f} mm, short {short * 1000:.2f} mm)")
+    over = cfg.RESOLVER["push_overshoot_m"]                 # M865: the push is the shortfall plus the overshoot
+    check("world and one closing arm: only the arm is pushed, and it takes the shortfall plus the overshoot (within 10%)",
+          set(plan.pushed) == {"left"} and abs(d - (short + over)) < 0.1 * short, f"(hand moved {d * 1000:.2f} mm, short {short * 1000:.2f} mm, overshoot {over * 1000:.2f} mm)")
     out, st = new_resolver().step(raw, HOME, BASE, world_objects=[box])
     check("full step: status KONG_PUSH, the right arm exactly as it was, the left arm moved",
           st.status == "KONG_PUSH" and np.array_equal(out[1], HOME[1]) and not np.array_equal(out[0], HOME[0]), f"({st.status} {st.hold_reason})")
@@ -392,7 +393,9 @@ def sec_forced_checks():
     # SHAPE_RECHECK case moved (M546): the hand target is unchanged (left hand y 0.034 -> 0.026, hand-hand gap 15.1 -> 7.1 mm), but raw is reached with left joint 1 held still
     # (fixtures.left_hand_at_y_shoulder_still): the old raw turned joint 1 by -0.014 rad, which closed the shoulder's link1_3 on the neck by 0.3 to 0.4 mm,
     # and with every pair forced short that gave SHORTEN_ZERO instead of the shape re-check (David 2026-12-11: neck always on, the case moves)
-    with patched(cfg.RESOLVER, stop_m=-1.0):
+    # M865: with stop_m = -1 every pair is pushed, including pairs with no shortfall; the overshoot would then push those too (1 mm per sweep)
+    # and the branch guard fires first. The overshoot is 0 here, so this section still tests the hold reasons only.
+    with patched(cfg.RESOLVER, stop_m=-1.0), mock.patch.dict(cfg.RESOLVER, {"push_overshoot_m": 0.0}):
         forced["SHAPE_RECHECK"] = new_resolver().step(left_hand_at_y_shoulder_still(new_resolver(), 0.026, last), last, BASE)
     r = new_resolver()
     r.kin.limits["left"] = np.tile([[-1e-3, 1e-3]], (7, 1))

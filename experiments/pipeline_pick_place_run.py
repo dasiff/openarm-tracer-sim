@@ -59,6 +59,9 @@ def main():
     ap.add_argument("--perception", action="store_true",
                     help="the beaker comes from the PERCEPTION STAND-IN chain (PERCEPTION_CFG source 'perception', design plan section 18) instead of the "
                          "simulator's truth; writes perception_log.csv in the run folder (the truth column there is ORACLE, for the chart only)")
+    ap.add_argument("--record-run", default=None,
+                    help="record the run's physics inputs in this folder for an exact offline replay and video (src/run_record.py, experiments/replay_run.py); "
+                         "logging only, the run is unchanged (default: no recording)")
     args = ap.parse_args()
     out = Path(args.out)
     if args.follow:
@@ -106,7 +109,8 @@ def main():
             sources["perception kinds log"] = make_kinds_log(model, data, out / "perception_kinds_log.csv")   # row M723: the other known kinds (located, not fused)
         return sources
 
-    summary = run_episode(task, sim.model, sim.data, out_dir=out, extra_sources=extra, stop_after_handoff_s=None)
+    summary = run_episode(task, sim.model, sim.data, out_dir=out, extra_sources=extra, stop_after_handoff_s=None,
+                          record_dir=args.record_run)
 
     # parking error: the true base at the handoff against the chosen stance (ORACLE)
     chosen = (task.get("stance_selection") or {}).get("chosen")

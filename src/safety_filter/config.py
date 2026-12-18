@@ -85,7 +85,7 @@ GAP_RULE = {
 RESOLVER = {
     "rounds": 10,                # count [M293, SF-31]: most rounds of the push per tick
     "stop_m": 0.0005,            # m [M293, SF-31]: stop when the worst remaining shortfall is under this; also the pass line of the shape re-check after a push (SF-35)
-    "push_overshoot_m": 0.001,   # m, PROVISIONAL [M865, amends SF-31]: each push moves a pair this far PAST its required gap (step 1), so the sweep does not stop exactly on the line that the shape re-check then tests; 1 mm is David's starting value (2026-12-18), tuned by the seed 3 rerun
+    "push_overshoot_m": 0.001,   # m, decided [M865, amends SF-31]: each push moves a pair this far PAST its required gap (step 1), so the sweep does not stop exactly on the line that the shape re-check then tests; 1 mm is David's value (decided 2026-12-18), seed 3 with it: SUCCESS
     "trigger_m": 1.0e-6,         # m, PROVISIONAL [SF-30]: a pair needs action only when its shortfall is above this and an arm of it is closing (below this is rounding noise; 1 micrometre, my choice)
     "closing_eps_m": 1.0e-9,     # m, PROVISIONAL [SF-30]: an arm is closing when moving only that arm to its raw command makes the pair's gap smaller by more than this
     "shorten_halvings": 12,      # count, PROVISIONAL [SF-34]: halvings of the step fraction in the step shortening search (resolution 1/4096)

@@ -5,7 +5,7 @@ The first task is to move a beaker onto a hotplate.
 
 Demo (click the image to watch the robot in the simulation). Staging is scripted and manipulation is scripted for now:
 
-[![Watch the robot simulation demo](https://img.youtube.com/vi/y51XVGbWWc8/hqdefault.jpg)](https://youtu.be/y51XVGbWWc8)
+[![Watch the robot simulation demo](https://img.youtube.com/vi/HCDmz0sM24U/hqdefault.jpg)](https://youtu.be/HCDmz0sM24U)
 
 Everything here is simulated. Every hardware value (camera poses, gripper specs, pedestal, base heights) is a placeholder
 until the hardware team confirms it. Open questions are in `docs/TODO.md`.

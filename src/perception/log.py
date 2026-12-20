@@ -14,8 +14,8 @@ ORACLE: the column oracle_* and error_m are the TRUE beaker position (src/oracle
 chart only. Nothing in the robot's software reads this file or those columns.
 
 KINDS LOG (row M723, item 2c): make_kinds_log(model, data, path) is the second passive source. It writes perception_kinds_log.csv, one row per detection
-of a known kind other than the beaker (the hotplate), with its box, its located position on the bench top (known height; the source's record, not
-fused), and the ORACLE columns: the true body position of that kind and the horizontal distance from the located point. Rows are written on the tick
+of a known kind other than the beaker (the hotplate), with its box, its located position on the bench top (known height; the source's record), and the ORACLE columns: the true body position of that kind and the horizontal distance from the located point. Seven columns at the end
+(rows M921, M923) give the kind's fused estimate after that frame (position, sigma, status, sightings) and its horizontal error against the ORACLE body. Rows are written on the tick
 after their frame is ready. Nothing in the robot's software reads this file.
 """
 
@@ -57,7 +57,8 @@ def _status(src):
 
 
 KINDS_COLUMNS = ("sim_time_s", "capture_t_s", "kind", "box_u0_px", "box_v0_px", "box_u1_px", "box_v1_px", "px", "center_u_px", "center_v_px", "sigma_px",
-                 "located_x_m", "located_y_m", "located_z_m", "sigma_m", "grazing_deg", "oracle_x_m", "oracle_y_m", "oracle_z_m", "error_xy_m")
+                 "located_x_m", "located_y_m", "located_z_m", "sigma_m", "grazing_deg", "oracle_x_m", "oracle_y_m", "oracle_z_m", "error_xy_m",
+                 "fused_x_m", "fused_y_m", "fused_z_m", "fused_sigma_m", "fused_status", "fused_n", "fused_error_xy_m")   # the last seven (rows M921, M923): the kind's fused estimate after this frame, and its error against the ORACLE body
 
 
 def make_kinds_log(model, data, path):
@@ -97,9 +98,14 @@ def make_kinds_log(model, data, path):
             loc = rec["located"] or ("", "", "")
             u0, v0, u1, v1 = rec["box"]
             cu, cv = rec["center_uv"]
+            fu = rec.get("fused")
+            ferr = ""
+            if fu is not None and ox != "":
+                ferr = float(np.hypot(fu[0] - ox, fu[1] - oy))
+            fcells = ["", "", "", "", "", "", ""] if fu is None else [fu[0], fu[1], fu[2], rec["fused_sigma_m"], rec["fused_status"], rec["fused_n"], ferr]
             writer.writerow([rec["sim_t"], rec["capture_t"], rec["kind"], u0, v0, u1, v1, rec["px"], cu, cv, rec["sigma_px"],
                              loc[0], loc[1], loc[2], "" if rec["sigma_m"] is None else rec["sigma_m"],
-                             "" if rec["grazing_deg"] is None else rec["grazing_deg"], ox, oy, oz, err])
+                             "" if rec["grazing_deg"] is None else rec["grazing_deg"], ox, oy, oz, err] + fcells)
             state["rows"] += 1
         state["index"] = len(src.kind_rows)
         f.flush()

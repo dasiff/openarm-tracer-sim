@@ -64,6 +64,12 @@ def check_config():
     same = all(b[k] == CFG[k] for k in PER_KIND_KEYS)
     check("the beaker's per-kind values equal the top-level values (unchanged)", same, str({k: (b[k], CFG[k]) for k in PER_KIND_KEYS}))
     check("per_kind keys are only the four error keys", all(set(v) <= set(PER_KIND_KEYS) for v in CFG["per_kind"].values()))
+    h = CFG["per_kind"]["hotplate"]
+    check("the hotplate's per-kind values equal the beaker's top-level values (no glass factor; row M920)", all(h[k] == CFG[k] for k in PER_KIND_KEYS), str(h))
+    check("hotplate_from_perception is False by default (the hotplate entry stays the truth fixture; row M923)", CFG["hotplate_from_perception"] is False)
+    check("the hotplate is a fixed kind (row M922)", "hotplate" in CFG["fixed_kinds"])
+    from src.safety_filter.config import OBJECT_CATALOG
+    check("every known kind has an OBJECT_CATALOG shape (the locator's height)", all(k in OBJECT_CATALOG for k in CFG["known_kinds"]))
 
 
 # ---------------------------------------------------------------- 2. every known kind in view, unknown kinds not
@@ -103,11 +109,11 @@ def check_per_kind_sd():
     sig = {d.label: d.sigma_px for d in got}
     off = {d.label: d.offset_sigma_px for d in got}
     want_b = 1.5 * math.sqrt(3.0 ** 2 + 2.0 ** 2)
-    want_h = math.sqrt(2.0 ** 2 + 1.0 ** 2)
+    want_h = math.sqrt(3.0 ** 2 + 2.0 ** 2)               # row M920: the hotplate = the beaker's values without the glass factor
     check("beaker sigma_px = 1.5 x sqrt(3^2 + 2^2) at a 60 px box", math.isclose(sig["beaker"], want_b, rel_tol=1e-9), f"{sig['beaker']:.4f} vs {want_b:.4f}")
-    check("hotplate sigma_px = sqrt(2^2 + 1^2) at a 60 px box", math.isclose(sig["hotplate"], want_h, rel_tol=1e-9), f"{sig['hotplate']:.4f} vs {want_h:.4f}")
+    check("hotplate sigma_px = sqrt(3^2 + 2^2) at a 60 px box (the beaker without the glass factor)", math.isclose(sig["hotplate"], want_h, rel_tol=1e-9), f"{sig['hotplate']:.4f} vs {want_h:.4f}")
     check("beaker steady-offset floor = 1.5 x 3 px", math.isclose(off["beaker"], 4.5, rel_tol=1e-9), f"{off['beaker']:.4f}")
-    check("hotplate steady-offset floor = 2 px", math.isclose(off["hotplate"], 2.0, rel_tol=1e-9), f"{off['hotplate']:.4f}")
+    check("hotplate steady-offset floor = 3 px", math.isclose(off["hotplate"], 3.0, rel_tol=1e-9), f"{off['hotplate']:.4f}")
     # measured: the camera moves 0.5 m between frames (over the redraw distance), so each frame draws a new steady offset; no blur (speed 0)
     det = _det(seed=33)
     errs = {"hotplate": [], "beaker": []}
@@ -128,7 +134,7 @@ def check_per_kind_sd():
 def check_per_kind_miss():
     print("4. per-kind misses at 100 px")
     n = 4000
-    for lab, want_detect in (("hotplate", (100 - 25) / (200 - 25)), ("beaker", (100 - 50) / (400 - 50))):
+    for lab, want_detect in (("hotplate", (100 - 50) / (400 - 50)), ("beaker", (100 - 50) / (400 - 50))):
         det = _det(seed=44)
         hits = 0
         for k in range(n):
@@ -172,7 +178,7 @@ class KindFrames:
         if self.hotplate:
             boxes["hotplate"] = project_box(PLATE_MID, 120.0, 5000)
         if self.stool:
-            boxes["stool"] = project_box(STOOL_POS, 60.0, 2000)
+            boxes["stool"] = project_box(STOOL_POS + np.array([0.0, 0.0, 0.25]), 60.0, 2000)   # the box centre at the stool's mid-height (the catalogue stool of check 8 is 0.5 m tall)
         return CameraFrame(float(t), CAM.copy(), R_DOWN.copy(), FOVY, WIDTH, H, 0.0, boxes, lambda p: True)
 
 
@@ -206,7 +212,7 @@ class _Clock:
 def make_world():
     w = WorldModel()
     w.upsert(Entry("bench", "bench", (), "fixture", np.array([0.0, 0.0, BENCH_Z]), None, {"top_z": BENCH_Z, "top_z_known": True}, "map", 0.0))
-    w.upsert(Entry("hotplate", "hotplate", ("hotplate",), "fixture", PLATE_POS.copy(), None, {"height": 0.05}, "map", 0.0))
+    w.upsert(Entry("hotplate", "hotplate", ("hotplate", "hot plate"), "fixture", PLATE_POS.copy(), None, {"height": 0.05}, "map", 0.0))
     return w
 
 
@@ -223,7 +229,7 @@ def run_source(frames, cfg, seed=3, t_end=2.0, dt=0.01):
 
 
 def check_source():
-    print("6. the source: the hotplate is located and logged, not fused; the beaker is unchanged")
+    print("6. the source: the hotplate is located and logged; the beaker is unchanged")
     quiet = {**CFG, "per_kind": {}, "wobble_px": 0.0, "offset_px": 0.0, "blur_px_per_mps": 0.0}   # no per-kind entries either: every error off
     src = run_source(KindFrames(hotplate=True), quiet)
     recs = [r for r in src.kind_rows if r["kind"] == "hotplate"]
@@ -234,7 +240,7 @@ def check_source():
         check("with noise off the hotplate is located at its true base (bench plane, mid-height ray)", err < 1e-6 and loc is not None and abs(loc[2] - BENCH_Z) < 1e-9,
               f"error {err:.2e} m, z {loc[2] if loc else None}")
     check("no record is kept for the beaker in the kinds records", all(r["kind"] != "beaker" for r in src.kind_rows))
-    check("the hotplate is NOT fused (no hotplate object in the fusion)", all(o.label == "beaker" for o in src.fusion.objects.values()))
+    check("the hotplate is not in the BEAKER's fusion (it has its own, row M921)", all(o.label == "beaker" for o in src.fusion.objects.values()))
     check("the kinds count is kept apart from the beaker's detection count", src.stats["kind_detections"] > 0 and src.stats["detections"] > 0)
     stool = run_source(KindFrames(stool=True), quiet)
     check("an unknown label (a stool) gives no kind record", not stool.kind_rows, f"{len(stool.kind_rows)} records")
@@ -289,6 +295,89 @@ def check_kinds_log():
         perception_source.clear()
 
 
+# ---------------------------------------------------------------- 8. the other kinds are fused (rows M921 to M923)
+class _MovedFrames(KindFrames):
+    """KindFrames with a second hotplate-free object kind 'stool' at STOOL_POS, optionally missing from some frames."""
+
+    def __init__(self, hotplate=True, stool=True, stool_from=0.0):
+        super().__init__(hotplate=hotplate, stool=stool)
+        self.stool_from = stool_from
+
+    def capture(self, world, t):
+        fr = super().capture(world, t)
+        if t < self.stool_from:
+            fr.boxes.pop("stool", None)
+        return fr
+
+
+def check_fusion():
+    print("8. the other kinds are fused (rows M921 to M923)")
+    from src.safety_filter.config import OBJECT_CATALOG
+    cfg0 = {**CFG, "known_kinds": ("beaker", "hotplate", "stool"), "kind_bodies": {**CFG["kind_bodies"], "stool": "stool_body"}}
+    OBJECT_CATALOG["stool"] = {"shape": "cylinder", "radius_m": 0.15, "half_height_m": 0.25, "centre_above_bottom_m": 0.25, "graspable": False, "round": True, "allowed_contact": False}
+    try:
+        # a fixed camera: one viewpoint (sightings are counted, the uncertainty is not shrunk); three sightings confirm
+        for from_perception in (False, True):
+            cfg = {**cfg0, "hotplate_from_perception": from_perception}
+            src = run_source(_MovedFrames(), cfg, t_end=2.0)
+            w = make_world()
+            truth_pos = PLATE_POS.copy()
+            src(w, src.data.time)
+            fh = [o for o in src.kind_fusions["hotplate"].objects.values()]
+            check(f"[from_perception={from_perception}] the hotplate has a fused object, confirmed", len(fh) == 1 and fh[0].status == "confirmed", str([(o.name, o.status, o.n_sightings) for o in fh]))
+            e = w.get("hotplate")
+            if from_perception:
+                check("hotplate_from_perception True: the entry's x and y are the fused estimate, z and phrases kept, found 'detector'",
+                      np.allclose(e.position[:2], fh[0].estimate[:2]) and e.position[2] == truth_pos[2] and e.phrases == ("hotplate", "hot plate") and e.found == "detector"
+                      and not np.allclose(e.position[:2], truth_pos[:2], atol=1e-9), f"{e.position} vs fused {fh[0].estimate}")
+                cg = e.properties.get("catalog_geometry")
+                check("the entry's properties are kept (height) and its catalog geometry follows the new position", e.properties["height"] == 0.05 and cg is not None
+                      and abs(cg["centre"][0] - e.position[0]) < 1e-12 and abs(cg["centre"][2] - (e.position[2] - 0.03)) < 1e-12, str(cg))
+            else:
+                check("hotplate_from_perception False: the 'hotplate' entry is untouched (truth fixture)", np.array_equal(e.position, truth_pos) and e.found == "map", f"{e.position} {e.found}")
+            stool = [x for x in w.entries() if x.id.startswith("stool")]
+            check("the stool is its own entry: kind 'object', found 'detector', height from the catalogue, base on the bench plane",
+                  len(stool) == 1 and stool[0].kind == "object" and stool[0].found == "detector" and abs(stool[0].properties["height"] - 0.5) < 1e-12
+                  and abs(stool[0].position[2] - BENCH_Z) < 1e-12 and stool[0].phrases == ("stool",), str([(x.id, x.kind, x.found) for x in stool]))
+            if stool:
+                err = float(np.hypot(*(stool[0].position[:2] - STOOL_POS[:2])))
+                check("the stool's fused position is within 5 cm of its true base (noise on)", err < 0.05, f"{err * 1000:.1f} mm")
+            # grounding: the new entry does not make 'the beaker' or 'the hotplate' ambiguous
+            from src.grounding import resolve
+            w.upsert(Entry("beaker", "beaker", ("beaker", "glass beaker"), "object", np.array([0.25, 0.1, BENCH_Z]), None, {"contents": "liquid", "supported_by": "bench"}, "detector", 0.0))
+            ids = lambda ph: sorted(x.id for x in resolve(w, ph))  # noqa: E731
+            check("grounding: 'the beaker' and 'the glass beaker' resolve to the beaker only", ids("the beaker") == ["beaker"] and ids("the glass beaker") == ["beaker"], str(ids("the beaker")))
+            check("grounding: 'the full beaker' resolves to the beaker only", ids("the full beaker") == ["beaker"], str(ids("the full beaker")))
+            check("grounding: 'the hotplate' and 'the hot plate' resolve to the hotplate only", ids("the hotplate") == ["hotplate"] and ids("the hot plate") == ["hotplate"])
+            check("grounding: 'the stool' resolves to the stool only", ids("the stool") == [stool[0].id], str(ids("the stool")))
+        # the beaker is bit-identical with and without the extra kinds in view (its own fusion and its own random stream)
+        a = run_source(KindFrames(hotplate=False), CFG)
+        b = run_source(_MovedFrames(), cfg0)
+        ba = sorted((o.name, o.estimate.tolist(), o.sigma_m, o.n_sightings, o.status) for o in a.fusion.objects.values())
+        bb = sorted((o.name, o.estimate.tolist(), o.sigma_m, o.n_sightings, o.status) for o in b.fusion.objects.values())
+        check("the beaker's fused estimate is bit-identical with the hotplate and the stool in view and fused", ba == bb and len(ba) > 0, f"{len(ba)} object(s)")
+        # a kind that goes away: the entry is removed (an object no longer confirmed)
+        w2 = make_world()
+        src2 = run_source(_MovedFrames(), cfg0, t_end=2.0)
+        src2(w2, src2.data.time)
+        check("a stool entry exists while its object is confirmed", any(x.id.startswith("stool") for x in w2.entries()))
+        src2.kind_fusions["stool"].objects.clear()
+        src2.data.time = src2.data.time + 0.0001
+        src2(w2, src2.data.time)
+        check("the entry is removed when its object is no longer confirmed", not any(x.id.startswith("stool") for x in w2.entries()))
+        # the hotplate (a fixed kind) is never counted moved even when its spot looks empty and it is missed
+        class EmptySpots(KindFrames):
+            def capture(self, world, t):
+                fr = super().capture(world, t)
+                fr.boxes.pop("hotplate", None) if t > 1.0 else None
+                return fr
+        src3 = run_source(EmptySpots(hotplate=True), cfg0, t_end=4.0)
+        h = list(src3.kind_fusions["hotplate"].objects.values())
+        check("a fixed kind is never 'seen empty' (row M922): the hotplate is not flagged moved after being missed", len(h) == 1 and h[0].empty_count == 0 and h[0].moved_flag is None, str([(o.empty_count, o.moved_flag) for o in h]))
+    finally:
+        del OBJECT_CATALOG["stool"]
+
+
 def main():
     check_config()
     check_report_rule()
@@ -297,6 +386,7 @@ def main():
     check_beaker_unchanged()
     check_source()
     check_kinds_log()
+    check_fusion()
     print(f"total: {len(PASSED)} of {len(TOTAL)} checks passed")
     ok = len(PASSED) == len(TOTAL)
     print("PASS" if ok else f"FAIL ({len(TOTAL) - len(PASSED)} failed)")

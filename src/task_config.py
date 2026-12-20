@@ -1079,8 +1079,11 @@ PERCEPTION_CFG = {
     # ---- Item 2c (Dec 14 run, David): the detector reports every object of a KNOWN kind in view, like an open-vocabulary detector (GroundingDINO-like), with per-kind errors. PROVISIONAL. ----
     "known_kinds": ("beaker", "hotplate"),   # the kinds the stand-in detector reports (its open-vocabulary prompt set): every object of these kinds in view is reported; unknown things are not. The kinds are the scene's labelled objects that map to OBJECT_CATALOG kinds (bench_top is a surface, not an object, so it is not one). Why: the scene bodies that have a kind (src/perception/camera_frames.py). PROVISIONAL, for David to decide (the prompt set is open). [row M720]
     "kind_bodies": {"hotplate": "task_hotplate"},   # the scene body of each known kind other than the beaker (the beaker's body is BEAKER_CFG["body"]). Why: the hotplate's body name in models/objects/hotplate.xml. [row M720]
+    # ---- Fusion of the other known kinds (rows M921 to M923, 2026-12-20; PROVISIONAL) ----
+    "fixed_kinds": ("hotplate",),    # the known kinds that never move (fixtures): their fusion never uses the "old spot seen empty" rule, because a fixture is not a free body, so the spot test would read the pixel on it as empty whenever a detection is missed. Why: the hotplate is a fixture. PROVISIONAL [row M922]
+    "hotplate_from_perception": False,   # on/off: False (default) = the world model's 'hotplate' entry stays the simulator's truth fixture (the stance search, the place height and the grounding use it) and the fused hotplate estimate is only logged (perception_kinds_log.csv); True = once the fused hotplate estimate is confirmed, it overwrites the entry's position x and y (the height stays the entry's, a fixture's top centre; the entry's properties and phrases are kept, its catalog geometry is rebuilt at the new position, found becomes "detector"). Why: David's brief, 2026-12-20; the switch is off until the estimate is trusted. PROVISIONAL [row M923]
     # Per-kind errors (row M721): the same keys as the top-level values above (offset_px, wobble_px, miss_full_px, miss_none_px). A kind not listed uses the top-level values.
-    # The beaker's entries equal the top-level values (checked by experiments/perception_kinds_test.py); the hotplate's are PROVISIONAL guesses.
+    # The beaker's entries equal the top-level values (checked by experiments/perception_kinds_test.py); the hotplate's equal them too (row M920, PROVISIONAL: the beaker without the glass factor).
     "per_kind": {
         "beaker": {
             "offset_px": 3,          # px: steady error (sd), the same as the top-level offset_px (David's Dec 8 value; clear glass). [row M721]
@@ -1089,10 +1092,13 @@ PERCEPTION_CFG = {
             "miss_none_px": 50,      # px: never seen below this many pixels, the same as the top-level miss_none_px. [row M721]
         },
         "hotplate": {
-            "offset_px": 2,          # px: steady error (sd) for the hotplate. Why (PROVISIONAL guess): the hotplate is an opaque box (alpha 1, no see-through) with straight edges, so its edges are sharper than the glass beaker's; two thirds of the beaker's 3 px. To be measured on the real network. [row M721]
-            "wobble_px": 1,          # px: error drawn each frame (sd) for the hotplate. Why (PROVISIONAL guess): half the beaker's 2 px, the frame-to-frame jitter of a crisp edge. [row M721]
-            "miss_full_px": 200,     # px: always seen at this many pixels for the hotplate. Why (PROVISIONAL guess): an opaque plate is easier to see, so the rise is half the beaker's 400 px. [row M721]
-            "miss_none_px": 25,      # px: never seen below this many pixels for the hotplate. Why (PROVISIONAL guess): half the beaker's 50 px. [row M721]
+            # Row M920 (David's brief, 2026-12-20; PROVISIONAL; supersedes the hotplate guesses of row M721 of 2, 1, 200 and 25): the hotplate's noise equals the beaker's
+            # values WITHOUT the glass term. The beaker's own errors are these four values times glass_factor 1.5 (the detector applies glass_factor to the glass kinds only), so the hotplate gets the same four
+            # numbers and no factor. To be measured on the real network.
+            "offset_px": 3,          # px: steady error (sd) for the hotplate; the beaker's value, no glass factor. [row M920]
+            "wobble_px": 2,          # px: error drawn each frame (sd) for the hotplate; the beaker's value, no glass factor. [row M920]
+            "miss_full_px": 400,     # px: always seen at this many pixels for the hotplate; the beaker's value. [row M920]
+            "miss_none_px": 50,      # px: never seen below this many pixels for the hotplate; the beaker's value. [row M920]
         },
     },
 }

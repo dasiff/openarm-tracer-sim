@@ -10,8 +10,11 @@ into the calling world. The chain, once per simulator time, has these steps:
   2. every frame whose detections are ready (delay_s after its capture): locate each beaker box on the bench top, or on the hotplate top when the
      ray hits inside the hotplate's footprint (src/perception/locator.py; the box centre aimed at the plane raised by half the beaker's height, row M700), and fuse the sightings (src/perception/fusion.py) with the frame's
      camera pose and its spot test (the "moved" rule, M481); a frame with no detections still counts (the empty spots);
-     Other known kinds (the hotplate; row M723): each detection is located on the bench top with its known height and written to the kinds log
-     (src/perception/log.py make_kinds_log); they are NOT fused and not written to the world model (no place for them there yet, design plan 18.11).
+     Other known kinds (the hotplate and any later kind; rows M723, M921 to M923): each detection is located on the bench top with its known height,
+     written to the kinds log (src/perception/log.py make_kinds_log) and fused, one PerceptionFusion per kind (its own state; the beaker's fusion is
+     not touched, so the beaker's estimate does not depend on them). A confirmed object of a kind other than the hotplate becomes its own world-model
+     entry (kind "object", found "detector"). The hotplate's entry is the simulator's truth fixture and stays so unless
+     PERCEPTION_CFG hotplate_from_perception is True: then its position x and y come from the confirmed fused estimate.
   3. a beaker that the world says is held (world.held_by) follows the pad, from the robot's kinematics (the sensors door, never the object);
      on release the fusion puts it at the last pad position;
   4. the beaker entry is written when the fusion holds a CONFIRMED beaker (found "detector"); a tentative or never-seen beaker is absent (M483).
@@ -23,6 +26,7 @@ Interim choices (design plan section 18, build notes): the beaker's shape, heigh
 upright, no tilt estimate); supported_by is the surface its estimate lies on; scene objects of the test scenes (M385) are not detected yet.
 """
 
+import dataclasses
 import math
 import weakref
 from collections import deque
@@ -34,6 +38,7 @@ from src.perception.detector import StandInDetector
 from src.perception.fusion import PerceptionFusion, Sighting
 from src.perception.locator import known_height, known_radius, locate
 from src.scratch_state import SensedKinematics
+from src.safety_filter.config import OBJECT_CATALOG
 from src.sag_layer import _PadGeometry
 from src.task_config import BEAKER_CFG, PERCEPTION_CFG
 from src.world_model import BEAKER_PHRASES, BEAKER_SHAPE, HOTPLATE_SHAPE, Entry, _catalog_geometry
@@ -41,6 +46,7 @@ from src.world_model import BEAKER_PHRASES, BEAKER_SHAPE, HOTPLATE_SHAPE, Entry,
 BEAKER = "beaker"
 UPRIGHT_QUAT = np.array([1.0, 0.0, 0.0, 0.0])        # (w, x, y, z): the beaker stands upright (tilt upright, the interim choice)
 UP = np.array([0.0, 0.0, 1.0])
+HOTPLATE = "hotplate"
 ON_PLATE_Z_TOL_M = 0.02                             # m: the estimate counts as on the hotplate when its height is within this of the plate top (as SimGroundTruthSource's on_plate test)
 
 
@@ -63,12 +69,15 @@ class PerceptionSource:
         stats (dict): counts of the frames captured, the detections seen and the sightings fused (for the logs and the tests).
         last_capture (dict or None): the camera of the latest detection frame (believed pose, ORACLE truth), for the passive log's camera columns.
         kind_rows (list of dict): one record per detection of a known kind other than the beaker (row M723): its box, its located position on the
-            bench top (known height, no fusion) and its sigma. Written by the passive kinds log (src/perception/log.py make_kinds_log).
+            bench top (known height) and its sigma, and (rows M921, M923) the fused estimate of that kind's nearest object after the frame's update
+            ("fused": (x, y, z) or None, "fused_sigma_m", "fused_status", "fused_n"). Written by the passive kinds log (src/perception/log.py make_kinds_log).
+        kind_fusions (dict): label -> PerceptionFusion, one per known kind other than the beaker (row M921), made when the kind is first needed.
     """
 
-    def __init__(self, frames, detector, fusion, cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None, data=None, pad_fn=None):
+    def __init__(self, frames, detector, fusion, cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None, data=None, pad_fn=None, kind_fusion_factory=None):
         """Keeps the parts. model and data are needed only for the default pad position (the robot's kinematics) and the clock; pad_fn(world, side)
-        -> (3,) pad position replaces the kinematics (tests)."""
+        -> (3,) pad position replaces the kinematics (tests). kind_fusion_factory() -> PerceptionFusion makes the fusion of each other known kind
+        (default: PerceptionFusion(cfg))."""
         self.frames, self.detector, self.fusion = frames, detector, fusion
         self.cfg, self.beaker_cfg = cfg, beaker_cfg
         self.model, self.data = model, data
@@ -82,7 +91,10 @@ class PerceptionSource:
         self.last_capture = None       # the camera of the latest detection frame (for the passive log's camera columns; see _capture_record)
         self._last_pad = None          # the pad position at the last tick the beaker was held
         self.stats = {"frames": 0, "detections": 0, "sightings": 0, "kind_detections": 0}
-        self.kind_rows = []            # row M723: the other known kinds' located detections (logged, not fused)
+        self.kind_rows = []            # row M723: the other known kinds' located detections (logged; fused per kind, rows M921 to M923)
+        self._kind_factory = kind_fusion_factory if kind_fusion_factory is not None else (lambda: PerceptionFusion(cfg))
+        self.kind_fusions = {}         # label -> PerceptionFusion (row M921): one state per known kind other than the beaker
+        self._written = set()          # ids of every extra entry this source has ever written (each world removes the ones not confirmed now)
 
     # ---- the source -----------------------------------------------------------------------------------
 
@@ -128,9 +140,7 @@ class PerceptionSource:
             sightings = [s for s in found if s is not None]
             self.stats["sightings"] += len(sightings)
             self.fusion.update(sightings, fr.t, fr.cam_pos, _forward(fr.cam_R), fr.visible_spots_fn)
-            for d in frame_dets:                                             # row M723: the other known kinds are located and logged, not fused
-                if d.label != BEAKER:
-                    self.kind_rows.append(self._kind_record(world, d, fr, now))
+            self._kinds_frame(world, frame_dets, fr, now)
         self._follow_held(holding_world, side)
 
     # ---- one sighting -----------------------------------------------------------------------------------
@@ -159,24 +169,66 @@ class PerceptionSource:
         floor_m = floor[1] if floor is not None else 0.0
         return Sighting(BEAKER, np.asarray(pos, float), float(sigma_m), float(floor_m))
 
-    def _kind_record(self, world, det, fr, now):
-        """One detection of a known kind other than the beaker (row M723), located on the bench top with its known height (row M700: the box
-        centre at mid-height). No fusion: the world model has no place for these kinds yet (design plan 18.11). Only the bench plane is tried (the
-        hotplate's top is not, so an object standing on the hotplate is located on the bench plane: a stated limit; the hotplate itself is on the bench)."""
+    def _kinds_frame(self, world, frame_dets, fr, now):
+        """The other known kinds of one frame (rows M723, M921): locate each detection, fuse the sightings of each kind in that kind's own fusion
+        (also when the frame has none of it: the empty-spot rule), and record each detection with the fused estimate after the update."""
+        labels = [k for k in self.detector.kinds if k != BEAKER]
+        if not labels:
+            return
+        located, sightings = [], {k: [] for k in labels}
+        for d in frame_dets:
+            if d.label == BEAKER:
+                continue
+            rec, sight = self._kind_locate(world, d, fr, now)
+            located.append(rec)
+            if sight is not None and d.label in sightings:
+                sightings[d.label].append(sight)
+        fixed = set(self.cfg.get("fixed_kinds", ()))
+        for label in labels:
+            if label not in self.kind_fusions:
+                self.kind_fusions[label] = self._kind_factory()
+            spots = None if label in fixed else fr.visible_spots_fn          # a fixture is never "seen empty" (row M922)
+            self.kind_fusions[label].update(sightings[label], fr.t, fr.cam_pos, _forward(fr.cam_R), spots)
+        for rec in located:
+            self._attach_fused(rec)
+            self.kind_rows.append(rec)
+
+    def _kind_locate(self, world, det, fr, now):
+        """One detection of a known kind other than the beaker, located on the bench top with its known height (row M700: the box centre at
+        mid-height). Returns (record, Sighting or None). Only the bench plane is tried (the hotplate's top is not, so an object standing on the
+        hotplate is located on the bench plane: a stated limit; the hotplate itself is on the bench)."""
         bench_z = float(world.get("bench").properties["top_z"])
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
         h = known_height(det.label)
         h = 0.0 if h is None else h
         r = known_radius(det.label)
-        hit = locate(det.center_uv, det.sigma_px, *cam, bench_z, h, r, float(self.cfg["box_bias_coef"]))
+        coef = float(self.cfg["box_bias_coef"])
+        hit = locate(det.center_uv, det.sigma_px, *cam, bench_z, h, r, coef)
         u0, v0, u1, v1 = det.box
         rec = {"sim_t": float(now), "capture_t": float(fr.t), "kind": det.label, "box": (u0, v0, u1, v1), "px": int(det.px),
                "center_uv": (float(det.center_uv[0]), float(det.center_uv[1])), "sigma_px": float(det.sigma_px),
-               "located": None, "sigma_m": None, "grazing_deg": None}
+               "located": None, "sigma_m": None, "grazing_deg": None,
+               "fused": None, "fused_sigma_m": None, "fused_status": None, "fused_n": None}
+        sight = None
         if hit is not None:
             pos, sigma_m, grazing = hit
             rec.update(located=(float(pos[0]), float(pos[1]), float(pos[2])), sigma_m=float(sigma_m), grazing_deg=math.degrees(grazing))
-        return rec
+            floor = locate(det.center_uv, det.offset_sigma_px, *cam, bench_z, h, r, coef)       # the steady-offset part only (the fusion's floor), as for the beaker
+            sight = Sighting(det.label, np.asarray(pos, float), float(sigma_m), float(floor[1]) if floor is not None else 0.0)
+        return rec, sight
+
+    def _attach_fused(self, rec):
+        """Adds the fused estimate of the kind's object nearest to the record's located point (None when there is none, or the record is not located)."""
+        fusion = self.kind_fusions.get(rec["kind"])
+        if fusion is None or rec["located"] is None:
+            return
+        pts = [o for o in fusion.objects.values() if o.label == rec["kind"]]
+        if not pts:
+            return
+        loc = np.asarray(rec["located"], float)
+        o = min(pts, key=lambda q: float(np.linalg.norm(q.estimate - loc)))
+        rec.update(fused=(float(o.estimate[0]), float(o.estimate[1]), float(o.estimate[2])), fused_sigma_m=float(o.sigma_m),
+                   fused_status=o.status, fused_n=int(o.n_sightings))
 
     # ---- held objects -----------------------------------------------------------------------------------
 
@@ -237,6 +289,7 @@ class PerceptionSource:
 
     def _export(self, world, now):
         """Writes the beaker entry from the confirmed beaker object; removes it when no confirmed beaker is held any more."""
+        self._export_kinds(world, now)
         name = self._beaker_name()
         if name is None:
             world.remove(BEAKER)
@@ -254,6 +307,55 @@ class PerceptionSource:
                  "location": "bench", "supported_by": "hotplate" if on_plate else "bench", "shape": BEAKER_SHAPE(), "body": bc["body"],
                  "quat": UPRIGHT_QUAT.copy(), "catalog_geometry": _catalog_geometry(BEAKER, pos), "sigma_m": float(o.sigma_m)}
         world.upsert(Entry(BEAKER, BEAKER, BEAKER_PHRASES, "object", pos, UP.copy(), props, "detector", float(now)))
+
+    def _export_kinds(self, world, now):
+        """Writes the other known kinds' confirmed objects (rows M921 to M923).
+        The hotplate: nothing, unless PERCEPTION_CFG hotplate_from_perception is True; then the world model's 'hotplate' entry (a truth fixture written
+        before this source) takes the confirmed fused estimate's x and y (its height stays the fixture's top centre; properties and phrases are kept,
+        the catalog geometry is rebuilt at the new position; found "detector"). With it False the fused hotplate is only in the kinds log.
+        Any other kind: each confirmed object is its own entry, id = the fusion object's name ("<label>_<k>"), kind "object", found "detector",
+        phrases (the kind's name,), position = the base point on the support surface as the locator returns it, properties with the catalogue height.
+        An entry whose object is no longer confirmed is removed."""
+        wanted = set()
+        for label, fusion in self.kind_fusions.items():
+            confirmed = sorted((o for o in fusion.objects.values() if o.label == label and o.status == "confirmed"), key=lambda q: q.name)
+            if label == HOTPLATE:
+                if confirmed and self.cfg.get("hotplate_from_perception", False):
+                    self._overwrite_hotplate(world, confirmed[0], now)
+                continue
+            if label in (BEAKER, HOTPLATE) or label not in OBJECT_CATALOG:
+                continue            # no entry for a kind without a catalogue shape (the height and shape come from it); the names "beaker" and "hotplate" are the two fixed entries (row M923)
+            for o in confirmed:
+                wanted.add(o.name)
+                world.upsert(self._kind_entry(world, label, o, now))
+        self._written |= wanted
+        for gone in sorted(self._written - wanted):          # every calling world drops the entries whose object is not confirmed (remove does nothing if absent)
+            world.remove(gone)
+
+    @staticmethod
+    def _overwrite_hotplate(world, o, now):
+        """The 'hotplate' entry with the fused estimate's x and y (see _export_kinds)."""
+        try:
+            e = world.get(HOTPLATE)
+        except KeyError:
+            return
+        pos = np.array([float(o.estimate[0]), float(o.estimate[1]), float(e.position[2])])
+        props = dict(e.properties)
+        props["catalog_geometry"] = _catalog_geometry(HOTPLATE, pos)
+        props["sigma_m"] = float(o.sigma_m)
+        world.upsert(dataclasses.replace(e, position=pos, properties=props, found="detector", last_seen=float(now)))
+
+    def _kind_entry(self, world, label, o, now):
+        """The entry of one confirmed object of a known kind other than the beaker and the hotplate."""
+        spec = OBJECT_CATALOG[label]
+        if spec["shape"] == "cylinder":
+            shape = {"kind": "cylinder", "radius": float(spec["radius_m"]), "half_height": float(spec["half_height_m"])}
+        else:
+            shape = {"kind": "box", "half": tuple(float(v) for v in spec["half_m"])}
+        pos = np.asarray(o.estimate, float).copy()
+        props = {"height": known_height(label), "held_by": None, "location": "bench", "supported_by": "bench", "shape": shape, "sigma_m": float(o.sigma_m)}
+        return Entry(o.name, label, (label,), "object", pos, UP.copy(), props, "detector",
+                     float(o.last_seen if o.last_seen is not None else now))
 
 
 def _forward(cam_R):

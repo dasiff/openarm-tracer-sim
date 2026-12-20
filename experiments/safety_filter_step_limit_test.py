@@ -83,11 +83,12 @@ def run(step_limit, mode="on", n=N, period=1):
 
 
 print("limit from config")
+SWITCH_ON = dict(tc.SAFETY_FILTER_PLUGIN_CFG, presend_step_limit=True)  # the limit checks below need the switch on; its default is False since 2026-12-20 (M940)
 check("presend_step_limit_rad reads the bridge speed limit over the loop rate",
-      abs(presend_step_limit_rad(tc.COMMAND_BRIDGE_CFG, tc.SAFETY_FILTER_PLUGIN_CFG, LOOP_CFG["source_hz"]) - LIMIT) < TOL, f"(limit {LIMIT:.6f} rad per tick)")
+      abs(presend_step_limit_rad(tc.COMMAND_BRIDGE_CFG, SWITCH_ON, LOOP_CFG["source_hz"]) - LIMIT) < TOL, f"(limit {LIMIT:.6f} rad per tick)")
 with patched(tc.COMMAND_BRIDGE_CFG, max_joint_velocity_rad_s=0.8):
     check("a changed bridge speed limit changes the step limit (read, not copied)",
-          abs(presend_step_limit_rad(tc.COMMAND_BRIDGE_CFG, tc.SAFETY_FILTER_PLUGIN_CFG, LOOP_CFG["source_hz"]) - 0.8 / LOOP_CFG["source_hz"]) < TOL)
+          abs(presend_step_limit_rad(tc.COMMAND_BRIDGE_CFG, SWITCH_ON, LOOP_CFG["source_hz"]) - 0.8 / LOOP_CFG["source_hz"]) < TOL)
 with patched(tc.SAFETY_FILTER_PLUGIN_CFG, presend_step_limit=False):
     check("the switch in config off gives no step limit", presend_step_limit_rad(tc.COMMAND_BRIDGE_CFG, tc.SAFETY_FILTER_PLUGIN_CFG, LOOP_CFG["source_hz"]) is None)
 check("no bridge (or a replay) gives no step limit",

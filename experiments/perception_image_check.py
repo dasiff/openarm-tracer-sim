@@ -296,9 +296,10 @@ def load_done(path):
         return list(csv.DictReader(f))
 
 
-def write_summary(out_dir, rows, tag):
+def write_summary(out_dir, rows, tag, extra=None):
     summary = summarize(rows)
     summary["tag"] = tag
+    summary.update(extra or {})
     tmp = out_dir / "summary.json.tmp"
     tmp.write_text(json.dumps(summary, indent=2))
     os.replace(tmp, out_dir / "summary.json")
@@ -368,10 +369,8 @@ def main():
     f.close()
     elapsed = time.time() - t_start
     all_rows = load_done(csv_path)
-    summary = write_summary(out_dir, all_rows, args.tag)
-    summary["run_seconds"] = round(elapsed, 1)
-    summary["seconds_per_base_image"] = round(elapsed / max(len(todo), 1), 3)
-    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+    summary = write_summary(out_dir, all_rows, args.tag, extra=dict(run_seconds=round(elapsed, 1), base_images_this_run=len(todo),
+                                                                    seconds_per_base_image=round(elapsed / max(len(todo), 1), 3)))
     print(f"done: {len(todo)} base images in {elapsed:.1f} s ({elapsed / max(len(todo), 1):.2f} s per base image)", flush=True)
     print((out_dir / "summary.txt").read_text(), flush=True)
     return 0

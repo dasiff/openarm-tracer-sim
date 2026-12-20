@@ -133,17 +133,19 @@ def main():
             sources["pick gap log"] = make_pick_gap_log(out / "pick_gap_log.csv", lambda: _pick_gap_records(task))
         return sources
 
-    summary = run_episode(task, sim.model, sim.data, out_dir=out, extra_sources=extra, stop_after_handoff_s=None,
-                          record_dir=args.record_run)
-
-    # END-OF-RUN REPORT (row M943): the world model's belief at the episode end against the ORACLE truth (scoring only)
+    # END-OF-RUN REPORT (row M943): the world model's belief at the episode end against the ORACLE truth (scoring only).
+    # It is built inside the episode (on_end, before the episode's localizer is unregistered: NAV-12), because the base pose
+    # read of the world refresh needs the localizer; after run_episode returns there is none registered.
     def _report_statuses():
         """The perception source's statuses for the report (row M953), or None when the beaker is not from the perception chain (the switch OFF)."""
         cam = perception_source.active() if perception_source.setting() == perception_source.PERCEPTION else None
         return None if cam is None else cam.report_statuses()
 
-    built = task.get("pipeline") or {}
-    if built.get("world") is not None:
+    def end_of_run(summary):
+        """Writes end_of_run_report.json and .txt for the episode that has just ended (called by run_episode before the localizer is unregistered)."""
+        built = task.get("pipeline") or {}
+        if built.get("world") is None:
+            return
         end_world = built["world"]
         end_world.refresh(float(sim.data.time))
         grounded = built["orchestrator"]["state"]["grounded"]
@@ -152,6 +154,9 @@ def main():
                                       skipped_steps=summary.get("skipped_steps", []), home_move=summary.get("home_move"),     # M944: the skipped steps and the home move
                                       statuses=_report_statuses())                                                              # M953 / Step 2e-2: found, moved or lost from the perception source (none with the switch OFF)
         write_end_report(out, end_report)
+
+    summary = run_episode(task, sim.model, sim.data, out_dir=out, extra_sources=extra, stop_after_handoff_s=None,
+                          record_dir=args.record_run, on_end=end_of_run)
 
     # parking error: the true base at the handoff against the chosen stance (ORACLE)
     chosen = (task.get("stance_selection") or {}).get("chosen")

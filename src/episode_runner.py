@@ -89,12 +89,14 @@ TICK_HZ = 150           # the command tick: physics_hz / TICK_HZ = 5 physics ste
 
 
 def run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, handoff_frame=None, held=None, loop_cfg=None, record_dir=None,
-                extra_sources=None, face=None, stop_after_handoff_s=None):
+                extra_sources=None, face=None, stop_after_handoff_s=None, on_end=None):
     """Runs one episode of a task and returns its summary (see _run_episode for the arguments).
 
     NAV-12: with NAV_CFG base_pose_source "localizer", an automatic episode whose task has a policy (the staging runs the localizer) gets its
     localizer built here, from task["localizer_seed"] (None: the default seed), and registered for this episode only. A run with no localizer
     registered that reads the base pose fails with a clear error (src/base_pose_source.py); it is never silently given the stand-in.
+    The localizer is unregistered when this returns, so a read of the base pose AFTER the episode fails; code that needs the belief at the
+    end (the end-of-run report) passes on_end.
     """
     built = False
     previous = base_pose_source.registered()
@@ -103,14 +105,14 @@ def run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hando
         built = True
     try:
         return _run_episode(task, model, data, mode, viewer, out_dir, handoff_frame, held, loop_cfg, record_dir, extra_sources, face,
-                            stop_after_handoff_s)
+                            stop_after_handoff_s, on_end=on_end)
     finally:
         if built:
             base_pose_source.register(previous)
 
 
 def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, handoff_frame=None, held=None, loop_cfg=None, record_dir=None,
-                 extra_sources=None, face=None, stop_after_handoff_s=None):
+                 extra_sources=None, face=None, stop_after_handoff_s=None, on_end=None):
     """Runs one episode of a task and returns its summary.
 
     Resets the scene, builds the sources (the policy in "auto" mode, the keyboard source, and any extra sources), runs the control loop
@@ -149,6 +151,8 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
             check passes. Defaults to None (no face is driven).
         stop_after_handoff_s (float or None): End the episode this many seconds after the handoff with the outcome "STAGING_COMPLETE" (the staging is the whole
             point of the run), unless it has ended already. Defaults to None (the episode runs until success, a timeout or a failure).
+        on_end (callable or None): on_end(summary) is called once the summary is built, BEFORE the localizer of this episode is unregistered (NAV-12), so a
+            read of the base pose inside it still gets the localizer's estimate. Its return value is ignored. Defaults to None.
 
     Returns:
         dict: The summary, also written to episode_summary.json when `out_dir` is given. Keys:
@@ -372,6 +376,8 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
         "pedestal": {**(task.get("meta") or {}).get("pedestal", {}), "first_tick_of_phase": R["pedestal_first_tick"]},      # M284: selected and checked heights (metres, from the pipeline) and the measured and commanded heights at each phase's first tick
         "wall_seconds": time.perf_counter() - wall0,
     }
+    if on_end is not None:                                    # the end-of-run report reads the belief here, while the localizer is still registered (NAV-12)
+        on_end(summary)
     if out_dir is not None:
         (Path(out_dir) / "episode_summary.json").write_text(json.dumps(summary, indent=2, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o)))
     return summary

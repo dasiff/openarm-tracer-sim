@@ -1249,3 +1249,22 @@ VIEWPOINT_CFG = {
     "travel_share_per_m": 0.005,     # share of the surface per metre of drive from the last viewpoint (or the approach): a small penalty so the order is short. [row M857, PROVISIONAL]
     "max_viewpoints": 12,            # count: the greedy stops after this many views even if the target is not reached (then the plan says so). [row M858, PROVISIONAL]
 }
+
+IMAGE_CHECK_CFG = {                      # Step 3d (David, Dec 20; row M991): the rendered-image check harness (experiments/perception_image_check.py). PROVISIONAL, sim NOT run before the pilot.
+    "seed_base": 1000,                   # the image seed = seed_base + image id: fresh seeds, not the episode seeds (1 to 5). Why: keeps the check's draws apart from the runs'. [row M991, PROVISIONAL]
+    "dist_edges_m": (0.4, 0.7, 1.0, 1.3, 1.6),   # m: the 4 distance bands (horizontal, camera to beaker): the working range 0.4 to 1.6 m (David's brief). [row M991, PROVISIONAL]
+    "view_edges_deg": (0.0, 15.0, 30.0, 45.0),   # deg: the 3 viewing-angle bands: the angle between the camera's optical axis and the ray to the beaker's mid-height point. Why: a guess; the image's usable half field is about 34 deg up and down. [row M991, PROVISIONAL]
+    "base_xy_yaw_deg": (1.0314, 1.1156, -123.0), # m, m, deg: the robot base for every image: the default candidate of the stance search (as experiments/camera_head_occlusion_grid.py). Not a new value. [row M991]
+    "pedestal_m": 0.0657,                # m: the pedestal of that candidate (the same source). [row M991]
+    "occluder_half_m": (0.03, 0.05, 0.10),       # m: the stand-in occluder (a box, half sizes), placed on the line of sight to the beaker in the occluded images; floats, no physics. Why: a guess for a hand-sized box. [row M991, PROVISIONAL]
+    "occluder_frac": 0.5,                # share of the way from the camera to the beaker's mid-height point where the occluder's centre sits. [row M991, PROVISIONAL]
+    "moving_speed_mps": 0.3,             # m/s: the camera speed the moving subset passes to the detector's blur term (a stand-in: no motion is rendered). [row M991, PROVISIONAL]
+    "moving_prob": 0.25,                 # share of images in the moving subset. [row M991, PROVISIONAL]
+    "pair_prob": 0.125,                  # share of images that also get a second view (a viewpoint pair). [row M991, PROVISIONAL]
+    "pair_shift_m": 0.15,                # m: the second view's base moves this far sideways (base frame). [row M991, PROVISIONAL]
+    "placement_tries": 500,              # count: random draws to place the beaker in its band before the image is skipped (status unplaced). [row M991, PROVISIONAL]
+    "bench_margin_m": 0.05,              # m: the beaker's base keeps this far inside the bench top's edge. [row M991, PROVISIONAL]
+    "hotplate_clear_m": 0.20,            # m: the beaker's base keeps this far from the hotplate's centre (the hotplate is not moved here). [row M991, PROVISIONAL]
+    "gate_2d": 2.45,                     # count: the 95 % line of a 2-D Gaussian (sqrt(-2 ln 0.05) = 2.448), in sd. The coverage test for the horizontal error. [row M991]
+    "gate_3d": 2.80,                     # count: the 95 % line of a 3-D Gaussian (sqrt of the 0.95 quantile of chi-square with 3 dof = 2.796), in sd. [row M991]
+}

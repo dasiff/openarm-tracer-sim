@@ -13,8 +13,10 @@ counts the reads that the localizer answered (stand-in reads: none is possible o
 ORACLE (this script only, for the report): the true base pose at the handoff against the chosen stance (the parking error), and the beaker's
 position against the hotplate's at the end (the place offset). Neither is read by the robot's software.
 
-Writes in the run folder: the episode files of run_episode, summary.json (outcome, handoff, parking error, place offset, localizer reads,
-the stance report's seed and chosen stance, and "fallback_warning": false, which is the NAV-12 check).
+Writes in the run folder: the episode files of run_episode, summary.json (outcome, result and its reason, skipped steps, the episode end time, handoff,
+parking error, place offset, localizer reads, the stance report's seed and chosen stance, and "fallback_warning": false, which is the NAV-12 check),
+and end_of_run_report.json and end_of_run_report.txt (src/end_of_run_report.py: the world model's belief about each task object at the end, next to
+the ORACLE truth for scoring).
 """
 
 import argparse
@@ -30,6 +32,7 @@ if not os.environ.get("DISPLAY"):
     os.environ.setdefault("MUJOCO_GL", "egl")
 
 from src import base_pose_source, oracle, perception_source, robot_specs  # noqa: E402
+from src.end_of_run_report import build as build_end_report, object_ids as task_object_ids, write as write_end_report  # noqa: E402
 from src.episode_runner import run_episode  # noqa: E402
 from src.perception.log import make_kinds_log, make_perception_log, make_pick_gap_log  # noqa: E402
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
@@ -42,6 +45,19 @@ def _pick_gap_records(task):
     """The pick gap rows the scripted manipulation has recorded so far (row M930); none before the pipeline's policy is built."""
     manip = (task.get("pipeline") or {}).get("manipulation") or {}
     return manip.get("state", {}).get("pick_gaps", [])
+
+
+def oracle_positions(sim, ids):
+    """ORACLE: the simulator's true position of each object (scoring only). beaker: its base site; hotplate: its top site; any other entry: None (no truth here)."""
+    out = {}
+    for oid in ids:
+        if oid == "beaker":
+            out[oid] = oracle.beaker_position(sim.model, sim.data)
+        elif oid == "hotplate":
+            out[oid] = sim.data.site("hotplate_top").xpos
+        else:
+            out[oid] = None
+    return out
 
 
 def write_json(path, obj):
@@ -120,6 +136,16 @@ def main():
     summary = run_episode(task, sim.model, sim.data, out_dir=out, extra_sources=extra, stop_after_handoff_s=None,
                           record_dir=args.record_run)
 
+    # END-OF-RUN REPORT (row M943): the world model's belief at the episode end against the ORACLE truth (scoring only)
+    built = task.get("pipeline") or {}
+    if built.get("world") is not None:
+        end_world = built["world"]
+        end_world.refresh(float(sim.data.time))
+        grounded = built["orchestrator"]["state"]["grounded"]
+        ids = task_object_ids(grounded)
+        end_report = build_end_report(end_world, ids, oracle_positions(sim, ids), summary.get("result"), summary.get("result_reason", ""), summary.get("sim_time_end"))
+        write_end_report(out, end_report)
+
     # parking error: the true base at the handoff against the chosen stance (ORACLE)
     chosen = (task.get("stance_selection") or {}).get("chosen")
     gx, gy = chosen["xy"] if chosen else TASK_CFG["staging_xy"]
@@ -144,7 +170,9 @@ def main():
 
     report = {
         "seed": args.seed, "level": args.level or robot_specs.ODOMETRY_SPECS["odometry_error_level"],
-        "outcome": summary.get("outcome"), "handoff_time_s": handoff, "parking_truth": parking,
+        "outcome": summary.get("outcome"), "result": summary.get("result"), "result_reason": summary.get("result_reason"),
+        "skipped_steps": summary.get("skipped_steps", []), "episode_end_time_s": summary.get("sim_time_end"),
+        "handoff_time_s": handoff, "parking_truth": parking,
         "place_offset_mm": place_offset_mm,
         "localizer_reads": reads["localizer"], "stand_in_or_error_reads": reads["errors"],
         "fallback_warning": reads["errors"] > 0,

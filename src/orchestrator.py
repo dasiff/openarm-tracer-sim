@@ -48,6 +48,8 @@ done (the task's success check reads it).
 
 import math
 
+from src import plan_result
+
 from src.support import SupportError, check_band, step_support
 from src.task_config import ORCH_CFG
 from src.vla_instruction import InstructionError, build_instruction
@@ -96,7 +98,8 @@ def make_orchestrator(plan, modules, cfg=None):
         raise ValueError("ORCH_CFG manip_time_limit_s is not set: a manipulation step needs its time limit (set from the measured durations, row M423)")
     n = len(steps)
     S = {"steps": steps, "status": ["pending"] * n, "index": 0, "finished": False, "failure": None, "log": [], "verdicts": [], "grounded": [], "instructions": [], "monitors": [], "skill_end": [], "tick_events": [], "attempt": [1] * len(steps), "attempts": [], "pipeline_problems": [], "last_check": None, "operator": [], "skipped": [], "asking": None, "cur": None, "started": False, "t": 0.0,
-         "handoff": not any(s["type"] == "navigation" for s in steps), "failed_steps": [], "failure_log": [], "step_t0": 0.0}
+         "handoff": not any(s["type"] == "navigation" for s in steps), "failed_steps": [], "failure_log": [], "step_t0": 0.0,
+         "result": None}          # result: the plan's outcome (src/plan_result.py; row M943), set when the plan stops or finishes
 
     def say(text):
         S["log"].append((S["t"], text))
@@ -119,12 +122,14 @@ def make_orchestrator(plan, modules, cfg=None):
             S["index"] = i + 1
         else:
             S["finished"] = True
+            S["result"] = plan_result.make(plan_result.SUCCESS, skipped_steps=[], failed_steps=[f["reason"] for f in S["failed_steps"]])   # row M943; skipped_steps is empty until the skip task
             say("plan finished" + (f" (steps skipped: {[k + 1 for k in S['skipped']]})" if S["skipped"] else ""))
 
     def stop_plan(i, reason):
         """The plan stops at a failed step (a navigation or grounding failure, a missing primitive, a planning failure): the step is failed and the plan goes no further."""
         S["status"][i] = "failed"
         S["failure"] = f"segment {i + 1}/{n} ({steps[i]['description']}): {reason}"
+        S["result"] = plan_result.make(plan_result.FAILURE, S["failure"], skipped_steps=[])   # row M943; skipped_steps is empty until the skip task
         say(f"FAILED: {S['failure']}")
 
     def pipeline_problem(i, problem):
@@ -135,6 +140,7 @@ def make_orchestrator(plan, modules, cfg=None):
         S["last_check"] = None
         S["status"][i] = "failed"
         S["failure"] = f"segment {i + 1}/{n} ({steps[i]['description']}): {problem}"
+        S["result"] = plan_result.make(plan_result.FAILURE, S["failure"], skipped_steps=[])   # row M943
         S["pipeline_stop"] = True
         say(f"PIPELINE PROBLEM (not a step failure): {S['failure']}")
 

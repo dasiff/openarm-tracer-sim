@@ -74,16 +74,20 @@ class PerceptionSource:
         kind_fusions (dict): label -> PerceptionFusion, one per known kind other than the beaker (row M921), made when the kind is first needed.
     """
 
-    def __init__(self, frames, detector, fusion, cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None, data=None, pad_fn=None, kind_fusion_factory=None):
+    def __init__(self, frames, detector, fusion, cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None, data=None, pad_fn=None, kind_fusion_factory=None,
+                 enabled=True):
         """Keeps the parts. model and data are needed only for the default pad position (the robot's kinematics) and the clock; pad_fn(world, side)
         -> (3,) pad position replaces the kinematics (tests). kind_fusion_factory() -> PerceptionFusion makes the fusion of each other known kind
-        (default: PerceptionFusion(cfg))."""
+        (default: PerceptionFusion(cfg)). enabled: False until enable() is called; a disabled source captures nothing and writes nothing (row M942:
+        the episode runner enables it when the robot has spawned). True (default) for the tests and experiments that build a source directly."""
         self.frames, self.detector, self.fusion = frames, detector, fusion
         self.cfg, self.beaker_cfg = cfg, beaker_cfg
         self.model, self.data = model, data
+        self.enabled = bool(enabled)   # row M942: the camera does nothing before enable() (the runner calls it right after the robot's spawn)
         self.pad_fn = pad_fn if pad_fn is not None else self._pad_from_kinematics
         self._pending = deque()        # camera frames waiting for their detections' delay (in capture order)
         self._worlds = []              # weak references to every world model that has called this source (the hold is looked for in all of them)
+        self._last_world = None        # weak reference to the world that called this source last (the world tick() reads the fixtures from)
         self._tick_t = None            # the simulator time the chain last ran at (None before the first call): the chain runs once per time
         self._kin = {}                 # id(world) -> (weak reference to the world, SensedKinematics): one scratch kinematics per world
         self._pads = {}
@@ -100,13 +104,34 @@ class PerceptionSource:
 
     def __call__(self, world, t):
         """Writes the beaker entry into this world (see the module docstring). The chain runs only at a new simulator time (the first world to call at
-        that time runs it); the entry is written into every calling world. t (the world model's time) is not used: the simulator's clock is."""
+        that time runs it); the entry is written into every calling world. t (the world model's time) is not used: the simulator's clock is.
+        While the source is disabled (before the robot's spawn, row M942) the world gets no beaker from it, and the chain does not run."""
         now = float(self.data.time)
         self._add_world(world)
+        self._last_world = weakref.ref(world)
+        if not self.enabled:
+            return
         if now != self._tick_t:
             self._tick_t = now
             self._chain(world, now)
         self._export(world, now)
+
+    def enable(self):
+        """Starts the camera (row M942): called by the episode runner right after the robot is spawned. Idempotent."""
+        self.enabled = True
+
+    def tick(self):
+        """Runs the chain once at the simulator's current time (row M943: the camera ticks every control tick from the spawn until the episode ends,
+        not only when a world is refreshed). The world it reads the fixtures and the believed base pose from is the world that called this source last.
+        Nothing happens while the source is disabled, before any world has called it, or when the chain has already run at this time. The worlds get the beaker entry at their next refresh, as before."""
+        if not self.enabled or self._last_world is None:
+            return
+        world = self._last_world()
+        now = float(self.data.time)
+        if world is None or now == self._tick_t:
+            return
+        self._tick_t = now
+        self._chain(world, now)
 
     def _add_world(self, world):
         """Remembers the calling world (once, by identity) as a weak reference, so the source does not keep a world alive. Dead references are dropped."""
@@ -384,6 +409,7 @@ def _capture_record(fr):
 
 def make_perception_source(model, data, beaker_cfg=BEAKER_CFG, seed=0):
     """The perception source for this simulation: the camera stand-in, the stand-in detector (seeded: the run seed plus seed_offset), the fusion.
+    Made DISABLED (row M942): it captures nothing until the episode runner calls enable() after the robot's spawn.
 
     Args:
         model (mujoco.MjModel): The compiled model.
@@ -400,4 +426,4 @@ def make_perception_source(model, data, beaker_cfg=BEAKER_CFG, seed=0):
     frames = make_camera_frames(model, data, bodies)                                # PERCEPTION STAND-IN: the only reader of object truth
     detector = StandInDetector(PERCEPTION_CFG, seed, glass_objects=(BEAKER,))
     fusion = PerceptionFusion(PERCEPTION_CFG)
-    return PerceptionSource(frames, detector, fusion, PERCEPTION_CFG, beaker_cfg, model=model, data=data)
+    return PerceptionSource(frames, detector, fusion, PERCEPTION_CFG, beaker_cfg, model=model, data=data, enabled=False)

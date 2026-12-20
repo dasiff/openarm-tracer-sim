@@ -13,8 +13,6 @@ What one capture gives (CameraFrame):
   speed_mps        the camera's speed from the last believed pose (0 for the first frame);
   visible_spots_fn(pos3) -> bool   True when the point projects into this frame and the pixel there shows the bench, the floor or nothing
                    (not the robot and not another object): the fusion's "the old spot is seen empty" (M481).
-  valid            False for a frame whose rendered camera and believed camera are further apart than PERCEPTION_CFG["frame_pose_gate_m"] (row M900):
-                   such a frame has no boxes and its spot test says "not seen" everywhere (see capture).
   oracle_cam_pos, oracle_cam_R     ORACLE (the perception log only; design plan 18.8): the TRUE camera pose at this frame (oracle.camera_pose).
                    Nothing in the robot's chain reads them.
 The renderer is created once per model (and reused).
@@ -30,7 +28,6 @@ from src import head, oracle, robot_sensors as rs, robot_specs
 from src.localization_map import robot_body_ids
 from src.perception.detector import boxes_from_segmentation
 from src.scratch_state import SensedKinematics
-from src.task_config import PERCEPTION_CFG
 
 _CACHE = {}     # (id(model), id(data), camera) -> (model, data, CameraFrames): the renderer is made once and kept (the model and data are held so their ids stay unique)
 
@@ -49,7 +46,6 @@ class CameraFrame:
     visible_spots_fn: object
     oracle_cam_pos: object = None      # ORACLE: the true camera position (3,), for the perception log only
     oracle_cam_R: object = None        # ORACLE: the true camera axes (3x3), for the perception log only
-    valid: bool = True                 # False: the image was taken from a place the robot does not believe it is at (row M900); no boxes, no spot claims
 
 
 def _occupied_geoms(model):
@@ -150,23 +146,13 @@ class CameraFrames:
         seg = self._segmentation(posed)
         true_pos, true_R = oracle.camera_pose(self.model, posed, self.camera)    # ORACLE: the log's truth columns only
         boxes = boxes_from_segmentation(seg, self.geom_to_object)
-        # Row M900 (the pre-drive ghost): an image and a camera pose are of the same instant on a real robot. Before the episode's loop has spawned the robot
-        # the simulator still shows it at the model's default place (3.3 m from where the world model believes the base is), so the first frame (t = 0) is a
-        # view from the wrong place; its box, located with the believed pose, was the "ghost" beaker. A frame whose rendered camera is further than the gate
-        # from the believed one is dropped: no boxes, and no spot is claimed seen empty. The gate is far above the localizer's errors (centimetres).
-        valid = float(np.linalg.norm(np.asarray(true_pos, dtype=float) - pos)) <= float(PERCEPTION_CFG["frame_pose_gate_m"])
-        if not valid:
-            boxes = {}
         speed = 0.0
         if self._last is not None and t > self._last[0]:
             speed = float(np.linalg.norm(pos - self._last[1]) / (t - self._last[0]))
         self._last = (float(t), pos.copy())
         occupied, fovy, w, h = self.occupied, self.fovy_deg, self.width, self.height
-        if valid:
-            spot = lambda p: _spot_visible(p, pos, R, seg, occupied, fovy, w, h)  # noqa: E731 (closes over this frame)
-        else:
-            spot = lambda p: False  # noqa: E731 (an invalid frame sees no spot empty)
-        return CameraFrame(float(t), pos, R, fovy, w, h, speed, boxes, spot, true_pos, true_R, valid)
+        spot = lambda p: _spot_visible(p, pos, R, seg, occupied, fovy, w, h)  # noqa: E731 (closes over this frame)
+        return CameraFrame(float(t), pos, R, fovy, w, h, speed, boxes, spot, true_pos, true_R)
 
 
 def make_camera_frames(model, data, object_bodies, camera="eagle_cam"):

@@ -105,8 +105,13 @@ def make_pipeline_task(plan=BEAKER_ON_HOTPLATE_PLAN, task_cfg=TASK_CFG, staging_
         finished = bool(built and built["orchestrator"]["state"]["finished"])
         return ok and finished, {**diag, "plan_finished": finished}
 
+    def plan_result():
+        """The plan's outcome (src/plan_result.py; row M943): None until the plan has stopped or finished."""
+        return built["orchestrator"]["state"]["result"] if "orchestrator" in built else None
+
     task.update(make_policy=make_policy, check_success=check_success, pipeline=built, stance_search_dir=(stance_report.get("sampler") or {}).get("stance_search_dir"),
-                localizer_seed=stance_seed)     # NAV-12: the run's localizer seed (None: the default seed, src/localizer_setup.py)
+                localizer_seed=stance_seed,     # NAV-12: the run's localizer seed (None: the default seed, src/localizer_setup.py)
+                plan_result=plan_result)        # row M943: the episode ends when the plan finishes, with a result
     # the loop's settings this pipeline needs (read by experiments/demo_video.py): the sag layer's posture targets (M262), for every source
     loop_cfg = {"sag_home_q": {arm_: task_cfg[f"home_q_{arm_}"] for arm_ in ("left", "right")}}
     if manipulation == "mock":

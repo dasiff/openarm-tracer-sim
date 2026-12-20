@@ -179,6 +179,7 @@ LOOP_CFG = {
     "bench_log": None,             # comma-separated values (CSV) path: base pose, pedestal height, arm joints, fingers every 75 physics steps [row M121 PENDING David: no decision recorded]
     "preview": False,              # teleop: the operator preview inset is shown [row M121 PENDING David: no decision recorded]
     "on_tick": None,               # supervisor hook, see above [row M121 PENDING David: no decision recorded]
+    "on_spawned": None,            # callable(): called once right after the robot's spawn writes (before the settle). The episode runner enables the perception camera here (row M942). None: no call
     "spawn_yaw": None,             # rad, base yaw at spawn (None = leave the XML's); used only when spawn_pos is set [row M121 PENDING David: no decision recorded]
     "mode": "teleop",              # who is in charge at the start: "teleop" (the router as configured) or "auto" (see auto_source) [row M121 PENDING David: no decision recorded]
     "auto_source": None,           # name of the task-policy source. With it the loop has an "auto" mode in which that source owns every router field; [row M121 PENDING David: no decision recorded]
@@ -465,6 +466,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         if cfg["spawn_yaw"] is not None:
             episode_start.set_qpos(data, slice(3, 7), [math.cos(cfg["spawn_yaw"] / 2), 0.0, 0.0, math.sin(cfg["spawn_yaw"] / 2)])
         mujoco.mj_forward(model, data)
+    if cfg.get("on_spawned") is not None:                                           # row M942: the spawn event (the robot is now where the episode starts)
+        cfg["on_spawned"]()
 
     print("Settling physics ...")
     # Hold the unclaimed position actuators at home (zero; the pedestal at its default target) during warmup so the joints settle under

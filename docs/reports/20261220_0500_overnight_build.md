@@ -33,8 +33,7 @@ Because Gate 1 failed, steps 2, 3 and 4 were not built, and the full test suite 
 
 Details are in `docs/reports/20261220_0305_overnight_start_state.md`.
 
-- Memory before: 3.7 GB available. Memory after: 7.6 GB available.
-- Note: the start-state file records MemAvailable 7552 MB before the cleanup and 7610 MB after. The 3.7 GB "before" figure is not in that file; the "after" figure matches. To be checked.
+- Memory before cleanup (snapshot in the start-state file): 7.55 GB available (free 4.6 GB, swap 966 MB used). After: 7.61 GB available. At the very end of the run: 7.8 GB available (5.5 GB free). An earlier live reading in the session showed lower figures (about 3.7 GB available) while another session's tests were starting; the file's snapshot is the recorded one.
 - The brief's condition of at least 9 GB free cannot hold on this 9.4 GB VM. MemAvailable is the usable number. Jobs ran one at a time within the run_capped caps.
 - At the end: 5.5 GB free, 7.8 GB available.
 - Stopped at the start: leftover jobs from the Dec 14 queue (a waiting command_bridge_test job and its daemons). All six processes exited on SIGTERM; no SIGKILL needed.

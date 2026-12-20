@@ -332,6 +332,8 @@ reads the robot's own camera pose and encoders.
   folder (with `--perception`). The hotplate entry of the world model stays the truth fixture unless `PERCEPTION_CFG["hotplate_from_perception"]` is
   True (default False; row M923); a confirmed object of a catalogue kind other than the beaker and hotplate becomes its own entry (none exists in the
   scene yet, row M924).
+- Pick gap log (row M930; logging only): with the perception switch ON, each pick plan writes one row to `pick_gap_log.csv` in the run folder: the
+  world model's estimate of the picked object against the true beaker (ORACLE), the 3-D gap and the per-axis differences (estimate minus truth).
 - Open items and the interim choices are in design plan section 18.8 (the locator's box-centre bias for oblique views is the first one to decide).
 
 ## Record live, render offline

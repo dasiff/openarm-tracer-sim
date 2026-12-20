@@ -519,7 +519,7 @@ def make_sim_world_model(model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG, 
         task_cfg (dict): TASK_CFG, for the staging stance.
         beaker_cfg (dict): BEAKER_CFG, for the beaker's height and liquid.
         source (str or None): "sim_truth" or "perception". None uses the switch. A caller that must stay on truth passes "sim_truth" (the stance
-            search does: src/stance_select.py).
+            search does under STANCE_SEARCH_CFG "oracle", row M931: src/stance_select.py).
 
     Returns:
         WorldModel: Refreshed once; every object_pose() call refreshes again.

@@ -35,7 +35,7 @@ from pathlib import Path
 from src import bench_stance as bs
 from src.grounding import resolve
 from src.support import SupportError, band_points, check_band, stance_method, step_support, support_chain, top_of
-from src.task_config import BEAKER_CFG, BENCH_STANCE_CFG, FULLCHECK_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, TASK_CFG
+from src.task_config import BEAKER_CFG, BENCH_STANCE_CFG, FULLCHECK_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, STANCE_SEARCH_CFG, TASK_CFG
 from src.arm_collision import bench_geoms
 from src.task_beaker_hotplate import bench_top_z, plate_top_z_world
 from src.fixture_map import fixtures                                  # Part 2 (task aa62 follow-up): the bench top is a fixed fixture, read from the lab map
@@ -400,10 +400,38 @@ def _sampler_objects(world, tagged, segs, steps, targets):
     return list(objs.values()), labels, None
 
 
+STANCE_SOURCES = ("oracle", "world_model")               # M931: the values of STANCE_SEARCH_CFG["source"]
+STANCE_SOURCE_NOTE = {"oracle": "stance search source: ORACLE (simulator truth, labelled stand-in)", "world_model": "stance search source: world model"}
+
+
+def stance_search_source():
+    """The stance search's object source (STANCE_SEARCH_CFG["source"], row M931): "oracle" (the simulator's truth, as before) or "world_model".
+
+    Raises:
+        ValueError: If the configured value is neither.
+    """
+    value = STANCE_SEARCH_CFG["source"]
+    if value not in STANCE_SOURCES:
+        raise ValueError(f"STANCE_SEARCH_CFG source must be one of {STANCE_SOURCES}, got {value!r}")
+    return value
+
+
+def missing_for_search(world):
+    """M932: the first of the entries the stance search needs (the beaker, then the hotplate) that the world model does not hold; None when both are there."""
+    for name in ("beaker", "hotplate"):
+        try:
+            world.get(name)
+        except KeyError:
+            return name
+    return None
+
+
 def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENCH_STANCE_CFG, say=print, run_dir=None, seed=None):
     """What make_pipeline_task calls (2026-11-10, decisions-log M299): the Gaussian sampler only (src/stance_sampling.py). No overlay, no two-pass, no fallback.
 
     The heading is held at TASK_CFG's staging_yaw. One stance serves every manipulation step of the plan (the scripted staging parks one stance per plan).
+    The objects the search reads come from STANCE_SEARCH_CFG["source"] (row M931): "oracle" (the simulator's truth, default) or "world_model" (the world
+    model as the perception switch builds it; with the switch ON the beaker must be in the knowledge base, else the search stops, row M932).
 
     Args:
         run_dir (str, Path or None): the run's own folder, where the three log files go (M312); None: the search's own folder. The folder is in the sampler record ("stance_search_dir").
@@ -428,6 +456,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
     from src.stance_search_logging import StanceSearchLogger, dryrun_record, solve_record
     from src.stance_sampling import write_record                     # 2026-12-03 (layout batch, layout 26): the clear-path stop below wrote the record with an unimported name (NameError)
     seed_s = int(seed) if seed is not None else int(cfg["run_seed"])     # 2026-12-02 (item 1a): the run's sampler seed (the draw and the checks' seeds derive from it; recorded). Part 2 (row M429): a fixed default, BENCH_STANCE_CFG run_seed, was the clock
+    mode = stance_search_source()                             # M931: read first, so a bad value raises before any state is changed
     yaw = float(task_cfg["staging_yaw"])
     fc = FullCheck(maps={**bs.load_maps(maps_dir)}, task_cfg=task_cfg, maps_dir=maps_dir)
     logger = StanceSearchLogger(run_dir=run_dir)
@@ -440,18 +469,30 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
     belief_previous = base_pose_source.registered()
     if base_pose_source.setting() == base_pose_source.LOCALIZER:
         base_pose_source.register(RememberedBelief(fc.model, remembered_start(seeds_for(seed_s)["remembered"])))
-    # Job 13 step 2 (interim, decided for now): the stance search keeps the simulator's truth whatever the perception switch says.
-    dry_world = make_sim_world_model(fc.model, fc.scene_data, task_cfg, source="sim_truth")     # WORLD MODEL for the trial run: the beaker and the plate from the check's own scene (STAND-IN: sim truth until perception)
+    # Job 13 step 2 (interim) and M931: the stance search reads the simulator's truth ("oracle", default) or the world model as the perception switch builds it ("world_model", source None).
+    if mode == "world_model":
+        dry_world = make_sim_world_model(fc.model, fc.scene_data, task_cfg, source=None)     # M931: the trial world as the perception switch builds it
+    else:
+        dry_world = make_sim_world_model(fc.model, fc.scene_data, task_cfg, source="sim_truth")     # WORLD MODEL for the trial run: the beaker and the plate from the check's own scene (STAND-IN: sim truth until perception)
     try:
         segs = tagged["segments"]
         steps = _manip_steps(tagged)
-        rep = {"runs": [], "null_nav": [], "tried": [], "notes": ["edge sampler (M300): the heading is the direction from each stance to the task centroid"], "sampler": None}
+        rep = {"runs": [], "null_nav": [], "tried": [], "notes": [STANCE_SOURCE_NOTE[mode], "edge sampler (M300): the heading is the direction from each stance to the task centroid"], "sampler": None}
         out = {"ok": False, "stop": None, "task_cfg": task_cfg, "plan": tagged, "report": rep}
         if not steps:
             out["stop"] = "the plan has no manipulation step"
             return out
-        world = WorldModel([SimGroundTruthSource(fc.model, fc.scene_data, task_cfg)])      # the stance search keeps simulator truth under the perception switch (Job 13 step 2)
+        if mode == "world_model":                                                   # M931: the world model as the perception switch builds it (source None: truth when the switch is OFF)
+            world = make_sim_world_model(fc.model, fc.scene_data, task_cfg)
+        else:
+            world = WorldModel([SimGroundTruthSource(fc.model, fc.scene_data, task_cfg)])      # oracle: the simulator's truth, as before (Job 13 step 2)
         world.refresh(fc.scene_data.time)
+        if mode == "world_model":
+            missing = missing_for_search(world)                                     # M932: the beaker and the hotplate must be in the knowledge base (with the switch ON the beaker comes from the survey)
+            if missing is not None:
+                out["stop"] = f"object not in the knowledge base: {missing} (the survey must run first)"
+                rep["notes"].append(out["stop"])
+                return out
         from src.robot_sensors import joint_angles                                  # door 1: the robot's sensed joints
         from src.scratch_state import robot_joint_addresses
         _addr = list(robot_joint_addresses(fc.model).keys())

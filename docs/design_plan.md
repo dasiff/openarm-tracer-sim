@@ -1114,8 +1114,10 @@ ON and OFF reruns queued after the fix. Open for David: the report's section 6 (
 Tests: experiments/perception_switch_test.py, experiments/perception_no_peek_test.py (pure); the scene runs are David's (memory queue).
 
 Interim choices (all PROVISIONAL; each is a candidate for David's decision):
-- The stance search keeps simulator truth whatever the switch says: the stance trial (src/stance_select.py), its world, the full check and the stance
-  checks' ray world. The view-point helper and the pipeline's world follow the switch.
+- The stance search keeps simulator truth whatever the switch says, by default: STANCE_SEARCH_CFG source "oracle" (row M931, PROVISIONAL): the stance trial
+  (src/stance_select.py), its world, the full check and the stance checks' ray world. STANCE_SEARCH_CFG source "world_model" (M931) makes the trial and the
+  search world follow the switch; with the switch ON the beaker must be in the knowledge base first, else the search stops (M932). The view-point helper
+  and the pipeline's world follow the switch.
 - Fixtures (the hotplate and the bench) are written by the same code as before (positions read as today, found "map"); they are not perceived.
 - Loose furniture is still written from simulator truth under the perception switch (it is not the beaker; NOT decided: David to say whether it
   is perceived, kept as truth, or left out of the world model). Scene objects of the test scenes (M385) are not perceived yet.
@@ -1184,6 +1186,7 @@ view whose kind is in a known list, with errors that depend on the kind. Unknown
 | other kinds: fusion | one PerceptionFusion per kind (the beaker keeps its own fusion and random stream, bit-identical), names '<label>_<k>'; fixed kinds (hotplate) have no "seen empty" rule; the kinds log has seven fused columns (estimate, sigma, status, sightings, error against the ORACLE) | M921, M922 | BUILT, PROVISIONAL |
 | other kinds: world model | a confirmed object of a catalogue kind other than the beaker and hotplate is its own entry (kind 'object', found 'detector', height from the catalogue, base point on the support surface). The hotplate entry stays the truth fixture; PERCEPTION_CFG hotplate_from_perception (default False) lets the confirmed fused estimate overwrite its x and y | M923 | BUILT, PROVISIONAL (switch default False) |
 | known kinds list | still the beaker and the hotplate: no loose scene body has an OBJECT_CATALOG kind (stool, cart, bin, extinguisher and the bench instruments have none), so none qualifies; adding them needs a catalogue shape or a perception-side height table | M924 | OPEN: David to decide |
+| pick gap (row M930, logging only) | with the switch ON, each pick plan writes the world model's estimate of the picked object against the true beaker (gap in m and per axis) to pick_gap_log.csv; the pick still aims at the truth (M861) |
 
 Not built: fusion of loose kinds in a real scene (no loose body is a known kind, M924); false alarms (false_alarm_rate stays 0 for every kind; refused above 0); two objects of one kind in one scene (the camera labels one body per kind, so their pixels would merge into one box; the scene has one of each); an object standing on the hotplate is located on the bench plane (the hotplate top is not tried).
 The default pipeline (PERCEPTION_CFG source "sim_truth") does not call any of this; the byte check is run by the manager.

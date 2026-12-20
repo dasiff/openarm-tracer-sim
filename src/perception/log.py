@@ -157,3 +157,55 @@ def make_perception_log(model, data, path):
         state["rows"] += 1
 
     return {"name": "perception log", "step": step, "state": state}
+
+
+PICK_GAP_COLUMNS = ("t_s", "object", "est_x", "est_y", "est_z", "true_x", "true_y", "true_z", "gap_m", "gap_dx", "gap_dy", "gap_dz", "source")
+
+
+def pick_gap_row(t_s, obj, est, true, source):
+    """One row of pick_gap_log.csv (row M930): the world model's estimate of a pick's object against its true pose, at the pick plan.
+
+    Args:
+        t_s (float): The simulator time of the pick plan, seconds.
+        obj (str): The object's world-model id (e.g. "beaker").
+        est (array-like): The estimate's position (3,), metres, world frame (the world model's object_pose position).
+        true (array-like or None): The true position (3,), metres, world frame (ORACLE). None writes blank truth and gap cells (no truth for this object).
+        source (str): The object source in use, from perception_source.setting() ("perception" or "sim_truth").
+
+    Returns:
+        list: The 13 cells of PICK_GAP_COLUMNS. gap_m is the 3-D distance |est - true|; gap_dx, gap_dy, gap_dz are est - true per axis (metres).
+    """
+    e = [float(v) for v in est]
+    if true is None:
+        return [float(t_s), obj, e[0], e[1], e[2], "", "", "", "", "", "", "", source]
+    t = [float(v) for v in true]
+    d = [e[i] - t[i] for i in range(3)]
+    gap = float(np.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2))
+    return [float(t_s), obj, e[0], e[1], e[2], t[0], t[1], t[2], gap, d[0], d[1], d[2], source]
+
+
+def make_pick_gap_log(path, get_records):
+    """The passive pick gap log (row M930): writes pick_gap_log.csv, one row per pick plan, from the records the manipulation module keeps.
+
+    Args:
+        path (str or pathlib.Path): The CSV file (the run folder's pick_gap_log.csv).
+        get_records (callable): () -> the list of rows (pick_gap_row results) recorded so far, in plan order. Read once per tick; rows not yet written are written.
+
+    Returns:
+        dict: {"name", "step": step(obs), "state"}; state["rows"] counts the rows written. Logging only: nothing in the robot's software reads this file.
+    """
+    f = open(path, "w", newline="")
+    writer = csv.writer(f)
+    writer.writerow(PICK_GAP_COLUMNS)
+    f.flush()
+    state = {"rows": 0, "index": 0}
+
+    def step(obs):
+        records = get_records()
+        for rec in records[state["index"]:]:
+            writer.writerow(rec)
+            state["rows"] += 1
+        state["index"] = len(records)
+        f.flush()
+
+    return {"name": "pick gap log", "step": step, "state": state}

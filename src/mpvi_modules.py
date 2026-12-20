@@ -45,6 +45,8 @@ from scipy.spatial.transform import Rotation, Slerp
 import mink
 
 from src import held_mass_ramp as hmr
+from src import perception_source                              # the object source switch (row M549); the pick gap log reads it (row M930)
+from src.perception.log import pick_gap_row                    # row M930: the logging-only estimate-against-truth row of a pick plan
 from src.gravity_ff import ArmGravityFeedforward
 from src.task_points import approach_unit, pick_waypoints
 from src import robot_sensors as rs                              # the four-doors rule, door 1: the robot's own sensors
@@ -225,7 +227,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
     gff_arm = ArmGravityFeedforward.from_model(model, sides=(side,))    # the arm's own gravity torque, for the landing cue's live load
 
     S = {"steps": [], "i": 0, "t0": None, "error": None, "events": [], "started": False, "phase": "IDLE", "still": None, "grip": open_g, "ctx": {}, "ramp_k": 10 ** 9, "v_last": np.zeros(7),
-         "reattempts_left": int(ROUTINE_CFG["reattempt_max"]), "reattempt_log": [], "seg": None, "resume_segment": None}
+         "reattempts_left": int(ROUTINE_CFG["reattempt_max"]), "reattempt_log": [], "seg": None, "resume_segment": None, "pick_gaps": []}
 
     def home_pad_pose():
         """The pad centre pose with the arm at its home joints (on a scratch copy of the state)."""
@@ -309,6 +311,9 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         W = pick_waypoints(b[:2], hg, height, world.bench_top_z(), world.plate_top_z(), math.atan2(f[1], f[0]), k, cfg)
         a = np.array([W["approach"][0], W["approach"][1], 0.0])
         R = pad_rotation(a, R0[:, 0])
+        if perception_source.setting() == perception_source.PERCEPTION:        # row M930: the pick gap log (logging only): the world model's estimate against the true beaker, at this pick plan
+            true = beaker_position(model, data) if obj == "beaker" else None    # ORACLE: the chart only; the pick itself aims at the same truth (M861), unchanged
+            S["pick_gaps"].append(pick_gap_row(float(data.time), obj, world.object_pose(obj)["position"], true, perception_source.setting()))
         S["ctx"]["z_rise_ref"] = float(b[2])
         steps = [move("OVER", list(W["over"]), cfg["speed_m_s"], R), move("DOWN", list(W["standoff"]), cfg["slow_speed_m_s"], R),
                  move("IN", [b[0], b[1], hg], cfg["slow_speed_m_s"], R), {"kind": "close", "name": "CLOSE"}, move("UP", list(W["lift"]), cfg["slow_speed_m_s"], R)]

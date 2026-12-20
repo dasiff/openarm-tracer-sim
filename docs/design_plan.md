@@ -1189,11 +1189,11 @@ Not built: fusion of loose kinds in a real scene (no loose body is a known kind,
 The default pipeline (PERCEPTION_CFG source "sim_truth") does not call any of this; the byte check is run by the manager.
 Measurement (read-only, experiments/detector_kinds_study.py, the locator study's views): see docs/reports/ for the item 2c report.
 
-### 18.12 Depth source: the sim's direct depth image with added noise (item 2f, Dec 14 evening; DECIDED 2026-12-15, M772; NOT BUILT)
+### 18.12 Depth source: the sim's direct depth image with added noise (item 2f, Dec 14 evening; DECIDED 2026-12-15, M772; BUILT 2026-12-20 as src/perception/depth_locator.py, rows M910 to M915, NOT WIRED into PerceptionSource)
 
 David's decision (Dec 14 evening, item 9): the depth the robot uses comes from the sim's direct depth image, with realistic noise added, not from stereo depth computed from rendered image pairs. No camera-model change and no glass change now.
 
-- Not built. When built: the noise model and its size (ours, PROVISIONAL; config with its own row), and the depth-based checks that read it (NAV-70 to NAV-76 are unchanged by this).
+- Built, not wired (2026-12-20): src/perception/depth_locator.py (median depth in the central 50 percent of the box, front surface, pushed back half the box width, inverse-variance fusion over new viewpoints, sigma floored at the catalogue path's, disagreement flag at 2.45 combined sd, add_depth_noise helper); config DEPTH_LOCATOR_CFG, all PROVISIONAL; test experiments/perception_depth_locator_test.py. No opt-in switch in PerceptionSource, no SimDepthCamera adapter (see M913). Earlier note, still the plan for the rest: the noise model and its size (ours, PROVISIONAL; config with its own row), and the depth-based checks that read it (NAV-70 to NAV-76 are unchanged by this).
 - This replaces the stereo route named as LATER in 18.7. The camera model (the Gemini 335 stand-in, 14.4) and the glass handling stay as they are.
 
 ## 19. Heuristic stance score [DECIDED 2026-12-08, NOT WIRED INTO THE ROBOT; numbers PROVISIONAL]

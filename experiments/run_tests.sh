@@ -71,6 +71,7 @@ run perception_no_peek_test python experiments/perception_no_peek_test.py
 run perception_shared_source_test python experiments/perception_shared_source_test.py
 run perception_camera_log_test python experiments/perception_camera_log_test.py
 run perception_kinds_test python experiments/perception_kinds_test.py     # item 2c (M720-M723): known kinds reported, unknown not, per-kind sd and misses; pure
+run perception_depth_locator_test python experiments/perception_depth_locator_test.py     # item 2f (M910-M915): depth locator for unknown objects; pure numpy
 run fastcheck_trigger_test python experiments/fastcheck_trigger_test.py     # item 2e (M750-M752): fast-check trigger on the beaker estimate, shrink and move rules, same viewpoint never triggers; pure numpy
 run runner_limits_selftest python experiments/runner_limits_selftest.py      # the runner's own time limits (M630); pure, no MuJoCo
 if [ -z "$LIST_ONLY" ]; then

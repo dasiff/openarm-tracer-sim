@@ -330,6 +330,8 @@ reads the robot's own camera pose and encoders.
   (`PERCEPTION_CFG["known_kinds"]`: the beaker and the hotplate), with the errors of each kind (`per_kind`). Unknown things are not reported.
   The other kinds are located on the bench top and written to `perception_kinds_log.csv` in the run folder (with `--perception`); they are not
   fused into the world model yet (a decision, row M723).
+- Pick gap log (row M930; logging only): with the perception switch ON, each pick plan writes one row to `pick_gap_log.csv` in the run folder: the
+  world model's estimate of the picked object against the true beaker (ORACLE), the 3-D gap and the per-axis differences (estimate minus truth).
 - Open items and the interim choices are in design plan section 18.8 (the locator's box-centre bias for oblique views is the first one to decide).
 
 ## Record live, render offline

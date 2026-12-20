@@ -1181,6 +1181,7 @@ view whose kind is in a known list, with errors that depend on the kind. Unknown
 | per-kind errors | PERCEPTION_CFG per_kind: offset_px, wobble_px, miss_full_px, miss_none_px. Beaker = the top-level values exactly; hotplate 2 px, 1 px, 200 px, 25 px (guesses, reasons in config) | M721 | PROVISIONAL |
 | random streams | the beaker keeps its own stream (its draws are unchanged: identical to the pre-change detector); each other kind has its own stream | M722 | build choice |
 | other kinds | located on the bench plane with the known height (the mid-height ray, 18.3), recorded, written to perception_kinds_log.csv (ORACLE body position beside them). NOT fused and NOT in the world model: the world model has one entry per fixture and the hotplate is a truth fixture, so there is no place for another entry yet | M723 | BUILT as logging; fusion needs a decision |
+| pick gap (row M930, logging only) | with the switch ON, each pick plan writes the world model's estimate of the picked object against the true beaker (gap in m and per axis) to pick_gap_log.csv; the pick still aims at the truth (M861) |
 
 Not built: false alarms (false_alarm_rate stays 0 for every kind; refused above 0); two objects of one kind in one scene (the camera labels one body per kind, so their pixels would merge into one box; the scene has one of each); an object standing on the hotplate is located on the bench plane (the hotplate top is not tried).
 The default pipeline (PERCEPTION_CFG source "sim_truth") does not call any of this; the byte check is run by the manager.

@@ -31,11 +31,17 @@ if not os.environ.get("DISPLAY"):
 
 from src import base_pose_source, oracle, perception_source, robot_specs  # noqa: E402
 from src.episode_runner import run_episode  # noqa: E402
-from src.perception.log import make_kinds_log, make_perception_log  # noqa: E402
+from src.perception.log import make_kinds_log, make_perception_log, make_pick_gap_log  # noqa: E402
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.stance_select import StanceSelectionError  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import NAV_CFG, TASK_CFG  # noqa: E402
+
+
+def _pick_gap_records(task):
+    """The pick gap rows the scripted manipulation has recorded so far (row M930); none before the pipeline's policy is built."""
+    manip = (task.get("pipeline") or {}).get("manipulation") or {}
+    return manip.get("state", {}).get("pick_gaps", [])
 
 
 def write_json(path, obj):
@@ -107,6 +113,8 @@ def main():
         if args.perception:                                             # the chart's log of the stand-in (its truth column is ORACLE)
             sources["perception log"] = make_perception_log(model, data, out / "perception_log.csv")
             sources["perception kinds log"] = make_kinds_log(model, data, out / "perception_kinds_log.csv")   # row M723: the other known kinds (located, not fused)
+        if perception_source.setting() == perception_source.PERCEPTION:                 # row M930: estimate against the true beaker at each pick plan (logging only; no file with the switch OFF)
+            sources["pick gap log"] = make_pick_gap_log(out / "pick_gap_log.csv", lambda: _pick_gap_records(task))
         return sources
 
     summary = run_episode(task, sim.model, sim.data, out_dir=out, extra_sources=extra, stop_after_handoff_s=None,

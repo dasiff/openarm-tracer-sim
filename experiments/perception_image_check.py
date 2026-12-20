@@ -162,6 +162,11 @@ def add_occluder(spec):
     body.add_geom(name=f"{OCCLUDER}_geom", type=mujoco.mjtGeom.mjGEOM_BOX, size=[float(v) for v in C["occluder_half_m"]], rgba=[0.9, 0.1, 0.9, 1.0])
 
 
+class _NoFusion:
+    """An empty fusion for the image check: _sighting asks the fusion whether an object is unsettled or held; here none is (no chain runs, one sighting at a time)."""
+    objects = {}
+
+
 class Harness:
     def __init__(self):
         self.sim = load_task(cameras=True, extra_hooks=[add_occluder])
@@ -174,8 +179,8 @@ class Harness:
         self.bench_c = np.array(self.data.geom("bench_top").xpos[:2], float)          # set by the first forward below
         self.bench_half = np.array(self.model.geom("bench_top").size[:2], float)
         self.frames = CameraFrames(self.model, self.data, {"beaker": BEAKER_CFG["body"]})
-        self.psrc_on = PerceptionSource(self.frames, None, None, PERCEPTION_CFG, BEAKER_CFG, model=self.model, data=self.data)
-        self.psrc_off = PerceptionSource(self.frames, None, None, OFF_CFG, BEAKER_CFG, model=self.model, data=self.data)
+        self.psrc_on = PerceptionSource(self.frames, None, _NoFusion(), PERCEPTION_CFG, BEAKER_CFG, model=self.model, data=self.data)
+        self.psrc_off = PerceptionSource(self.frames, None, _NoFusion(), OFF_CFG, BEAKER_CFG, model=self.model, data=self.data)
         self.base_world = WorldModel([SimGroundTruthSource(self.model, self.data, TASK_CFG, BEAKER_CFG, objects=False)])
         self.base_world.refresh(0.0)
         self.hot_xy = np.array(TASK_CFG["hotplate_xy"], float)

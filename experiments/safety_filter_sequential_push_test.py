@@ -1,6 +1,6 @@
 """Safety filter Stage 2g (kong_style, SF-52 to SF-58): the one-pair-at-a-time sweep, on fixed poses and small scenes (no physics).
 
-Covers: the frozen cases, one or more pairs active (data/safety_filter/kong_single_pair_fixtures.json; two documented exceptions); the processing
+Covers: the frozen cases, one or more pairs active (data/safety_filter/kong_single_pair_fixtures.json; one documented exception); the processing
 order (deepest shortfall first, ties by name; by_name); the skip rule (two capsules of one hand link against one box: the second is
 skipped after the first push, and the hand moves once); the re-measure rule (forced by a mock); one Kong solver call per pushed pair;
 no summed push (the wrist of a full step at most 1.5 x the largest single pair); rounds, stop and determinism; pass-through; the
@@ -150,7 +150,7 @@ def closing_scene(res):
 
 # ---------------------------------------------------------------- 1. the frozen single-pair cases
 def sec_fixtures():
-    print("1. frozen cases, one or more pairs active (two documented exceptions)")
+    print("1. frozen cases, one or more pairs active (one documented exception)")
     for name, c in fixture_cases().items():
         res = new_resolver()
         raw, last = np.asarray(c["raw"], float), np.asarray(c["last"], float)
@@ -163,9 +163,6 @@ def sec_fixtures():
             check("upper_arm_link3_1_vs_box (exception: shortfall under stop_m, not pushed): status PASS, no pair pushed",
                   c["shortfall_at_raw_m"] < cfg.RESOLVER["stop_m"] and status == "PASS" and st.pairs_pushed == 0,
                   f"(saved shortfall {c['shortfall_at_raw_m'] * 1000:.3f} mm, now {status}, pushed {st.pairs_pushed})")
-        elif name == "upper_arm_vs_box":
-            check("upper_arm_vs_box (exception: same status, joint difference below 1e-3 rad)",
-                  same_status and diff < 1e-3, f"(max joint difference {diff:.2e} rad, {status} {hold!r})")
         else:
             check(f"{name}: output within 1e-9 rad of the saved one, same status and hold reason",
                   diff <= 1e-9 and same_status, f"(max joint difference {diff:.1e} rad, {status} {hold!r})")

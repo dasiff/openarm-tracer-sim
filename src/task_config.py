@@ -1070,7 +1070,6 @@ PERCEPTION_CFG = {
     "ref_box_px": 60,                # px: the box width (the longer side) of the reference object the pixel values above are for. Errors scale with box size / ref_box_px. Why: a guess for a beaker seen at mid range; open. [M549 PROVISIONAL, David to review]
     "gate_sigma": 3,                 # count of standard deviations: an object claims the sightings inside this many sigmas of its own uncertainty. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M480]
     "confirm_sightings": 3,          # count: a maybe-new object is confirmed after this many sightings. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M480]
-    "moved_empty_sightings": 5,      # count: the old spot counts as seen empty after this many expected sightings in a row with nothing there. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M481]
     "seed_offset": 7001,             # count: the detector's random seed is the run seed plus this, so its numbers differ from other random streams in a run. Why: a fixed number; any value works. [M549 PROVISIONAL, David to review]
     "box_bias_coef": 0.25,           # count (times the object's radius, over the range): the box centre of a round object is pulled along the line of sight by about this x radius / range (the silhouette's top and bottom rims differ in perspective). It is added to the sigma of a known kind, in quadrature with the pixel part. Why: the largest value in a cylinder model at 10 deg grazing (0.23 x r / R at R 0.3 to 1.8 m; docs/reports/20261214_locator_uncertainty.md). PROVISIONAL. [row M710]
     "occlusion_coef": 0.577,         # count: the box centre's extra pixel sd (the occlusion term) is this x half the larger shortfall (px) of the seen box against the box an unobstructed object of this kind would have there (arms in front cut the box short; a hidden strip of d px moves the centre by at most d / 2). 0 = off. Why: 1 / sqrt(3), the sd of a centre that is anywhere within the +-d/2 bound (uniform); on the study's sightings 0.5 to 1.0 give the same coverage (98 to 99 percent, every cell at least 96.7 percent) and it changes the median sigma by 0.3 percent (docs/reports/20261220_0400_ghost_calibration.md). PROVISIONAL. [row M901]
@@ -1146,6 +1145,18 @@ ROBOT_MOVES_CFG = {
     # PROVISIONAL [M946]. m, the resting sightings must all lie within this distance of each other (task wording, David Dec 20).
     # Why 1 cm: the task's "small radius"; the depth locator's own sd for the beaker is a few mm at the camera's range.
     "settle_radius_m": 0.01,
+}
+
+# ----------------------------------------------------------------------------------------------------------
+# Step 2e-1 (David, Dec 20): the look result, "moved" and "lost" (src/perception/look_result.py; rows M948 to M953). PROVISIONAL, sim not run.
+# It replaces PERCEPTION_CFG moved_empty_sightings (the 5-empty-looks rule, row M481, removed by M948).
+LOOK_CFG = {
+    # PROVISIONAL [M951]. deg, the camera's viewing angle above the work surface must be at least this for a look to count as CLEAR.
+    # A shallower (grazing) view cannot see the object's base footprint well enough to judge it. Why 20 deg: the task brief's value (David, Dec 20); not measured.
+    "min_view_angle_deg": 20.0,
+    # PROVISIONAL [M952]. m, an unknown sighting of the same kind this close to a known object (a) asks for a look at that object (trigger), and (b) is the
+    # "nearby unknown sighting" that a clear look on a bare spot reads as a MOVE. Why 0.15 m: about two beaker diameters (7 cm each); a beaker pushed or carried a short way stays inside it. Not measured.
+    "near_m": 0.15,
 }
 
 # The stance search's object source (row M931, step 1e; PROVISIONAL, for David to review). Read by src/stance_select.py apply_stance_selection only.

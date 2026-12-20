@@ -1,4 +1,4 @@
-"""World-model fusion (design plan section 18.4; rows M479 to M483, M549). Real code, kept when the real detector arrives.
+"""World-model fusion (design plan section 18.4; rows M479 to M483, M549, M948 to M953). Real code, kept when the real detector arrives.
 
 Per object: a best estimate (position) and an uncertainty sigma_m, plus the bookkeeping the rules need.
   Evidence: each sighting from a NEW viewpoint (not within redraw_angle_deg and redraw_move_m of a viewpoint already used for that
@@ -13,12 +13,14 @@ Rules (section 18.4):
   (b) same viewpoint counts once (above);
   (c) unclaimed sightings become tentative objects, confirmed after confirm_sightings sightings (every claimed sighting counts here,
       also from a used viewpoint: "seen 3 times"; only the uncertainty follows the one-per-viewpoint rule);
-  (d) "moved": an object's old spot counts as seen empty when visible_spots_fn(spot) is True and nothing matched it;
-      empty_count resets on any match. When empty_count >= moved_empty_sightings AND an unclaimed-born object of the
-      same label is seen now, outside the object's zone, and that object first appeared AFTER the object was last seen (one seen
-      before that, alongside it, is a real second object and is never merged), the object moves to it and that object is removed. Until both hold, both are kept
-      and the object's moved_flag is "uncertain";
+  (d) LOOK TRIGGERS (row M949; the old "moved" rule, 5 empty looks, is REMOVED, row M948): update() only asks for a look. It sets look_needed
+      on an object (with the reason) when (1) an unknown same-kind sighting lies within near_m of a known object ("unknown_sighting");
+      (2) the object's spot is in view and nothing claimed it ("not_found"; a lost object is not asked again). A failed pick (request_look
+      "failed_pick") and a sensed contact (robot_moves.py, "contact") set it too. A look decides (look_result.py, rows M950 to M951): a clear
+      look can make the object moved (merged into the nearby sighting) or lost; nothing else changes an object's position or status.
   (e) held objects follow the gripper (set_held) and do not take the detector's position; release puts them at the release point.
+  Status: "tentative", "confirmed", or "lost" (mark_lost, from a clear look on a bare spot with no nearby sighting; row M950). A lost object's
+  later sightings still claim it (they are counted) but do not change its status (a simplification, row M953).
 
 Object names: "<label>_<k>" with k counting per label, so the names are stable.
 """
@@ -29,6 +31,8 @@ import math
 from dataclasses import dataclass, field
 
 import numpy as np
+
+from src.task_config import LOOK_CFG
 
 _EPS_VAR = 1e-12
 
@@ -48,13 +52,13 @@ class WorldObject:
     estimate: np.ndarray                        # (3,) best position, metres
     sigma_m: float                              # uncertainty, metres (the floor applies)
     n_sightings: int = 0                        # sightings claimed (every frame that matched; held objects do not count)
-    status: str = "tentative"                   # "tentative" or "confirmed"
+    status: str = "tentative"                   # "tentative", "confirmed" or "lost" (row M950: a clear look on a bare spot with no nearby sighting)
     viewpoints: list = field(default_factory=list)   # [(camera position, camera forward)] of the evidence used
-    empty_count: int = 0                        # expected sightings in a row with the spot in view and nothing there
-    moved_flag: object = None                   # None, "uncertain" (both possibilities kept) or "moved"
+    moved_flag: object = None                   # None or "moved" (set only by a MOVED look, row M950; the old "uncertain" flag is removed, row M948)
     held: bool = False                          # True while the gripper holds it (follows set_held, ignores the detector)
     unsettled: bool = False                     # True while the object is not yet seen resting (just pushed by the robot): its sightings are located by depth (row M945). Set and cleared by set_unsettled
-    look_needed: bool = False                   # True when a look is needed to confirm the position (a drop, or a release); read by the look routine of a later task (row M947). Set by set_look_needed
+    look_needed: bool = False                   # True when a look is needed (row M949). Set by request_look / set_look_needed; cleared by a decided look (look_result.apply_look)
+    look_reason: object = None                  # why the look is needed: the first trigger since the flag was last cleared ("unknown_sighting", "not_found", "failed_pick", "contact", "release", "drop:<reason>")
     unclaimed_birth: bool = False               # True if the object was born from an unclaimed sighting (a "moved" candidate)
     last_seen: object = None                    # sim time of the last update that claimed a sighting for it
     birth_t: object = None                      # sim time of the update that created it
@@ -124,9 +128,10 @@ class PerceptionFusion:
     def update(self, sightings, t, cam_pos, cam_forward, visible_spots_fn=None):
         """One frame's sightings (a list of Sighting) at sim time t, with the camera pose of that frame.
 
-        visible_spots_fn(pos3) -> bool: True if that spot is in view and not hidden (used for the "moved" empty count).
-        None means no spot can be seen empty, so no object is ever counted as moved.
-        Returns claimed: {sighting index: object name} for the sightings that matched an object (row M946 reads it; the return value changes no state).
+        visible_spots_fn(pos3) -> bool: True if that spot is in view and not hidden (used for the "not found" look trigger, row M949).
+        None means no spot is ever checked, so no look is asked for on that account.
+        Returns claimed: {sighting index: object name} for the sightings that matched an object (row M946 reads it; the return value changes no state
+        except the look flags set by the triggers).
         """
         cam = np.asarray(cam_pos, dtype=float)
         fwd = _unit(cam_forward)
@@ -155,7 +160,6 @@ class PerceptionFusion:
         for i, name in claimed.items():
             o = self.objects[name]
             o.last_seen = t
-            o.empty_count = 0
             if o.held:
                 continue
             if not self._same_viewpoint(o, cam, fwd):
@@ -165,41 +169,24 @@ class PerceptionFusion:
                 o.status = "confirmed"
         matched = set(claimed.values())
 
-        # empty count for the spots in view that nothing matched (d)
+        # look triggers (d, row M949): an unknown same-kind sighting near a known object, and a spot in view with nothing claimed there
+        known = list(self.objects.values())             # the objects before this frame's new ones
+        near_m = float(LOOK_CFG["near_m"])
+        for i in unclaimed:
+            s = sightings[i]
+            for o in known:
+                if o.label == s.label and not o.held and float(np.linalg.norm(np.asarray(s.pos, dtype=float) - o.estimate)) <= near_m:
+                    self.request_look(o.name, "unknown_sighting")
         if visible_spots_fn is not None:
-            for o in self.objects.values():
-                if o.name in matched or o.held:
+            for o in known:
+                if o.name in matched or o.held or o.status == "lost":
                     continue
                 if visible_spots_fn(o.estimate):
-                    o.empty_count += 1
+                    self.request_look(o.name, "not_found")
 
         # (c) unclaimed sightings become tentative objects
         for i in unclaimed:
             self._new_object(sightings[i], t, cam, fwd)
-
-        # (d) moved: the old spot is seen empty AND an unclaimed-born object of the same label is seen elsewhere now
-        empty_needed = int(self.cfg["moved_empty_sightings"])
-        for o in list(self.objects.values()):
-            if o.name not in self.objects or o.held:
-                continue
-            cands = [p for p in self.objects.values()
-                     if p is not o and p.unclaimed_birth and not p.held and p.label == o.label and p.last_seen == t
-                     and o.last_seen is not None and p.birth_t > o.last_seen
-                     and float(np.linalg.norm(p.estimate - o.estimate)) > gate * o.sigma_m]
-            old_spot_empty = o.empty_count >= empty_needed
-            if old_spot_empty and cands:
-                p = min(cands, key=lambda c: float(np.linalg.norm(c.estimate - o.estimate)))
-                o.estimate = p.estimate.copy()
-                o.sigma_m = p.sigma_m
-                o.prec, o.wsum, o.floor_m = p.prec, p.wsum.copy(), p.floor_m
-                o.viewpoints = list(p.viewpoints)
-                o.empty_count = 0
-                o.moved_flag = "moved"
-                del self.objects[p.name]
-            elif old_spot_empty or cands:
-                o.moved_flag = "uncertain"
-            elif o.moved_flag == "uncertain":
-                o.moved_flag = None
         return claimed
 
     # ---- the arm's events (e) ------------------------------------------------------------------------------
@@ -214,15 +201,14 @@ class PerceptionFusion:
             o.sigma_m = float(sigma_m)
 
     def set_position(self, name, pos, sigma_m):
-        """Puts object `name` at pos with sd sigma_m (row M946/M947: a push, a drop or a release by the robot). The precision (the evidence) is
-        restarted from that Gaussian, so later sightings are fused onto it and the sd cannot fall below the value set here by old evidence."""
+        """Puts object `name` at pos with sd sigma_m (row M946/M947: a push, a drop or a release by the robot; row M950: a MOVED look). The precision
+        (the evidence) is restarted from that Gaussian, so later sightings are fused onto it and the sd cannot fall below the value set here by old evidence."""
         o = self.objects[name]
         o.estimate = np.asarray(pos, dtype=float).copy()
         o.sigma_m = float(sigma_m)
         var = max(o.sigma_m ** 2, _EPS_VAR)
         o.prec = 1.0 / var
         o.wsum = o.estimate / var
-        o.empty_count = 0
 
     def reseed(self, name, items):
         """Re-seeds object `name` from a list of (Sighting, cam_pos, cam_forward) (row M946: the object is seen resting again): its evidence
@@ -233,9 +219,33 @@ class PerceptionFusion:
             self._add_evidence(o, s, np.asarray(cam, dtype=float), _unit(fwd))
         o.n_sightings = max(o.n_sightings, len(items))
 
-    def set_look_needed(self, name, look_needed):
-        """Sets or clears the look_needed flag of object `name` (row M947). Changes nothing else."""
-        self.objects[name].look_needed = bool(look_needed)
+    def request_look(self, name, reason):
+        """Asks for a look at object `name` because of `reason` (row M949). The flag is set; the reason is kept (the first one since the flag was last cleared).
+        Changes nothing else; the look itself decides (look_result.apply_look)."""
+        self.set_look_needed(name, True, reason)
+
+    def set_look_needed(self, name, look_needed, reason=None):
+        """Sets or clears the look_needed flag of object `name` (row M947; reason row M949). Setting keeps an earlier reason; clearing drops it. Changes nothing else."""
+        o = self.objects[name]
+        if look_needed:
+            o.look_needed = True
+            if o.look_reason is None:
+                o.look_reason = reason
+        else:
+            o.look_needed = False
+            o.look_reason = None
+
+    def mark_lost(self, name):
+        """Object `name` is LOST (row M950: a clear look on a bare spot, no unknown sighting nearby). Its status becomes "lost"; its position is kept."""
+        self.objects[name].status = "lost"
+
+    def is_lost(self, name):
+        """True when object `name` has the "lost" status (row M950)."""
+        return self.objects[name].status == "lost"
+
+    def lost_names(self):
+        """The names of the objects with the "lost" status, sorted (the end-of-run report and skip_dependents read them; row M953)."""
+        return sorted(o.name for o in self.objects.values() if o.status == "lost")
 
     def set_unsettled(self, name, unsettled):
         """Marks object `name` unsettled (True: just pushed, not yet seen resting; its sightings are then located by depth, row M945) or settled (False).
@@ -247,4 +257,3 @@ class PerceptionFusion:
         o = self.objects[name]
         o.held = False
         o.estimate = np.asarray(pos, dtype=float).copy()
-        o.empty_count = 0

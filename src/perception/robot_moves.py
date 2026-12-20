@@ -7,6 +7,7 @@ claimed (or the depth locator's base points while the object is held). Nothing h
 
 Contact: a finger PRESSES an object when the squeeze (minus the gripper actuator force) is at least press_squeeze_N AND the pad is on the object:
 within its catalogue radius or footprint, grown by contact_margin_m, and between its base and its top, grown by the same margin.
+A press of an object the robot does not hold also asks for a look at it (look_needed, reason "contact"; row M949).
 
 (A) Accidental push (object not held): while a finger presses it, the object moves with the pad. The estimate is the estimate at the first press
     plus the pad's horizontal displacement since then; the sd becomes max(sd, |displacement| / reach_sd_n), so 2 sd reaches back to the old spot.
@@ -151,6 +152,8 @@ class RobotMoves:
         """The object is not held: the grasp test, then the push (press) or the resting check."""
         events = []
         pressing = self._pressing(o, hands)
+        if any(pressing.values()):
+            self.fusion.request_look(name, "contact")          # a sensed contact asks for a look (row M949)
         # (B) grasp evidence: fingers in the width range, squeezing, pad on the object, fingers stopped, for grasp_confirm_s
         lo, hi = self.pick["held_travel_range_m"]
         for side, (pad, travel, force) in hands.items():
@@ -218,7 +221,7 @@ class RobotMoves:
         if travel > st.travel0 + float(self.cfg["release_open_m"]):                        # the hand opened: a release
             self.fusion.release(name, pad)
             self.fusion.set_position(name, pad, slip_sd)
-            self.fusion.set_look_needed(name, True)
+            self.fusion.set_look_needed(name, True, "release")
             st.held_side, st.offset, st.travel0 = None, None, None
             return [RELEASE]
         reason = None
@@ -235,7 +238,7 @@ class RobotMoves:
             sd = max(slip_sd, float(pad[2]) / float(self.cfg["reach_sd_n"]))              # 2 sd reaches down to the floor (height above floor = pad z)
             self.fusion.set_position(name, pad, sd)
             self.fusion.set_unsettled(name, True)
-            self.fusion.set_look_needed(name, True)
+            self.fusion.set_look_needed(name, True, f"drop:{reason}")
             st.held_side, st.offset, st.travel0 = None, None, None
             return [f"{DROP}:{reason}"]
         self.fusion.set_held(name, pad + st.offset, sigma_m=slip_sd)                       # follow the hand; the camera does not move it

@@ -686,6 +686,7 @@ class BrakingLayer:
         mode = self.tun["lookahead_speed"]
         a_eff, jl, cush = self.d["effective_accel_limit"], float(self.tun["jerk_limit_m_s3"]), self.d["tick_cushion_m"]
         capv_hand = float(self.tun["hand_speed_cap_m_s"])
+        rest_nc = bool(self.tun.get("rest_no_cushion", True))     # M942 (PROVISIONAL): at rest the stop has no tick cushion, and a latched stop releases at room above 0
         vs_all = self.commanded_speed(last, raw, state)     # Phase E fix 2: the commanded tool speed of each arm (the closing share of the ramp's motion)
         stop = np.zeros(2, bool)
         limit = np.full(2, np.inf)
@@ -733,7 +734,8 @@ class BrakingLayer:
                 # tool speed, which is how the whole speed kept the left arm held during BACK). The other arm and the held beaker stay obstacles.
                 arm_to_arm = str(idb).startswith("right_" if i == 0 else "left_")
                 v_reach = max(vp, v * share) if (closing and not arm_to_arm) else vp
-                sd = stopping_distance(v_reach, a, a_eff, jl, cush)
+                at_rest = rest_nc and v_reach <= rest              # M942: at rest the stop distance has no tick cushion (the arm may creep into the room)
+                sd = stopping_distance(v_reach, a, a_eff, jl, 0.0 if at_rest else cush)
                 if worst is None or room < worst["room"]:
                     worst = {"gap": gap, "margin": margin, "ceiling": ceiling, "stop_dist": sd, "room": room, "closing": closing, "pair": f"{ida}|{idb}", "speed": v}
                 if not closing:
@@ -771,7 +773,7 @@ class BrakingLayer:
             elif self._braking[i] and latched is not None and not latch_closing and commanded_motion:
                 self._braking[i] = False                 # Phase I fix 1 (David): the source now moves away from the obstacle that latched the stop: release on this tick
                 self._latch_key[i] = None
-            elif self._braking[i] and ((not brake_pairs and commanded_motion) or (v <= rest and brake_pairs and all(r_ > cush for r_ in brake_pairs))):
+            elif self._braking[i] and ((not brake_pairs and commanded_motion) or (v <= rest and brake_pairs and all(r_ > (0.0 if rest_nc else cush) for r_ in brake_pairs))):
                 self._braking[i] = False                 # nothing closes any more, or stopped with room left (an early stop): speed up again on the S-curve
                 self._latch_key[i] = None
             if not self._braking[i]:

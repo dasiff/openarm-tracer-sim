@@ -1097,6 +1097,11 @@ PERCEPTION_CFG = {
     },
 }
 
+# The stance search's object source (row M931, step 1e; PROVISIONAL, for David to review). Read by src/stance_select.py apply_stance_selection only.
+STANCE_SEARCH_CFG = {
+    "source": "oracle",              # text: which world the stance search reads. "oracle" = the simulator's true object positions, exactly as before (default; a labelled stand-in, not the robot's knowledge). "world_model" = the world model as the perception switch builds it (PERCEPTION_CFG source): with the switch OFF that is the same truth, so the results are the same as "oracle"; with the switch ON the beaker must be in the knowledge base first (row M932), else the search stops and says the survey must run first. Why: to let the search use only what the robot has seen, once the survey exists. [M931 PROVISIONAL, David to review]
+}
+
 # ----------------------------------------------------------------------------------------------------------
 # Viewpoint plan for the look (design plan 14.5; src/viewpoint_plan.py; rows M850 to M859). A planning module only: NOT wired into the episode.
 # Every value PROVISIONAL (David has not decided the look; M580 is DECIDED but NOT BUILT, and wiring it is a separate decision).

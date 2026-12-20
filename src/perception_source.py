@@ -5,7 +5,8 @@ Two settings, chosen by PERCEPTION_CFG["source"] (src/task_config.py):
   "perception": the beaker comes from the perception chain (src/perception/source.py: the stand-in detector, the locator and the fusion). Fixtures
     (the hotplate, the bench), the base pose and the loose furniture are written as before.
 
-The stance search keeps truth whatever the setting (decided for now; the stance trial in src/stance_select.py passes source="sim_truth").
+The stance search reads its objects from STANCE_SEARCH_CFG["source"] (row M931): "oracle" (truth whatever this setting, as before; the trial passes source="sim_truth")
+or "world_model" (this setting decides, as for the other world models).
 A test or script may change the setting for its own run with set_setting() and must clear() afterwards, as src/base_pose_source.py does.
 One perception source per simulation (one (model, data) pair): make_sim_world_model reuses the registered source when it belongs to the same model
 and data, so every world model of that simulation shares one chain (one set of detections, one fusion, one beaker entry per world), and the passive

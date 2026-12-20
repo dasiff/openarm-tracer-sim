@@ -72,6 +72,7 @@ run perception_shared_source_test python experiments/perception_shared_source_te
 run perception_camera_log_test python experiments/perception_camera_log_test.py
 run perception_kinds_test python experiments/perception_kinds_test.py     # item 2c (M720-M723): known kinds reported, unknown not, per-kind sd and misses; pure
 run pick_gap_log_test python experiments/pick_gap_log_test.py     # row M930: estimate-against-truth row at each pick plan (logging only); pure
+run stance_source_switch_test python experiments/stance_source_switch_test.py     # rows M931, M932: STANCE_SEARCH_CFG oracle or world_model; switch OFF equal worlds; knowledge-base stop with the switch ON
 run fastcheck_trigger_test python experiments/fastcheck_trigger_test.py     # item 2e (M750-M752): fast-check trigger on the beaker estimate, shrink and move rules, same viewpoint never triggers; pure numpy
 run runner_limits_selftest python experiments/runner_limits_selftest.py      # the runner's own time limits (M630); pure, no MuJoCo
 if [ -z "$LIST_ONLY" ]; then

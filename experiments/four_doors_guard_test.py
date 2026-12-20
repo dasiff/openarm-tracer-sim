@@ -213,7 +213,7 @@ KNOWN_STANDIN = {
     'src/stance_checks.py': {'SimGroundTruthSource': (1, 'OPEN', 'stance side: the ray-occlusion world over the check\'s scene copy (Dec 8 handoff)')},
     'src/stance_select.py': {
         'SimGroundTruthSource': (2, 'OPEN', 'stance side D7/D8/D9 (nav plan) and the Dec 8 handoff: stance search reads the check\'s scene copy through the stand-in; stance-side no-peeking plan'),
-        'make_sim_world_model': (1, 'OPEN', 'stance side D7/D8/D9 (nav plan) and the Dec 8 handoff: stance search reads the check\'s scene copy through the stand-in; stance-side no-peeking plan'),
+        'make_sim_world_model': (3, 'OPEN', 'stance side D7/D8/D9 (nav plan) and the Dec 8 handoff: stance search reads the check\'s scene copy through the stand-in; stance-side no-peeking plan; 3 calls since row M931 (the trial world: oracle and world_model branches; the search world: world_model branch)'),
     },
     'src/task_beaker_hotplate.py': {'make_sim_world_model': (1, 'OPEN', 'stance side: legacy view_points from the sim-truth world model (DEPRECATED path)')},
     'src/viewer_layout.py': {'base_yaw': (1, 'SIMULATOR TOOLS', 'nav plan T1: viewer/replay HUD shows the true heading for people to watch')},

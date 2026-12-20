@@ -1114,8 +1114,10 @@ ON and OFF reruns queued after the fix. Open for David: the report's section 6 (
 Tests: experiments/perception_switch_test.py, experiments/perception_no_peek_test.py (pure); the scene runs are David's (memory queue).
 
 Interim choices (all PROVISIONAL; each is a candidate for David's decision):
-- The stance search keeps simulator truth whatever the switch says: the stance trial (src/stance_select.py), its world, the full check and the stance
-  checks' ray world. The view-point helper and the pipeline's world follow the switch.
+- The stance search keeps simulator truth whatever the switch says, by default: STANCE_SEARCH_CFG source "oracle" (row M931, PROVISIONAL): the stance trial
+  (src/stance_select.py), its world, the full check and the stance checks' ray world. STANCE_SEARCH_CFG source "world_model" (M931) makes the trial and the
+  search world follow the switch; with the switch ON the beaker must be in the knowledge base first, else the search stops (M932). The view-point helper
+  and the pipeline's world follow the switch.
 - Fixtures (the hotplate and the bench) are written by the same code as before (positions read as today, found "map"); they are not perceived.
 - Loose furniture is still written from simulator truth under the perception switch (it is not the beaker; NOT decided: David to say whether it
   is perceived, kept as truth, or left out of the world model). Scene objects of the test scenes (M385) are not perceived yet.

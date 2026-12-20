@@ -1262,6 +1262,8 @@ IMAGE_CHECK_CFG = {                      # Step 3d (David, Dec 20; row M991): th
     "pedestal_m": 0.0657,                # m: the pedestal of that candidate (the same source). [row M991]
     "occluder_half_m": (0.03, 0.05, 0.10),       # m: the stand-in occluder (a box, half sizes), placed on the line of sight to the beaker in the occluded images; floats, no physics. Why: a guess for a hand-sized box. [row M991, PROVISIONAL]
     "occluder_frac": 0.5,                # share of the way from the camera to the beaker's mid-height point where the occluder's centre sits. [row M991, PROVISIONAL]
+    "occluder_hidden_frac": (0.3, 0.7),  # share of the beaker's image width hidden by the occluder, drawn uniformly per occluded image between these two (min, max). The occluder is moved sideways to hide only that share, from one side picked at random. Why: a full cover gave no box in any occluded image (pilot); a partial hide keeps the beaker visible. [row M991, PROVISIONAL]
+    "feasibility_seed": 999,             # the seed of the one-off feasibility test of the (distance, viewing-angle) cells: a fixed seed, apart from the image seeds, so the list of infeasible cells does not change with the images. [row M991]
     "moving_speed_mps": 0.3,             # m/s: the camera speed the moving subset passes to the detector's blur term (a stand-in: no motion is rendered). [row M991, PROVISIONAL]
     "moving_prob": 0.25,                 # share of images in the moving subset. [row M991, PROVISIONAL]
     "pair_prob": 0.125,                  # share of images that also get a second view (a viewpoint pair). [row M991, PROVISIONAL]

@@ -4,6 +4,10 @@ Does the beaker estimate's reported sd cover the true error, over distance, view
 rendered view of the beaker from the eagle camera on the neck at the working pose (pan 0, tilt 50 deg below level, the head's home pose), on the
 default stance candidate of the stance search (IMAGE_CHECK_CFG base_xy_yaw_deg). The beaker is placed on the bench in a stratum of
 distance band x viewing-angle band x occluded or not (24 strata), by image id; the moving subset and the viewpoint pairs are drawn per id.
+Before any image, each (distance band, viewing-angle band) cell gets one geometric feasibility test (bounded draws, no rendering). An infeasible cell
+(no bench spot in that cell with this camera pose) is listed as "infeasible" in the CSV and the summary, and its strata are not drawn; the images
+are spread evenly over the feasible strata. The occluder hides only a share of the beaker's image width (IMAGE_CHECK_CFG occluder_hidden_frac),
+from one side picked at random.
 
 Per image, the live path is run on the rendered image only:  CameraFrames.capture (the render and its segmentation) -> StandInDetector (one draw,
 seeded with the image seed) -> PerceptionSource._sighting (locator, then visible-feature positioning when PERCEPTION_CFG visible_features is True).
@@ -58,7 +62,8 @@ RUNS_ROOT = PROJECT_ROOT / "data" / "runs"
 OCCLUDER = "image_check_occluder"
 OFF_CFG = dict(PERCEPTION_CFG, visible_features=False)     # a COPY: the no-correction variant (the switch off)
 BEAKER_H = float(BEAKER_CFG["height"])
-COLUMNS = ("id", "view", "seed", "stratum", "dist_band", "view_band", "occluded", "moving", "paired", "status", "px", "box_w", "box_h", "exp_w", "exp_h",
+BEAKER_R = float(BEAKER_CFG["outer_diameter"]) / 2.0       # m: the beaker's radius (the image width the occluder hides a share of)
+COLUMNS = ("id", "view", "seed", "stratum", "dist_band", "view_band", "occluded", "occ_hidden", "moving", "paired", "status", "px", "box_w", "box_h", "exp_w", "exp_h",
            "occ_px", "cam_x", "cam_y", "cam_z", "truth_x", "truth_y", "truth_z", "dist_true_m", "view_true_deg",
            "on_path", "on_x", "on_y", "on_z", "on_sd", "on_err_xy", "on_err_3d", "on_cov2d", "on_cov3d",
            "off_path", "off_x", "off_y", "off_z", "off_sd", "off_err_xy", "off_err_3d", "off_cov2d", "off_cov3d", "speed_mps", "wall_s")
@@ -78,10 +83,98 @@ def band_index(x, edges):
     return None
 
 
-def stratum_of(image_id):
-    """The stratum of an image id: distance band, viewing-angle band and occluded (0/1), by the id alone. The 24 strata repeat every 24 ids."""
-    s = int(image_id) % N_STRATA
+def stratum_index(dist_band, view_band, occluded):
+    """The stratum number (0 to 23) of a (distance band, viewing-angle band, occluded) cell."""
+    return int(dist_band) + N_DIST * int(view_band) + N_DIST * N_VIEW * int(occluded)
+
+
+def stratum_info(s):
+    """The (distance band, viewing-angle band, occluded) of a stratum number (the inverse of stratum_index)."""
+    s = int(s)
     return dict(stratum=s, dist_band=s % N_DIST, view_band=(s // N_DIST) % N_VIEW, occluded=s // (N_DIST * N_VIEW))
+
+
+def stratum_of(image_id, strata=None):
+    """The stratum of an image id. strata: the feasible stratum numbers in order (default all 24); image ids take them in turn, so the feasible
+    strata share the images evenly. With all 24 the strata repeat every 24 ids."""
+    order = list(range(N_STRATA)) if strata is None else list(strata)
+    return stratum_info(order[int(image_id) % len(order)])
+
+
+def feasible_strata(cells):
+    """The stratum numbers whose (distance, viewing-angle) cell is feasible. cells: {(dist_band, view_band): bool}; both occluded values follow the cell."""
+    return [s for s in range(N_STRATA) if cells.get((stratum_info(s)["dist_band"], stratum_info(s)["view_band"]), False)]
+
+
+def hidden_fraction_1d(beaker_x, beaker_depth, beaker_r, occ_x, occ_depth, occ_half):
+    """The share of the beaker's image width hidden by the occluder, in one image row (a 1-D model of the projection). The beaker spans the camera-x
+    coordinates beaker_x +- beaker_r at depth beaker_depth; the occluder spans occ_x +- occ_half at occ_depth. Image x is camera-x / depth."""
+    b0, b1 = (beaker_x - beaker_r) / beaker_depth, (beaker_x + beaker_r) / beaker_depth
+    o0, o1 = (occ_x - occ_half) / occ_depth, (occ_x + occ_half) / occ_depth
+    overlap = max(0.0, min(b1, o1) - max(b0, o0))
+    return overlap / (b1 - b0)
+
+
+def occluder_lateral_offset_m(hidden, side, beaker_r, occ_half_proj, occ_frac):
+    """The occluder's centre offset (camera-x metres, at the occluder's depth) from the line of sight, so that it hides the share `hidden` of the
+    beaker's image width from one side (side +1 or -1). Derived in the 1-D model: the occluder's inner edge sits 2 x hidden x beaker_r inside the
+    beaker's edge, scaled by occ_frac (the occluder is nearer the camera), and its half width occ_half_proj (the box's half size along the camera's
+    x axis) is added. The far edge of the occluder stays past the beaker's far edge (occ_half_proj / occ_frac >= hidden x beaker_r), so the hidden
+    share is exact."""
+    return float(side) * (occ_frac * (beaker_r - 2.0 * hidden * beaker_r) + occ_half_proj)
+
+
+def draw_beaker_xy(geom, rng, dist_band, view_band, tries=None):
+    """A beaker base (x, y) in the distance band and the viewing-angle band, or None after `tries` draws (default placement_tries). geom: the camera
+    (cam, axis = optical axis, e1, e2 = the camera's x and y axes), z_mid (the mid-height of the beaker on the bench), bench_c, bench_half (the bench top's
+    centre and half sizes) and hot_xy (the hotplate). Rejection sampling on the view cone: the mid-height point's ray makes the band's angle with the
+    axis, so the viewing angle is exact by construction. Pure: no simulator."""
+    tries = int(C["placement_tries"]) if tries is None else int(tries)
+    cam, axis, e1, e2 = geom["cam"], geom["axis"], geom["e1"], geom["e2"]
+    ed, ev = C["dist_edges_m"], C["view_edges_deg"]
+    for _ in range(tries):
+        beta = math.radians(rng.uniform(ev[view_band], ev[view_band + 1]))
+        phi = rng.uniform(0.0, 2.0 * math.pi)
+        d = math.cos(beta) * axis + math.sin(beta) * (math.cos(phi) * e1 + math.sin(phi) * e2)
+        if d[2] >= -1e-9:
+            continue
+        t = (geom["z_mid"] - cam[2]) / d[2]
+        if t <= 0.0:
+            continue
+        p = cam + t * d
+        dist = float(np.hypot(p[0] - cam[0], p[1] - cam[1]))
+        if not (ed[dist_band] <= dist < ed[dist_band + 1]):
+            continue
+        m = float(C["bench_margin_m"])
+        if not np.all(np.abs(p[:2] - geom["bench_c"]) <= geom["bench_half"] - m):
+            continue
+        if float(np.hypot(*(p[:2] - geom["hot_xy"]))) < float(C["hotplate_clear_m"]):
+            continue
+        return np.array(p[:2], float)
+    return None
+
+
+def feasible_cells(geom, tries=None):
+    """The feasibility of each (distance band, viewing-angle band) cell: True when draw_beaker_xy finds a bench spot in the cell within `tries` draws
+    (default placement_tries), with the fixed feasibility_seed. One draw sequence per cell, all from one seeded generator. A cell that is False is not
+    testable with this camera pose and bench (a geometric fact up to the draw count), not a zero score. Pure: no rendering."""
+    rng = np.random.default_rng(int(C["feasibility_seed"]))
+    return {(d, v): draw_beaker_xy(geom, rng, d, v, tries) is not None for d in range(N_DIST) for v in range(N_VIEW)}
+
+
+def fmt_cell(d, v):
+    """A cell's label for the printed list: the distance band in m and the viewing-angle band in deg."""
+    ed, ev = C["dist_edges_m"], C["view_edges_deg"]
+    return f"dist {ed[d]:.1f}-{ed[d + 1]:.1f} m, view {ev[v]:.0f}-{ev[v + 1]:.0f} deg"
+
+
+def infeasible_row(s):
+    """The CSV row that marks an infeasible stratum (no image; status infeasible; id and view are '-')."""
+    st = stratum_info(s)
+    out = {c: "" for c in COLUMNS}
+    out.update(id="-", view="-", stratum=st["stratum"], dist_band=st["dist_band"], view_band=st["view_band"], occluded=st["occluded"],
+               status="infeasible")
+    return out
 
 
 def covered(err, sd, gate):
@@ -109,9 +202,11 @@ def summarize(rows, gate_2d=None, gate_3d=None):
     gate_2d = C["gate_2d"] if gate_2d is None else gate_2d
     gate_3d = C["gate_3d"] if gate_3d is None else gate_3d
     ok = [r for r in rows if r["status"] == "ok"]
+    infeas = sorted({int(r["stratum"]) for r in rows if r["status"] == "infeasible"})
     status_counts = {}
     for r in rows:
-        status_counts[r["status"]] = status_counts.get(r["status"], 0) + 1
+        if r["status"] != "infeasible":
+            status_counts[r["status"]] = status_counts.get(r["status"], 0) + 1
 
     def score(group, pre):
         e2 = [float(r[f"{pre}_err_xy"]) for r in group]
@@ -135,16 +230,22 @@ def summarize(rows, gate_2d=None, gate_3d=None):
                       ("stratum", lambda r: int(r["stratum"]))):
         g = groups(key)
         per[name] = {str(k): {"on": score(v, "on"), "off": score(v, "off")} for k, v in sorted(g.items())}
-    return dict(n_rows=len(rows), n_scored=len(ok), status=status_counts,
+    # An infeasible stratum is listed as "infeasible" in the per-stratum table (not testable), never as a zero score.
+    per["stratum"].update({str(s): "infeasible" for s in infeas})
+    per["stratum"] = dict(sorted(per["stratum"].items(), key=lambda kv: int(kv[0])))
+    return dict(n_rows=len(rows) - sum(1 for r in rows if r["status"] == "infeasible"), n_scored=len(ok), status=status_counts,
                 overall=dict(on=score(ok, "on"), off=score(ok, "off")) if ok else None,
                 per_bin=per, gate_2d=gate_2d, gate_3d=gate_3d,
+                infeasible_strata=[dict(stratum_info(s), label="infeasible", fmt=fmt_cell(stratum_info(s)["dist_band"], stratum_info(s)["view_band"]))
+                                   for s in infeas],
                 not_built=["render-and-compare fit", "earlier-view box convention"])
 
 
 def row_from_result(image_id, view, seed, stratum, flags, res):
     """One CSV row (a dict of COLUMNS) from a view's result dict res (see view_result)."""
     out = {"id": image_id, "view": view, "seed": seed, "stratum": stratum["stratum"], "dist_band": stratum["dist_band"],
-           "view_band": stratum["view_band"], "occluded": int(flags["occluded"]), "moving": int(flags["moving"]), "paired": int(flags["paired"])}
+           "view_band": stratum["view_band"], "occluded": int(flags["occluded"]), "moving": int(flags["moving"]), "paired": int(flags["paired"]),
+           "occ_hidden": "" if not flags["occluded"] else round(float(flags["hidden"]), 4)}
     out.update({k: res.get(k, "") for k in ("status", "px", "box_w", "box_h", "exp_w", "exp_h", "occ_px", "cam_x", "cam_y", "cam_z", "truth_x",
                                              "truth_y", "truth_z", "dist_true_m", "view_true_deg", "speed_mps", "wall_s")})
     for pre in ("on", "off"):
@@ -160,6 +261,26 @@ def add_occluder(spec):
     body = spec.worldbody.add_body(name=OCCLUDER, pos=[0.0, 0.0, 20.0])
     body.add_freejoint(name=f"{OCCLUDER}_free")
     body.add_geom(name=f"{OCCLUDER}_geom", type=mujoco.mjtGeom.mjGEOM_BOX, size=[float(v) for v in C["occluder_half_m"]], rgba=[0.9, 0.1, 0.9, 1.0])
+
+
+def read_geometry(model, data):
+    """The geometry the placement test needs, read from the current data (no rendering, no stepping): the eagle camera (centre and axes), the
+    bench top (centre, half sizes), the hotplate and the mid-height of a beaker on the bench. Call after the robot is placed (pbd.place + forward)."""
+    cam_id = model.camera("eagle_cam").id
+    cam = np.array(data.cam_xpos[cam_id], float)
+    R = np.array(data.cam_xmat[cam_id], float).reshape(3, 3)
+    return dict(cam=cam, axis=-R[:, 2], e1=R[:, 0].copy(), e2=R[:, 1].copy(), z_mid=bench_top_z(model) + 0.5 * BEAKER_H,
+                bench_c=np.array(data.geom("bench_top").xpos[:2], float), bench_half=np.array(model.geom("bench_top").size[:2], float),
+                hot_xy=np.array(TASK_CFG["hotplate_xy"], float))
+
+
+def placed_geometry(sim, base):
+    """The geometry at a base pose with NO renderer: the robot placed as the harness does (pbd.place: arms at home, head at the working pose), then
+    forward kinematics. Used by the feasibility print and by the pure check; the simulator is loaded, nothing is rendered."""
+    pbd.BENCH_TOP = bench_top_z(sim.model)
+    pbd.place(sim.model, sim.data, base, float(C["pedestal_m"]), TASK_CFG["home_q_left"], TASK_CFG["home_q_right"])
+    mujoco.mj_forward(sim.model, sim.data)
+    return read_geometry(sim.model, sim.data)
 
 
 class _NoFusion:
@@ -204,36 +325,8 @@ class Harness:
     def camera(self):
         return np.array(self.data.cam_xpos[self.cam_id], float), np.array(self.data.cam_xmat[self.cam_id], float).reshape(3, 3)
 
-    def on_bench(self, xy):
-        m = float(C["bench_margin_m"])
-        return bool(np.all(np.abs(np.asarray(xy, float) - self.bench_c) <= self.bench_half - m))
-
-    def sample_beaker_xy(self, rng, dist_band, view_band):
-        """A beaker base in the distance band and the viewing-angle band (rejection sampling on the camera's view cone), or None.
-        The mid-height point of the beaker is the target: its ray makes the band's angle with the optical axis (exact by construction)."""
-        cam, R = self.camera()
-        axis = -R[:, 2]
-        e1, e2 = R[:, 0], R[:, 1]
-        z_mid = self.bench_top + 0.5 * BEAKER_H
-        ed = C["dist_edges_m"]
-        ev = C["view_edges_deg"]
-        for _ in range(int(C["placement_tries"])):
-            beta = math.radians(rng.uniform(ev[view_band], ev[view_band + 1]))
-            phi = rng.uniform(0.0, 2.0 * math.pi)
-            d = math.cos(beta) * axis + math.sin(beta) * (math.cos(phi) * e1 + math.sin(phi) * e2)
-            if d[2] >= -1e-9:
-                continue
-            t = (z_mid - cam[2]) / d[2]
-            if t <= 0.0:
-                continue
-            p = cam + t * d
-            dist = float(np.hypot(p[0] - cam[0], p[1] - cam[1]))
-            if not (ed[dist_band] <= dist < ed[dist_band + 1]):
-                continue
-            if not self.on_bench(p[:2]) or float(np.hypot(*(p[:2] - self.hot_xy))) < float(C["hotplate_clear_m"]):
-                continue
-            return np.array(p[:2], float)
-        return None
+    def geometry(self):
+        return read_geometry(self.model, self.data)
 
     def set_beaker(self, xy):
         self.data.qpos[self.bod_adr] = float(xy[0])
@@ -241,23 +334,29 @@ class Harness:
         self.data.qpos[self.bod_adr + 2] = self.bench_top - self.dz
         mujoco.mj_forward(self.model, self.data)
 
-    def set_occluder(self, beaker_xy, occluded):
+    def set_occluder(self, beaker_xy, occluded, hidden, side):
+        """The occluder on the line of sight, moved sideways (camera x) so that it hides the share `hidden` of the beaker's image width from `side`
+        (row M991). Not occluded: parked out of view."""
         if occluded:
-            cam, _ = self.camera()
+            cam, R = self.camera()
+            e1 = R[:, 0]
+            frac = float(C["occluder_frac"])
             mid = np.array([beaker_xy[0], beaker_xy[1], self.bench_top + 0.5 * BEAKER_H])
-            p = cam + float(C["occluder_frac"]) * (mid - cam)
+            half_proj = float(np.abs(e1) @ np.array(C["occluder_half_m"], float))
+            delta = occluder_lateral_offset_m(hidden, side, BEAKER_R, half_proj, frac)
+            p = cam + frac * (mid - cam) + delta * e1
         else:
             p = np.array([0.0, 0.0, 20.0])
         self.data.qpos[self.occ_adr:self.occ_adr + 7] = [p[0], p[1], p[2], 1.0, 0.0, 0.0, 0.0]
         mujoco.mj_forward(self.model, self.data)
 
-    def view_result(self, base, beaker_xy, occluded, speed, det_seed):
+    def view_result(self, base, beaker_xy, occluded, speed, det_seed, hidden=0.0, side=1):
         """Places the robot at base, the beaker and occluder, renders once, runs the live path and the no-correction variant on the same detection.
         Returns the result dict (the CSV fields of view A or B). The truth is read after the placement (ORACLE: scoring only)."""
         t0 = time.time()
         self.place_robot(base, float(C["pedestal_m"]))
         self.set_beaker(beaker_xy)
-        self.set_occluder(beaker_xy, occluded)
+        self.set_occluder(beaker_xy, occluded, hidden, side)
         truth = np.array(self.data.site("beaker_base").xpos, float)
         cam_true, cam_R = self.camera()
         believed = pbd.believed_pose(base)
@@ -318,6 +417,9 @@ def write_summary(out_dir, rows, tag, extra=None):
     os.replace(tmp, out_dir / "summary.json")
     lines = [f"image check {tag}: rows {summary['n_rows']}, scored {summary['n_scored']}, status {summary['status']}",
              f"not built (offline variants): {', '.join(summary['not_built'])}"]
+    if summary["infeasible_strata"]:
+        lines.append("infeasible cells (not testable; shown as infeasible, not as zero): " + "; ".join(
+            f"{x['fmt']}, occluded {x['occluded']}" for x in summary["infeasible_strata"]))
     if summary["overall"]:
         for k in ("on", "off"):
             o = summary["overall"][k]
@@ -345,35 +447,51 @@ def main():
         write_summary(out_dir, prior, args.tag)
         return 0
     h = Harness()
+    base = tuple(C["base_xy_yaw_deg"])
+    h.place_robot(base, float(C["pedestal_m"]))                       # the camera of view A (the default candidate); the same for every image
+    cells = feasible_cells(h.geometry())                              # the one-off geometric test (bounded draws, no rendering)
+    feas = feasible_strata(cells)
+    infeas = [s for s in range(N_STRATA) if s not in feas]
+    print("feasibility of the (distance, viewing-angle) cells (bounded draws, no rendering):", flush=True)
+    for (d, v), ok in sorted(cells.items()):
+        print(f"  {fmt_cell(d, v)}: {'feasible' if ok else 'INFEASIBLE (not testable)'}", flush=True)
+    if not feas:
+        print("no feasible cell: nothing to draw", flush=True)
+        return 1
     new_file = not csv_path.exists()
+    already = {int(r["stratum"]) for r in prior if r["status"] == "infeasible"}
     f = open(csv_path, "a", newline="")
     w = csv.DictWriter(f, fieldnames=COLUMNS)
     if new_file:
         w.writeheader()
-        f.flush()
+    for s in infeas:
+        if s not in already:
+            w.writerow(infeasible_row(s))                             # the infeasible strata are listed in the CSV, not left out
+    f.flush()
     t_start = time.time()
     for k, i in enumerate(todo):
         seed = int(C["seed_base"]) + i
         rng = np.random.default_rng(seed)
-        st = stratum_of(i)
+        st = stratum_of(i, feas)
         moving = rng.random() < float(C["moving_prob"])
         paired = rng.random() < float(C["pair_prob"])
-        flags = dict(occluded=st["occluded"], moving=moving, paired=paired)
+        hidden = float(rng.uniform(*C["occluder_hidden_frac"]))       # the share of the beaker's width the occluder hides (occluded images only)
+        side = 1 if rng.random() < 0.5 else -1
+        flags = dict(occluded=st["occluded"], moving=moving, paired=paired, hidden=hidden)
         speed = float(C["moving_speed_mps"]) if moving else 0.0
-        base = tuple(C["base_xy_yaw_deg"])
-        h.place_robot(base, float(C["pedestal_m"]))                   # the camera of view A (the default candidate): the beaker is drawn on it
-        beaker_xy = h.sample_beaker_xy(rng, st["dist_band"], st["view_band"])
+        h.place_robot(base, float(C["pedestal_m"]))                   # the camera of view A: the beaker is drawn on it
+        beaker_xy = draw_beaker_xy(h.geometry(), rng, st["dist_band"], st["view_band"])
         if beaker_xy is None:
             rows = [row_from_result(f"{i:06d}", "A", seed, st, flags, dict(status="unplaced"))]
         else:
-            ra = h.view_result(base, beaker_xy, bool(st["occluded"]), speed, seed)
+            ra = h.view_result(base, beaker_xy, bool(st["occluded"]), speed, seed, hidden, side)
             rows = [row_from_result(f"{i:06d}", "A", seed, st, flags, ra)]
             if paired:
                 x, y, yaw_deg = base
                 yaw = math.radians(yaw_deg)
                 sh = float(C["pair_shift_m"])
                 base_b = (x - sh * math.sin(yaw), y + sh * math.cos(yaw), yaw_deg)       # the second view: sideways in the base frame
-                rb = h.view_result(base_b, beaker_xy, bool(st["occluded"]), speed, seed + 500000)
+                rb = h.view_result(base_b, beaker_xy, bool(st["occluded"]), speed, seed + 500000, hidden, side)
                 rows.append(row_from_result(f"{i:06d}", "B", seed, st, flags, rb))
         for r in rows:
             w.writerow(r)

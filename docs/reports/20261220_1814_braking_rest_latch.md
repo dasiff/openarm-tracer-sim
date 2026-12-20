@@ -1,9 +1,9 @@
-# Braking rest latch (M942, PROVISIONAL): report, 2026-12-20
+# Braking rest latch (M954, PROVISIONAL): report, 2026-12-20
 
-Branch overnight-2 (ot-night-2). Commit a826403e: fix, switch, pure test, run_tests.sh entry, decision row M942. Nothing pushed. No MuJoCo simulation run.
+Branch overnight-2 (ot-night-2). Commit a826403e: fix, switch, pure test, run_tests.sh entry, decision row M954. Nothing pushed. No MuJoCo simulation run.
 
 ## What changed
-- src/safety_filter/config.py, BRAKING["rest_no_cushion"] = True (switch, PROVISIONAL, row M942).
+- src/safety_filter/config.py, BRAKING["rest_no_cushion"] = True (switch, PROVISIONAL, row M954).
 - src/safety_filter/braking.py, BrakingLayer.check: at rest (v_reach <= stop_speed_m_s) the stop distance in the need-to-brake test has no tick cushion; a latched stop releases when room > 0 (was > cushion). Switch False = old code path.
 - experiments/safety_filter_braking_rest_latch_test.py (new, 11 checks, exit 0); entry added to experiments/run_tests.sh.
 
@@ -19,5 +19,5 @@ Branch overnight-2 (ot-night-2). Commit a826403e: fix, switch, pure test, run_te
 - The moving approach (0.15 m/s) gives the same gap series with the switch on and off.
 
 ## Needs a decision (David)
-1. Confirm M942 (PROVISIONAL). 2. Overshoot: the creep ends 3 to 43 um past the stop target. Options: (a) accept and loosen the two checks; (b) limit the creep speed to the room (stoppable-speed rule). 3. Whether a latched stop at room below 0 should also release.
+1. Confirm M954 (PROVISIONAL). 2. Overshoot: the creep ends 3 to 43 um past the stop target. Options: (a) accept and loosen the two checks; (b) limit the creep speed to the room (stoppable-speed rule). 3. Whether a latched stop at room below 0 should also release.
 4. docs/design_plan.md has no status marker for this fix; not updated.

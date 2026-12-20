@@ -1,4 +1,4 @@
-"""Braking rest latch (M942, PROVISIONAL): an arm at rest with a little room to a pair (room above 0, below the tick cushion) must not latch
+"""Braking rest latch (M954, PROVISIONAL): an arm at rest with a little room to a pair (room above 0, below the tick cushion) must not latch
 the stop forever. Pure synthetic check (no MuJoCo, no scene): the left arm's tool point moves 0.5 m per rad of joint 0, one fixed obstacle.
 
 Cases:

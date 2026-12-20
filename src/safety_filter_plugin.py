@@ -100,9 +100,11 @@ class SafetyFilterPlugin:
             if s in arm_targets:
                 raw[i] = np.asarray(arm_targets[s], dtype=float)
         source_raw = raw                                # what the source commanded (recorded as raw)
+        final = None                                    # M940 fix (2026-12-20): the source's command, when the candidate is clipped (the braking stop cap counts the distance to it)
         if self.step_limit_rad is not None and self.mode == "on":      # M940: the step the filter checks is the step the arm can take (the bridge's per-tick limit)
             lim = self.step_limit_rad * self._ticks_since_last_call(t)
             raw = self.last_sent + np.clip(raw - self.last_sent, -lim, lim)
+            final = source_raw
         checked_step = float(np.max(np.abs(raw - self.last_sent)))     # M940 recording: the largest joint change of the candidate against the last sent command (rad)
         exec_step = self._exec_max                       # M940 recording: the largest per-tick arm change since the last call (rad; nan if no tick was noted)
         self._exec_max = float("nan")
@@ -128,7 +130,8 @@ class SafetyFilterPlugin:
             call_dt = None if prev_t is None else float(t) - prev_t      # the time since the last filter call (a gap restarts the arm's speed history)
             self._t_braking = float(t)
             tb0 = self.clock()
-            filtered, binfo = self.braking.process(self.last_sent, filtered, state, self.obstacle_fn, hold=(status.status == "HOLD"), call_dt=call_dt)
+            filtered, binfo = self.braking.process(self.last_sent, filtered, state, self.obstacle_fn, hold=(status.status == "HOLD"), call_dt=call_dt,
+                                                   final=final)
             dt_braking = self.clock() - tb0
             self.ctx["braking"] = binfo
             la = binfo["lookahead"]

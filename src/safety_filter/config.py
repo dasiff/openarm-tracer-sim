@@ -116,6 +116,8 @@ RESOLVER = {
     "tunnel_guard_advance_refine_m": 0.05,  # m [SF-73]: a pair whose boxes are closer than the guard gap plus this gets an exact lower bound of its gap in each advance step; further pairs use their boxes only
     # ---- Stage 2g (SF-52 to SF-58) ----
     "pair_order": "deepest_first",  # text [SF-58]: kong_style: the order in which one sweep pushes the pairs: "deepest_first" = largest shortfall first, ties by pair name (default, David's decision); "by_name" = alphabetical by pair name (for order-independence tests only)
+    # ---- Overnight Dec 20 (M955): jump-through guard landing push ----
+    "guard_landing_push": True,  # on/off [M955, PROVISIONAL, David to confirm; decided by "David, Dec 20 (overnight: remove deadlocks)"]: True (default): when the jump-through guard (SF-46) has shortened the arm's step, the first sweep of that tick pushes every pair with a shortfall above 0 (not only those at or above stop_m, 0.5 mm), so a held part that the guard lands at gap ~0 against a zero-margin surface is pushed off it (the arm slides or leaves contact) instead of holding; the residual shortfall in closed-loop seed 3 was 0.43 mm, under stop_m, so the old rule dropped it and the next tick held (SHORTEN_ZERO, about 340 ticks). False: the old rule, the sweeps push only shortfalls at or above stop_m (the old behaviour, byte-identical)
 }
 
 # Object catalog (M290): shape and tags of each object type. Sizes are taken from the object model files
@@ -258,6 +260,7 @@ BRAKING = {
     "emergency_overshoot_ticks": 2,  # ticks of travel: the look-ahead has failed (override the bridge, log an error) when the stopping distance exceeds the room by more than this many ticks at the hand speed cap
     "emergency_speed_multiplier": 1.5,  # ratio [Phase D fix 3, David]: the last resort: when the MEASURED hand speed is above hand_speed_cap_m_s x this (0.30 m/s at the 0.20 cap), the arm is held at the pose it had when the overspeed started (no S-curve), the loop overrides the bridge, and an error is logged
     "stop_speed_m_s": 0.002,          # m/s: below this (after a tick below it) the hand counts as at rest and its command is passed as it is: micro-motion is not shaped
+    "rest_no_cushion": True,        # switch [M954, PROVISIONAL, David to confirm]: True (default): at rest (speed at or below stop_speed_m_s) the stop distance of the look-ahead has no tick cushion, and a latched stop releases as soon as the room is above 0, so an arm with 0 to 1.33 mm room creeps forward at the speed cap instead of freezing. False: the old rule (the cushion counts at rest too, release needs room above the cushion): an arm at rest with room between 0 and the cushion latches its stop and never moves again (seen in the closed-loop seed 2 run: stalled at 90 mm, gap 16 mm)
     "closing_eps_m": 1e-6,          # m: the gap must shrink by more than this between last and new command to count as closing
 }
 

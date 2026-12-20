@@ -47,6 +47,7 @@ from src.perception.fusion import PerceptionFusion, Sighting
 from src.perception.look_result import apply_look
 from src.perception.locator import expected_box_px, known_height, known_radius, locate, occlusion_px
 from src.perception.robot_moves import RobotMoves, footprint
+from src.perception.visible_features import visible_fix
 from src.scratch_state import SensedKinematics
 from src.safety_filter.config import OBJECT_CATALOG
 from src.sag_layer import _PadGeometry
@@ -378,6 +379,14 @@ class PerceptionSource:
             return None
         # Row M900 (occlusion): a box cut short by something in front (the arms) moves its centre. The box is compared with the box an unobstructed
         # object of this kind would have at the located place (src/perception/locator.py expected_box_px); the shortfall adds a pixel sd.
+        # Row M983 (Step 3b, David, Dec 20): visible-feature positioning. When the box is cut short vertically, its left and right edges still show the
+        # silhouette: the position is fitted to them (src/perception/visible_features.py). None (no clear feature, a sideways cut, or the switch
+        # off) keeps the old path below: the centre, and the occlusion term widens the sd.
+        if h > 0.0 and r > 0.0 and bool(self.cfg.get("visible_features", False)):
+            fix = visible_fix(det.box, det.sigma_px, det.offset_sigma_px, *cam[:2], *cam[2:], surface_z, h, r, coef, hit[0][:2],
+                              self.cfg["visible_feature_tol_px"], self.cfg["visible_feature_max_shift_m"])
+            if fix is not None:
+                return Sighting(BEAKER, np.asarray(fix.pos, float), float(fix.sigma_m), float(fix.floor_m))
         occ = 0.0
         if h > 0.0 and r > 0.0 and float(self.cfg.get("occlusion_coef", 0.0)) > 0.0:
             occ = float(self.cfg["occlusion_coef"]) * occlusion_px(det.box, expected_box_px(hit[0], *cam[:2], *cam[2:], h, r))

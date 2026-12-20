@@ -104,7 +104,7 @@ def main():
         check(f"{kind} 6a. unsettled, and a look is requested (look_needed)", d["unsettled"] and d["look_needed"], f"unsettled {d['unsettled']} look {d['look_needed']}")
         check(f"{kind} 6b. the look's reason is the drop ({REASON[kind]})", d["look_reason"] == REASON[kind],
               f"reason {d['look_reason']!r}: the first trigger since the flag was last cleared (an earlier 'contact' from the grasp is kept)")
-        check(f"{kind} 6c. the drop's look is the next look the routine makes (one look per trigger, M964)", d["next_look"] == rec["name"],
+        check(f"{kind} 6c. the drop's look is the next look the routine makes (row M971: the drop replaces the kept reason)", d["next_look"] == rec["name"],
               f"next look {d['next_look']}: the routine skips an object whose look reason it already tried")
         check(f"{kind} 7. the drop made no look verdict and no status change", d["n_verdicts"] == rec["n_verdicts_before"] and d["status"] == "confirmed",
               f"verdicts before {rec['n_verdicts_before']} at drop {d['n_verdicts']} status {d['status']}")

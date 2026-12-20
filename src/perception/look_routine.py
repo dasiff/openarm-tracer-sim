@@ -150,13 +150,17 @@ def aim_readings(pan_deg, tilt_below_deg):
 
 
 class LookState:
-    """The routine's bookkeeping (row M964, M967). One look per trigger: an object is looked at again only when its look reason changes, or
-    once more after the arm has been sent to its safe pose because the arm blocked the view (blocked_retry_max, PROVISIONAL).
+    """The routine's bookkeeping (row M964, M967, M970). One look per trigger for a decided or refused look: an object is looked at again only when its
+    look reason changes, or once more after the arm has been sent to its safe pose because the arm blocked the view (blocked_retry_max, PROVISIONAL).
+    A PARTIAL look (not clear, not blocked by the arm) is repeated after partial_retry_cooldown_s, up to partial_retry_max times, until a clear
+    look settles it (row M970: David, Dec 20, "any clear look counts, partial looks count for nothing").
 
     Attributes:
         attempted (dict): object name -> the look reason of the last look started for it.
-        retry_pending (dict): object name -> True when a blocked look is to be tried again.
+        retry_pending (dict): object name -> True when a look is to be tried again (a blocked retry or a partial repeat).
         retries (dict): object name -> blocked retries used so far.
+        partial_tries (dict): object name -> partial repeats used so far for the current trigger (cleared by a decided look).
+        not_before (dict): object name -> the sim time before which a partial repeat is not made.
         final_pending (set): object names whose final look (plan end) is still wanted.
         final_deadline (float or None): the sim time after which the episode stops waiting for the final looks.
         results (list of dict): one record per look judged or refused (object, sim time, verdict, the look's info).
@@ -165,20 +169,26 @@ class LookState:
     def __init__(self, cfg=LOOK_ROUTINE_CFG):
         self.cfg = cfg
         self.attempted, self.retry_pending, self.retries = {}, {}, {}
+        self.partial_tries, self.not_before = {}, {}
         self.final_pending, self.final_deadline = set(), None
         self.results = []
 
-    def next_name(self, fusion, busy):
-        """The object to look at now (None: none, or the arm is busy). The final looks come first (sorted by name), then the triggered ones."""
+    def _waiting_cooldown(self, name, t):
+        """True when a partial repeat of name is still inside its cooldown at sim time t (t None: no cooldown check)."""
+        return t is not None and name in self.not_before and float(t) < self.not_before[name]
+
+    def next_name(self, fusion, busy, t=None):
+        """The object to look at now (None: none, or the arm is busy). The final looks come first (sorted by name), then the triggered ones.
+        t (optional): the sim time; a partial repeat waits out its cooldown until then."""
         if busy:
             return None
         for name in sorted(self.final_pending):
             o = fusion.objects.get(name)
-            if o is not None and not o.held:
+            if o is not None and not o.held and not self._waiting_cooldown(name, t):
                 return name
         for name in sorted(fusion.objects):
             o = fusion.objects[name]
-            if not o.look_needed or o.held:
+            if not o.look_needed or o.held or self._waiting_cooldown(name, t):
                 continue
             if name in self.attempted and self.attempted[name] == o.look_reason and not self.retry_pending.get(name):
                 continue
@@ -189,19 +199,34 @@ class LookState:
         """A look at name has started for this reason (a retry clears its pending flag)."""
         self.attempted[name] = reason
         self.retry_pending.pop(name, None)
+        self.not_before.pop(name, None)
 
     def judged(self, name, verdict_kind, blocked, t, info):
         """A look at name was judged (verdict_kind as look_result). A blocked, unchanged look may be retried once more (returns True when it is);
-        a final look ends when its verdict is decided or no retry is left."""
+        a partial look (unchanged, not clear, not blocked) is repeated after the cooldown, up to partial_retry_max (row M970); a decided look
+        resets the partial count. A final look ends when its verdict is decided or no retry is left."""
         retry = False
         if verdict_kind == "unchanged" and blocked and self.retries.get(name, 0) < int(self.cfg["blocked_retry_max"]):
             self.retries[name] = self.retries.get(name, 0) + 1
             self.retry_pending[name] = True
             retry = True
+        elif verdict_kind == "unchanged" and not blocked and not info.get("clear") and self.partial_tries.get(name, 0) < int(self.cfg["partial_retry_max"]):
+            self.partial_tries[name] = self.partial_tries.get(name, 0) + 1
+            self.retry_pending[name] = True
+            self.not_before[name] = float(t) + float(self.cfg["partial_retry_cooldown_s"])
+            retry = True
+        if verdict_kind != "unchanged":
+            self.partial_tries.pop(name, None)
         if not retry:
             self.final_pending.discard(name)
         self.results.append({"name": name, "t": float(t), "verdict": verdict_kind, "retry": retry, **info})
         return retry
+
+    def forget(self, name):
+        """Drops every bookkeeping entry of object name (the object was merged into another and removed, row M971)."""
+        for d in (self.attempted, self.retry_pending, self.retries, self.partial_tries, self.not_before):
+            d.pop(name, None)
+        self.final_pending.discard(name)
 
     def refused(self, name, reason, t):
         """A look at name could not be made (for example the neck cannot reach the aim): no retry, and a final look ends."""

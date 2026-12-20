@@ -225,11 +225,12 @@ class PerceptionFusion:
         self.set_look_needed(name, True, reason)
 
     def set_look_needed(self, name, look_needed, reason=None):
-        """Sets or clears the look_needed flag of object `name` (row M947; reason row M949). Setting keeps an earlier reason; clearing drops it. Changes nothing else."""
+        """Sets or clears the look_needed flag of object `name` (row M947; reason row M949). Setting keeps an earlier reason, except that a drop
+        ("drop:<reason>") replaces it, so a drop always gets its own look (row M971); clearing drops the reason. Changes nothing else."""
         o = self.objects[name]
         if look_needed:
             o.look_needed = True
-            if o.look_reason is None:
+            if o.look_reason is None or (reason is not None and str(reason).startswith("drop:")):
                 o.look_reason = reason
         else:
             o.look_needed = False

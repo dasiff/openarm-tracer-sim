@@ -209,7 +209,7 @@ class PerceptionSource:
     def _look_aim(self, world, now):
         """The look due now, as (object name, head readings), or None. Starts it (LookState.started) when it is made; an aim the neck cannot reach is
         refused (no retry for that reason). No look starts before the first detection frame (the aim pivots on its believed camera position)."""
-        name = self.looks.next_name(self.fusion, self.arm_busy)
+        name = self.looks.next_name(self.fusion, self.arm_busy, now)
         if name is None or self.last_capture is None:
             return None
         o = self.fusion.objects[name]
@@ -232,15 +232,28 @@ class PerceptionSource:
             return
         made = dict(zip([i for i in range(len(sightings)) if i not in claimed], [k for k in self.fusion.objects if k not in before]))
         present = any(n == name for n in claimed.values())
-        near_m, nearby, best = float(LOOK_CFG["near_m"]), None, None
+        near_m = float(LOOK_CFG["near_m"])
+        cands = []                                  # (distance, estimate, sigma_m, fusion object name or None) of the unknown same-kind sightings near the object
         for i in made:
             s = sightings[i]
             d = float(np.linalg.norm(np.asarray(s.pos, dtype=float) - o.estimate))
-            if s.label == o.label and d <= near_m and (best is None or d < best[0]):
-                best = (d, i)
-        if best is not None:
-            s = sightings[best[1]]
-            nearby = {"estimate": np.asarray(s.pos, dtype=float).copy(), "sigma_m": float(s.sigma_m), "name": made.get(best[1])}
+            if s.label == o.label and d <= near_m:
+                cands.append((d, np.asarray(s.pos, dtype=float).copy(), float(s.sigma_m), made.get(i)))
+        # row M971 (David, Dec 20: the look's MOVED reading): an unknown same-kind object born on an ordinary frame since the object was last seen
+        # counts too, not only one born on this look's frame. A stranger that was already there while the object was seen does not (born before that)
+        since = o.last_seen
+        for k, b in self.fusion.objects.items():
+            if k == name or k in made.values() or not b.unclaimed_birth or b.held or b.label != o.label or b.birth_t is None:
+                continue
+            if since is not None and float(b.birth_t) < float(since):
+                continue
+            d = float(np.linalg.norm(b.estimate - o.estimate))
+            if d <= near_m:
+                cands.append((d, np.asarray(b.estimate, dtype=float).copy(), float(b.sigma_m), k))
+        nearby = None
+        if cands:
+            _d, est, sig, nm = min(cands, key=lambda c: c[0])          # the nearest; the first one wins a tie
+            nearby = {"estimate": est, "sigma_m": sig, "name": nm}
         fp = footprint(o.label)
         pts = lr.zone_points(o.estimate, o.sigma_m, 0.0 if fp is None else fp[1])
         read = lr.read_zone(pts, fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, fr.depth, fr.robot_mask)
@@ -248,8 +261,10 @@ class PerceptionSource:
         verdict = apply_look(self.fusion, name, look)
         retry = self.looks.judged(name, verdict.kind, info["blocked_by_arm"], fr.t,
                                   {**info, "clear": look["clear"], "object_present": present, "nearby_sighting": nearby is not None})
-        if retry:
-            self.arm_to_safe_pose_requested = True
+        if verdict.merged_name is not None:
+            self.looks.forget(verdict.merged_name)          # the merged object is gone: its look bookkeeping goes with it
+        if retry and info["blocked_by_arm"]:
+            self.arm_to_safe_pose_requested = True          # only a blocked look asks for the arm's move (row M965); a partial repeat does not (row M970)
 
     def set_arm_busy(self, busy):
         """The orchestrator says whether an arm move is under way (row M964). Looks wait while it is."""

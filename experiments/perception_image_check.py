@@ -51,7 +51,7 @@ from src.perception.detector import StandInDetector  # noqa: E402
 from src.perception.locator import expected_box_px, known_height, known_radius, occlusion_px  # noqa: E402
 from src.perception.source import PerceptionSource, _forward  # noqa: E402
 from src.task_beaker_hotplate import bench_top_z, load_task  # noqa: E402
-from src.task_config import BEAKER_CFG, IMAGE_CHECK_CFG as C, PERCEPTION_CFG, TASK_CFG  # noqa: E402
+from src.task_config import BEAKER_CFG, IMAGE_CHECK_CFG as C, PERCEPTION_CFG, STANCE_REQUIREMENTS, TASK_CFG  # noqa: E402
 from src.world_model import SimGroundTruthSource, WorldModel  # noqa: E402
 
 RUNS_ROOT = PROJECT_ROOT / "data" / "runs"
@@ -178,7 +178,15 @@ class Harness:
         self.bod_adr = self.model.joint("task_beaker_free").qposadr[0]
         self.bench_c = np.array(self.data.geom("bench_top").xpos[:2], float)          # set by the first forward below
         self.bench_half = np.array(self.model.geom("bench_top").size[:2], float)
-        self.frames = CameraFrames(self.model, self.data, {"beaker": BEAKER_CFG["body"]})
+        # Anti-aliasing off while the renderer is made (the label setting of row M782; MuJoCo reads the sample count at renderer creation, and the model
+        # keeps its own count after). With anti-aliasing an edge pixel blends two geoms' segmentation colours, and the blend can read past the renderer's
+        # id table (pilot 3: ids 282 and 308 against tables of 258 and 284). Pure ids never pass the scene's geom count, so no pixel does with 0 samples.
+        saved_samples = int(self.model.vis.quality.offsamples)
+        self.model.vis.quality.offsamples = int(STANCE_REQUIREMENTS["occlusion_label_msaa_samples"])
+        try:
+            self.frames = CameraFrames(self.model, self.data, {"beaker": BEAKER_CFG["body"]})
+        finally:
+            self.model.vis.quality.offsamples = saved_samples
         self.psrc_on = PerceptionSource(self.frames, None, _NoFusion(), PERCEPTION_CFG, BEAKER_CFG, model=self.model, data=self.data)
         self.psrc_off = PerceptionSource(self.frames, None, _NoFusion(), OFF_CFG, BEAKER_CFG, model=self.model, data=self.data)
         self.base_world = WorldModel([SimGroundTruthSource(self.model, self.data, TASK_CFG, BEAKER_CFG, objects=False)])

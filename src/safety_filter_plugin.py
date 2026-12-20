@@ -184,7 +184,7 @@ class SafetyFilterPlugin:
         r["branch_side"].append(st.branch_side); r["branch_joint"].append(st.branch_joint); r["branch_jump"].append(st.branch_jump)
         r["methods"].append(",".join(st.methods)); r["pairs_pushed"].append(st.pairs_pushed)
         r["pairs_skipped"].append(st.pairs_skipped); r["pairs_shortened"].append(st.pairs_shortened); r["solver_calls"].append(st.solver_calls)
-        r["sweep_log"].append(";".join(f"{n}:{name}:{s * 1000:.3f}" for n, name, s in st.sweep_log))   # recording only: sweeps done, worst pair, shortfall in mm, before each sweep and after the last
+        r["sweep_log"].append(";".join(f"{n}:{name}:{s * 1000:.3f}" for n, name, s in getattr(st, "sweep_log", [])))   # recording only: sweeps done, worst pair, shortfall in mm, before each sweep and after the last
 
     def arrays(self):
         """The whole recording as arrays (raw, filtered, sent: [tick, arm, joint]; filter_time in s; text fields as strings): the rows on disk in the

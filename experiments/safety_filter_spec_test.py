@@ -217,7 +217,7 @@ def sec_forced_holds():
     # SHAPE_RECHECK case moved (M546): the hand target is unchanged (left hand y 0.034 -> 0.026, hand-hand gap 15.1 -> 7.1 mm), but raw is reached with left joint 1 held still
     # (fixtures.left_hand_at_y_shoulder_still): the old raw turned joint 1 by -0.014 rad, which closed the shoulder's link1_3 on the neck by 0.3 to 0.4 mm,
     # and with every pair forced short that gave SHORTEN_ZERO instead of the shape re-check (David 2026-12-11: neck always on, the case moves)
-    hold_case("SHAPE_RECHECK", "SHAPE_RECHECK", compose(set_resolver(stop_m=-1.0),
+    hold_case("SHAPE_RECHECK", "SHAPE_RECHECK", compose(set_resolver(stop_m=-1.0, push_overshoot_m=0.0),
                                                        set_in(cfg.BRAKING, hand_speed_cap_m_s=0.01, accel_limit_m_s2=0.05)), shoulder_still=True)
 
 

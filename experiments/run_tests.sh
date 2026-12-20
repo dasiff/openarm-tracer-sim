@@ -81,6 +81,7 @@ run perception_depth_locator_test python experiments/perception_depth_locator_te
 run perception_unsettled_depth_test python experiments/perception_unsettled_depth_test.py     # item 2d-0 (M945): unsettled objects located by depth; settled path unchanged; pure, no scene
 run perception_robot_moves_test python experiments/perception_robot_moves_test.py     # item 2d-1 (M946, M947): accidental push, grasp evidence for held, drop, release; pure, scripted signals
 run perception_look_result_test python experiments/perception_look_result_test.py     # item 2e-1 (M948-M953): moved and lost by a clear look; look triggers; the 5-empty-looks rule is gone; pure
+run perception_look_routine_test python experiments/perception_look_routine_test.py     # item 2e-2 (M960-M969): look routine at run time (aim, zone, clear look, arm to safe pose, final looks, lost skip); pure, stub camera
 run pick_gap_log_test python experiments/pick_gap_log_test.py     # row M930: estimate-against-truth row at each pick plan (logging only); pure
 run stance_source_switch_test python experiments/stance_source_switch_test.py     # rows M931, M932: STANCE_SEARCH_CFG oracle or world_model; switch OFF equal worlds; knowledge-base stop with the switch ON
 run fastcheck_trigger_test python experiments/fastcheck_trigger_test.py     # item 2e (M750-M752): fast-check trigger on the beaker estimate, shrink and move rules, same viewpoint never triggers; pure numpy

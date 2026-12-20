@@ -22,6 +22,7 @@ from src.mpvi_plan import BEAKER_ON_HOTPLATE_PLAN
 from src.mpvi_postprocess import postprocess
 from src.mpvi_monitors import make_carry_slice_monitor, make_drop_monitor
 from src.mpvi_vlm import make_vlm_checker
+from src import perception_source
 from src.orchestrator import make_orchestrator
 from src.task_beaker_hotplate import make_task
 from src.task_config import EPISODE_CFG, PICK_PLACE_CFG, SUCCESS_CFG, STAGING_CFG, TASK_CFG
@@ -86,6 +87,9 @@ def make_pipeline_task(plan=BEAKER_ON_HOTPLATE_PLAN, task_cfg=TASK_CFG, staging_
         grounder = make_grounder(world, search or make_search_stub(), op, arm)
         monitors = ([make_drop_monitor(model, oracle, arm)] if drop_monitor else []) + [make_carry_slice_monitor(model, data, manip, arm)]       # the carry slice monitor logs the carry of every episode (M180)
         modules = {"navigation": nav, "manipulation": manip, "checker": checker, "world": world, "grounder": grounder, "monitors": monitors, "operator": op}
+        pcam = perception_source.active() if perception_source.setting() == perception_source.PERCEPTION else None
+        if pcam is not None and pcam.model is model and pcam.data is data:      # Step 2e-2 (rows M949, M965, M968): the perception source takes the look, failed-pick and lost hooks; absent with the switch OFF
+            modules["perception"] = pcam
         checker_label = checker.get("label", "VLM completion checker (src/mpvi_vlm.py)") if isinstance(checker, dict) else "VLM completion checker (src/mpvi_vlm.py)"
         if manipulation == "mock":                          # M260: the mock stands where the openpi client will sit (a chunk source; the planner is the scripted module)
             mock = MockPolicy(model, data, arm, task_cfg[f"home_q_{arm}"], force=grip_force)
@@ -109,9 +113,14 @@ def make_pipeline_task(plan=BEAKER_ON_HOTPLATE_PLAN, task_cfg=TASK_CFG, staging_
         """The plan's outcome (src/plan_result.py; row M943): None until the plan has stopped or finished."""
         return built["orchestrator"]["state"]["result"] if "orchestrator" in built else None
 
+    def touched_objects():
+        """The labels of the objects the plan names (row M967): the final looks cover them at the plan's end."""
+        return list(built["orchestrator"]["state"]["touched"]) if "orchestrator" in built else []
+
     task.update(make_policy=make_policy, check_success=check_success, pipeline=built, stance_search_dir=(stance_report.get("sampler") or {}).get("stance_search_dir"),
                 localizer_seed=stance_seed,     # NAV-12: the run's localizer seed (None: the default seed, src/localizer_setup.py)
-                plan_result=plan_result)        # row M943: the episode ends when the plan finishes, with a result
+                plan_result=plan_result,        # row M943: the episode ends when the plan finishes, with a result
+                touched_objects=touched_objects)    # row M967: the objects the final looks cover
     # the loop's settings this pipeline needs (read by experiments/demo_video.py): the sag layer's posture targets (M262), for every source
     loop_cfg = {"sag_home_q": {arm_: task_cfg[f"home_q_{arm_}"] for arm_ in ("left", "right")}}
     if manipulation == "mock":

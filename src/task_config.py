@@ -1159,6 +1159,23 @@ LOOK_CFG = {
     "near_m": 0.15,
 }
 
+# The look routine at run time (Step 2e-2, David, Dec 20; rows M960 to M969; src/perception/look_routine.py and source.py). Every value below
+# is PROVISIONAL except zone_sd_mult (David's brief, "estimate plus or minus 2 sd").
+LOOK_ROUTINE_CFG = {
+    # The object's uncertainty zone is its estimate plus or minus this many sd (horizontal), plus its base footprint. Unit: sd count. David's brief, Dec 20 [row M960].
+    "zone_sd_mult": 2.0,
+    # m: the spacing of the grid of points that stands for the zone when the look is checked. Why: 1 cm is finer than the 2 cm cells of the look study;
+    # the zone of a beaker is about 10 cm across, so this gives about 100 points. PROVISIONAL [row M961].
+    "zone_step_m": 0.01,
+    # m: the depth at a zone point must agree with the bench plane (or the surface it stands on) to within this for the point to count as bare.
+    # Why: the depth noise model of the stand-in is a few mm at 0.5 m; 2 cm leaves room for it. PROVISIONAL, not measured [row M962].
+    "depth_tol_m": 0.02,
+    # s: the most time the episode waits for the final looks at the plan's end (after the plan has finished), then it ends with the result it has. PROVISIONAL, from David's brief (e.g. 10 s) [row M967].
+    "final_look_max_s": 10.0,
+    # count: how many times a look is tried again after the arm has been sent to its safe pose because the arm blocked the view. 1 = one retry; no spiral search. PROVISIONAL [row M964].
+    "blocked_retry_max": 1,
+}
+
 # The stance search's object source (row M931, step 1e; PROVISIONAL, for David to review). Read by src/stance_select.py apply_stance_selection only.
 STANCE_SEARCH_CFG = {
     "source": "oracle",              # text: which world the stance search reads. "oracle" = the simulator's true object positions, exactly as before (default; a labelled stand-in, not the robot's knowledge). "world_model" = the world model as the perception switch builds it (PERCEPTION_CFG source): with the switch OFF that is the same truth, so the results are the same as "oracle"; with the switch ON the beaker must be in the knowledge base first (row M932), else the search stops and says the survey must run first. Why: to let the search use only what the robot has seen, once the survey exists. [M931 PROVISIONAL, David to review]

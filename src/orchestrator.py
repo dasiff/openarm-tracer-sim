@@ -150,6 +150,12 @@ def make_orchestrator(plan, modules, cfg=None):
          "result": None,          # result: the plan's outcome (src/plan_result.py; row M943), set when the plan stops or finishes
          "skipped_steps": [], "failed_picks": [], "homing": None, "home_t0": 0.0, "home_move": None}     # M944: the steps skipped after a failed pick, the failed picks, the segment whose failed pick's home move runs (None when none), its record
 
+    # Step 2e-2 (rows M949, M965, M968): the optional perception source (modules["perception"], src/perception/source.py). Without it nothing below changes.
+    perception = modules.get("perception")
+    S["lost_handled"] = set()          # the labels of lost objects whose later steps are already skipped (row M968)
+    S["touched"] = sorted({_plain_name(o.get("phrase")) for seg in steps for o in seg.get("objects") or [] if o.get("phrase")})     # row M967: the objects the plan names (the final looks cover them)
+    S["safe_pose"] = None              # {"t0"} while a blocked look's arm move to the safe pose runs (row M965); None otherwise
+
     def say(text):
         S["log"].append((S["t"], text))
         print(f"[orchestrator] t={S['t']:.2f} s: {text}")
@@ -172,6 +178,9 @@ def make_orchestrator(plan, modules, cfg=None):
         if S["failed_picks"]:
             p = S["failed_picks"][0]
             S["result"] = plan_result.make(plan_result.FAILURE, f"segment {p['segment'] + 1}/{n} ({steps[p['segment']]['description']}): {p['reason']}",
+                                           skipped_steps=S["skipped_steps"], failed_steps=failed)
+        elif S["lost_handled"]:                               # Step 2e-2 (row M968): a lost object's later steps were skipped, so the plan does not succeed
+            S["result"] = plan_result.make(plan_result.FAILURE, "lost object, its later steps skipped: " + ", ".join(sorted(S["lost_handled"])),
                                            skipped_steps=S["skipped_steps"], failed_steps=failed)
         else:
             S["result"] = plan_result.make(plan_result.SUCCESS, skipped_steps=S["skipped_steps"], failed_steps=failed)     # row M943; skipped_steps: M944
@@ -254,7 +263,8 @@ def make_orchestrator(plan, modules, cfg=None):
     def pick_failed(i, reason):
         """A failed pick (M944, David, Dec 20; supersedes M424's place-anyway rule): the later steps that name its object are skipped (skip_dependents), the failing arm goes to its
         home pose (the module's recover(), the zombie pose, src/mpvi_modules.py), and the plan goes on with the steps that do not name the object. The home move is the module's own
-        steps with their own time limits; home_step() ends it. Without a recover() in the module the home move is not issued (logged, state["home_move"]) and the plan goes on."""
+        steps with their own time limits; home_step() ends it. Without a recover() in the module the home move is not issued (logged, state["home_move"]) and the plan goes on.
+        With a perception source, the failed pick also asks for a look at its object (row M949, reason "failed_pick")."""
         obj = _object_of(steps[i])
         mod = modules["manipulation"]
         tries = 1 + len(mod["reattempts"]()) if "reattempts" in mod else 1       # the routine's re-attempts plus the first try
@@ -262,6 +272,8 @@ def make_orchestrator(plan, modules, cfg=None):
         S["failed_picks"].append({"segment": i, "object": obj, "reason": reason, "tries": tries})
         for k in skip_dependents(S, obj, why):
             say(f"segment {k + 1}/{n} ({steps[k]['description']}) skipped: {why}")
+        if perception is not None:
+            perception.note_pick_failed(obj)
         if "recover" not in mod:
             S["home_move"] = {"segment": i, "started": False, "at_home": False, "error": "the manipulation module has no recover(): no home move"}
             say(f"no home move: {S['home_move']['error']}")
@@ -337,6 +349,8 @@ def make_orchestrator(plan, modules, cfg=None):
         """One tick: the running segment's step, then the monitors (they only log)."""
         S["tick_events"] = []
         cmds = run_segment(obs)
+        if perception is not None:
+            perception.set_arm_busy(arm_busy())                   # row M964: the state after this tick's move (a finished plan leaves the arm idle)
         for m in monitors:
             try:
                 entries = m["tick"](obs, S["tick_events"], S["cur"])
@@ -358,13 +372,60 @@ def make_orchestrator(plan, modules, cfg=None):
                     return None
         return cmds
 
+    def arm_busy():
+        """True while an arm move is under way (Step 2e-2, row M964): a segment grounding, running or checking, a failed pick's home move, or the safe-pose move.
+        False once the plan has finished or failed (the arm is then idle: the final look may run, row M967)."""
+        if S["finished"] or S["failure"]:
+            return False
+        return S["homing"] is not None or S["safe_pose"] is not None or S["status"][S["index"]] in ("grounding", "running", "checking", "asking_failure")
+
+    def start_safe_pose():
+        """Sends the manipulation arm to its safe pose (the module's recover(), the zombie pose) because a look was blocked by the arm (row M965). Nothing is sent
+        without the module's recover(); a failed start is logged. Runs only while the arm is idle."""
+        mod = modules["manipulation"]
+        if "recover" not in mod:
+            say("arm to safe pose: the manipulation module has no recover(); not sent (the look is not tried again)")
+            return
+        mod["recover"]()
+        err = mod["error"]()
+        if err:
+            say(f"arm to safe pose could not start: {err}")
+            return
+        S["safe_pose"] = {"t0": S["t"]}
+        say("a look is blocked by the arm: the arm goes to its safe pose (zombie pose); the look is tried again after the move")
+
+    def safe_pose_step(obs):
+        """One tick of the safe-pose move (row M965): the module's own steps; it ends when the module is done, fails, or runs past manip_time_limit_s."""
+        mod = modules["manipulation"]
+        cmds = mod["step"](obs)
+        mod["events"]()
+        err = mod["error"]()
+        ran_out = S["t"] - S["safe_pose"]["t0"] > cfg["manip_time_limit_s"]
+        if err or ran_out or mod["done"]():
+            say("the arm is at its safe pose" if not (err or ran_out) else f"the safe-pose move did not finish: {err or 'it ran past the manipulation time limit'}")
+            S["safe_pose"] = None
+        return cmds
+
     def run_segment(obs):
         S["t"] = obs["time"]
         for m in (modules["navigation"], modules["manipulation"]):
             if "observe" in m and (m is modules["navigation"] or S["started"]):
                 m["observe"](obs)
+        if perception is not None:
+            perception.set_arm_busy(arm_busy())                   # row M964: a look waits for the arm to finish its move
+            if S["safe_pose"] is None and not arm_busy() and perception.take_arm_to_safe_pose_request():
+                start_safe_pose()
+        if S["safe_pose"] is not None:
+            return safe_pose_step(obs)
         if S["finished"] or S["failure"]:
             return None
+        if perception is not None:
+            for lab in perception.lost_labels():                  # row M968: a lost object's later steps are skipped, as a failed pick's are (M944)
+                if lab not in S["lost_handled"]:
+                    S["lost_handled"].add(lab)
+                    why = f"{lab} is lost (a clear look found no {lab} on its spot and no sighting near it)"
+                    for k in skip_dependents(S, lab, why):
+                        say(f"segment {k + 1}/{n} ({steps[k]['description']}) skipped: {why}")
         if S.get("homing") is not None:                       # M944: a failed pick's home move runs before the plan goes on
             return home_step(S["homing"], obs)
         i = S["index"]

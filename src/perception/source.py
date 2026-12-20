@@ -41,13 +41,16 @@ import numpy as np
 from src import robot_sensors as rs
 from src.perception.depth_locator import Viewpoint, estimate as depth_estimate
 from src.perception.detector import StandInDetector
+from src.end_of_run_report import status_of_object
+from src.perception import look_routine as lr
 from src.perception.fusion import PerceptionFusion, Sighting
+from src.perception.look_result import apply_look
 from src.perception.locator import expected_box_px, known_height, known_radius, locate, occlusion_px
-from src.perception.robot_moves import RobotMoves
+from src.perception.robot_moves import RobotMoves, footprint
 from src.scratch_state import SensedKinematics
 from src.safety_filter.config import OBJECT_CATALOG
 from src.sag_layer import _PadGeometry
-from src.task_config import BEAKER_CFG, PERCEPTION_CFG
+from src.task_config import BEAKER_CFG, LOOK_CFG, LOOK_ROUTINE_CFG, PERCEPTION_CFG
 from src.world_model import BEAKER_PHRASES, BEAKER_SHAPE, HOTPLATE_SHAPE, Entry, _catalog_geometry
 
 BEAKER = "beaker"
@@ -110,6 +113,10 @@ class PerceptionSource:
         self._kind_factory = kind_fusion_factory if kind_fusion_factory is not None else (lambda: PerceptionFusion(cfg))
         self.kind_fusions = {}         # label -> PerceptionFusion (row M921): one state per known kind other than the beaker
         self._written = set()          # ids of every extra entry this source has ever written (each world removes the ones not confirmed now)
+        # Step 2e-2 (rows M960 to M967): the look routine. A look is a detection frame aimed at an object's zone (src/perception/look_routine.py).
+        self.looks = lr.LookState(LOOK_ROUTINE_CFG)
+        self.arm_busy = False                      # row M964: set by the orchestrator (set_arm_busy); no look starts while the arm moves
+        self.arm_to_safe_pose_requested = False    # row M965: a look blocked by the arm asks for the arm to go to its safe pose (take_arm_to_safe_pose_request)
 
     # ---- the source -----------------------------------------------------------------------------------
 
@@ -154,8 +161,13 @@ class PerceptionSource:
         """One tick of the chain at simulator time now: the detection frame when due, the ready frames' sightings, the held beaker's follow.
         world is the calling world: it is the one the camera stand-in and the locator read the fixtures from."""
         if self.detector.due(now):
-            # row M945: the depth image is asked for only while an object is unsettled or held (the normal path renders nothing extra)
-            frame = self.frames.capture(world, now, want_depth=True) if self._needs_depth() else self.frames.capture(world, now)
+            aim = self._look_aim(world, now)        # row M960: a due look replaces this detection frame (aimed at the zone, with depth)
+            if aim is not None:
+                frame = self.frames.capture(world, now, want_depth=True, readings=aim[1])
+                frame.look = aim[0]
+            else:
+                # row M945: the depth image is asked for only while an object is unsettled or held (the normal path renders nothing extra)
+                frame = self.frames.capture(world, now, want_depth=True) if self._needs_depth() else self.frames.capture(world, now)
             self._pending.append(frame)
             self.last_capture = _capture_record(frame)
             self.stats["frames"] += 1
@@ -183,11 +195,106 @@ class PerceptionSource:
                 found = [self._sighting(world, d, fr) for d in beaker_frame]
             sightings = [s for s in found if s is not None]
             self.stats["sightings"] += len(sightings)
+            before = set(self.fusion.objects)
             claimed = self.fusion.update(sightings, fr.t, fr.cam_pos, _forward(fr.cam_R), fr.visible_spots_fn)
+            if getattr(fr, "look", None) is not None:
+                self._judge_look(fr, sightings, claimed, before)
             if name is not None:
                 seen += [(sightings[i], fr.cam_pos, _forward(fr.cam_R)) for i, n in claimed.items() if n == name]
             self._kinds_frame(world, frame_dets, fr, now)
         self._moves_tick(world, now, name, seen, slip_seen)
+
+    # ---- the look routine (Step 2e-2, rows M960 to M967) ---------------------------------------------
+
+    def _look_aim(self, world, now):
+        """The look due now, as (object name, head readings), or None. Starts it (LookState.started) when it is made; an aim the neck cannot reach is
+        refused (no retry for that reason). No look starts before the first detection frame (the aim pivots on its believed camera position)."""
+        name = self.looks.next_name(self.fusion, self.arm_busy)
+        if name is None or self.last_capture is None:
+            return None
+        o = self.fusion.objects[name]
+        reason = o.look_reason
+        pan, tilt = lr.aim_angles(self.last_capture["cam_pos"], float(world.base_pose().yaw), o.estimate)
+        readings = lr.aim_readings(pan, tilt)
+        if readings is None:
+            self.looks.refused(name, reason, now)
+            return None
+        self.looks.started(name, reason)
+        return name, readings
+
+    def _judge_look(self, fr, sightings, claimed, before):
+        """Judges the look frame fr at its object (row M950, rules in src/perception/look_result.py): the zone is read from the frame's depth and
+        robot mask, the detector's sightings say whether the object is on its spot and whether an unknown same-kind sighting is near it (its object
+        was made by this frame's update: the names are matched in order). A blocked look asks for the arm's safe pose (row M965)."""
+        name = fr.look
+        o = self.fusion.objects.get(name)
+        if o is None:
+            return
+        made = dict(zip([i for i in range(len(sightings)) if i not in claimed], [k for k in self.fusion.objects if k not in before]))
+        present = any(n == name for n in claimed.values())
+        near_m, nearby, best = float(LOOK_CFG["near_m"]), None, None
+        for i in made:
+            s = sightings[i]
+            d = float(np.linalg.norm(np.asarray(s.pos, dtype=float) - o.estimate))
+            if s.label == o.label and d <= near_m and (best is None or d < best[0]):
+                best = (d, i)
+        if best is not None:
+            s = sightings[best[1]]
+            nearby = {"estimate": np.asarray(s.pos, dtype=float).copy(), "sigma_m": float(s.sigma_m), "name": made.get(best[1])}
+        fp = footprint(o.label)
+        pts = lr.zone_points(o.estimate, o.sigma_m, 0.0 if fp is None else fp[1])
+        read = lr.read_zone(pts, fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, fr.depth, fr.robot_mask)
+        look, info = lr.make_look(read, lr.view_angle_deg(fr.cam_pos, o.estimate), present, nearby)
+        verdict = apply_look(self.fusion, name, look)
+        retry = self.looks.judged(name, verdict.kind, info["blocked_by_arm"], fr.t,
+                                  {**info, "clear": look["clear"], "object_present": present, "nearby_sighting": nearby is not None})
+        if retry:
+            self.arm_to_safe_pose_requested = True
+
+    def set_arm_busy(self, busy):
+        """The orchestrator says whether an arm move is under way (row M964). Looks wait while it is."""
+        self.arm_busy = bool(busy)
+
+    def take_arm_to_safe_pose_request(self):
+        """True once when a blocked look asked for the arm's safe pose (row M965); the request is cleared by reading it."""
+        v = self.arm_to_safe_pose_requested
+        self.arm_to_safe_pose_requested = False
+        return v
+
+    def note_pick_failed(self, name):
+        """A failed pick of the object named `name` (its object name, or its label, for example "beaker"): asks for a look at it (reason
+        "failed_pick", row M949). The confirmed object is preferred when there are several of that label. Returns the object's name, or None."""
+        cands = [k for k, o in self.fusion.objects.items() if k == name or o.label == name]
+        if not cands:
+            return None
+        target = sorted(cands, key=lambda k: (self.fusion.objects[k].status != "confirmed", k))[0]
+        self.fusion.request_look(target, "failed_pick")
+        return target
+
+    def lost_labels(self):
+        """The labels of the objects with status "lost" (row M950), sorted: the orchestrator skips the later steps that name them (row M968)."""
+        return sorted({o.label for o in self.fusion.objects.values() if o.status == "lost"})
+
+    def start_final_looks(self, labels, t):
+        """At the plan's end (row M967): asks for one final look at every object of the given labels (the task's touched objects). The episode
+        waits for them up to final_look_max_s from t. Returns the object names asked for (empty: nothing to look at)."""
+        want = set(labels)
+        names = sorted(k for k, o in self.fusion.objects.items() if o.label in want)
+        for k in names:
+            self.fusion.request_look(k, "final")
+            self.looks.final_pending.add(k)
+        self.looks.final_deadline = float(t) + float(LOOK_ROUTINE_CFG["final_look_max_s"])
+        return names
+
+    def final_looks_waiting(self, t):
+        """True while the episode should wait for the final looks (row M967): some are still wanted and the time limit has not run out."""
+        return self.looks.waiting(t)
+
+    def report_statuses(self):
+        """The end-of-run report's statuses (row M953): {"beaker": found, moved or lost} from the beaker's fusion object (the confirmed one when there
+        are several). Empty when the beaker was never sensed."""
+        objs = sorted((o for o in self.fusion.objects.values() if o.label == BEAKER), key=lambda o: (o.status != "confirmed", o.name))
+        return {"beaker": status_of_object(objs[0])} if objs else {}
 
     def _moves_tick(self, world, now, name, seen, slip_seen):
         """The robot's own signals for this tick (rows M946, M947): each hand's finger travel and squeeze (the sensors door) and, only when a finger

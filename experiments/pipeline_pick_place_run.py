@@ -137,6 +137,11 @@ def main():
                           record_dir=args.record_run)
 
     # END-OF-RUN REPORT (row M943): the world model's belief at the episode end against the ORACLE truth (scoring only)
+    def _report_statuses():
+        """The perception source's statuses for the report (row M953), or None when the beaker is not from the perception chain (the switch OFF)."""
+        cam = perception_source.active() if perception_source.setting() == perception_source.PERCEPTION else None
+        return None if cam is None else cam.report_statuses()
+
     built = task.get("pipeline") or {}
     if built.get("world") is not None:
         end_world = built["world"]
@@ -144,7 +149,8 @@ def main():
         grounded = built["orchestrator"]["state"]["grounded"]
         ids = task_object_ids(grounded)
         end_report = build_end_report(end_world, ids, oracle_positions(sim, ids), summary.get("result"), summary.get("result_reason", ""), summary.get("sim_time_end"),
-                                      skipped_steps=summary.get("skipped_steps", []), home_move=summary.get("home_move"))     # M944: the skipped steps and the home move
+                                      skipped_steps=summary.get("skipped_steps", []), home_move=summary.get("home_move"),     # M944: the skipped steps and the home move
+                                      statuses=_report_statuses())                                                              # M953 / Step 2e-2: found, moved or lost from the perception source (none with the switch OFF)
         write_end_report(out, end_report)
 
     # parking error: the true base at the handoff against the chosen stance (ORACLE)

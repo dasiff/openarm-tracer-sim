@@ -52,6 +52,8 @@ class CameraFrame:
     oracle_cam_pos: object = None      # ORACLE: the true camera position (3,), for the perception log only
     oracle_cam_R: object = None        # ORACLE: the true camera axes (3x3), for the perception log only
     depth: object = None               # PERCEPTION STAND-IN: the noisy depth image (H, W) in m, or None when not asked for (row M945)
+    robot_mask: object = None          # PERCEPTION STAND-IN (sensor side, Step 2e-2): (H, W) bool, True where the robot's own body is seen; None unless want_depth
+    look: object = None                # the name of the fusion object this frame is a LOOK at (row M960), or None for a normal frame
 
 
 def _occupied_geoms(model):
@@ -116,6 +118,8 @@ class CameraFrames:
                 if int(model.geom_bodyid[g]) == b:
                     self.geom_to_object[g] = label
         self.occupied = _occupied_geoms(model)
+        robot_ids = set(robot_body_ids(model))
+        self._robot_geoms = np.array([int(np.asarray(model.geom_bodyid)[g]) in robot_ids for g in range(model.ngeom)], dtype=bool)
         self._renderer = mujoco.Renderer(model, self.height, self.width)
         self._renderer.enable_segmentation_rendering()
         self._kin, self._kin_world = None, None
@@ -127,11 +131,13 @@ class CameraFrames:
             self._kin, self._kin_world = SensedKinematics(self.model, world), world
         return self._kin
 
-    def _believed_camera(self, world):
-        """The camera pose the robot believes: the world model's base pose, the sensed joints and the head's encoder readings, through the robot model."""
+    def _believed_camera(self, world, readings=None):
+        """The camera pose the robot believes: the world model's base pose, the sensed joints and the head's encoder readings, through the robot model.
+        readings (pan, tilt) in rad: the head's readings to use instead of the encoders (a look at an aim, row M963); None reads the encoders."""
         kin = self._kinematics(world)
         sensed = {int(a): float(v) for a, v in zip(kin.robot_qadr, rs.joint_angles(self.data, kin.robot_qadr))}
-        readings = head.read_encoders(self.model, self.data)
+        if readings is None:
+            readings = head.read_encoders(self.model, self.data)
         sensed[self.pan_adr], sensed[self.tilt_adr] = float(readings[0]), float(readings[1])
         d = kin.refresh(sensed)
         return d.cam_xpos[self.cam_id].copy(), d.cam_xmat[self.cam_id].reshape(3, 3).copy()
@@ -153,31 +159,34 @@ class CameraFrames:
         clean = np.array(self._depth_renderer.render(), dtype=float)
         return self.depth_noise(clean)
 
-    def capture(self, world, t, want_depth=False):
+    def capture(self, world, t, want_depth=False, readings=None):
         """Captures one frame at sim time t: the boxes of the detected objects, the believed camera pose and speed, and the spot test.
 
         Args:
             world (WorldModel): Gives the believed base pose (world.base_pose()).
             t (float): The simulator's time, s.
-            want_depth (bool): True to also render the depth image (CameraFrame.depth, row M945). Default False: no depth is rendered and
-                the frame is the same as before the depth option existed.
+            want_depth (bool): True to also render the depth image (CameraFrame.depth, row M945) and the robot's own-body mask (robot_mask,
+                Step 2e-2). Default False: no depth is rendered and the frame is the same as before the depth option existed.
+            readings (array-like or None): (pan, tilt) in rad: the head is put at these readings for this frame (a look at an aim, row M963; the
+                live neck does not move: the same scratch-copy stand-in as src/depth_camera.py). None (default) uses the encoders, as before.
 
         Returns:
             CameraFrame: The frame.
         """
-        pos, R = self._believed_camera(world)
-        posed = head.posed_data(self.model, self.data)      # the scratch copy at the true head pose: used at once for the render and the ORACLE pose
+        pos, R = self._believed_camera(world, readings)
+        posed = head.posed_data(self.model, self.data, readings)      # the scratch copy at the true head pose: used at once for the render and the ORACLE pose
         seg = self._segmentation(posed)
         true_pos, true_R = oracle.camera_pose(self.model, posed, self.camera)    # ORACLE: the log's truth columns only
         boxes = boxes_from_segmentation(seg, self.geom_to_object)
         depth = self._depth(posed) if want_depth else None
+        robot_mask = ((seg >= 0) & self._robot_geoms[np.clip(seg, 0, None)]) if want_depth else None      # sensor stand-in: the robot's own body in view
         speed = 0.0
         if self._last is not None and t > self._last[0]:
             speed = float(np.linalg.norm(pos - self._last[1]) / (t - self._last[0]))
         self._last = (float(t), pos.copy())
         occupied, fovy, w, h = self.occupied, self.fovy_deg, self.width, self.height
         spot = lambda p: _spot_visible(p, pos, R, seg, occupied, fovy, w, h)  # noqa: E731 (closes over this frame)
-        return CameraFrame(float(t), pos, R, fovy, w, h, speed, boxes, spot, true_pos, true_R, depth)
+        return CameraFrame(float(t), pos, R, fovy, w, h, speed, boxes, spot, true_pos, true_R, depth, robot_mask)
 
 
 def make_camera_frames(model, data, object_bodies, camera="eagle_cam", depth_seed=0):

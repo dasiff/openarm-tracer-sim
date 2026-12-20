@@ -213,7 +213,7 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
 
     # --- bookkeeping ---
     R = {"outcome": None, "handoff_time": None, "success_time": None, "contacts": {}, "diag": None, "t_end": None, "timeout_kind": None,
-         "auto_ticks": 0, "operator_ticks": 0, "pedestal_first_tick": {}, "result_reason": None}
+         "auto_ticks": 0, "operator_ticks": 0, "pedestal_first_tick": {}, "result_reason": None, "final_started": False}
     log_file, log_csv, next_log = None, None, [0.0]
     if out_dir is not None:
         Path(out_dir).mkdir(parents=True, exist_ok=True)
@@ -243,6 +243,9 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
         if cam is not None:
             cam.tick()                                            # row M943: the camera ticks every control tick, from the spawn until the episode ends
         plan = task["plan_result"]() if "plan_result" in task else None     # row M943: the plan's outcome, None until the plan stops or finishes
+        if plan is not None and cam is not None and not R["final_started"]:
+            R["final_started"] = True                             # row M967: at the plan's end the touched objects get one final look (the episode waits for it, bounded)
+            cam.start_final_looks(task["touched_objects"]() if "touched_objects" in task else [], t)
         ps = obs.get("policy")                                    # the policy's status (None in a teleop-start episode)
         cur = obs["mode"]
         phase = "OPERATOR" if cur == "teleop" else ps["phase"]
@@ -294,6 +297,8 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
                 if t >= R["success_time"] + linger - 1e-6:
                     R["t_end"] = t
                     loop["stop"]("success")
+            elif plan is not None and cam is not None and cam.final_looks_waiting(t):
+                pass                                              # row M967: the final looks are still running (LOOK_ROUTINE_CFG final_look_max_s bounds the wait)
             elif plan is not None:
                 # row M943: the plan has ended (finished or stopped) and the task's check does not pass: the episode ends now with a failure
                 R["outcome"], R["t_end"] = "FAILURE", t

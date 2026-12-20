@@ -1098,6 +1098,19 @@ PERCEPTION_CFG = {
 }
 
 # ----------------------------------------------------------------------------------------------------------
+# Depth locator for objects of unknown size or kind (design plan 18.12; src/perception/depth_locator.py; rows M910 to M915).
+# NOT WIRED into PerceptionSource (no opt-in switch is added: the unknown-kind path needs the depth image in the frame, which is more than a few lines).
+# Every value PROVISIONAL. The same-viewpoint thresholds are PERCEPTION_CFG redraw_angle_deg and redraw_move_m (no new numbers).
+# ----------------------------------------------------------------------------------------------------------
+DEPTH_LOCATOR_CFG = {
+    "center_frac": 0.5,              # fraction: the depth is the median inside the central part of the box, this share of the box width and height (0.5 = the central 50 percent in each direction). Why: keeps the box edges, where the depth jumps to the background, out of the median. PROVISIONAL. [row M910]
+    "sigma_base_m": 0.01,            # m: depth noise sd at zero range. Why: a guess for a consumer stereo camera at short range. PROVISIONAL. [row M911]
+    "sigma_per_m": 0.005,            # m per m of range: the depth noise sd grows by this per metre of range (0.5 percent of range). Why: a guess. PROVISIONAL. [row M911]
+    "radius_sigma_frac": 0.30,       # fraction: the radius estimate's own sd, this share of the radius (in quadrature with the depth noise). Why: a guess; the box width of a round object is its diameter only if the view is side-on. PROVISIONAL. [row M912]
+    "disagree_sd": 2.45,             # count of combined sd: the depth estimate and the catalogue estimate disagree beyond this distance (2.45 = sqrt(5.99), the 2-D 95 percent line). PROVISIONAL. [row M914]
+}
+
+# ----------------------------------------------------------------------------------------------------------
 # Viewpoint plan for the look (design plan 14.5; src/viewpoint_plan.py; rows M850 to M859). A planning module only: NOT wired into the episode.
 # Every value PROVISIONAL (David has not decided the look; M580 is DECIDED but NOT BUILT, and wiring it is a separate decision).
 # ----------------------------------------------------------------------------------------------------------

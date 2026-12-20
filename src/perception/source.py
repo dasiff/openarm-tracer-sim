@@ -200,7 +200,10 @@ class PerceptionSource:
                 found = [self._sighting(world, d, fr) for d in beaker_frame]
                 for d, s_ in zip(beaker_frame, found):
                     if s_ is not None:
-                        self._disagreement_record(world, d, fr, s_)
+                        try:
+                            self._disagreement_record(world, d, fr, s_)
+                        except Exception:   # row M990: the disagreement log is logging only; it must never stop a run (a world without a bench entry, for one)
+                            self.last_sighting = None
             sightings = [s for s in found if s is not None]
             self.stats["sightings"] += len(sightings)
             before = set(self.fusion.objects)

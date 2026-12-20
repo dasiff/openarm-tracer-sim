@@ -58,6 +58,7 @@ BEAKER = "beaker"
 UPRIGHT_QUAT = np.array([1.0, 0.0, 0.0, 0.0])        # (w, x, y, z): the beaker stands upright (tilt upright, the interim choice)
 UP = np.array([0.0, 0.0, 1.0])
 HOTPLATE = "hotplate"
+CLASSIC_METHOD = "centre_ray_bench_standin"        # row M990, PROVISIONAL: the stand-in for the classic-CV estimate (box-centre ray to the bench top, no height, radius or occlusion term; not a real classic locator, which is not built)
 ON_PLATE_Z_TOL_M = 0.02                             # m: the estimate counts as on the hotplate when its height is within this of the plate top (as SimGroundTruthSource's on_plate test)
 
 
@@ -111,6 +112,9 @@ class PerceptionSource:
         self.last_capture = None       # the camera of the latest detection frame (for the passive log's camera columns; see _capture_record)
         self.stats = {"frames": 0, "detections": 0, "sightings": 0, "kind_detections": 0}
         self.kind_rows = []            # row M723: the other known kinds' located detections (logged; fused per kind, rows M921 to M923)
+        self.last_sighting = None      # row M990: the latest beaker sighting and its classic-CV stand-in (the log's sighting columns; _disagreement_record)
+        self.sighting_rows = []        # row M990: every beaker sighting's record, in order (logging only)
+        self._sight_path = None        # row M990: which path the last _sighting call used (depth, visible_features, box_centre_plate, box_centre_bench)
         self._kind_factory = kind_fusion_factory if kind_fusion_factory is not None else (lambda: PerceptionFusion(cfg))
         self.kind_fusions = {}         # label -> PerceptionFusion (row M921): one state per known kind other than the beaker
         self._written = set()          # ids of every extra entry this source has ever written (each world removes the ones not confirmed now)
@@ -194,6 +198,9 @@ class PerceptionSource:
                 slip_seen += [s.pos for s in (self._depth_sighting(d, fr) for d in beaker_frame if getattr(fr, "depth", None) is not None) if s is not None]
             else:
                 found = [self._sighting(world, d, fr) for d in beaker_frame]
+                for d, s_ in zip(beaker_frame, found):
+                    if s_ is not None:
+                        self._disagreement_record(world, d, fr, s_)
             sightings = [s for s in found if s is not None]
             self.stats["sightings"] += len(sightings)
             before = set(self.fusion.objects)
@@ -358,6 +365,7 @@ class PerceptionSource:
         if self._unsettled_label(det.label) and getattr(fr, "depth", None) is not None:
             sight = self._depth_sighting(det, fr)
             if sight is not None:
+                self._sight_path = "depth"
                 return sight
         plate = world.get("hotplate")
         plate_z = world.plate_top_z()
@@ -386,6 +394,7 @@ class PerceptionSource:
             fix = visible_fix(det.box, det.sigma_px, det.offset_sigma_px, *cam[:2], *cam[2:], surface_z, h, r, coef, hit[0][:2],
                               self.cfg["visible_feature_tol_px"], self.cfg["visible_feature_max_shift_m"])
             if fix is not None:
+                self._sight_path = "visible_features"
                 return Sighting(BEAKER, np.asarray(fix.pos, float), float(fix.sigma_m), float(fix.floor_m))
         occ = 0.0
         if h > 0.0 and r > 0.0 and float(self.cfg.get("occlusion_coef", 0.0)) > 0.0:
@@ -396,7 +405,26 @@ class PerceptionSource:
         # the steady-offset part only (the fusion's floor), on the same raised plane; the bias part and the occlusion part are systematic per viewpoint, so they go in the floor too
         floor = locate(det.center_uv, det.offset_sigma_px, *cam, float(pos[2]), h, r, coef, occ)
         floor_m = floor[1] if floor is not None else 0.0
+        self._sight_path = "box_centre_plate" if surface_z == plate_z else "box_centre_bench"
         return Sighting(BEAKER, np.asarray(pos, float), float(sigma_m), float(floor_m))
+
+    def _disagreement_record(self, world, det, fr, sight):
+        """Row M990 (Step 3c, David, Dec 20; logging only): one beaker sighting, with the classic-CV stand-in estimate of the same box. The stand-in is
+        the box-centre ray to the bench top with no height, radius or occlusion correction (locate with the defaults): the simple method the detector
+        output gives. Its estimate is never used by the chain. Kept as self.last_sighting (the log's columns) and appended to self.sighting_rows."""
+        bench_z = float(world.get("bench").properties["top_z"])
+        cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
+        classic = locate(det.center_uv, det.sigma_px, *cam, bench_z)
+        chain = np.asarray(sight.pos, float)
+        rec = {"capture_t": float(fr.t), "chain": tuple(float(v) for v in chain), "chain_sigma_m": float(sight.sigma_m), "chain_path": self._sight_path,
+               "classic": None, "classic_sigma_m": None, "disagree_xy_m": None, "disagree_3d_m": None, "classic_method": CLASSIC_METHOD}
+        if classic is not None:
+            cpos, csig, _ = classic
+            dv = chain - np.asarray(cpos, float)
+            rec.update(classic=tuple(float(v) for v in cpos), classic_sigma_m=float(csig), disagree_xy_m=float(np.hypot(dv[0], dv[1])),
+                       disagree_3d_m=float(np.linalg.norm(dv)))
+        self.last_sighting = rec
+        self.sighting_rows.append(rec)
 
     def _kinds_frame(self, world, frame_dets, fr, now):
         """The other known kinds of one frame (rows M723, M921): locate each detection, fuse the sightings of each kind in that kind's own fusion

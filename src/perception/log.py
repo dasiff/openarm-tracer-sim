@@ -17,6 +17,13 @@ KINDS LOG (row M723, item 2c): make_kinds_log(model, data, path) is the second p
 of a known kind other than the beaker (the hotplate), with its box, its located position on the bench top (known height; the source's record), and the ORACLE columns: the true body position of that kind and the horizontal distance from the located point. Seven columns at the end
 (rows M921, M923) give the kind's fused estimate after that frame (position, sigma, status, sightings) and its horizontal error against the ORACLE body. Rows are written on the tick
 after their frame is ready. Nothing in the robot's software reads this file.
+
+SIGHTING COLUMNS (row M990, Step 3c, David, Dec 20; logging only): the sighting_* columns are the latest BEAKER sighting the chain made (its frame's
+capture time, the chain's estimate and sd, and which path the chain used), next to the classic-CV stand-in estimate of the same box and the distance
+between the two. The stand-in is the box-centre ray to the bench top with no height, radius or occlusion correction (src/perception/source.py
+_disagreement_record); there is no classic-CV locator in src/perception (row M332's hotplate tracker is not built). The columns are the latest
+sighting at each row, like the camera columns: a row can repeat an earlier sighting, and a sighting between two rows is not in the log (the log's rate).
+The full list of sightings is src.sighting_rows.
 """
 
 import csv
@@ -30,7 +37,10 @@ BEAKER_COLUMNS = ("sim_time_s", "status", "held", "detections_ready", "frames_to
                   "beaker_moved_flag", "beaker_sightings", "oracle_beaker_x_m", "oracle_beaker_y_m", "oracle_beaker_z_m", "error_m")
 CAMERA_COLUMNS = ("camera_capture_t_s", "camera_x_m", "camera_y_m", "camera_z_m", "camera_fwd_x", "camera_fwd_y", "camera_fwd_z",
                   "oracle_camera_x_m", "oracle_camera_y_m", "oracle_camera_z_m", "oracle_camera_fwd_x", "oracle_camera_fwd_y", "oracle_camera_fwd_z")
-COLUMNS = BEAKER_COLUMNS + CAMERA_COLUMNS                 # the camera columns come last, so the earlier columns keep their places
+SIGHTING_COLUMNS = ("sighting_capture_t_s", "sighting_chain_x_m", "sighting_chain_y_m", "sighting_chain_z_m", "sighting_chain_sigma_m",
+                    "sighting_chain_path", "sighting_classic_x_m", "sighting_classic_y_m", "sighting_classic_z_m", "sighting_classic_sigma_m",
+                    "sighting_disagree_xy_m", "sighting_disagree_3d_m", "sighting_classic_method")     # row M990: the latest beaker sighting (see the docstring)
+COLUMNS = BEAKER_COLUMNS + CAMERA_COLUMNS + SIGHTING_COLUMNS   # the camera columns come after the beaker's, and the sighting columns last, so the earlier columns keep their places
 
 
 def _camera_cells(src):
@@ -44,6 +54,23 @@ def _camera_cells(src):
     else:
         truth = [float(v) for v in cap["oracle_cam_pos"]] + [float(v) for v in cap["oracle_forward"]]
     return [cap["t"]] + believed + truth
+
+
+def _sighting_cells(src):
+    """The SIGHTING_COLUMNS cells of one row (row M990): the latest beaker sighting of the registered source, or blanks when there is none
+    (or the source has no sighting record, as in the stubs that never see a beaker)."""
+    rec = None if src is None else getattr(src, "last_sighting", None)
+    if rec is None:
+        return [""] * len(SIGHTING_COLUMNS)
+
+    def cells(v):
+        return [""] * 3 if v is None else [float(x) for x in v]
+
+    chain = cells(rec["chain"])
+    classic = cells(rec["classic"])
+    return [rec["capture_t"]] + chain + [rec["chain_sigma_m"], rec["chain_path"]] + classic + [rec["classic_sigma_m"],
+            "" if rec["disagree_xy_m"] is None else rec["disagree_xy_m"], "" if rec["disagree_3d_m"] is None else rec["disagree_3d_m"],
+            rec["classic_method"]]
 
 
 def _status(src):
@@ -153,7 +180,7 @@ def make_perception_log(model, data, path):
                 err = float(np.linalg.norm(np.asarray(e, float) - np.array([ox, oy, oz])))
                 row = [t, status, held, det_now, src.stats["frames"], float(e[0]), float(e[1]), float(e[2]), float(o.sigma_m),
                        o.moved_flag or "", o.n_sightings, ox, oy, oz, err]
-        writer.writerow(row + _camera_cells(src))
+        writer.writerow(row + _camera_cells(src) + _sighting_cells(src))
         f.flush()
         state["rows"] += 1
 

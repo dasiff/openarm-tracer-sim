@@ -31,7 +31,7 @@ The task dictionary (the beaker task's is built by src/task_beaker_hotplate.make
   judge     task["check_success"] every tick after the handoff, whoever is in charge: success ends the episode (SUCCESS, with operator_assisted
             true if the operator had control at any time). A task with "plan_result" (the pipeline; row M943) ends the episode at once when its plan
             has finished: SUCCESS if the check passes, else FAILURE with the reason. The summary's "result" ("success" or "failure"), "result_reason"
-            and "skipped_steps" (empty until the skip task) record it. The perception camera (src/perception/source.py) starts at the spawn (on_spawned,
+            and "skipped_steps" (the steps skipped after a failed pick, row M944) record it. The perception camera (src/perception/source.py) starts at the spawn (on_spawned,
             row M942) and ticks every control tick (row M943). TIMEOUT: limits["timeout_after_handoff"] of sim time under AUTO control (paused
             while the operator has control), or limits["operator_timeout"] under OPERATOR control (OPERATOR_NO_RESPONSE instead of TIMEOUT if
             the policy had requested the operator and no key was pressed at all). If the policy reports an error the episode ends at once
@@ -284,6 +284,8 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
                 # ORACLE: test harness ends the episode early on success; the robot decides nothing from it
                 ok, diag = task["check_success"](model, data)
                 R["diag"] = diag
+                if ok and plan is not None and plan["skipped_steps"]:      # M944: a plan with skipped steps (a failed pick) ends as a failure, whatever the check sees
+                    ok = False
                 if ok:
                     R["outcome"], R["success_time"] = "SUCCESS", t
                     if face is not None:
@@ -353,7 +355,7 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
     # --- the summary ---
     summary = {
         "outcome": R["outcome"], "result": result_name, "result_reason": result_reason,
-        "skipped_steps": (final_plan or {}).get("skipped_steps", []),                 # row M943: empty until the skip task
+        "skipped_steps": (final_plan or {}).get("skipped_steps", []),                 # row M943; the steps skipped after a failed pick (M944)
         "timeout_kind": R["timeout_kind"], "mode_at_start": mode, "sim_time_end": R["t_end"], "handoff_time": R["handoff_time"],
         "time_after_handoff_to_end": None if R["handoff_time"] is None else R["t_end"] - R["handoff_time"],
         "auto_time_after_handoff_s": R["auto_ticks"] * tick_dt, "operator_time_s": R["operator_ticks"] * tick_dt,

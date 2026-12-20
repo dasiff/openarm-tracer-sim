@@ -75,7 +75,7 @@ def object_row(world, oid, oracle_position):
     return row
 
 
-def build(world, ids, oracle_positions, result, result_reason, episode_end_time_s):
+def build(world, ids, oracle_positions, result, result_reason, episode_end_time_s, skipped_steps=(), home_move=None):
     """The report record.
 
     Args:
@@ -85,19 +85,28 @@ def build(world, ids, oracle_positions, result, result_reason, episode_end_time_
         result (str): "success" or "failure" (the episode's result).
         result_reason (str): The failure's reason ("" for a success).
         episode_end_time_s (float): The simulator's time at the episode end, seconds.
+        skipped_steps (list of dict): The steps skipped after a failed pick (row M944: {"segment", "description", "reason"}); empty when none.
+        home_move (dict or None): The failed pick's home move (row M944: "started", "at_home", "error"); None when there was none.
 
     Returns:
         dict: The report.
     """
     rows = [object_row(world, oid, oracle_positions.get(oid)) for oid in ids]
     return {"result": result, "result_reason": result_reason, "episode_end_time_s": float(episode_end_time_s), "objects": rows,
+            "skipped_steps": list(skipped_steps or []), "home_move": home_move,
             "note": "ORACLE positions are the simulator's truth, for scoring only. The sd is horizontal (1 sd)."}
 
 
 def to_text(report):
     """The short text version of the report (one block per object)."""
     lines = [f"END-OF-RUN REPORT: result {report['result']}" + (f" ({report['result_reason']})" if report["result_reason"] else ""),
-             f"episode end {report['episode_end_time_s']:.2f} s (sim time)", ""]
+             f"episode end {report['episode_end_time_s']:.2f} s (sim time)"]
+    for s in report.get("skipped_steps") or []:
+        lines.append(f"skipped: segment {s['segment'] + 1} ({s['description']}): {s['reason']}")
+    hm = report.get("home_move")
+    if hm is not None:
+        lines.append("home move after the failed pick: " + ("the arm is at its home pose" if hm.get("at_home") else f"NOT at home ({hm.get('error')})"))
+    lines.append("")
     for r in report["objects"]:
         lines.append(f"{r['id']}: status {r['status']}")
         if r["world_position_m"] is None:

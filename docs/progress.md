@@ -1776,3 +1776,4 @@ TASK 2026-12-20 (seeds 1 and 2 with the 1 mm overshoot; seed 3 already SUCCESS 7
 
 - 2026-12-20 night, branch step1-d-depth-locator: depth locator (design plan 18.12, M910-M915) built and tested (src/perception/depth_locator.py, experiments/perception_depth_locator_test.py), NOT wired into PerceptionSource. Done.
 - 2026-12-20 night, worktree ot-night-2, branch overnight-2, Step 1b (M941): estimated-object margin (base + 3 x position sd) and event fields built; pure tests run (see the commit message); not pushed.
+- 2026-12-20 night, worktree ot-night-2b, branch overnight-2-step2, Step 2a (M944): failed pick skips the steps on its object, arm home (recover), plan goes on, result failure; pure tests run (plan_failed_pick_test 13/13); not pushed.

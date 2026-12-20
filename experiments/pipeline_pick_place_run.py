@@ -143,7 +143,8 @@ def main():
         end_world.refresh(float(sim.data.time))
         grounded = built["orchestrator"]["state"]["grounded"]
         ids = task_object_ids(grounded)
-        end_report = build_end_report(end_world, ids, oracle_positions(sim, ids), summary.get("result"), summary.get("result_reason", ""), summary.get("sim_time_end"))
+        end_report = build_end_report(end_world, ids, oracle_positions(sim, ids), summary.get("result"), summary.get("result_reason", ""), summary.get("sim_time_end"),
+                                      skipped_steps=summary.get("skipped_steps", []), home_move=summary.get("home_move"))     # M944: the skipped steps and the home move
         write_end_report(out, end_report)
 
     # parking error: the true base at the handoff against the chosen stance (ORACLE)

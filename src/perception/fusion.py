@@ -54,6 +54,7 @@ class WorldObject:
     moved_flag: object = None                   # None, "uncertain" (both possibilities kept) or "moved"
     held: bool = False                          # True while the gripper holds it (follows set_held, ignores the detector)
     unsettled: bool = False                     # True while the object is not yet seen resting (just pushed by the robot): its sightings are located by depth (row M945). Set and cleared by set_unsettled
+    look_needed: bool = False                   # True when a look is needed to confirm the position (a drop, or a release); read by the look routine of a later task (row M947). Set by set_look_needed
     unclaimed_birth: bool = False               # True if the object was born from an unclaimed sighting (a "moved" candidate)
     last_seen: object = None                    # sim time of the last update that claimed a sighting for it
     birth_t: object = None                      # sim time of the update that created it
@@ -125,6 +126,7 @@ class PerceptionFusion:
 
         visible_spots_fn(pos3) -> bool: True if that spot is in view and not hidden (used for the "moved" empty count).
         None means no spot can be seen empty, so no object is ever counted as moved.
+        Returns claimed: {sighting index: object name} for the sightings that matched an object (row M946 reads it; the return value changes no state).
         """
         cam = np.asarray(cam_pos, dtype=float)
         fwd = _unit(cam_forward)
@@ -198,15 +200,42 @@ class PerceptionFusion:
                 o.moved_flag = "uncertain"
             elif o.moved_flag == "uncertain":
                 o.moved_flag = None
+        return claimed
 
     # ---- the arm's events (e) ------------------------------------------------------------------------------
 
-    def set_held(self, name, pad_pos):
+    def set_held(self, name, pad_pos, sigma_m=None):
         """The gripper holds object `name` at pad_pos (world, metres). It follows the gripper and ignores the detector's position.
-        Call every frame while it is held."""
+        Call every frame while it is held. sigma_m (optional, row M947): the held position's sd, metres; None leaves the sd as it is."""
         o = self.objects[name]
         o.held = True
         o.estimate = np.asarray(pad_pos, dtype=float).copy()
+        if sigma_m is not None:
+            o.sigma_m = float(sigma_m)
+
+    def set_position(self, name, pos, sigma_m):
+        """Puts object `name` at pos with sd sigma_m (row M946/M947: a push, a drop or a release by the robot). The precision (the evidence) is
+        restarted from that Gaussian, so later sightings are fused onto it and the sd cannot fall below the value set here by old evidence."""
+        o = self.objects[name]
+        o.estimate = np.asarray(pos, dtype=float).copy()
+        o.sigma_m = float(sigma_m)
+        var = max(o.sigma_m ** 2, _EPS_VAR)
+        o.prec = 1.0 / var
+        o.wsum = o.estimate / var
+        o.empty_count = 0
+
+    def reseed(self, name, items):
+        """Re-seeds object `name` from a list of (Sighting, cam_pos, cam_forward) (row M946: the object is seen resting again): its evidence
+        is restarted from these sightings only, with the same precision rule as update(). The viewpoints are restarted too."""
+        o = self.objects[name]
+        o.prec, o.wsum, o.viewpoints = 0.0, np.zeros(3), []
+        for s, cam, fwd in items:
+            self._add_evidence(o, s, np.asarray(cam, dtype=float), _unit(fwd))
+        o.n_sightings = max(o.n_sightings, len(items))
+
+    def set_look_needed(self, name, look_needed):
+        """Sets or clears the look_needed flag of object `name` (row M947). Changes nothing else."""
+        self.objects[name].look_needed = bool(look_needed)
 
     def set_unsettled(self, name, unsettled):
         """Marks object `name` unsettled (True: just pushed, not yet seen resting; its sightings are then located by depth, row M945) or settled (False).

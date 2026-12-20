@@ -1105,6 +1105,49 @@ PERCEPTION_CFG = {
     },
 }
 
+# Robot moves things (Step 2d-1, David, Dec 20; rows M946 accidental push, M947 held object). Read by src/perception/robot_moves.py only.
+# Nothing here was fixed by David except the wording of the task: every value is PROVISIONAL (chosen by the agent, not from data, sim not run).
+ROBOT_MOVES_CFG = {
+    # PROVISIONAL [M946]. N, total gripper squeeze (the closing actuator force, sign flipped; the gripper has one actuator for both fingers).
+    # A finger PRESSES an object when the squeeze is at least this AND the pad is on the object (within its catalogue footprint plus contact_margin_m).
+    # Why this value: the same magnitude as HOLD_STILL_CFG squeeze_threshold_N (2 N), so one squeeze number is used everywhere in the sim.
+    "press_squeeze_N": 2.0,
+    # PROVISIONAL [M946, M947]. m, margin added to the catalogue radius or footprint (and to the height span) for "the pad is on the object".
+    # Why 1 cm: a fingertip touches a surface a few mm outside the catalogue shape; 1 cm keeps the test forgiving without catching a pad that is clearly beside it.
+    "contact_margin_m": 0.01,
+    # PROVISIONAL [M947]. N, squeeze that must be held for the hold (held object) and that a drop is judged by: a squeeze below this is "pressure dropped".
+    # Why 2 N: as press_squeeze_N; the same sim placeholder as HOLD_STILL_CFG. Recalibrate on hardware.
+    "hold_squeeze_N": 2.0,
+    # PROVISIONAL [M947]. s, the grasp evidence (fingers in the width range, squeezing, pad on the object, fingers stopped) must hold this long before "held" is set.
+    # Why 0.1 s: the same time as HOLD_STILL_CFG holding_confirm_ticks (15 ticks at 150 Hz), so the two rules agree on the confirm time.
+    "grasp_confirm_s": 0.1,
+    # PROVISIONAL [M947]. m, the sd (the 1-sigma position uncertainty) of an object held in the hand. It is FIXED: it does not grow with the travel of the hand.
+    # Why 5 mm: the hand's pose is sensed (joint encoders), so the only error left is the grip slipping on the object; 5 mm is a first guess, not measured.
+    "slip_sd_m": 0.005,
+    # PROVISIONAL [M947]. m, a camera sighting of the held object further than this from the hand-predicted position is a SLIP (the object is away from the hand).
+    # Why 5 cm: about the beaker's radius (3.5 cm) plus the slip sd and a margin; a sighting this far is not the object in the fingers.
+    "slip_check_m": 0.05,
+    # PROVISIONAL [M947]. m, the fingers closed this far PAST the travel measured at the grasp count as closed past the object's width: a drop.
+    # Why 3 mm: the same margin as the drop monitor (PICK_PLACE_CFG drop_margin_m), well above the 1 mm grip noise.
+    "past_width_m": 0.003,
+    # PROVISIONAL [M947]. m, the fingers opened this far past the travel measured at the grasp count as the hand OPENING: a release, not a drop.
+    # Why 5 mm: more than the 3 mm grip noise and the 3 mm open margin of the gripper events (PICK_PLACE_CFG open_reached_margin_m).
+    "release_open_m": 0.005,
+    # PROVISIONAL [M946]. m, the object must have moved this far with the pad before a press counts as a PUSH (it is then unsettled).
+    # A finger that closes on a resting object, or touches it without moving it, is not a push: the object stays settled.
+    # Why 5 mm: the sim's grip noise is about 1 mm (PICK_PLACE_CFG drop_margin_m comment); 5 mm is clearly a shift, not noise.
+    "push_min_m": 0.005,
+    # PROVISIONAL [M946]. Number of sd that must reach back to the old spot after a push, and down to the floor after a drop:
+    # sd = max(sd, distance / reach_sd_n), so 2 sd = the distance. Why 2: the task's wording ("2 sd reaches back"); a 2-sigma reach is the 95 % reach.
+    "reach_sd_n": 2.0,
+    # PROVISIONAL [M946]. Number of consecutive resting depth sightings that make an unsettled object settled again (task wording, David Dec 20).
+    # Why 3: the task's N=3; three sightings in a row near one spot is the least that rules out a single noisy frame.
+    "settle_count": 3,
+    # PROVISIONAL [M946]. m, the resting sightings must all lie within this distance of each other (task wording, David Dec 20).
+    # Why 1 cm: the task's "small radius"; the depth locator's own sd for the beaker is a few mm at the camera's range.
+    "settle_radius_m": 0.01,
+}
+
 # The stance search's object source (row M931, step 1e; PROVISIONAL, for David to review). Read by src/stance_select.py apply_stance_selection only.
 STANCE_SEARCH_CFG = {
     "source": "oracle",              # text: which world the stance search reads. "oracle" = the simulator's true object positions, exactly as before (default; a labelled stand-in, not the robot's knowledge). "world_model" = the world model as the perception switch builds it (PERCEPTION_CFG source): with the switch OFF that is the same truth, so the results are the same as "oracle"; with the switch ON the beaker must be in the knowledge base first (row M932), else the search stops and says the survey must run first. Why: to let the search use only what the robot has seen, once the survey exists. [M931 PROVISIONAL, David to review]

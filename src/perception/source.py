@@ -11,14 +11,17 @@ into the calling world. The chain, once per simulator time, has these steps:
      ray hits inside the hotplate's footprint (src/perception/locator.py; the box centre aimed at the plane raised by half the beaker's height, row M700), and fuse the sightings (src/perception/fusion.py) with the frame's
      camera pose and its spot test (the "moved" rule, M481); a frame with no detections still counts (the empty spots);
      A beaker detection of an UNSETTLED object (fusion field unsettled, row M945) is located from the frame's depth image with the depth locator
-     (src/perception/depth_locator.py) instead; the frame carries a depth image only while an object is unsettled.
+     (src/perception/depth_locator.py) instead; the frame carries a depth image only while an object is unsettled or held (rows M945, M947).
      Other known kinds (the hotplate and any later kind; rows M723, M921 to M923): each detection is located on the bench top with its known height,
      written to the kinds log (src/perception/log.py make_kinds_log) and fused, one PerceptionFusion per kind (its own state; the beaker's fusion is
      not touched, so the beaker's estimate does not depend on them). A confirmed object of a kind other than the hotplate becomes its own world-model
      entry (kind "object", found "detector"). The hotplate's entry is the simulator's truth fixture and stays so unless
      PERCEPTION_CFG hotplate_from_perception is True: then its position x and y come from the confirmed fused estimate.
-  3. a beaker that the world says is held (world.held_by) follows the pad, from the robot's kinematics (the sensors door, never the object);
-     on release the fusion puts it at the last pad position;
+  3. the robot moves things (src/perception/robot_moves.py, rows M946, M947; Step 2d-1): a finger that presses the beaker pushes it with the pad
+     (the estimate moves, the beaker is unsettled and located by depth until seen resting); a beaker is HELD only on grasp evidence from the
+     robot's own finger signals (travel and squeeze, read through the sensors door; the pad from the kinematics), never from the world model's
+     held_by or the plan. A held beaker follows the hand plus the grasp offset with a fixed slip sd; the camera only checks it for slip (depth
+     located while held); a drop or a release is judged from the fingers. The pad is read only when a finger presses or the beaker is held;
   4. the beaker entry is written when the fusion holds a CONFIRMED beaker (found "detector"); a tentative or never-seen beaker is absent (M483).
 There is no fallback to the simulator's truth for the beaker (M483).
 
@@ -40,6 +43,7 @@ from src.perception.depth_locator import Viewpoint, estimate as depth_estimate
 from src.perception.detector import StandInDetector
 from src.perception.fusion import PerceptionFusion, Sighting
 from src.perception.locator import expected_box_px, known_height, known_radius, locate, occlusion_px
+from src.perception.robot_moves import RobotMoves
 from src.scratch_state import SensedKinematics
 from src.safety_filter.config import OBJECT_CATALOG
 from src.sag_layer import _PadGeometry
@@ -78,25 +82,29 @@ class PerceptionSource:
     """
 
     def __init__(self, frames, detector, fusion, cfg=PERCEPTION_CFG, beaker_cfg=BEAKER_CFG, model=None, data=None, pad_fn=None, kind_fusion_factory=None,
-                 enabled=True):
+                 enabled=True, finger_fn=None):
         """Keeps the parts. model and data are needed only for the default pad position (the robot's kinematics) and the clock; pad_fn(world, side)
         -> (3,) pad position replaces the kinematics (tests). kind_fusion_factory() -> PerceptionFusion makes the fusion of each other known kind
         (default: PerceptionFusion(cfg)). enabled: False until enable() is called; a disabled source captures nothing and writes nothing (row M942:
-        the episode runner enables it when the robot has spawned). True (default) for the tests and experiments that build a source directly."""
+        the episode runner enables it when the robot has spawned). True (default) for the tests and experiments that build a source directly.
+        finger_fn(world, side) -> (finger travel m, gripper actuator force N) or None: the robot's finger signals (default: the sensors door, from
+        model and data; None when there is no model, as in the stub tests). Row M946/M947: the held and pushed decisions read these."""
         self.frames, self.detector, self.fusion = frames, detector, fusion
         self.cfg, self.beaker_cfg = cfg, beaker_cfg
         self.model, self.data = model, data
         self.enabled = bool(enabled)   # row M942: the camera does nothing before enable() (the runner calls it right after the robot's spawn)
         self.pad_fn = pad_fn if pad_fn is not None else self._pad_from_kinematics
+        self.finger_fn = finger_fn if finger_fn is not None else self._finger_from_sensors
+        self.moves = RobotMoves(fusion)  # rows M946, M947: the push, hold, drop and release rules for the beaker (src/perception/robot_moves.py)
+        self.last_moves = []           # the events of the latest tick (push, grasp, drop:<reason>, release, settled), for the logs and tests
+        self._fingers = {}             # side -> (finger joint qpos address, gripper actuator id), looked up once from the model
         self._pending = deque()        # camera frames waiting for their detections' delay (in capture order)
         self._worlds = []              # weak references to every world model that has called this source (the hold is looked for in all of them)
         self._last_world = None        # weak reference to the world that called this source last (the world tick() reads the fixtures from)
         self._tick_t = None            # the simulator time the chain last ran at (None before the first call): the chain runs once per time
         self._kin = {}                 # id(world) -> (weak reference to the world, SensedKinematics): one scratch kinematics per world
         self._pads = {}
-        self._held = None              # (fusion object name, side) while the robot holds the beaker
         self.last_capture = None       # the camera of the latest detection frame (for the passive log's camera columns; see _capture_record)
-        self._last_pad = None          # the pad position at the last tick the beaker was held
         self.stats = {"frames": 0, "detections": 0, "sightings": 0, "kind_detections": 0}
         self.kind_rows = []            # row M723: the other known kinds' located detections (logged; fused per kind, rows M921 to M923)
         self._kind_factory = kind_fusion_factory if kind_fusion_factory is not None else (lambda: PerceptionFusion(cfg))
@@ -146,8 +154,8 @@ class PerceptionSource:
         """One tick of the chain at simulator time now: the detection frame when due, the ready frames' sightings, the held beaker's follow.
         world is the calling world: it is the one the camera stand-in and the locator read the fixtures from."""
         if self.detector.due(now):
-            # row M945: the depth image is asked for only while an object is unsettled (the normal path renders nothing extra)
-            frame = self.frames.capture(world, now, want_depth=True) if self._any_unsettled() else self.frames.capture(world, now)
+            # row M945: the depth image is asked for only while an object is unsettled or held (the normal path renders nothing extra)
+            frame = self.frames.capture(world, now, want_depth=True) if self._needs_depth() else self.frames.capture(world, now)
             self._pending.append(frame)
             self.last_capture = _capture_record(frame)
             self.stats["frames"] += 1
@@ -159,24 +167,60 @@ class PerceptionSource:
         by_frame = {}
         for d in dets:
             by_frame.setdefault(d.t_capture, []).append(d)
-        side, holding_world = self._holding_any()
+        name = self._beaker_name()
+        held = name is not None and self.moves.is_held(name)
+        seen, slip_seen = [], []            # the beaker's claimed sightings (resting check, row M946) and its slip-check base points (held, row M947)
         delay = float(self.cfg["delay_s"])
         while self._pending and self._pending[0].t + delay <= now:          # the same test as the detector's ready(): t_capture + delay_s <= now
             fr = self._pending.popleft()
             frame_dets = by_frame.get(fr.t, [])
-            # a held beaker is not located: it is where the pad is (M482), so its sightings are not used (they would sit on the bench plane, away from the hand)
-            found = [] if side is not None else [self._sighting(world, d, fr) for d in frame_dets if d.label == BEAKER]
+            beaker_frame = [d for d in frame_dets if d.label == BEAKER]
+            if held:
+                # a held beaker is not located into the fusion (it is where the hand is, row M947): its depth-located base points are the slip check only
+                found = []
+                slip_seen += [s.pos for s in (self._depth_sighting(d, fr) for d in beaker_frame if getattr(fr, "depth", None) is not None) if s is not None]
+            else:
+                found = [self._sighting(world, d, fr) for d in beaker_frame]
             sightings = [s for s in found if s is not None]
             self.stats["sightings"] += len(sightings)
-            self.fusion.update(sightings, fr.t, fr.cam_pos, _forward(fr.cam_R), fr.visible_spots_fn)
+            claimed = self.fusion.update(sightings, fr.t, fr.cam_pos, _forward(fr.cam_R), fr.visible_spots_fn)
+            if name is not None:
+                seen += [(sightings[i], fr.cam_pos, _forward(fr.cam_R)) for i, n in claimed.items() if n == name]
             self._kinds_frame(world, frame_dets, fr, now)
-        self._follow_held(holding_world, side)
+        self._moves_tick(world, now, name, seen, slip_seen)
+
+    def _moves_tick(self, world, now, name, seen, slip_seen):
+        """The robot's own signals for this tick (rows M946, M947): each hand's finger travel and squeeze (the sensors door) and, only when a finger
+        presses or the beaker is held, the pad position (kinematics). The rules of src/perception/robot_moves.py then decide the push, the grasp,
+        the drop and the release. world is the calling world (the pad is read through it); None when no world is given."""
+        held_side = None if name is None else self.moves.held_side(name)
+        hands = {}
+        for side in ("left", "right"):
+            sig = self.finger_fn(world, side)
+            if sig is None:
+                continue
+            travel, force = float(sig[0]), float(sig[1])
+            pad = np.asarray(self.pad_fn(world, side), float) if self.moves.needs_pad(force, held_side == side) else None
+            hands[side] = (pad, travel, force)
+        self.last_moves = self.moves.step(now, name, hands, seen, slip_seen)
+
+    def _finger_from_sensors(self, world, side):
+        """PERCEPTION STAND-IN input for the finger signals (rows M946, M947): the finger joint position and the gripper actuator force of one hand,
+        read through the robot's sensors (src/robot_sensors.py), the same two reads the holding verdict makes. None without a model (the stub tests)."""
+        if self.model is None or self.data is None:
+            return None
+        if side not in self._fingers:
+            jid = self.model.joint(f"openarm_{side}_finger_joint1").id
+            aid = self.model.actuator(f"{side}_gripper_ctrl").id
+            self._fingers[side] = (int(self.model.jnt_qposadr[jid]), int(aid))
+        q_adr, a_id = self._fingers[side]
+        return rs.joint_angle(self.data, q_adr), rs.actuator_effort(self.data, a_id)
 
     # ---- one sighting -----------------------------------------------------------------------------------
 
-    def _any_unsettled(self):
-        """True when the fusion has at least one unsettled object (the frames are then asked for depth, row M945)."""
-        return any(o.unsettled for o in self.fusion.objects.values())
+    def _needs_depth(self):
+        """True when the fusion has an unsettled or a held object (the frames are then asked for depth: rows M945, M947)."""
+        return any(o.unsettled or o.held for o in self.fusion.objects.values())
 
     def _unsettled_label(self, label):
         """True when the fusion has an unsettled object of this label (row M945; the association is by label, see the design plan)."""
@@ -300,40 +344,6 @@ class PerceptionSource:
                    fused_status=o.status, fused_n=int(o.n_sightings))
 
     # ---- held objects -----------------------------------------------------------------------------------
-
-    @staticmethod
-    def _holding_side(world):
-        """"left" or "right" when the world says that hand holds the beaker (the finger rule, WorldModel.set_held), else None."""
-        for s in ("left", "right"):
-            if any(e.id == BEAKER for e in world.held_by(s)):
-                return s
-        return None
-
-    def _holding_any(self):
-        """(side, world) of the first live world that says a hand holds the beaker, else (None, None). The worlds of one simulation share the chain,
-        so the hold is looked for in all of them: a hold said by one world counts for every call."""
-        for r in self._worlds:
-            w = r()
-            if w is None:
-                continue
-            side = self._holding_side(w)
-            if side is not None:
-                return side, w
-        return None, None
-
-    def _follow_held(self, holding_world, side):
-        """The beaker follows the pad while a world says a hand holds it; on release the fusion keeps it at the last pad position.
-        holding_world is the world that says so (the pad is read through it); both are None when nothing is held."""
-        name = self._beaker_name()
-        if side is not None and name is not None:
-            pad = np.asarray(self.pad_fn(holding_world, side), float)
-            self.fusion.set_held(name, pad)
-            self._held, self._last_pad = (name, side), pad
-        elif self._held is not None:
-            name_held, _ = self._held
-            if name_held in self.fusion.objects and self._last_pad is not None:
-                self.fusion.release(name_held, self._last_pad)
-            self._held = None
 
     def _pad_from_kinematics(self, world, side):
         """The pad centre of one arm from the sensed joints and the world's base pose, on the robot's scratch kinematics (the sensors door).

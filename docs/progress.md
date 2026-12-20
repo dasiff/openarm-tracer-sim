@@ -1,3 +1,10 @@
+TASK 2026-12-20 (DOCS ONLY, David's brief: stance area, shared look-and-find routine, survey setting, prioritized search list; no code, no behaviour change, no full test suite, no push)
+WORKTREE: ../openarm-tracer-sim-design-stance-area on branch design-stance-area-survey, created from main 3cc3b43a. Main folder and other worktrees not touched.
+PLAN: 1 worktree and branch (done). 2 code check of what exists, with file:line, into the new design section (done; recorded in the section). 3 new design section 22 in docs/design_plan.md, short cross-references in sections 13 and 17.7. 4 decision rows M866 onward in docs/mpvi_decisions.md. 5 commit the design. 6 report docs/reports/20261220_<time>_design_stance_area_survey.md, commit. 7 this entry shortened to a one-line summary, commit. Not pushed.
+CURRENT STEP: 3 (writing the design section).
+RUNNING AT START (not touched): tmux s12_ov2, seed 1 with the 1 mm overshoot (M865 regression), log data/logs/sweep_stall_diag_20261217/s1_overshoot1mm_20261220_012105.log. Other tmux sessions listed at start: dec14_A, dec14_B, dec14_prio, s12_ov2.
+OPEN FACTS FOUND: the Nov 9 "most room" rule and the Dec 14 heading-relative corridor rule have no row in docs/mpvi_decisions.md (the Dec 13 report lists the corridor rule as open); the paper's schema has no "area" field; the lab map has no closet and no shelf names.
+
 TASK 2026-12-18 c (David: kill the paused seed 1 run, add the recording flag, make a video of seed 3)
 DONE: paused seed 1 killed with its chain (no seed 2 run). Flag --record-run added to experiments/pipeline_pick_place_run.py (commit 394a0285, logging only).
 RUNNING: tmux s3_rec, CAP_GB=6, seed 3 with the 1 mm overshoot and --record-run data/recordings/s3_overshoot_20261218_124739; log data/logs/sweep_stall_diag_20261217/s3_recorded_20261218_124739.log (.exit). Then replay: experiments/replay_run.py data/recordings/s3_overshoot_20261218_124739 --video viewer --name seed3_overshoot --out data/videos (verify first with --video none).

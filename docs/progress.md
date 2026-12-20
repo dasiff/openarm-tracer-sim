@@ -1,4 +1,4 @@
-DONE 2026-12-20: docs-only design task (branch design-stance-area-survey, worktree ../openarm-tracer-sim-design-stance-area): design section 22 in docs/design_plan.md, decision rows M866 to M877, report docs/reports/20261220_0137_design_stance_area_survey.md. Commits 8f0d2f49 (progress), f8e1f297 (design), report commit after it. No code, not pushed. Open points: section 22 "Needs a decision". Running at start and not touched: tmux s12_ov2 (seed 1, 1 mm overshoot, M865 regression).
+DONE 2026-12-20: section 22 of docs/design_plan.md revised with David's Dec 19 answers, rows M866 to M893 in docs/mpvi_decisions.md (docs only; not pushed; open points in section 22 Needs a decision). Earlier commits 8f0d2f49, f8e1f297, 93607802.
 
 TASK 2026-12-18 c (David: kill the paused seed 1 run, add the recording flag, make a video of seed 3)
 DONE: paused seed 1 killed with its chain (no seed 2 run). Flag --record-run added to experiments/pipeline_pick_place_run.py (commit 394a0285, logging only).

@@ -943,7 +943,8 @@ SAFETY_FILTER_PLUGIN_CFG = {
     "max_minutes": None,            # wall-clock minutes [SF-64]: stop the run cleanly after this long (the recording is saved); None = no limit
     "hold_stop_s": None,            # simulated seconds [SF-64]: stop the run cleanly when the filter has held the arm (status not PASS and the command sent unchanged) this long in a row; None = never (the cat demo uses 5)
     "max_ticks": None,              # filter calls [SF-64]: stop the run cleanly after this many filter calls (the recording is saved); None = no limit
-    "presend_step_limit": True,     # text switch [M940, David 2026-12-20]: True = the filter checks the step the arm can take (the source's command clipped, per joint, to the command bridge's speed limit per tick, max_joint_velocity_rad_s / source_hz = 3.33 mrad at 0.5 rad/s and 150 Hz; in mode "on" with the bridge on); False = the filter checks the whole gap between the last sent and the source's command in one tick (the old behaviour)
+    "presend_step_limit": False,     # text switch [M940, David 2026-12-20]: True = the filter checks the step the arm can take (the source's command clipped, per joint, to the command bridge's speed limit per tick, max_joint_velocity_rad_s / source_hz = 3.33 mrad at 0.5 rad/s and 150 Hz; in mode "on" with the bridge on); False = the filter checks the whole gap between the last sent and the source's command in one tick (the old behaviour)
+    # default False since 2026-12-20: checkpoint 1 closed-loop runs failed with it on (seeds 2 and 3); kept for David's decision
 }
 
 

@@ -500,9 +500,11 @@ Rule: each replacement is first tested in sim with simulated noisy sensors. The 
   - Sim ground truth: `RobotSimulator.get_observation()` can add the true position and velocity of named bodies (`track_bodies`). Only an old example script uses it.
   - Real replacement: none. Do not use it in new code; use the world model.
 
-Not replaced, on purpose: the demo generator and the reachability map use true object poses and the true map, because they run only in sim to make training data (the policy itself sees only images and joint state, and that separation must stay). Run recording, the state hashes and the replay are sim-only tools.
+Not replaced, on purpose: the reachability map uses true object poses and the true map, because it runs only in sim; the demo generator's stance search currently reads true positions as a labelled stand-in until perception completes a pick, after which demo stances are chosen from the noisy perception estimate, while the demo images and the expert arm motions use the truth (section 22, row M880) (the policy itself sees only images and joint state, and that separation must stay). Run recording, the state hashes and the replay are sim-only tools.
 
 ## 13. Exploration and object localization [DECIDED unless marked]
+
+Status 2026-12-19: the prioritized search list (for an object that is not known or not where expected), the shared look routine and the survey setting are designed in section 22 (PROVISIONAL, NOT BUILT). Frontier exploration stays the fallback beyond the named places.
 
 [SUPERSEDED 2026-11-25, David, M339; history: "Built after VLA manipulation works (B8)"] Built before VLA training (M339; its exact place in the build order is PENDING, §9), on top of the MPVI pipeline of §8. It replaces the sim ground truth of the "Object positions" and "Lab map" rows of §12 and the scripted staging's fixed targets.
 
@@ -1014,6 +1016,7 @@ If an object's position is uncertain by sigma: the comfortable middle of the she
 - When to commit: DECIDED 2026-12-12 (M561, NOT BUILT): the Dec 11 rule (the robot locks in its stance at the first of: beaker and hotplate known within 2 cm; the good stances still reachable without a big maneuver drop to a minimum; a last-call distance that leaves time for the exact checks), with tiers (a) score and re-score while driving, (b) a fast approximate check leaning optimistic, re-run on a shrink or a move of an object's estimate past a threshold (at most 10 s apart), (c) the exact check once on arrival, before the arms move, then the next-best nearby stance on failure. The movement threshold of (b) is set PROVISIONAL at 10 mm (M751, item 2e, 2026-12-15), with the 20 % shrink of M750; the trigger is built, the fast check is not (see the status line below).
 - Status 2026-12-15 (item 2e, Dec 14 run; rows M750 to M752; PROVISIONAL; trigger BUILT, NOT WIRED): the tier (b) trigger is in src/perception/fastcheck_trigger.py. It fires when the beaker's sigma has shrunk by 20 % or more, or its estimate has moved more than 10 mm (3-D), since the last fast check; a sighting from a used viewpoint (the fusion's redraw thresholds, 10 deg and 0.3 m) never triggers, nor does a held object. The fast check itself is NOT built: the stance is chosen once (src/stance_select.py apply_stance_selection), and nothing calls the trigger, so the stand-in pipeline is unchanged. Test: experiments/fastcheck_trigger_test.py (pure numpy). Report docs/reports/20261215_0133_fastcheck_trigger.md. OPEN: building the fast check, the 10 s rate limit of tier (b) (M561, not in the 2026-12-14 brief), and wiring the trigger.
 - When to commit (a fixed distance from the target, or world-model error below a set size) is OPEN (M414); the David rule of 2026-12-11 below answers it in principle.
+- Status 2026-12-19: the commit rule stays as decided Dec 11 until the stance-area room-for-error study (section 22, row M866) has run; then David decides whether the room for error replaces the options-running-out criterion. The certainty criterion is 2 cm (2-standard-deviation radius), PROVISIONAL, to be replaced by a relative rule after the study (row M871). The last-call criterion still fires if certainty never arrives.
 - **Commit rule [DECIDED 2026-12-11, David; NOT BUILT; no decisions-log row found on main or on branch commit-rule-measure (flagged)]:** the robot locks in its stance at whichever comes first: (1) beaker and hotplate known within 2 cm; (2) the number of distinct good stances still reachable without a big maneuver drops to a minimum; (3) a last-call distance that leaves time for the exact checks. Measured on branch commit-rule-measure, NOT on main (report docs/reports/20261211_1955_commit_rule_measure.md on that branch). Criterion 2: in 16 of 29 layouts only one option is open at the farthest point (2.5 m); from 2.0 m in, the median is 1 or 0. The exact checks (full check plus dry run) take a median 42.6 s over 7 stances; the last-call formula gives a median 13.1 m, against approach paths of 2.4 to 2.8 m. No final number is chosen; the options are David's (run the checks before leaving the spawn, slow or stop at the last call, or make the checks faster).
 
 ### 17.8 Data check: finding holes (M413)
@@ -1330,3 +1333,199 @@ An index. The text is in the section named and in docs/mpvi_decisions.md. "On ma
 - Callers: `RobotSimulator` (so `load_task`, the pipeline and every scene built from them) with the defaults; `experiments/arm_hold_drive_test.py` (NEW and OLD) and `experiments/branch_jump_demo.py` with their own subsets, which do not change.
 - Compiled models unchanged: `experiments/scene_builder_same_test.py` compares ten configurations (counts, names in order, geometry, start state) with `experiments/baselines/scene_builder_reference.json`, made from the code before the change. The stand-in byte check is run by the manager.
 - Not unified, needs David: the safety filter's robot-only loader (`src/safety_filter/robot_model.py`; its package may not import a new src module), whether the subset experiments should carry the full robot, and the experiments that pass their own face and battery settings. Options and the survey: `docs/reports/20261215_0128_shared_scene_builder.md`.
+
+## 22. Stance area, look routine, knowledge base, survey, search list, failure handling and build order [DECIDED 2026-12-19, David; NOT BUILT; all numbers PROVISIONAL]
+
+Status: David's answers of 2026-12-19 are recorded here. Documentation only: no code, no config value and no behaviour change. The decision rows are M866 to M893 in [docs/mpvi_decisions.md](mpvi_decisions.md). Every number here is PROVISIONAL. A number taken from existing config or an earlier decision is marked "inherited". Anything not written here is under "Needs a decision" and is not decided.
+
+Words used in this section:
+- **Stance**: a floor position (x, y), a heading and a pedestal height (as in section 17).
+- **Uncertainty zone**: the region an object is known to lie in, at 2 standard deviations (the same rule as the exact check).
+- **Room for error** (the measure for the study): the radius of the largest circle that fits inside the part of the stance area that is still reachable without a big maneuver.
+- **Knowledge base**: the world model (`src/world_model.py`), one entry per object or fixture.
+- **Look routine**: looks at a work surface and fills the knowledge base from the fake detector.
+- **Lookup**: asks the knowledge base where an object is.
+- **Exact check**: the full check and the trial run, run once at the commit point (section 17.7).
+
+### What exists in the code today
+
+Checked on 2026-12-20 on commit 3cc3b43a (the same code as this branch). Nothing below was built or changed for this section.
+
+| Idea | Where (file:line) | State today |
+|---|---|---|
+| Knowledge-base entry: id, name, phrases, kind, position, axis, properties, found, last seen | `src/world_model.py:79` (Entry), `:129` (WorldModel: upsert, remove, refresh, get, entries) | Built. No uncertainty field. |
+| Lookup by phrase | `src/grounding.py:53` (resolve) | Built. Exact match on names and phrases. |
+| Refresh of the knowledge base at step start | `src/grounding.py:211` (world.refresh) | Built. |
+| Search when a phrase matches nothing | `src/grounding.py:81-87` (make_search_stub returns not_implemented); stop message `:167-170` | Stub only. |
+| Hand-written plan (stands in for the planner today) | `src/mpvi_plan.py:13` (BEAKER_ON_HOTPLATE_PLAN); default argument of `src/mpvi_pipeline.py:30` (make_pipeline_task) | Built. |
+| Gemini planner | `src/mpvi_planner.py:20` (make_llm_planner); called by `experiments/demo_video.py:147` and `:172`; reply cache `src/llm_gemini.py:187` | Built; not used by the robot run. Parked (see below). |
+| Fusion: estimate and sigma per object | `src/perception/fusion.py:69` (PerceptionFusion); `:93-97` (sigma = larger of the fused sigma and the floor divided by the square root of the number of viewpoints used); `:99-106` (add evidence: precision-weighted average) | Built. See "Fusion today" below. |
+| Same-viewpoint test | `src/perception/fusion.py:79-90` (_same_viewpoint, is_new_viewpoint); detector's own redraw test `src/perception/detector.py:190-199` | Built. Not changed by this section. |
+| Fusion update loop | `src/perception/fusion.py:122` (update): claimed sightings `:133-152`; evidence only for a new viewpoint `:158-159` | Built. |
+| Moved-object rule | `src/perception/fusion.py:16-18` (docstring rule d), `:177-183` | Built inside the fusion. Not connected to the plan. |
+| Held objects and released objects | `src/perception/fusion.py:203` (set_held), `:210` (release) | Built. |
+| Fake detector | `src/perception/detector.py:91` (StandInDetector), `:45` (Detection) | Built as the stand-in. Reads simulator truth (the one allowed reader, M484). |
+| Perception source and switch | `src/perception/source.py:53` (PerceptionSource), `:273` (make_perception_source), `:290` (PerceptionFusion built with PERCEPTION_CFG); switch `src/world_model.py:505` | Built behind a switch. Default is simulator truth. |
+| Look-route viewpoints | `src/viewpoint_plan.py:54` (work_surfaces), `:287` (plan_viewpoints) | Planning only. Computed on each call. Nothing stores them with the map. Not wired. |
+| The look itself (decided M580) | No code | Not built. |
+| Fast-check trigger | `src/perception/fastcheck_trigger.py:33` | Built, not wired. |
+| Usable edges and edge regions (M300) | `src/usable_edges.py:27`; `src/edge_sampling.py:91` (region), `:122` (pieces_for); `src/stance_select.py:403` (apply_stance_selection) | Built. |
+| Analytic reach band | `src/stance_sampling.py:86` (draw_batch), `:29` (outer_limit_m); limits `src/task_config.py:703-704` | Built. |
+| Corridor clearance | `src/stance_score.py:289` (world_corridors, world frame); exact check heading-relative at `src/stance_score.py:655` | The score uses the world frame; the exact check uses the robot's heading. |
+| One stance for the whole plan | `src/stance_select.py:406` (docstring); "shared" or "repositioning needed" labels `src/reach_model.py:274-295` | Built in a simple form. No grouping that accepts unknown positions. |
+| Pick target | `src/mpvi_modules.py:292-297` (obj_pose: the simulator's true beaker, M861) | Built. |
+| Named map areas | `src/fixture_map.py:70` (fixtures); lab map `data/safety_filter/lab_map.json`: 23 fixtures (bench_top, back_counter_top, hood_worktop, cab_body, and others) | Built. No closet and no shelf named. |
+| Work-surface name rule | `src/task_config.py:1105-1107` | Built. |
+| Cabinet and shelf stances | `src/task_config.py:725` | Not built. |
+| Drive speed | `src/task_config.py:629` (NAV_CFG desired_linear_vel, 0.3 m/s) | Built. |
+| Neck speed limit | `src/robot_specs.py:216` (speed_limit_deg_s, 60 deg/s, both joints) | Built as a limit. |
+| Frontier exploration | Only a word in `src/reach_map.py` | Not built. |
+| Survey and find-as-we-go settings, expected-effects update, arrival lookup check, grouping search (section 17.6), commit rule (section 17.7) | None | Not built. |
+
+Fusion today (described, not changed). Each object has an estimate and a sigma. Each new sighting from a new viewpoint is added by precision weighting: the precision is the sum of 1 over the sighting's variance, and the estimate is the precision-weighted average of the sighting positions (`src/perception/fusion.py:99-106`). The sigma is the larger of the fused sigma and a floor; the floor is the steady-offset part of the sigma divided by the square root of the number of viewpoints used (`:93-97`). Double counting is prevented as follows. A sighting from a viewpoint already used for that object is within the redraw thresholds (10 degrees of turn and 0.3 m of camera move, PROVISIONAL, rows M475 and M479). It is still claimed and counted in the object's sightings count, but it adds no evidence and does not shrink the sigma (`:158-159`, `:79-90`). The detector draws its steady error again only when the viewpoint changes past the same thresholds (`src/perception/detector.py:190-199`). These rules stay as they are.
+
+### Stance area and the commit rule
+
+- **Study first.** Build the stance area and log its room for error, next to the old option count, over the 30 layouts. Whether the room for error replaces the options-running-out criterion is decided only after that data. Until then the commit rule stays as decided on 2026-12-11 (section 17.7).
+- **Formula, not search.** The reach model's analytic inverse gives a band of floor positions between the inner and outer reach limits from each object (inherited: 0.0497 m and 0.89 m). The band is shrunk by the uncertainty on both sides, intersected with the usable floor regions in front of the bench edges (M300), and intersected across both objects.
+- **Corridor rule.** Computed relative to the robot's heading, using the exact check's own clearance rule (row M869).
+- **What the formula covers.** Reach, the bench edges and the corridor only. View, occlusion and arm-clearance tests stay in the exact check at the commit point, which can still reject a stance inside the area.
+- **Uncertainty width.** The same 2 standard deviations as the exact check.
+- **Driving target.** The robot chooses the stance with the most room in x, y, heading and pedestal together, and drives toward the middle of the good area (row M868).
+- **Re-computed at each update.** The area is re-computed at each world-model update. If it splits, every piece is kept.
+- **Speed budget.** 0.1 s is the budget for the whole update, all pieces included. The first build step is a timing measurement. Nothing is claimed about speed yet.
+- **Certainty commit criterion.** Commit when the object's 2-standard-deviation radius is 2 cm or less (PROVISIONAL). This is to be replaced by a relative rule (a fraction of the area's room for error) after the study.
+- **Last call.** The last-call criterion still fires if certainty never arrives.
+
+### Look routine, knowledge base and lookup
+
+- **Look routine.** Looks at a work surface from its look-route viewpoints and fills the knowledge base from the fake detector. The viewpoints are computed when the map is built, stored with the map, and recomputed when the map changes (David's Dec 14 decision as restated on Dec 19; no decisions-log row for it was found in the repository). Today they are computed on each call (`src/viewpoint_plan.py:287`), and nothing is stored with the map.
+- **Lookup.** Asks the knowledge base where an object is.
+- **Knowledge-base entry.** Carries what it is (name, kind, phrases), where it is (position, orientation where known), when it was seen (sim time of the last sighting), and its uncertainty. The uncertainty is a new field: an estimate of how far the position may be wrong, in the Kalman-style form that the fusion already computes (the sigma of `src/perception/fusion.py:93-97`). It is zero for the true-position source, so runs stay identical with perception off.
+- **No aging.** Sightings do not age and have no age limit. The world is static within a run. The robot updates the entries of objects it moves itself: a held object follows the gripper, and a placed object goes to the release point (`src/perception/fusion.py:203`, `:210`).
+- **No carry-over between runs.** Each run starts with an empty knowledge base, except the lab map's fixed fixtures. The survey therefore looks for every object the plan names. Objects already found during the run are skipped.
+
+### Look timing: survey and find as we go
+
+A one-line configuration setting chooses when the look routine is called. It is not a code change.
+
+- **Survey** (the default for multi-task plans). After the plan is made and before the first move, look for every object and every work surface the plan names. Objects already found in this run are skipped.
+- **Find as we go** (selectable). When a step comes up, look for the one object it needs, and only when the knowledge-base lookup fails. This is the paper's rule (passage E11, `docs/mpvi_paper_excerpts.md`): the knowledge base is queried first, and search runs only when the location is unknown.
+- **First task.** Both settings give the same result, because the first task has two objects (the beaker and the hotplate).
+- **Expected effects.** After each step the orchestrator updates the knowledge base from the plan's expected effects (after a place, the beaker is on the hotplate), then confirms the update by looking.
+- **Unfound objects.** Anything the plan names that the survey does not find is flagged before the robot starts moving. The rule for what happens next is under "Failure and replan".
+- **Each navigation step** starts with a lookup and ends with the exact check on arrival. The arrival check catches a stale entry.
+
+### Stance grouping must accept "position unknown" (requirement)
+
+The grouping of moves into stances (section 17.6) must accept "position unknown" for some objects. It groups the moves whose objects are known, and gives each unknown object its own stance. This keeps both look settings working.
+
+### Pick and demo: truth and estimate
+
+- **Pick.** The pick keeps the simulator's true beaker pose (row M861 stands). At pick time the estimate-versus-truth gap is logged. The logging is not built.
+- **Demo.** The demo generator's stance search currently reads true positions as a labelled stand-in until perception completes a pick. Once perception does, demo stances are chosen from the noisy perception estimate. The demo images and the expert arm motions use the truth in both cases (row M880).
+
+### Prioritized search list
+
+Purpose: when an object is not in the knowledge base, or is not where the knowledge base expects it, the robot searches places in ranked order.
+
+- **Ranking.** First, a place named by the plan, always. Then every other place, by likelihood divided by cost. There is no last-seen tier: if an object has been seen, there is no search for it.
+- **Named place.** No new plan field now. The schema and the cached Gemini replies stay unchanged. A named place, when one is needed, is supplied by whoever writes the plan or the task setup. Adding an optional plan field later costs one re-recording of the cached plans (row M893).
+- **Likelihood table.** The report's starting values, kept as PROVISIONAL placeholders, plus an "other" row for object kinds not in the table (row M883). Named-row zeros are the report's values, kept for now.
+
+  | Object kind | bench | shelf | cabinet | closet | floor |
+  |---|---|---|---|---|---|
+  | beaker | 0.60 | 0.05 | 0.25 | 0.10 | 0.00 |
+  | hotplate | 0.90 | 0.05 | 0.05 | 0.00 | 0.00 |
+  | thermometer | 0.40 | 0.10 | 0.30 | 0.20 | 0.00 |
+  | other (any kind not in the table) | 0.40 | 0.20 | 0.20 | 0.15 | 0.05 |
+
+- **Checked and empty.** After each look that finds nothing, the place is marked with a time stamp. A marked place drops to the bottom of the list. The mark expires after a config value of 3600 s of sim time (PROVISIONAL, row M884), which is effectively the whole run.
+- **Cost, in plain seconds, from the map.** Driving time is the path length between viewpoints divided by the drive speed (0.3 m/s, inherited). Neck time is the pan angle plus the tilt angle, divided by the neck's speed limit (60 deg/s, inherited, `src/robot_specs.py:216`). Each viewpoint adds a fixed settle time of 1.0 s (PROVISIONAL). The flat 5 s look time and any weight on look time are dropped (row M885).
+- **Visible or needs opening.** Each place is recorded as visible, or as needs opening (a closed place such as a cabinet or a closet, where the lens cannot see inside until a door is opened).
+- **Needs-opening places.** They stay in the list, marked. They are skipped during the search and appear in the final "not found" report. A later "open door" step will use the marker, and then its opening time and risk join the place's cost (row M887).
+- **Place list.** From the lab map's named areas and work surfaces. Today the map names the bench top, the back counter top, the hood worktop and one cabinet (`cab_body`). It names no closet and no shelf, so the closet and shelf rows of the table have no place to match until the map names them.
+- **Fallback when the list runs out.** Frontier exploration first, then opening doors. A place named by the plan is opened first (row M888).
+
+Config block (starting values, not yet in `src/task_config.py`; this task changed docs only). David reviews every number.
+
+```
+# PROVISIONAL starting values for the prioritized search list. Docs only, not in src/task_config.py yet.
+SEARCH_LIST_CFG = {
+    "checked_empty_expiry_s": 3600.0,   # s of sim time: a checked-and-empty mark keeps a place at the bottom of the list. PROVISIONAL (row M884).
+    "settle_s_per_viewpoint": 1.0,      # s: fixed settle time added at each viewpoint of the cost. PROVISIONAL (row M885).
+    "likelihood": {                     # weights 0 to 1 within one object kind; compared only with each other, not probabilities. PROVISIONAL (row M883).
+        "beaker":      {"bench": 0.60, "shelf": 0.05, "cabinet": 0.25, "closet": 0.10, "floor": 0.00},
+        "hotplate":    {"bench": 0.90, "shelf": 0.05, "cabinet": 0.05, "closet": 0.00, "floor": 0.00},
+        "thermometer": {"bench": 0.40, "shelf": 0.10, "cabinet": 0.30, "closet": 0.20, "floor": 0.00},
+        "other":       {"bench": 0.40, "shelf": 0.20, "cabinet": 0.20, "closet": 0.15, "floor": 0.05},
+    },
+    # Drive speed comes from NAV_CFG desired_linear_vel (0.3 m/s, inherited). Neck speed comes from robot_specs speed_limit_deg_s (60 deg/s, inherited).
+}
+```
+
+### Failure and replan
+
+- **Object not found.** If the survey and the full search cannot find an object a step needs, the robot warns and continues as far as possible. It does the steps that do not need the object, and fails at the step that does. The failure report states what was done and where everything was left.
+- **Limits.** Because the equipment is sensitive, the search and the warn-and-continue behaviour relax no limit and no stop rule. The existing limits stay in view and in force (the safety filter and the speed limits in config). Which limits apply to the search motions is open (see "Needs a decision").
+- **New or moved object.** The remaining steps are re-resolved against the updated knowledge base (stances and grouping). No LLM call is made. A step that becomes impossible, or an ambiguous name, follows the warn-and-continue rule above. An LLM replan stays a later option.
+
+### How plans enter the pipeline today; the Gemini question
+
+The Gemini question is parked. For lab tasks, a stored hand-written plan stands in for Gemini's output. Today the plan enters the pipeline as follows:
+- The hand-written plan is `src/mpvi_plan.py:13` (BEAKER_ON_HOTPLATE_PLAN, marked as what the planner returns). It is the default argument of `src/mpvi_pipeline.py:30` (make_pipeline_task).
+- The Gemini planner is `src/mpvi_planner.py:20` (make_llm_planner). It is called only by `experiments/demo_video.py:147` and `:172`. Its replies are cached by `src/llm_gemini.py:187`.
+
+### Build order
+
+In this order. Each step stops for a report before the next one starts.
+- **Detector fix.** The mid-height ray and the calibrated uncertainty (section 18.3), then a rerun of the perception episodes. Section 18.3 records both as built on 2026-12-14, with the coefficient PROVISIONAL, so the step's exact scope is open (see "Needs a decision").
+- **Look routine, knowledge base with uncertainty, and the survey setting.**
+- **Stance area and its room-for-error log** (the study).
+- **Search list.**
+- **Grouping search** (section 17.6), with the "position unknown" requirement.
+
+Nothing is started.
+
+### Numbers in this section (all PROVISIONAL)
+
+| Number | Value | Unit | Status |
+|---|---|---|---|
+| Uncertainty zone width (area and exact check) | 2 standard deviations | none | Inherited (David, 2026-12-19). PROVISIONAL. |
+| Inner reach limit | 0.0497 | m | Inherited (`src/task_config.py:703`). PROVISIONAL. |
+| Outer reach limit | 0.89 (r0 + 2 x sr) | m | Inherited (`src/task_config.py:704`, M299). PROVISIONAL. |
+| Pedestal height range | 0.05 to 0.25 | m | Inherited (M299). PROVISIONAL. |
+| Heading spread for the sampler | 15 | deg | Inherited (M301; proposed, not confirmed). PROVISIONAL. |
+| Speed budget for the whole update, all pieces | 0.1 | s | Existing budget (David). PROVISIONAL. Not measured. |
+| Certainty commit radius (2 standard deviations) | 2 | cm | New (row M871). PROVISIONAL. To be replaced by a relative rule after the study. |
+| Drive speed (look cost) | 0.3 | m/s | Inherited (`src/task_config.py:629`). PROVISIONAL. |
+| Neck speed limit (look cost) | 60 | deg/s | Inherited (`src/robot_specs.py:216`). PROVISIONAL. |
+| Settle time per viewpoint | 1.0 | s | New (row M885). PROVISIONAL. |
+| Checked-and-empty expiry | 3600 | s of sim time | New (row M884). PROVISIONAL. |
+| Likelihood, beaker | bench 0.60, shelf 0.05, cabinet 0.25, closet 0.10, floor 0.00 | 0 to 1 weights | New (row M883). PROVISIONAL. |
+| Likelihood, hotplate | bench 0.90, shelf 0.05, cabinet 0.05, closet 0.00, floor 0.00 | 0 to 1 weights | New (row M883). PROVISIONAL. |
+| Likelihood, thermometer | bench 0.40, shelf 0.10, cabinet 0.30, closet 0.20, floor 0.00 | 0 to 1 weights | New (row M883). PROVISIONAL. |
+| Likelihood, other kinds | bench 0.40, shelf 0.20, cabinet 0.20, closet 0.15, floor 0.05 | 0 to 1 weights | New (row M883). PROVISIONAL. No zeros. |
+| Fusion redraw thresholds | 10 and 0.3 | deg and m | Existing (rows M475, M479). PROVISIONAL. |
+| Fast-check movement threshold | 10 | mm | Existing (M751). PROVISIONAL. |
+
+### Needs a decision
+
+Each item is open. None is decided in this section.
+
+- **Room for error and the options-running-out rule.** Whether the room for error replaces the options-running-out criterion. Decided only after the 30-layout data.
+- **Relative certainty rule.** The fraction of the area's room for error that replaces the 2 cm radius. Decided after the study.
+- **Settle time.** The 1.0 s value is a starting value only.
+- **Neck time.** Whether pan and tilt move together (the time is then the larger of the two) or one after the other (the time is the sum, as written above).
+- **Zero-likelihood places.** Whether a place with likelihood zero is searched at all, and if so, when.
+- **Limits and stop rules for search motions (sensitive equipment).** Which limits and stop rules apply to each search motion, and who writes them down.
+- **Opening doors.** The method of opening and whether a person must approve each opening.
+- **Frontier exploration limits.** How far and how long frontier exploration runs before doors are opened.
+- **Failure report.** Its format and where it is written.
+- **Object not found at the pick.** Whether warn-and-continue also applies when the pick's object is not found at all.
+- **Detector fix scope.** Whether "detector fix" means the coefficient calibration of section 18.3 (built, PROVISIONAL) or something else.
+- **Entry uncertainty.** Confirm that the entry's uncertainty is the fusion's existing sigma, not a new filter.
+- **Viewpoint decision record.** The Dec 14 viewpoint decision has no decisions-log row; confirm the wording and whether it needs one.
+- **Pick logging.** Whether the estimate-versus-truth gap at pick time goes into the existing run log or a new file.
+- **LLM replan.** Whether and when an LLM replan is wanted (later option).
+- **Gemini.** Parked until David asks for it.

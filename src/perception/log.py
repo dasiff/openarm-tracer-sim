@@ -142,7 +142,8 @@ def make_perception_log(model, data, path):
             row = [t, "absent", "", "", "", "", "", "", "", "", "", ox, oy, oz, ""]
         else:
             status, o = _status(src)
-            held = src._held is not None
+            name = src._beaker_name()                                  # the chain's beaker (confirmed, by name), as source._chain takes it
+            held = name is not None and src.moves.is_held(name)        # grasp evidence (RobotMoves, row M947); replaces the old world-driven hold attribute
             det_now = src.stats["detections"] - state["last_detections"]
             state["last_detections"] = src.stats["detections"]
             if o is None:

@@ -1350,6 +1350,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         # The position targets are written as ctrl before every physics step (ramped between commands in "interpolate" mode); the MuJoCo
         # servos track them from the live state on every physics step.
         block = ctrl_block()
+        if sf_plugin is not None:                           # M940 recording only: the arm targets applied this tick (after the sag trim, the bridge and the elbow guard), for the filter's exec_step
+            sf_plugin.note_ctrl(np.concatenate([block[-1][arm_act[s_]] for s_ in sides]))
         # Log servo control signals for diagnostic extraction: capture raw joint targets (tau_cmd) before gravity offset applied
         SERVO_LOG["tick"] = frame
         SERVO_LOG["tau_cmd"] = block[0].copy() if block.ndim > 1 else block.copy()

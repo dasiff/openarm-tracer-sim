@@ -41,8 +41,12 @@ HOLD_POLICIES = {"repeat_last_safe": repeat_last_safe}
 class SafetyFilterPlugin:
     def __init__(self, mode, filter_step, inputs_fn, hold_policy=repeat_last_safe, run_name="run", out_dir=None,
                  history_len=300, flush_every=3000, max_minutes=None, max_ticks=None, hold_stop_s=None, clock=time.perf_counter,
-                 braking=None, obstacle_fn=None):
+                 braking=None, obstacle_fn=None, step_limit_rad=None, tick_s=None):
         """mode: "off" | "shadow" | "on" (anything else raises ValueError).
+        step_limit_rad (M940): the most a joint may move in one tick, rad (the command bridge's speed limit per tick; see presend_step_limit_rad). With it, in
+        mode "on", the command the filter checks is last sent + the source's command clipped to +-step_limit_rad per joint, so the step the filter checks is
+        the step the arm can take. The limit is per tick: a call that comes after k ticks (a source that commands below the tick rate) gets k times it.
+        None: the source's command goes to the filter as it is (the old behaviour). tick_s (s): the loop's tick length, to count the ticks between calls.
         filter_step(raw, last, state, world_objects, held) -> (filtered, status): the filter's entry function (Resolver.step).
         inputs_fn(holding) -> (state, world_objects, held): builds the filter inputs for this call; holding is {side: bool}.
         hold_policy(last_sent, status, history) -> (2, 7) command. history: list of the recent ticks' dicts (raw, sent, status, reason).
@@ -59,13 +63,17 @@ class SafetyFilterPlugin:
         self.max_minutes, self.max_ticks, self.hold_stop_s = max_minutes, max_ticks, hold_stop_s
         self._hold_t0, self.stop_reason = None, None     # start (sim s) of the current run of held ticks; why limit_reached() said yes
         self.last_sent = None
+        self.step_limit_rad = None if step_limit_rad is None else float(step_limit_rad)
+        self.tick_s, self._t_filter_prev = (None if tick_s is None else float(tick_s)), None
+        self._ctrl_prev, self._exec_max = None, float("nan")      # M940: the arm's last per-tick target, and the largest per-tick change since the last call
         self.history = deque(maxlen=int(history_len))
         self.rec = {k: [] for k in ("t", "raw", "filtered", "sent", "status", "reason", "filter_time", "braking_time", "rounds", "worst_gap",
                                     "worst_shortfall", "fraction", "worst_pair", "methods", "pairs_pushed", "pairs_skipped",
                                     "pairs_shortened", "solver_calls", "sweep_log", "q_meas", "base", "pedestal", "fingers", "held_ends",
                                     "brake_stop", "brake_limit", "brake_gap", "brake_room", "brake_sd", "brake_speed", "brake_pair", "brake_override",
                                     "brake_sgap", "held_name", "held_identity",
-                                    "checked_gap", "checked_pair", "branch_side", "branch_joint", "branch_jump")}     # Part 1 (task aa62 follow-up): recording only
+                                    "checked_gap", "checked_pair", "branch_side", "branch_joint", "branch_jump",
+                                    "checked_step", "exec_step")}     # Part 1 (task aa62 follow-up): recording only; M940: checked_step and exec_step (rad, see process and note_ctrl)
         self.n_calls, self._t0 = 0, clock()
         self.ctx = {"t": 0.0, "manip_started": False}   # read by the extra-objects test hook
         if self.out_dir is not None and self.mode != "off" and self._parts_path().exists():   # M394: a parts file left by an earlier run with this name is not part of this one
@@ -90,6 +98,13 @@ class SafetyFilterPlugin:
         for i, s in enumerate(SIDES):
             if s in arm_targets:
                 raw[i] = np.asarray(arm_targets[s], dtype=float)
+        source_raw = raw                                # what the source commanded (recorded as raw)
+        if self.step_limit_rad is not None and self.mode == "on":      # M940: the step the filter checks is the step the arm can take (the bridge's per-tick limit)
+            lim = self.step_limit_rad * self._ticks_since_last_call(t)
+            raw = self.last_sent + np.clip(raw - self.last_sent, -lim, lim)
+        checked_step = float(np.max(np.abs(raw - self.last_sent)))     # M940 recording: the largest joint change of the candidate against the last sent command (rad)
+        exec_step = self._exec_max                       # M940 recording: the largest per-tick arm change since the last call (rad; nan if no tick was noted)
+        self._exec_max = float("nan")
         state, world_objects, held = self.inputs_fn(holding)
         t0 = self.clock()
         try:
@@ -134,7 +149,7 @@ class SafetyFilterPlugin:
         elif status.status == "HOLD":
             filtered = np.asarray(self.hold_policy(self.last_sent.copy(), status, list(self.history)), dtype=float)
         sent = raw if self.mode == "shadow" else filtered
-        self._record(t, raw, filtered, sent, status, dt_filter, state, dt_braking)
+        self._record(t, source_raw, filtered, sent, status, dt_filter, state, dt_braking, checked_step=checked_step, exec_step=exec_step)
         self.history.append({"raw": raw, "sent": sent.copy(), "status": status.status, "reason": status.hold_reason})
         if status.status != "PASS" and np.allclose(sent, self.last_sent, atol=1e-9):      # held: not PASS and the command sent did not change
             self._hold_t0 = float(t) if self._hold_t0 is None else self._hold_t0
@@ -146,6 +161,24 @@ class SafetyFilterPlugin:
             self.flush()                                  # M394: append the rows since the last flush to the run's parts file, then clear them from memory
         out = {s: [float(v) for v in sent[i]] for i, s in enumerate(SIDES) if s in arm_targets}
         return out
+
+    def _ticks_since_last_call(self, t):
+        """M940: the ticks since the previous filter call (1 for the first call, or when the tick length is not given). Between two calls the arm
+        moves at most the step limit per tick, so the candidate of a call may move that much for each tick since the previous call."""
+        prev, self._t_filter_prev = self._t_filter_prev, float(t)
+        if prev is None or self.tick_s is None:
+            return 1
+        return max(1, int(round((float(t) - prev) / self.tick_s)))
+
+    def note_ctrl(self, arm_ctrl):
+        """M940 recording, called by the loop every tick after the bridge: the arm's 14 position targets as applied this tick (the last physics step's
+        ctrl of the arm actuators, after the sag trim, the bridge and the elbow guard). Keeps the largest per-tick change since the last process() call,
+        which process() records as exec_step. Changes nothing the arm receives."""
+        v = np.asarray(arm_ctrl, dtype=float)
+        if self._ctrl_prev is not None:
+            step = float(np.max(np.abs(v - self._ctrl_prev)))
+            self._exec_max = step if np.isnan(self._exec_max) else max(self._exec_max, step)
+        self._ctrl_prev = v.copy()
 
     def take_override(self):
         """True once after braking asked to override the command bridge (the loop then jumps the bridge's command to the stop target)."""
@@ -168,8 +201,9 @@ class SafetyFilterPlugin:
         return False
 
     # ------------------------------------------------------------------
-    def _record(self, t, raw, filtered, sent, st, dt_filter, state=None, dt_braking=0.0):
+    def _record(self, t, raw, filtered, sent, st, dt_filter, state=None, dt_braking=0.0, checked_step=float("nan"), exec_step=float("nan")):
         r = self.rec
+        r["checked_step"].append(float(checked_step)); r["exec_step"].append(float(exec_step))   # M940: rad; the step checked (candidate - last sent) and the step executed since the last call
         if state is not None and hasattr(state, "q_left"):      # the measured robot state at this call (for gaps of the REAL arm afterwards)
             r["q_meas"].append(np.array([state.q_left, state.q_right], dtype=float))
             r["base"].append(np.array(list(state.base_xyz) + list(state.base_quat), dtype=float))
@@ -297,6 +331,16 @@ class SafetyFilterPlugin:
         return self.save()
 
 
+def presend_step_limit_rad(bcfg, pcfg, source_hz, replay=None):
+    """M940: the per-tick joint step limit (rad) that the filter's candidate is clipped to before the filter sees it, or None (switch off, or no bridge).
+    The limit is the command bridge's own speed limit (max_joint_velocity_rad_s, rad/s, the same number the bridge applies) divided by the loop's tick rate
+    (source_hz, 1/s), so 0.5 / 150 = 3.33 mrad per tick (process() multiplies it by the ticks since the previous call). The bridge updates every 3rd tick and moves at most max_joint_velocity_rad_s / rate_hz (0.01 rad)
+    per update, so three ticks of this step stay inside the bridge's limit. Off without the bridge or in a replay, as the resolver's speed bound is (SF-72)."""
+    if not pcfg.get("presend_step_limit", False) or not bcfg["enabled"] or replay is not None:
+        return None
+    return float(bcfg["max_joint_velocity_rad_s"]) / float(source_hz)
+
+
 def make_sim_plugin(model, data, cfg, loop_handles):
     """Builds the plug-in for a simulator run (the loop calls this only when the mode is not off).
     loop_handles: {"fing_qadr": {side: qpos address of the finger joint}}. Reads from the simulator: joint state only."""
@@ -394,6 +438,7 @@ def make_sim_plugin(model, data, cfg, loop_handles):
                               max_minutes=cfg.get("safety_filter_max_minutes", pcfg["max_minutes"]),
                               max_ticks=cfg.get("safety_filter_max_ticks", pcfg["max_ticks"]),
                               hold_stop_s=cfg.get("safety_filter_hold_stop_s", pcfg["hold_stop_s"]), braking=braking,
-                              obstacle_fn=feed if braking is not None else None)
+                              obstacle_fn=feed if braking is not None else None,
+                              step_limit_rad=presend_step_limit_rad(bcfg, pcfg, cfg["source_hz"], cfg.get("replay")), tick_s=1.0 / float(cfg["source_hz"]))
     plugin_ref.append(plugin)
     return plugin

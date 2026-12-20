@@ -328,8 +328,10 @@ reads the robot's own camera pose and encoders.
   `perception_detector_test.py`, `perception_locator_test.py`, `perception_fusion_test.py`; the known-kinds test `experiments/perception_kinds_test.py`.
 - Known kinds (design plan 18.11; rows M720 to M723; PROVISIONAL): the stand-in reports every object of a known kind in view, not only the beaker
   (`PERCEPTION_CFG["known_kinds"]`: the beaker and the hotplate), with the errors of each kind (`per_kind`). Unknown things are not reported.
-  The other kinds are located on the bench top and written to `perception_kinds_log.csv` in the run folder (with `--perception`); they are not
-  fused into the world model yet (a decision, row M723).
+  The other kinds are located on the bench top, fused (one fusion per kind; rows M921, M922) and written to `perception_kinds_log.csv` in the run
+  folder (with `--perception`). The hotplate entry of the world model stays the truth fixture unless `PERCEPTION_CFG["hotplate_from_perception"]` is
+  True (default False; row M923); a confirmed object of a catalogue kind other than the beaker and hotplate becomes its own entry (none exists in the
+  scene yet, row M924).
 - Open items and the interim choices are in design plan section 18.8 (the locator's box-centre bias for oblique views is the first one to decide).
 
 ## Record live, render offline

@@ -1,3 +1,6 @@
+TASK 2026-12-20 night step 1b (known kinds fused; branch step1-b-known-kinds, worktree ot-night-1b, rows M920 to M924)
+DONE: config M920, per-kind fusion + entries + hotplate_from_perception in src/perception/source.py, kinds log columns, tests, docs rows. RUNNING: tmux ot1b, perception_kinds_sweep.py (log data/logs/kinds_sweep_<ts>.log). NEXT: read the summary, put numbers in the report.
+
 TASK 2026-12-18 c (David: kill the paused seed 1 run, add the recording flag, make a video of seed 3)
 DONE: paused seed 1 killed with its chain (no seed 2 run). Flag --record-run added to experiments/pipeline_pick_place_run.py (commit 394a0285, logging only).
 RUNNING: tmux s3_rec, CAP_GB=6, seed 3 with the 1 mm overshoot and --record-run data/recordings/s3_overshoot_20261218_124739; log data/logs/sweep_stall_diag_20261217/s3_recorded_20261218_124739.log (.exit). Then replay: experiments/replay_run.py data/recordings/s3_overshoot_20261218_124739 --video viewer --name seed3_overshoot --out data/videos (verify first with --video none).

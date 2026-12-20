@@ -17,7 +17,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.perception.locator import known_height, known_radius, locate  # noqa: E402
+from src.perception.locator import expected_box_px, known_height, known_radius, locate, occlusion_px  # noqa: E402
 from src.task_config import PERCEPTION_CFG  # noqa: E402
 
 FAILS = []
@@ -197,6 +197,34 @@ def main():
                 check(f"pull within the bound at R {R_range} m, {alpha} deg", False, f"pull {abs(pull) * 100:.3f} cm > bound {bound * 100:.3f} cm")
         print(f"  {alpha:5d} " + "".join(f"  {v:+6.3f}" for v in row))
     check("pull within the bound in all 35 cylinder views", worst <= 1.0, f"largest pull / bound = {worst:.3f}")
+
+    # ---- Row M900/M901: the occlusion term (a box cut short by something in front) ----
+    print("occlusion term: expected box, shortfall, sigma")
+    cam_e = np.array([0.0, 0.0, 1.0]) + 1.0 * np.array([math.cos(math.radians(45)), 0.0, math.sin(math.radians(45))])
+    zc = -(np.array([0.0, 0.0, 1.0]) - cam_e)
+    zc /= np.linalg.norm(zc)
+    xc = np.cross(np.array([0.0, 0.0, 1.0]), zc)
+    xc /= np.linalg.norm(xc)
+    R_cam = np.column_stack([xc, np.cross(zc, xc), zc])
+    exp = expected_box_px(np.array([0.0, 0.0, 0.95]), cam_e, R_cam, FOVY_E, W_E, H_E, 0.10, 0.035)
+    check("expected box of an upright cylinder is found and has a sensible size (a beaker at 1 m: 15 to 60 px)", exp is not None and 15 < exp[0] < 60 and 20 < exp[1] < 90, f"{exp}")
+    check("expected box is None when the object is behind the camera", expected_box_px(np.array([5.0, 0.0, 0.95]), cam_e, R_cam, FOVY_E, W_E, H_E, 0.10, 0.035) is None)
+    cx, cy = W_E / 2.0, H_E / 2.0
+    full = (cx - exp[0] / 2, cy - exp[1] / 2, cx + exp[0] / 2, cy + exp[1] / 2)
+    check("occlusion_px is 0 for a box as large as expected", occlusion_px(full, exp) == 0.0)
+    check("occlusion_px is 0 for a larger box and for an unknown expected box", occlusion_px((0, 0, 500, 300), exp) == 0.0 and occlusion_px(full, None) == 0.0)
+    cut = (full[0], full[1], full[2] - 10.0, full[3])                    # 10 px missing from the width
+    check("occlusion_px is half the larger shortfall (10 px missing -> 5 px)", math.isclose(occlusion_px(cut, exp), 5.0, rel_tol=1e-12), f"{occlusion_px(cut, exp)}")
+    base_hit = locate((cx, cy), 3.0, cam_e, R_cam, FOVY_E, W_E, H_E, 0.95, 0.10, 0.035, PERCEPTION_CFG["box_bias_coef"])
+    occ_hit = locate((cx, cy), 3.0, cam_e, R_cam, FOVY_E, W_E, H_E, 0.95, 0.10, 0.035, PERCEPTION_CFG["box_bias_coef"], 4.0)
+    zero_hit = locate((cx, cy), 3.0, cam_e, R_cam, FOVY_E, W_E, H_E, 0.95, 0.10, 0.035, PERCEPTION_CFG["box_bias_coef"], 0.0)
+    check("zero occlusion pixels give the sigma without the term exactly", zero_hit[1] == base_hit[1])
+    check("the occlusion pixels widen the sigma and leave the hit point alone", occ_hit[1] > base_hit[1] and np.array_equal(occ_hit[0], base_hit[0]))
+    # sigma_px 3 and 4 occlusion px add in quadrature to 5 px before the bias: with the bias subtracted, the pixel parts scale as 5 / 3
+    bias_part = PERCEPTION_CFG["box_bias_coef"] * 0.035 / math.dist(cam_e, np.array([0.0, 0.0, 1.0]))
+    pix_base, pix_occ = math.sqrt(base_hit[1] ** 2 - bias_part ** 2), math.sqrt(occ_hit[1] ** 2 - bias_part ** 2)
+    check("the occlusion pixels add in quadrature to the pixel sd (3 and 4 px -> 5 px)", math.isclose(pix_occ / pix_base, 5.0 / 3.0, rel_tol=1e-9), f"{pix_occ / pix_base:.9f}")
+    check("occlusion_coef and frame_pose_gate_m are in PERCEPTION_CFG and positive", PERCEPTION_CFG["occlusion_coef"] > 0 and PERCEPTION_CFG["frame_pose_gate_m"] > 0)
 
     print("PASS" if not FAILS else f"FAIL: {FAILS}")
     return 1 if FAILS else 0

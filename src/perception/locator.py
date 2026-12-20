@@ -70,13 +70,48 @@ def known_radius(kind):
     return float(spec["radius_m"])
 
 
-def locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface_z, object_height_m=0.0, object_radius_m=0.0, bias_coef=0.0):
+def expected_box_px(base_pos, cam_pos, cam_R, fovy_deg, width, height, object_height_m, object_radius_m, n_rim=24):
+    """The box (width, height in pixels) the camera would see of an unobstructed upright cylinder standing at base_pos, or None.
+
+    The silhouette of an upright cylinder is bounded by its two rim circles, so the box is the bounding box of the projected rim points
+    (n_rim points on the bottom rim and on the top rim), clipped to the image (a cylinder cut by the image edge is not an occlusion).
+    None when a rim point is not in front of the camera, or when the clipped box has no area. Used for the occlusion term (row M900).
+    """
+    f = 0.5 * float(height) / math.tan(math.radians(float(fovy_deg)) / 2.0)
+    ang = np.linspace(0.0, 2.0 * math.pi, int(n_rim), endpoint=False)
+    ring = np.stack([float(object_radius_m) * np.cos(ang), float(object_radius_m) * np.sin(ang), np.zeros_like(ang)], axis=1)
+    pts = np.concatenate([ring, ring + np.array([0.0, 0.0, float(object_height_m)])]) + np.asarray(base_pos, dtype=float)
+    rel = (pts - np.asarray(cam_pos, dtype=float)) @ np.asarray(cam_R, dtype=float)      # rows: the points in camera coordinates (x right, y up, z back)
+    depth = -rel[:, 2]
+    if np.any(depth <= 1e-6):
+        return None
+    u = width / 2.0 + f * rel[:, 0] / depth
+    v = height / 2.0 - f * rel[:, 1] / depth
+    w = min(float(u.max()), float(width)) - max(float(u.min()), 0.0)
+    h = min(float(v.max()), float(height)) - max(float(v.min()), 0.0)
+    if w <= 0.0 or h <= 0.0:
+        return None
+    return w, h
+
+
+def occlusion_px(box, expected):
+    """The largest the box centre can have moved, in pixels, because part of the object is hidden: half the larger shortfall of the seen box against
+    the expected one (a missing strip of d pixels moves the centre by at most d / 2). 0 when the expected box is unknown or the seen box is as large (row M900)."""
+    if expected is None:
+        return 0.0
+    u0, v0, u1, v1 = (float(x) for x in box)
+    return 0.5 * max(0.0, expected[0] - (u1 - u0), expected[1] - (v1 - v0))
+
+
+def locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface_z, object_height_m=0.0, object_radius_m=0.0, bias_coef=0.0, occlusion_px_=0.0):
     """Return (pos3, sigma_m, grazing_angle_rad) for an image point, or None if the ray does not hit the surface in front.
 
     surface_z: the height (m) of the support surface the object stands on.
     object_height_m: m, the catalogue height of a known object (known_height); 0 (the default, and the unknown kind) aims at the surface itself.
         Above 0 the ray meets the plane surface_z + object_height_m / 2 (the box centre is at mid-height, row M700).
     object_radius_m, bias_coef: m and a count; the box-centre bias term (row M710). Both 0 (the default) give the pixel-only sigma.
+    occlusion_px_: pixels (default 0); extra pixel sd of the box centre because part of the object is hidden (occlusion_px, row M900); it is added in
+        quadrature to sigma_px before the pixel part is turned into metres. 0 gives the formula without it exactly.
     pos3: the base position (x, y, surface_z), metres, world frame: the hit point on the traced plane, dropped by object_height_m / 2.
     sigma_m: the position's sd along the line of sight (horizontal), metres: the pixel part (from sigma_px, the total pixel sd of the
         detection) and the box-centre bias part (bias_coef x object_radius_m / range), in quadrature.
@@ -98,7 +133,8 @@ def locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface
     pos[2] = float(surface_z)                # the base: the hit point dropped by half the height (zero for an unknown kind)
     sin_alpha = -d[2]                        # sin of the angle between the ray and the traced plane
     grazing = math.asin(min(1.0, sin_alpha))
-    pixel_m = (t * float(sigma_px) / f) / max(sin_alpha, GRAZING_SIN_FLOOR)
+    sigma_px_total = math.sqrt(float(sigma_px) ** 2 + float(occlusion_px_) ** 2)      # row M900: the hidden part's centre shift, in quadrature
+    pixel_m = (t * sigma_px_total / f) / max(sin_alpha, GRAZING_SIN_FLOOR)
     bias_m = float(bias_coef) * float(object_radius_m) / t          # row M710: the box-centre pull along the line of sight
     sigma_m = math.sqrt(pixel_m * pixel_m + bias_m * bias_m)
     return pos, sigma_m, grazing

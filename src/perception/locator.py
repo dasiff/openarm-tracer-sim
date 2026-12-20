@@ -39,17 +39,25 @@ import math
 import numpy as np
 
 from src.safety_filter.config import OBJECT_CATALOG
+from src.task_config import PERCEPTION_KIND_CATALOG
 
 GRAZING_SIN_FLOOR = 1e-3    # numerical guard for sin(alpha) near 0; not a decided value
+
+
+def catalog_spec(kind):
+    """The shape entry of a KNOWN kind (row M980): OBJECT_CATALOG first (the safety filter's, unchanged), then the perception-side
+    PERCEPTION_KIND_CATALOG (task_config; stools and carts). None for an unknown kind."""
+    spec = OBJECT_CATALOG.get(kind)
+    return PERCEPTION_KIND_CATALOG.get(kind) if spec is None else spec
 
 
 def known_height(kind):
     """The catalogue height (m) of a KNOWN object kind, or None for an unknown kind (row M700).
 
-    Read from OBJECT_CATALOG (src/safety_filter/config.py): a cylinder's height is 2 x half_height_m, a box's is 2 x its z half size.
+    Read from OBJECT_CATALOG (src/safety_filter/config.py), or from PERCEPTION_KIND_CATALOG for the kinds that are not there (row M980): a cylinder's height is 2 x half_height_m, a box's is 2 x its z half size.
     The caller (src/perception/source.py) passes the result to locate() as object_height_m; locate() itself does no lookup.
     """
-    spec = OBJECT_CATALOG.get(kind)
+    spec = catalog_spec(kind)
     if spec is None:
         return None
     if spec["shape"] == "cylinder":
@@ -64,7 +72,7 @@ def known_radius(kind):
 
     Only a cylinder has a radius here; a box gives 0.0 (its bias is not modelled, see the module docstring).
     """
-    spec = OBJECT_CATALOG.get(kind)
+    spec = catalog_spec(kind)
     if spec is None or spec["shape"] != "cylinder":
         return 0.0
     return float(spec["radius_m"])

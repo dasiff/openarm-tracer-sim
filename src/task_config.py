@@ -1105,6 +1105,31 @@ PERCEPTION_CFG = {
     },
 }
 
+# Perception-side catalogue of furniture (Step 3a, David, Dec 20; rows M980 to M982; PROVISIONAL). The shape and tags of OBJECT_CATALOG
+# (src/safety_filter/config.py) are the safety filter's and are not changed here. The locator (src/perception/locator.py known_height,
+# known_radius) reads these entries when a kind is not in OBJECT_CATALOG, with the same keys. The sizes are read from the scene file
+# models/scenes/chemistry_lab.xml (the body's geoms; checked by experiments/perception_catalogue_furniture_test.py). Heights are from the floor:
+# the lowest geom's bottom to the highest geom's top. Nothing else reads these entries yet: neither kind is in PERCEPTION_CFG known_kinds,
+# so the detector does not report them and the world model gets no entry (the known-kinds list is David's decision, row M924).
+PERCEPTION_KIND_CATALOG = {
+    "lab_stool": {
+        # Row M980. The seat is the widest part above the floor (radius 0.22 m, the seat's top at 0.49 m); the feet reach 0.27 m but sit low.
+        # The post's bottom is the lowest geom (z 0.00 from the body origin), so the stool stands on the post: height 0.49 m.
+        "shape": "cylinder", "radius_m": 0.22, "half_height_m": 0.245, "centre_above_bottom_m": 0.245,
+        "body": "lab_stool", "graspable": False, "round": True, "allowed_contact": False,
+        "source": "models/scenes/chemistry_lab.xml body lab_stool: seat cylinder size 0.22 0.04 at z 0.45 (top 0.49); post z 0.00 to 0.46; feet capsules to 0.27 m radius at z 0.03 to 0.07",
+    },
+    "rolling_cart": {
+        # Row M981. Box of the cart's footprint including the wheels (wheel radius 0.06 m at x 0.55, y 0.35 gives 0.61 by 0.41 m). The lowest
+        # geom is the leg bottoms at z 0.00 m from the body origin (the wheels' bottoms are at 0.03 m, higher), and the top is at 0.88 m, so the
+        # height is 0.88 m; the box is centred at mid-height (0.44 m).
+        "shape": "box", "half_m": (0.61, 0.41, 0.44), "graspable": False, "round": False, "allowed_contact": False,
+        "body": "rolling_cart",
+        "source": "models/scenes/chemistry_lab.xml body rolling_cart: top box 0.6 by 0.4 at z 0.85 (top 0.88); leg cylinders size 0.02 0.42 at z 0.42 (bottom 0.00); wheels cylinder radius 0.06 at x +-0.55, y +-0.35, z 0.03 to 0.07",
+    },
+}
+# Chairs (Step 3a): no chair is in models/ or scenes/ (searched 2026-12-20), so no chair entry; a chair needs its model first.
+
 # Robot moves things (Step 2d-1, David, Dec 20; rows M946 accidental push, M947 held object). Read by src/perception/robot_moves.py only.
 # Nothing here was fixed by David except the wording of the task: every value is PROVISIONAL (chosen by the agent, not from data, sim not run).
 ROBOT_MOVES_CFG = {

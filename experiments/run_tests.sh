@@ -84,6 +84,7 @@ run perception_unsettled_depth_test python experiments/perception_unsettled_dept
 run perception_robot_moves_test python experiments/perception_robot_moves_test.py     # item 2d-1 (M946, M947): accidental push, grasp evidence for held, drop, release; pure, scripted signals
 run perception_look_result_test python experiments/perception_look_result_test.py     # item 2e-1 (M948-M953): moved and lost by a clear look; look triggers; the 5-empty-looks rule is gone; pure
 run perception_look_routine_test python experiments/perception_look_routine_test.py     # item 2e-2 (M960-M969): look routine at run time (aim, zone, clear look, arm to safe pose, final looks, lost skip); pure, stub camera
+run perception_catalogue_furniture_test python experiments/perception_catalogue_furniture_test.py     # step 3a (M980-M982): stool and cart catalogue entries, sizes read from the scene file
 run forced_failed_pick_rule_test python experiments/forced_failed_pick_rule_test.py     # task 2f scenario 1 (M944): a pick that fails after its retry skips its dependent steps, arm home, plan goes on; orchestrator, stub modules
 run forced_finger_push_test python experiments/forced_finger_push_test.py     # task 2f scenario 2 (M945-M947): closed-finger press moves the beaker 4 cm; depth locator while unsettled; settle when seen resting; pure, stub camera
 run forced_moved_hidden_test python experiments/forced_moved_hidden_test.py     # task 2f scenario 3 (M948-M953, M965): moved while the arm hides its spot; clear look after the retreat should give MOVED and merge; pure, stub camera

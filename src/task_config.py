@@ -1204,6 +1204,10 @@ LOOK_ROUTINE_CFG = {
     "final_look_max_s": 10.0,
     # count: how many times a look is tried again after the arm has been sent to its safe pose because the arm blocked the view. 1 = one retry; no spiral search. PROVISIONAL [row M964].
     "blocked_retry_max": 1,
+    # s: the wait before a partial look (not clear, not blocked by the arm) is made again. Why: the detector frames come every 0.1 s, so 0.2 s is every second frame, a short pause for a hole or a glare to pass. PROVISIONAL, not measured [row M970].
+    "partial_retry_cooldown_s": 0.2,
+    # count: how many times a partial look (not clear, not blocked by the arm) is made again for one trigger, until a clear look settles it. Why: a cap so a spot that never clears does not keep the camera looking; 10 at 0.2 s is about 2 s. PROVISIONAL, not measured [row M970].
+    "partial_retry_max": 10,
 }
 
 # The stance search's object source (row M931, step 1e; PROVISIONAL, for David to review). Read by src/stance_select.py apply_stance_selection only.

@@ -72,7 +72,7 @@ def main():
           f"looks {[(r['t'], r['verdict'], r['clear'], r['zone_with_depth']) for r in partial]}")
 
     run(src, world, 1.55, T_END, hook=hook)
-    check("3. a re-check of the spot after the hole is gone makes a clear look by itself and the beaker becomes lost (GAP: one look per trigger, M964)",
+    check("3. a re-check of the spot after the hole is gone makes a clear look by itself and the beaker becomes lost (row M970: a partial look is repeated)",
           o.status == "lost", f"status {o.status}; looks {[(r['t'], r['verdict']) for r in src.looks.results]}")
 
     fus.set_look_needed(name, False)           # the flag cleared, as a decided look would (apply_look), so a new trigger can ask again

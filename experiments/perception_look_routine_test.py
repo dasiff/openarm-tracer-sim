@@ -219,7 +219,10 @@ def main():
     o = fus.objects["beaker_0"]
     check("hole: not clear, flag stays, status stays", o.look_needed and o.status != "lost" and o.moved_flag is None, f"flag {o.look_needed} status {o.status}")
     check("hole: no arm move requested", not src.take_arm_to_safe_pose_request())
-    check("hole: the look was judged unchanged", [r_["verdict"] for r_ in src.looks.results] == ["unchanged"], f"{[r_['verdict'] for r_ in src.looks.results]}")
+    holes = [r_ for r_ in src.looks.results]
+    check("hole: every look judged unchanged, and repeated after the cooldown until settled (row M970: a partial look is made again)",
+          len(holes) >= 2 and all(r_["verdict"] == "unchanged" for r_ in holes) and all(r_["retry"] for r_ in holes[:-1]),
+          f"{[(r_['t'], r_['verdict'], r_['retry']) for r_ in holes]}")
 
     section("6. a look blocked by the arm: one arm request, one retry, then nothing more")
     src, frames, det, fus, world = rig()

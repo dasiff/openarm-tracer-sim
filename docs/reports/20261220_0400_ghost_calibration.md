@@ -59,7 +59,7 @@ The weak cell was occlusion (arms in front of the beaker: box cut short, centre 
 | 1.0 to 1.5 m | - | 96.9 / 96.9 (254) | 97.6 / 97.6 (253) | 96.8 / 96.8 (155) |
 | 1.5 m and more | 97.6 / 97.6 (83) | 96.7 / 96.7 (150) | - | - |
 
-Lowest cell now: 96.7 % (1.5 m and more, 15 to 25 deg; and 1.0 to 1.5 m, 40 to 91 deg, 96.8 %). All cells are at or above 95 %. Occluded detections (box shortfall over 3 px, 271 sightings in 19 views): 77.5 % to 98.9 %. Median sigma moves by +0.3 %, p90 by +4 %, p99 x2.3 (only occluded sightings widen).
+Lowest cell now: 96.7 % (1.5 m and more, 15 to 25 deg; and 1.0 to 1.5 m, 40 to 91 deg, 96.8 %). All cells are at or above 95 %. Occluded detections (box shortfall over 3 px, 271 sightings in 19 views): 77.5 % to 98.9 %. Median sigma moves by +0.85 % overall (2.457 to 2.478 cm; +13 % in the 0.6 to 1.0 m cell, 1.91 to 2.16 cm; corrected by the verifier), p90 by +4 %, p99 x2.3 (only occluded sightings widen).
 
 ### 3.4 Far shallow views (extra check, `--far`: distances 2.5 and 3.2 m added)
 

@@ -1208,6 +1208,8 @@ David's decision (Dec 14 evening, item 9): the depth the robot uses comes from t
 
 **Status 2026-12-20 (Step 2a, David; PROVISIONAL, sim not run): a failed pick skips every later step that names its object (the place), sends the arm to its home pose (the module's recover(), zombie pose) and lets the plan go on; the plan's result is a failure with the skipped steps and their reason (M944). Not built: wiring skip_dependents to a grounding failure (the grounding stop is tested as it is); the 'final look'.**
 
+**Status 2026-12-20 (Step 2d-0, David; PROVISIONAL, sim not run): an object the fusion marks unsettled (field `unsettled`, set_unsettled) has its beaker sightings located by the depth locator from the frame's depth image, not the bench plane; the frames ask for depth only while an object is unsettled; settled objects are unchanged (M945; the depth locator is now wired for unsettled objects only).**
+
 ## 19. Heuristic stance score [DECIDED 2026-12-08, NOT WIRED INTO THE ROBOT; numbers PROVISIONAL]
 
 Decision rows M487 to M504 (docs/mpvi_decisions.md). Builds on section 17 ("Stance selection with an approximate world model", DECIDED 2026-12-03, NOT BUILT): this section is the scoring rule that section 17 asks the stance search to use. It is the build spec for src/stance_score.py. Nothing calls the score yet: the pipeline, the stance search and every test are unchanged.

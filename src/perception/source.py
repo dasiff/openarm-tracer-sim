@@ -10,6 +10,8 @@ into the calling world. The chain, once per simulator time, has these steps:
   2. every frame whose detections are ready (delay_s after its capture): locate each beaker box on the bench top, or on the hotplate top when the
      ray hits inside the hotplate's footprint (src/perception/locator.py; the box centre aimed at the plane raised by half the beaker's height, row M700), and fuse the sightings (src/perception/fusion.py) with the frame's
      camera pose and its spot test (the "moved" rule, M481); a frame with no detections still counts (the empty spots);
+     A beaker detection of an UNSETTLED object (fusion field unsettled, row M945) is located from the frame's depth image with the depth locator
+     (src/perception/depth_locator.py) instead; the frame carries a depth image only while an object is unsettled.
      Other known kinds (the hotplate and any later kind; rows M723, M921 to M923): each detection is located on the bench top with its known height,
      written to the kinds log (src/perception/log.py make_kinds_log) and fused, one PerceptionFusion per kind (its own state; the beaker's fusion is
      not touched, so the beaker's estimate does not depend on them). A confirmed object of a kind other than the hotplate becomes its own world-model
@@ -34,6 +36,7 @@ from collections import deque
 import numpy as np
 
 from src import robot_sensors as rs
+from src.perception.depth_locator import Viewpoint, estimate as depth_estimate
 from src.perception.detector import StandInDetector
 from src.perception.fusion import PerceptionFusion, Sighting
 from src.perception.locator import expected_box_px, known_height, known_radius, locate, occlusion_px
@@ -143,7 +146,8 @@ class PerceptionSource:
         """One tick of the chain at simulator time now: the detection frame when due, the ready frames' sightings, the held beaker's follow.
         world is the calling world: it is the one the camera stand-in and the locator read the fixtures from."""
         if self.detector.due(now):
-            frame = self.frames.capture(world, now)
+            # row M945: the depth image is asked for only while an object is unsettled (the normal path renders nothing extra)
+            frame = self.frames.capture(world, now, want_depth=True) if self._any_unsettled() else self.frames.capture(world, now)
             self._pending.append(frame)
             self.last_capture = _capture_record(frame)
             self.stats["frames"] += 1
@@ -170,8 +174,39 @@ class PerceptionSource:
 
     # ---- one sighting -----------------------------------------------------------------------------------
 
+    def _any_unsettled(self):
+        """True when the fusion has at least one unsettled object (the frames are then asked for depth, row M945)."""
+        return any(o.unsettled for o in self.fusion.objects.values())
+
+    def _unsettled_label(self, label):
+        """True when the fusion has an unsettled object of this label (row M945; the association is by label, see the design plan)."""
+        return any(o.unsettled and o.label == label for o in self.fusion.objects.values())
+
+    def _depth_sighting(self, det, fr):
+        """PERCEPTION STAND-IN input, depth locator (row M945): one beaker detection of an UNSETTLED object, located from the frame's depth image
+        with src/perception/depth_locator.py instead of the bench plane. The depth locator returns the object's CENTRE; the fusion keeps the base
+        point (as locate() does), so the centre is dropped by half the catalogue height. The sigma is the depth locator's (its own floor included),
+        and the steady-offset part for the fusion's floor is the depth locator's catalogue-equivalent floor for the offset sd only.
+        None when the box has no depth in it (the caller then uses the bench plane)."""
+        vp = Viewpoint(fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, det.box, depth=fr.depth, sigma_px=det.sigma_px)
+        est = depth_estimate([vp])
+        if est is None:
+            return None
+        floor = depth_estimate([Viewpoint(fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, det.box, depth=fr.depth,
+                                          sigma_px=det.offset_sigma_px)])
+        h = known_height(det.label)
+        h = 0.0 if h is None else h
+        pos = np.asarray(est.pos3, float) - np.array([0.0, 0.0, 0.5 * h])
+        return Sighting(det.label, pos, float(est.sigma_m), float(floor.sigma_catalogue_m))
+
     def _sighting(self, world, det, fr):
-        """Locates one beaker detection: on the hotplate top when its ray hits inside the hotplate's footprint, else on the bench top. None if the ray misses."""
+        """Locates one beaker detection: on the hotplate top when its ray hits inside the hotplate's footprint, else on the bench top. None if the ray misses.
+        Row M945: a detection of an unsettled object is located from the frame's depth image instead (_depth_sighting); when the frame has no depth
+        or the box has none, it falls through to the bench plane below, as before."""
+        if self._unsettled_label(det.label) and getattr(fr, "depth", None) is not None:
+            sight = self._depth_sighting(det, fr)
+            if sight is not None:
+                return sight
         plate = world.get("hotplate")
         plate_z = world.plate_top_z()
         bench_z = float(world.get("bench").properties["top_z"])
@@ -423,7 +458,7 @@ def make_perception_source(model, data, beaker_cfg=BEAKER_CFG, seed=0):
     from src.perception.camera_frames import make_camera_frames
 
     bodies = {BEAKER: beaker_cfg["body"], **PERCEPTION_CFG["kind_bodies"]}          # the scene bodies of the known kinds (row M720)
-    frames = make_camera_frames(model, data, bodies)                                # PERCEPTION STAND-IN: the only reader of object truth
+    frames = make_camera_frames(model, data, bodies, depth_seed=seed)               # PERCEPTION STAND-IN: the only reader of object truth; depth noise seeded (row M945)
     detector = StandInDetector(PERCEPTION_CFG, seed, glass_objects=(BEAKER,))
     fusion = PerceptionFusion(PERCEPTION_CFG)
     return PerceptionSource(frames, detector, fusion, PERCEPTION_CFG, beaker_cfg, model=model, data=data, enabled=False)

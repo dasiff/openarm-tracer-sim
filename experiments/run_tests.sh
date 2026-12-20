@@ -78,6 +78,7 @@ run end_of_run_report_test python experiments/end_of_run_report_test.py     # ro
 run plan_failed_pick_test python experiments/plan_failed_pick_test.py     # row M944 (Step 2a): a failed pick skips the steps on its object, arm home, plan goes on; pure
 run perception_frame_gate_test python experiments/perception_frame_gate_test.py     # rows M900: frames rendered from a camera far from the believed one are dropped (ghost fix); pure
 run perception_depth_locator_test python experiments/perception_depth_locator_test.py     # item 2f (M910-M915): depth locator for unknown objects; pure numpy
+run perception_unsettled_depth_test python experiments/perception_unsettled_depth_test.py     # item 2d-0 (M945): unsettled objects located by depth; settled path unchanged; pure, no scene
 run pick_gap_log_test python experiments/pick_gap_log_test.py     # row M930: estimate-against-truth row at each pick plan (logging only); pure
 run stance_source_switch_test python experiments/stance_source_switch_test.py     # rows M931, M932: STANCE_SEARCH_CFG oracle or world_model; switch OFF equal worlds; knowledge-base stop with the switch ON
 run fastcheck_trigger_test python experiments/fastcheck_trigger_test.py     # item 2e (M750-M752): fast-check trigger on the beaker estimate, shrink and move rules, same viewpoint never triggers; pure numpy

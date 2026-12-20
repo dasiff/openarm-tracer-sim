@@ -53,6 +53,7 @@ class WorldObject:
     empty_count: int = 0                        # expected sightings in a row with the spot in view and nothing there
     moved_flag: object = None                   # None, "uncertain" (both possibilities kept) or "moved"
     held: bool = False                          # True while the gripper holds it (follows set_held, ignores the detector)
+    unsettled: bool = False                     # True while the object is not yet seen resting (just pushed by the robot): its sightings are located by depth (row M945). Set and cleared by set_unsettled
     unclaimed_birth: bool = False               # True if the object was born from an unclaimed sighting (a "moved" candidate)
     last_seen: object = None                    # sim time of the last update that claimed a sighting for it
     birth_t: object = None                      # sim time of the update that created it
@@ -206,6 +207,11 @@ class PerceptionFusion:
         o = self.objects[name]
         o.held = True
         o.estimate = np.asarray(pad_pos, dtype=float).copy()
+
+    def set_unsettled(self, name, unsettled):
+        """Marks object `name` unsettled (True: just pushed, not yet seen resting; its sightings are then located by depth, row M945) or settled (False).
+        Changes nothing else: matching, evidence and the 3 sd rule are the same either way. Later tasks call it; nothing in this module does."""
+        self.objects[name].unsettled = bool(unsettled)
 
     def release(self, name, pos):
         """The object `name` is let go at pos (world, metres). It is placed at that point; its uncertainty is kept as it was (open)."""

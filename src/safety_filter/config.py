@@ -116,6 +116,8 @@ RESOLVER = {
     "tunnel_guard_advance_refine_m": 0.05,  # m [SF-73]: a pair whose boxes are closer than the guard gap plus this gets an exact lower bound of its gap in each advance step; further pairs use their boxes only
     # ---- Stage 2g (SF-52 to SF-58) ----
     "pair_order": "deepest_first",  # text [SF-58]: kong_style: the order in which one sweep pushes the pairs: "deepest_first" = largest shortfall first, ties by pair name (default, David's decision); "by_name" = alphabetical by pair name (for order-independence tests only)
+    # ---- Overnight Dec 20 (M955): jump-through guard landing push ----
+    "guard_landing_push": True,  # on/off [M955, PROVISIONAL, David to confirm; decided by "David, Dec 20 (overnight: remove deadlocks)"]: True (default): when the jump-through guard (SF-46) has shortened the arm's step, the first sweep of that tick pushes every pair with a shortfall above 0 (not only those at or above stop_m, 0.5 mm), so a held part that the guard lands at gap ~0 against a zero-margin surface is pushed off it (the arm slides or leaves contact) instead of holding; the residual shortfall in closed-loop seed 3 was 0.43 mm, under stop_m, so the old rule dropped it and the next tick held (SHORTEN_ZERO, about 340 ticks). False: the old rule, the sweeps push only shortfalls at or above stop_m (the old behaviour, byte-identical)
 }
 
 # Object catalog (M290): shape and tags of each object type. Sizes are taken from the object model files

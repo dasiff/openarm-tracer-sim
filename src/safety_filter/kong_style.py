@@ -13,6 +13,7 @@ Per tick (resolver.Resolver.step calls step() below; kong_style is the only reso
  1. Pass-through: no pair needs a push or a speed limit -> the raw array itself comes back (status PASS).
  2. Jump-through guard: the straight joint-space path last -> raw is sampled; if a sample has a pair below tunnel_guard_min_gap_m
     the step is shortened (the step shortening of resolver.py, with this pass test); the result is the raw command from here on.
+    M955 (guard_landing_push): after such a shortening, the first sweep pushes every pair with a shortfall above 0, not only those at or above stop_m.
  3. Sweeps (up to RESOLVER["rounds"], stop when no pair has a shortfall of stop_m or more). Each sweep lists the pairs at or above
     stop_m, orders them (RESOLVER["pair_order"]: deepest shortfall first, ties by name), and for each pair in that order measures it
     again at the current pose: under stop_m -> skipped (an earlier push fixed it); otherwise pushed and converted at once (_push_pair).
@@ -117,13 +118,14 @@ def _log_sweep(st, t, q, n):
     st.sweep_log.append((n, _name(w[0]) if w else "", float(w[1]) if w else 0.0))
 
 
-def list_pairs(t, q):
-    """[(key, shortfall)] of the pairs whose shortfall at the pose q is at or above stop_m and that have a closing arm."""
-    stop = cfg.RESOLVER["stop_m"]
+def list_pairs(t, q, stop=None):
+    """[(key, shortfall)] of the pairs whose shortfall at the pose q is at or above stop_m and that have a closing arm.
+    stop (M955): the threshold of the landing pass (0.0: every pair with a shortfall above 0); None = stop_m."""
+    stop = cfg.RESOLVER["stop_m"] if stop is None else stop
     out = []
     for key in sorted(t.maybe_short(q, stop)):          # the pairs the bounds cannot rule out (every pair at or above stop_m is among them)
         s = t.shortfall(q, key)
-        if s >= stop and t.closing(key):
+        if s >= stop and s > 0.0 and t.closing(key):
             out.append((key, s))
     return out
 
@@ -187,13 +189,14 @@ def _push_pair(res, t, q, key, short, cons, r_cmd, targets, shorten, st):
     return cats, ("pushed" if pushed else "shortened")
 
 
-def _sweep(res, t, q, pairs, cons, r_cmd, targets, shorten, st):
-    """One sweep over the ordered pairs: re-measure, skip or push (and convert) each. Returns the categories pushed."""
-    stop = cfg.RESOLVER["stop_m"]
+def _sweep(res, t, q, pairs, cons, r_cmd, targets, shorten, st, stop=None):
+    """One sweep over the ordered pairs: re-measure, skip or push (and convert) each. Returns the categories pushed.
+    stop (M955): the skip line of the landing pass (0.0: a shortfall of 0 or less is skipped); None = stop_m."""
+    stop = cfg.RESOLVER["stop_m"] if stop is None else stop
     cats = []
     for key, _ in pairs:
         short = t.shortfall(q, key)                     # at the CURRENT pose: earlier pushes of this sweep are included
-        if short < stop:
+        if short < stop or short <= 0.0:
             st.pairs_skipped += 1
             st.pair_log.append((_name(key), "skipped"))
             continue
@@ -300,14 +303,17 @@ def step(res, raw, last, state, world_objects=(), held=None):
             cons[side] = ((float(np.linalg.norm(E - S)), float(np.linalg.norm(W - E))), H - W)
             r_cmd[side] = res.kin.hand_pose(res._state(t, t.raw), side)[1]
         sweeps = 0
+        landing = bool(shortened) and cfg.RESOLVER["guard_landing_push"]     # M955: the guard shortened this arm's step
         while sweeps < cfg.RESOLVER["rounds"]:
             t.discover(q)
             _log_sweep(st, t, q, sweeps)                    # recording only: the worst pair before this sweep
-            pairs = order_pairs(list_pairs(t, q))          # the order is fixed at the start of the sweep
+            # M955: the first sweep after a guard shortening uses stop threshold 0 (the residual shortfall under stop_m is pushed too)
+            stop_now = 0.0 if (landing and sweeps == 0) else None
+            pairs = order_pairs(list_pairs(t, q, stop_now))  # the order is fixed at the start of the sweep
             if not pairs:                                   # every pair is under stop_m
                 break
             shorten = set()
-            for c in _sweep(res, t, q, pairs, cons, r_cmd, targets, shorten, st):
+            for c in _sweep(res, t, q, pairs, cons, r_cmd, targets, shorten, st, stop_now):
                 if c not in cats:
                     cats.append(c)
             sweeps += 1

@@ -54,6 +54,7 @@ run safety_filter_braking_c_test python experiments/safety_filter_braking_c_test
 run safety_filter_braking_d_test python experiments/safety_filter_braking_d_test.py
 run safety_filter_braking_e_test python experiments/safety_filter_braking_e_test.py
 run safety_filter_braking_rest_latch_test python experiments/safety_filter_braking_rest_latch_test.py
+run safety_filter_guard_landing_test python experiments/safety_filter_guard_landing_test.py     # row M955 (PROVISIONAL): jump-through guard landing push; pure
 run safety_filter_never_touch_test python experiments/safety_filter_never_touch_test.py
 run safety_filter_touch_test python experiments/safety_filter_touch_test.py
 run safety_filter_structure_test python experiments/safety_filter_structure_test.py

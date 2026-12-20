@@ -12,7 +12,7 @@ import numpy as np
 
 from src.safety_filter import config as cfg
 from src.safety_filter.braking_math import JerkRamp, slowing_distance, stopping_distance
-from src.safety_filter.touch import Exempt, as_placed, gap_between, pair_rule, wake_dist
+from src.safety_filter.touch import Exempt, as_placed, gap_between, max_sd_margin, pair_rule, wake_dist
 from src.safety_filter.geometry import FALLBACKS                                   # Part 1 (task aa62): the cylinder pairs answered by the enclosing capsules
 from src.safety_filter.pair_jit import KIND_BOX, KIND_CAPSULE, KIND_CYLINDER, aabb_all, look_kernel    # Phase J fix 2 (SF-93): the compiled candidate loop
 
@@ -84,12 +84,13 @@ class ObstacleFeed:
         self._excluded = {"left": set(), "right": set()}       # Phase I fix 2 (SF-90): per arm, the released objects excluded from its look-ahead
         self._prev_held = {}                                   # Phase I fix 2: per arm, the object held on the previous tick
         self._rule_cache = {}                                  # Phase J fix 2 (a cache, no decision): the rule arrays of the compiled loop, per shape list
-        self._max_margin = max(list(cfg.MARGINS.values()) + [cfg.NEVER_TOUCH_MARGIN_M])
+        self._base_max_margin = max(list(cfg.MARGINS.values()) + [cfg.NEVER_TOUCH_MARGIN_M])     # the largest margin without any position sd (M941)
+        self._max_margin = self._base_max_margin                 # set per tick in bind(): plus the largest position sd margin of this tick's world (M941)
 
     def _rule_of(self, a, b):
         """touch.pair_rule, cached per pair of shape attributes (the rule reads the id, arm, part, kind and the three flags of each shape)."""
-        ka = (a.id, a.arm, a.part, a.kind, a.allowed_contact, a.never_touch, a.work_surface, a.support, a.exempt_arms)
-        kb = (b.id, b.arm, b.part, b.kind, b.allowed_contact, b.never_touch, b.work_surface, b.support, b.exempt_arms)
+        ka = (a.id, a.arm, a.part, a.kind, a.allowed_contact, a.never_touch, a.work_surface, a.support, a.exempt_arms, a.position_sd_m)     # M941: the position sd sets the margin
+        kb = (b.id, b.arm, b.part, b.kind, b.allowed_contact, b.never_touch, b.work_surface, b.support, b.exempt_arms, b.position_sd_m)
         key = (ka, kb)
         rule = self._rules.get(key)
         if rule is None:
@@ -123,6 +124,7 @@ class ObstacleFeed:
         if key != self._wkey:
             self._wkey, self._wplaced = key, [as_placed(o) for o in world_objects]
         self.world, self.held = world_objects, held
+        self._max_margin = self._base_max_margin + max_sd_margin(world_objects)    # M941: the widest margin any world pair can have this tick (an estimated object's sd)
         # Phase I fix 2 (SF-90): an object that was held by an arm and is no longer held (the gripper opened) is excluded from that arm's
         # look-ahead until the hand is held_world_margin_m away from it; an object picked up again is not excluded
         cur = {}

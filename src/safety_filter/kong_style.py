@@ -286,7 +286,8 @@ def step(res, raw, last, state, world_objects=(), held=None):
         res._update_active(t, t.raw)
         return raw, R.FilterStatus()
     key0, s0 = first
-    st = R.FilterStatus(worst_pair=key0, worst_gap=t.gap(t.raw, key0), worst_shortfall=s0)
+    st = R.FilterStatus(worst_pair=key0, worst_gap=t.gap(t.raw, key0), worst_shortfall=s0,
+                        worst_margin=t.rules[key0].margin, worst_sd=t.rules[key0].position_sd_m)     # M941: the margin and sd the record needs
     methods, targets, cats = [], {}, []
     q = np.array(t.raw, float)
     try:

@@ -35,6 +35,7 @@ class WorldObject:
     work_surface: bool = False  # Phase D fix 1: a work surface (OBJECT_CATALOG "work_surface", the bench top): a hand's push-stop beyond its margin is PUSH_STOP_BEYOND_M_WORK
     never_touch: bool = False  # SF-65: a never-touch object (e.g. a pet): no exemptions for fingers or held objects, own margin config.NEVER_TOUCH_MARGIN_M
     exempt_arms: frozenset = frozenset()  # task 4d5f item 1 (M384): the arms whose hand is exempt from this object (its target); set per tick by the plug-in
+    position_sd_m: float = 0.0  # M941 (David 2026-12-20): 1 standard deviation of the object's position, metres, horizontal (the fused sigma of an estimated object; 0 for truth and fixtures). Each world pair's margin grows by config.MARGIN_SD_FACTOR x this
 
     def rot_matrix(self):
         return np.asarray(self.rot, dtype=float).reshape(3, 3)
@@ -80,12 +81,12 @@ class LabMapSource:
         return list(self._objects)
 
 
-def catalog_object(entry_id, position, axis=None, quat=None):
+def catalog_object(entry_id, position, axis=None, quat=None, position_sd_m=0.0):
     """A world object for a catalog type at a bottom-centre position (the way the world model keeps entries).
 
     quat (w, x, y, z), optional: the object's orientation from the world model. Given, the shape's centre is offset along the object's own axis
     and the shape is rotated to match (task aa62 Part 1: the held beaker tilts in the hand, and an upright cylinder missed it by 6 to 8 mm).
-    Not given: upright, as before."""
+    Not given: upright, as before. position_sd_m (M941): the position's standard deviation, m (0 for a truth entry)."""
     spec = OBJECT_CATALOG.get(entry_id)
     if spec is None:
         raise KeyError(f"no catalog entry for {entry_id!r}")
@@ -102,7 +103,8 @@ def catalog_object(entry_id, position, axis=None, quat=None):
         size = tuple(spec["half_m"])
     return WorldObject(id=entry_id, shape=spec["shape"], size=tuple(size), centre=tuple(centre),
                        rot=tuple(R.ravel()), graspable=spec["graspable"], round=spec["round"],
-                       allowed_contact=bool(spec.get("allowed_contact", False)), work_surface=bool(spec.get("work_surface", False)))
+                       allowed_contact=bool(spec.get("allowed_contact", False)), work_surface=bool(spec.get("work_surface", False)),
+                       position_sd_m=float(position_sd_m))
 
 
 class WorldModelAdapter:
@@ -118,10 +120,11 @@ class WorldModelAdapter:
     def objects(self):
         out = []
         for e in self.world_model.entries():           # objects, and the catalog's fixtures (the hotplate is a fixture entry of the world model)
+            sd = float(getattr(e, "position_sd_m", 0.0))    # M941: the entry's position sd (0 for truth and fixtures; entries of test fakes have none)
             if e.kind == "furniture":                  # M426 (task aa62, Part 3): loose furniture is a world object too, with no exemption: a box from its outline (xy) and height range (z), the same shape rule as the ray test's loose furniture and the full check's unknown objects
                 geo = (getattr(e, "properties", None) or {}).get("geometry")     # aa62 follow-up (decision of David, Dec 6): the world model stores the enclosing box; read it as is (the same numbers as the outline below)
                 if geo is not None:
-                    out.append(WorldObject(id=e.id, shape="box", size=tuple(geo["half"]), centre=tuple(geo["centre"]), rot=tuple(geo["rot"])))
+                    out.append(WorldObject(id=e.id, shape="box", size=tuple(geo["half"]), centre=tuple(geo["centre"]), rot=tuple(geo["rot"]), position_sd_m=sd))
                     continue
                 if e.outline is None or e.height_range is None:
                     continue
@@ -129,13 +132,13 @@ class WorldModelAdapter:
                 z0, z1 = float(e.height_range[0]), float(e.height_range[1])
                 lo, hi = xy.min(axis=0), xy.max(axis=0)
                 out.append(WorldObject(id=e.id, shape="box", size=(float((hi[0] - lo[0]) / 2), float((hi[1] - lo[1]) / 2), float((z1 - z0) / 2)),
-                                       centre=(float((lo[0] + hi[0]) / 2), float((lo[1] + hi[1]) / 2), float((z0 + z1) / 2)), rot=(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)))
+                                       centre=(float((lo[0] + hi[0]) / 2), float((lo[1] + hi[1]) / 2), float((z0 + z1) / 2)), rot=(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0), position_sd_m=sd))
                 continue
             if e.kind not in ("object", "fixture"):
                 continue
             fg = (getattr(e, "properties", None) or {}).get("filter_geometry")   # task 4d5f item 2 (M385): a scene object carries its own geometry (a test's post): no catalog entry needed; entries without properties (test fakes) have none
             if fg is not None:
-                out.append(WorldObject(id=e.id, shape=fg["shape"], size=tuple(fg["size"]), centre=tuple(fg["centre"]), rot=tuple(fg["rot"]), fixture=e.kind == "fixture"))
+                out.append(WorldObject(id=e.id, shape=fg["shape"], size=tuple(fg["size"]), centre=tuple(fg["centre"]), rot=tuple(fg["rot"]), fixture=e.kind == "fixture", position_sd_m=sd))
                 continue
             if e.id not in OBJECT_CATALOG:
                 if e.kind == "object":
@@ -145,10 +148,10 @@ class WorldModelAdapter:
             if cg is not None and e.id in OBJECT_CATALOG:
                 spec = OBJECT_CATALOG[e.id]                                 # the behaviour tags only (graspable, round, contact and work-surface rules); the shape is the entry's
                 out.append(WorldObject(id=e.id, shape=cg["shape"], size=tuple(cg["size"]), centre=tuple(cg["centre"]), rot=tuple(cg["rot"]), graspable=spec["graspable"], round=spec["round"],
-                                       allowed_contact=bool(spec.get("allowed_contact", False)), work_surface=bool(spec.get("work_surface", False))))
+                                       allowed_contact=bool(spec.get("allowed_contact", False)), work_surface=bool(spec.get("work_surface", False)), position_sd_m=sd))
                 continue
             quat = (getattr(e, "properties", None) or {}).get("quat")      # task aa62 Part 1: the world model's orientation (w, x, y, z), when it holds one
-            out.append(catalog_object(e.id, e.position, quat=None if quat is None else tuple(quat)))
+            out.append(catalog_object(e.id, e.position, quat=None if quat is None else tuple(quat), position_sd_m=sd))
         return out
 
 

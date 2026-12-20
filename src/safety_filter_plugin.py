@@ -73,7 +73,8 @@ class SafetyFilterPlugin:
                                     "brake_stop", "brake_limit", "brake_gap", "brake_room", "brake_sd", "brake_speed", "brake_pair", "brake_override",
                                     "brake_sgap", "held_name", "held_identity",
                                     "checked_gap", "checked_pair", "branch_side", "branch_joint", "branch_jump",
-                                    "checked_step", "exec_step")}     # Part 1 (task aa62 follow-up): recording only; M940: checked_step and exec_step (rad, see process and note_ctrl)
+                                    "checked_step", "exec_step",
+                                    "worst_link", "worst_object", "worst_margin", "worst_sd")}     # Part 1 (task aa62 follow-up): recording only; M940: checked_step and exec_step (rad, see process and note_ctrl); M941: the event fields of the worst pair (link = robot shape, object = world object, margin and sd in m; one row per filter call, the events are the rows whose status is not PASS)
         self.n_calls, self._t0 = 0, clock()
         self.ctx = {"t": 0.0, "manip_started": False}   # read by the extra-objects test hook
         if self.out_dir is not None and self.mode != "off" and self._parts_path().exists():   # M394: a parts file left by an earlier run with this name is not part of this one
@@ -149,7 +150,8 @@ class SafetyFilterPlugin:
         elif status.status == "HOLD":
             filtered = np.asarray(self.hold_policy(self.last_sent.copy(), status, list(self.history)), dtype=float)
         sent = raw if self.mode == "shadow" else filtered
-        self._record(t, source_raw, filtered, sent, status, dt_filter, state, dt_braking, checked_step=checked_step, exec_step=exec_step)
+        self._record(t, source_raw, filtered, sent, status, dt_filter, state, dt_braking, checked_step=checked_step, exec_step=exec_step,
+                     world_ids=frozenset(getattr(o, "id", "") for o in world_objects))
         self.history.append({"raw": raw, "sent": sent.copy(), "status": status.status, "reason": status.hold_reason})
         if status.status != "PASS" and np.allclose(sent, self.last_sent, atol=1e-9):      # held: not PASS and the command sent did not change
             self._hold_t0 = float(t) if self._hold_t0 is None else self._hold_t0
@@ -201,9 +203,12 @@ class SafetyFilterPlugin:
         return False
 
     # ------------------------------------------------------------------
-    def _record(self, t, raw, filtered, sent, st, dt_filter, state=None, dt_braking=0.0, checked_step=float("nan"), exec_step=float("nan")):
+    def _record(self, t, raw, filtered, sent, st, dt_filter, state=None, dt_braking=0.0, checked_step=float("nan"), exec_step=float("nan"), world_ids=frozenset()):
         r = self.rec
         r["checked_step"].append(float(checked_step)); r["exec_step"].append(float(exec_step))   # M940: rad; the step checked (candidate - last sent) and the step executed since the last call
+        ids = tuple(st.worst_pair) if st.worst_pair else ()     # M941: the worst pair split into its world object and its robot link (text; "" if none)
+        r["worst_object"].append("|".join(i for i in ids if i in world_ids)); r["worst_link"].append("|".join(i for i in ids if i not in world_ids))
+        r["worst_margin"].append(float(getattr(st, "worst_margin", float("nan")))); r["worst_sd"].append(float(getattr(st, "worst_sd", float("nan"))))
         if state is not None and hasattr(state, "q_left"):      # the measured robot state at this call (for gaps of the REAL arm afterwards)
             r["q_meas"].append(np.array([state.q_left, state.q_right], dtype=float))
             r["base"].append(np.array(list(state.base_xyz) + list(state.base_quat), dtype=float))

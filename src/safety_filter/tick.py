@@ -81,7 +81,7 @@ class Statics:
         placed = [as_placed(o) for o in objects]
         n = len(placed)
         w = {"objs": list(objects), "placed": placed, "by_id": {s.id: s for s in placed},
-             "sig": tuple((s.id, s.kind, bool(s.never_touch), bool(s.allowed_contact), bool(s.work_surface), tuple(sorted(s.exempt_arms))) for s in placed),
+             "sig": tuple((s.id, s.kind, bool(s.never_touch), bool(s.allowed_contact), bool(s.work_surface), tuple(sorted(s.exempt_arms)), float(s.position_sd_m)) for s in placed),
              "A": np.zeros((n, 3)), "B": np.zeros((n, 3)), "C": np.zeros((n, 3)), "R": np.zeros((n, 3, 3))}
         for k, s in enumerate(placed):
             if s.kind == "capsule":
@@ -119,7 +119,7 @@ class Statics:
 
 def world_object_key(o):
     """The fields of a WorldObject (the world list) that decide the pair table: the same fields as the table's world signature (placed shapes, _Tick.st.world)."""
-    return (o.id, o.shape, bool(o.never_touch), bool(o.allowed_contact), bool(o.work_surface), tuple(sorted(o.exempt_arms)))
+    return (o.id, o.shape, bool(o.never_touch), bool(o.allowed_contact), bool(o.work_surface), tuple(sorted(o.exempt_arms)), float(o.position_sd_m))   # M941: the position sd sets the margins
 
 
 class _Tick:

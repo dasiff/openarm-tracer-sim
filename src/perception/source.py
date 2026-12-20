@@ -315,7 +315,8 @@ class PerceptionSource:
         props = {"contents": "liquid" if bc["liquid_mass"] > 0 else "empty", "height": bc["height"], "held_by": held_by,
                  "location": "bench", "supported_by": "hotplate" if on_plate else "bench", "shape": BEAKER_SHAPE(), "body": bc["body"],
                  "quat": UPRIGHT_QUAT.copy(), "catalog_geometry": _catalog_geometry(BEAKER, pos), "sigma_m": float(o.sigma_m)}
-        world.upsert(Entry(BEAKER, BEAKER, BEAKER_PHRASES, "object", pos, UP.copy(), props, "detector", float(now)))
+        world.upsert(Entry(BEAKER, BEAKER, BEAKER_PHRASES, "object", pos, UP.copy(), props, "detector", float(now),
+                           position_sd_m=float(o.sigma_m)))      # M941: the fused position sd (horizontal) the safety filter's margin reads
 
     def _export_kinds(self, world, now):
         """Writes the other known kinds' confirmed objects (rows M921 to M923).
@@ -364,7 +365,7 @@ class PerceptionSource:
         pos = np.asarray(o.estimate, float).copy()
         props = {"height": known_height(label), "held_by": None, "location": "bench", "supported_by": "bench", "shape": shape, "sigma_m": float(o.sigma_m)}
         return Entry(o.name, label, (label,), "object", pos, UP.copy(), props, "detector",
-                     float(o.last_seen if o.last_seen is not None else now))
+                     float(o.last_seen if o.last_seen is not None else now), position_sd_m=float(o.sigma_m))   # M941: the fused position sd
 
 
 def _forward(cam_R):

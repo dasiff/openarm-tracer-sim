@@ -40,6 +40,12 @@ HELD_SURFACE_MARGIN_M = 0.0     # m [Part 2 braking brief]: it may touch such a 
 # A never-touch world object (WorldObject.never_touch, SF-65, David 2026-11-13): checked against every arm part INCLUDING fingers and held objects, with this margin
 # instead of arm_world_m. Kept out of MARGINS so every existing loop over MARGINS stays as before.
 NEVER_TOUCH_MARGIN_M = 0.05     # m [SF-65]: 5 cm; David's value for the cat demo
+# Position uncertainty of an ESTIMATED world object (M941, David 2026-12-20): an object whose position comes from perception (its world entry has
+# position_sd_m > 0) gets this many standard deviations of its position added to the margin of each world pair (arm parts vs the object, held
+# object vs the object, palm vs an allowed-contact surface), so the margin is MARGINS base + MARGIN_SD_FACTOR x position_sd_m. A truth object or a
+# fixture has sd 0, so its margin is the base margin exactly. Unit: count of standard deviations (no unit). PROVISIONAL: 3 is a starting value (David's
+# word); the test is experiments/safety_filter_estimated_margin_test.py. The allowed-contact surface itself (HELD_SURFACE_MARGIN_M, zero) gets no extra.
+MARGIN_SD_FACTOR = 3.0
 # Pushing starts this far beyond a pair's margin and stops this far beyond it (M288). Stage 2 uses them.
 PUSH_START_BEYOND_M = 0.01      # m, PROVISIONAL [M288]
 PUSH_STOP_BEYOND_M = 0.02       # m, PROVISIONAL [M288]

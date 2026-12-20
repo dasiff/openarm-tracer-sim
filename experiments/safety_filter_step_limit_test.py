@@ -18,11 +18,12 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from safety_filter_resolver_fixtures import HOME, new_resolver, state_of  # noqa: E402
+from safety_filter_resolver_fixtures import HOME, model_and_shapes, new_resolver, state_of  # noqa: E402
 
 from src import task_config as tc  # noqa: E402
 from src.control_loop import LOOP_CFG  # noqa: E402  (the loop's tick rate, source_hz)
 from src.safety_filter_plugin import SafetyFilterPlugin, presend_step_limit_rad  # noqa: E402
+from src.safety_filter.braking import BrakingLayer, ObstacleFeed, make_tool_fn  # noqa: E402  (the braking layer the plug-in runs in the simulator)
 
 FAILS = []
 TOL = 1e-12
@@ -127,6 +128,53 @@ check("no HOLD with the 5-tick source (PASS or step shortening, the filter's own
 print("shadow (the robot gets the raw command: not clipped)")
 recs, sents = run(LIMIT, mode="shadow", n=JUMP_TICK + 2)
 check("shadow: the checked step is the raw jump (the robot gets the raw command)", abs(recs["checked_step"][JUMP_TICK] - JUMP) < TOL)
+
+print("start-up with the braking layer (the real one, as in the loop): the source asks for a distant ready pose")
+# 2026-12-20 regression: with the step limit on and the braking layer on, the braking stop cap counted the distance to the clipped candidate (one tick,
+# ~1 mm), so the arm crawled at ~0.04 rad/s (seed 1 run, 30 s ARMS timeout). The stop cap now counts the distance to the source's command.
+READY = HOME.copy()
+READY[0] = HOME[0] + np.array([0.10, -0.10, 0.05, 0.40, 0.0, 0.20, 0.0])     # left arm: joint 4 is 0.40 rad from the start pose
+D_MAX = float(np.max(np.abs(READY - HOME)))
+START_TICKS, RAMP_TICKS, N_STARTUP = 3, 75, 330          # 3 calls at the start pose, the source ramps to READY over 0.5 s, then holds
+BRIDGE_RAD_S = float(tc.COMMAND_BRIDGE_CFG["max_joint_velocity_rad_s"])
+
+
+def run_startup(step_limit, n=N_STARTUP):
+    """The plug-in as the loop builds it (resolver, braking layer, obstacle feed), with the arm following each sent command (no bridge)."""
+    _, shapes = model_and_shapes()
+    res = new_resolver(with_solver=True)
+    braking = BrakingLayer(make_tool_fn(shapes))
+    feed = ObstacleFeed(shapes)
+    meas = {"q": HOME.copy()}                             # the measured joints: the arm moves to what was sent
+    plugin = SafetyFilterPlugin("on", res.step, lambda holding: (state_of(meas["q"]), (), None), run_name="step_limit_startup", out_dir=None,
+                                step_limit_rad=step_limit, tick_s=1.0 / LOOP_CFG["source_hz"], braking=braking, obstacle_fn=feed)
+    cur = {"left": HOME[0].tolist(), "right": HOME[1].tolist()}
+    sent_hist = []
+    for k in range(n):
+        frac = 0.0 if k < START_TICKS else min(1.0, (k - START_TICKS + 1) / RAMP_TICKS)
+        tgt = HOME + frac * (READY - HOME)
+        out = plugin.process({"left": tgt[0].tolist(), "right": tgt[1].tolist()}, {}, cur, t=k / LOOP_CFG["source_hz"])
+        sent = np.array([out["left"], out["right"]])
+        sent_hist.append(sent)
+        cur = out
+        meas["q"] = sent.copy()
+        plugin.note_ctrl(sent.reshape(-1))
+    return plugin.arrays(), np.array(sent_hist)
+
+
+rec_s, sent_s = run_startup(LIMIT)
+reached = np.where(np.max(np.abs(sent_s[:, 0] - READY[0]), axis=1) < 1e-3)[0]
+t_reach = (reached[0] + 1) / LOOP_CFG["source_hz"] if len(reached) else float("inf")
+t_ok = RAMP_TICKS / LOOP_CFG["source_hz"] + D_MAX / BRIDGE_RAD_S + 1.0          # the source's ramp, the distance at the bridge speed, 1 s for the S-curve
+steps_s = np.max(np.abs(np.diff(sent_s, axis=0)), axis=(1, 2))
+check("start: the first calls at the measured start pose send the start pose", bool(np.all(np.abs(sent_s[:START_TICKS] - HOME) < TOL)))
+check("start: the ready pose is several tenths of a rad away", D_MAX > 0.3, f"(largest joint distance {D_MAX:.3f} rad)")
+check("start: the sent command reaches the ready pose within the bridge-speed time", t_reach <= t_ok,
+      f"(reached at {t_reach:.2f} s, bound {t_ok:.2f} s = ramp + {D_MAX:.2f} rad at {BRIDGE_RAD_S} rad/s + 1 s)")
+check("start: not stuck, the arm moves at least half the bridge step on some tick", float(steps_s.max()) >= 0.5 * LIMIT,
+      f"(largest sent step {float(steps_s.max()):.6f} rad, half the limit {0.5 * LIMIT:.6f})")
+check("start: every tick's sent step <= the per-tick limit", bool(np.all(steps_s <= LIMIT + TOL)), f"(largest {float(steps_s.max()):.6f})")
+check("start: every filter status is PASS (the free arm is never held)", set(rec_s["status"].tolist()) == {"PASS"}, f"({sorted(set(rec_s['status'].tolist()))})")
 
 print()
 if FAILS:

@@ -543,16 +543,20 @@ class BrakingLayer:
                 hi = mid
         return lo
 
-    def step(self, last, raw, state, stop=None, speed_limit=None):
+    def step(self, last, raw, state, stop=None, speed_limit=None, final=None):
         """One tick of the profile. Each arm's speed moves toward its target through the jerk-limited ramp (S-shaped both ways); the joint
         step is the commanded direction scaled to the ramp's speed.
         stop: (2,) bool or None; True = target speed 0 along the way the arm was going (a stop; the command is not followed).
         speed_limit: (2,) extra speed limit per arm (m/s) or None (used by the look-ahead for allowed-contact surfaces).
+        final: (2,7) or None: the command the source is steering to, when raw is only the step the arm may take this tick (M940 clip). The
+        stop cap then counts the distance to final, not to raw: with raw one tick away the cap is a crawl (2026-12-20 fix). None: the stop
+        cap counts the distance to raw (the old behaviour).
         Otherwise the target is min(commanded speed, hand speed cap); the arm never goes past the commanded pose. Returns (command (2,7), info)."""
         last, raw = np.asarray(last, float), np.asarray(raw, float)
         out = last.copy()
         stop = np.zeros(2, bool) if stop is None else np.asarray(stop, bool)
         vs = self.commanded_speed(last, raw, state)
+        vf = vs if final is None else self.commanded_speed(last, np.asarray(final, float), state)   # the distance the stop cap counts (m/s x dt = m)
         capv = float(self.tun["hand_speed_cap_m_s"])
         for i in range(2):
             v0, a0 = self._va(i)
@@ -577,7 +581,7 @@ class BrakingLayer:
             else:
                 direction = delta
                 target = min(float(vs[i]), capv)
-                stop_cap = self._stoppable_speed(i, float(vs[i]) * self.dt)     # Phase E fix 3: never faster than can still stop at the target (vs * dt is the tool distance left)
+                stop_cap = self._stoppable_speed(i, float(vf[i]) * self.dt)     # Phase E fix 3: never faster than can still stop at the target (vf * dt is the tool distance left to final, or to raw when final is None)
                 target = min(target, stop_cap)
             if speed_limit is not None:
                 target = min(target, float(speed_limit[i]))
@@ -784,7 +788,7 @@ class BrakingLayer:
         self._prev_pa = {(i, ida, idb): pa for i in range(2) for (_g, _m, _c, ida, idb, _n, pa, _s) in self._pairs_of(at_last[i]) if pa is not None}
         return stop, limit, info
 
-    def process(self, last, raw, state, obstacle_fn=None, hold=False, call_dt=None):
+    def process(self, last, raw, state, obstacle_fn=None, hold=False, call_dt=None, final=None):
         """The whole layer for one tick: look-ahead, hand speed cap and S-curve. hold: True (or (2,) bool) = a HOLD trigger (collision,
         timeout, error): both arms follow the S-curve to rest instead of following the command. Returns (command (2,7), info dict)."""
         if self.tun["speed_source"] == "state" and hasattr(state, "q_left"):
@@ -800,7 +804,7 @@ class BrakingLayer:
         else:
             self._track_source(np.asarray(raw, float))         # S3: keep the last different command current without a look-ahead
         stop = stop | np.asarray(hold, bool)
-        out, prof = self.step(last, raw, state, stop=stop, speed_limit=limit)
+        out, prof = self.step(last, raw, state, stop=stop, speed_limit=limit, final=final)
         override = np.zeros(2, bool)
         if obstacle_fn is not None:
             override = self._emergency.copy()

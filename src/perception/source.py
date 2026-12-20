@@ -32,7 +32,7 @@ import numpy as np
 from src import robot_sensors as rs
 from src.perception.detector import StandInDetector
 from src.perception.fusion import PerceptionFusion, Sighting
-from src.perception.locator import known_height, known_radius, locate
+from src.perception.locator import expected_box_px, known_height, known_radius, locate, occlusion_px
 from src.scratch_state import SensedKinematics
 from src.sag_layer import _PadGeometry
 from src.task_config import BEAKER_CFG, PERCEPTION_CFG
@@ -148,14 +148,23 @@ class PerceptionSource:
         # Row M710 (David, 2026-12-14, item 2b): the box centre of a round known kind is pulled along the line of sight; its bias term uses the radius.
         r = known_radius(det.label)
         coef = float(self.cfg["box_bias_coef"])
+        surface_z = plate_z
         hit = locate(det.center_uv, det.sigma_px, *cam, plate_z, h, r, coef)
         if hit is None or not _in_plate_footprint(hit[0], plate.position):
+            surface_z = bench_z
             hit = locate(det.center_uv, det.sigma_px, *cam, bench_z, h, r, coef)
         if hit is None:
             return None
+        # Row M900 (occlusion): a box cut short by something in front (the arms) moves its centre. The box is compared with the box an unobstructed
+        # object of this kind would have at the located place (src/perception/locator.py expected_box_px); the shortfall adds a pixel sd.
+        occ = 0.0
+        if h > 0.0 and r > 0.0 and float(self.cfg.get("occlusion_coef", 0.0)) > 0.0:
+            occ = float(self.cfg["occlusion_coef"]) * occlusion_px(det.box, expected_box_px(hit[0], *cam[:2], *cam[2:], h, r))
+            if occ > 0.0:
+                hit = locate(det.center_uv, det.sigma_px, *cam, surface_z, h, r, coef, occ)
         pos, sigma_m, _ = hit
-        # the steady-offset part only (the fusion's floor), on the same raised plane; the bias part is systematic per viewpoint, so it goes in the floor too
-        floor = locate(det.center_uv, det.offset_sigma_px, *cam, float(pos[2]), h, r, coef)
+        # the steady-offset part only (the fusion's floor), on the same raised plane; the bias part and the occlusion part are systematic per viewpoint, so they go in the floor too
+        floor = locate(det.center_uv, det.offset_sigma_px, *cam, float(pos[2]), h, r, coef, occ)
         floor_m = floor[1] if floor is not None else 0.0
         return Sighting(BEAKER, np.asarray(pos, float), float(sigma_m), float(floor_m))
 

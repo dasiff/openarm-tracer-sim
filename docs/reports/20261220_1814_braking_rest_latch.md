@@ -15,7 +15,7 @@ Branch overnight-2 (ot-night-2). Commit a826403e: fix, switch, pure test, run_te
 - Switch False check (config flipped temporarily, restored): braking_c and braking_test exit 0, output identical to baseline.
 
 ## Changed goldens (listed, not regenerated, tests not edited)
-- The two failing tests above check that the hand never passes the stop target. The creep's last pulse overshoots it: braking_test scenario 1 by 3 um, scenario 3 by 43 um (settles latched at v = 0); braking_c step 4 by 15 um. The other 4 pass checks in braking_test and 37 in braking_c are unchanged.
+- The two failing tests above check that the hand never passes the stop target. The creep's last pulse overshoots it: braking_test scenario 1 by 3 um, scenario 3 by 43 um (settles latched at v = 0); braking_c step 4 by 15 um. The other checks pass: 71 in braking_test, 37 in braking_c.
 - The moving approach (0.15 m/s) gives the same gap series with the switch on and off.
 
 ## Needs a decision (David)

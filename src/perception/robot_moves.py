@@ -13,14 +13,19 @@ A press of an object the robot does not hold also asks for a look at it (look_ne
     plus the pad's horizontal displacement since then; the sd becomes max(sd, |displacement| / reach_sd_n), so 2 sd reaches back to the old spot.
     The object is UNSETTLED from the first press. It becomes settled again when settle_count consecutive resting sightings (no finger pressing)
     lie within settle_radius_m of each other: then the fusion is re-seeded from those sightings.
+    With a gripper target (row M992) a push may not START while the target is tighter than the fingers (t < travel - target_margin_m); a push
+    already under way continues while the finger presses.
 (B) Held object: "held" is set only on grasp evidence: the travel is in held_travel_range_m (PICK_PLACE_CFG), the squeeze is at least
-    hold_squeeze_N, the pad is on the object, and the fingers have stopped (hand-stall speed, PICK_PLACE_CFG stall_speed_m_s), for grasp_confirm_s.
+    hold_squeeze_N, the pad is on the object, and the fingers have stopped (hand-stall speed, PICK_PLACE_CFG stall_speed_m_s), for grasp_confirm_s. With a gripper
+    target (row M992) the target must also be tighter than the fingers by more than target_margin_m (t < travel - m).
     The grasp offset (object estimate minus pad) is stored at that moment. While held: estimate = pad + offset, sd = slip_sd_m (fixed).
     Drop: the squeeze falls below hold_squeeze_N, OR the fingers close past the travel of the grasp by past_width_m, OR a camera sighting is
     slip_check_m or more from the hand-predicted position. Then the object is not held, its estimate is the hand's last position, its sd is
     widened to height_above_floor / reach_sd_n, and it is UNSETTLED and look_needed.
-    Release: the fingers open past the grasp travel by release_open_m: the estimate is the hand's position at the release, sd = slip_sd_m,
-    and look_needed is set (so the place check looks); not unsettled.
+    Release: with a gripper target (row M992) the target is more open than the fingers by more than target_margin_m (t > travel + m), tested first,
+    whatever the squeeze says. Without a target, the fingers open past the grasp travel by release_open_m (the old rule). Either way the estimate
+    is the hand's position at the release, sd = slip_sd_m, and look_needed is set (so the place check looks); not unsettled.
+    With a target the 5 mm finger-opening test decides nothing: it is only logged in notes ("finger_opening_5mm"; "release_by_target" on a release by target).
 The camera sightings of a held object never move its estimate (they are used only for the slip check).
 """
 
@@ -71,6 +76,11 @@ def squeeze_of(force):
     return -float(force)
 
 
+def _target_of(hand):
+    """The gripper target (m, the finger travel the robot commanded) of a hand tuple (pad, travel, force[, target]); None when the tuple has no 4th element."""
+    return float(hand[3]) if len(hand) > 3 else None
+
+
 class _State:
     """What the tracker knows about one object."""
 
@@ -96,6 +106,7 @@ class RobotMoves:
         self.fusion, self.cfg, self.pick = fusion, cfg, pick
         self._st = {}             # object name -> _State
         self._travel = {}         # side -> (t, travel) at the previous step, for the finger speed
+        self.notes = []           # logging only: the notes of the latest step ("finger_opening_5mm", "release_by_target"); reset at each step
 
     # ---- queries ------------------------------------------------------------------------------------------
 
@@ -117,11 +128,14 @@ class RobotMoves:
     def step(self, t, name, hands, seen=(), slip_seen=()):
         """One tick at sim time t for object `name` (None: no object yet; only the finger speeds are kept).
 
-        hands: {side: (pad, travel_m, force_N)}; pad is the (3,) pad position, or None when it was not read (not needed: see needs_pad).
+        hands: {side: (pad, travel_m, force_N)} or {side: (pad, travel_m, force_N, target_m)} (row M992: the gripper target, the finger travel the
+        robot commanded). pad is the (3,) pad position, or None when it was not read (not needed: see needs_pad).
         seen: [(Sighting, cam_pos, cam_forward)] the fusion claimed for this object this tick (used for the resting check).
         slip_seen: [(3,) base points] located sightings of this object's kind this tick (used for the slip check while held).
         Returns the list of events of this tick: "push", "grasp", "drop:<reason>", "release", "settled" (empty when nothing changed).
+        self.notes is reset here and then holds this tick's logging notes.
         """
+        self.notes = []
         speeds = self._speeds(t, hands)
         if name is None or name not in self.fusion.objects:
             return []
@@ -134,7 +148,8 @@ class RobotMoves:
     def _speeds(self, t, hands):
         """Finger travel speed per hand (m/s) from this tick and the previous one (0.0 before the second tick, so no grasp is judged on one tick)."""
         out = {}
-        for side, (_pad, travel, _f) in hands.items():
+        for side, hand in hands.items():
+            travel = hand[1]
             prev = self._travel.get(side)
             dt = None if prev is None else t - prev[0]
             out[side] = 0.0 if (dt is None or dt <= 0.0) else abs(travel - prev[1]) / dt
@@ -144,9 +159,15 @@ class RobotMoves:
     def _pressing(self, o, hands):
         """{side: True} for the hands that press this object now (squeeze at least press_squeeze_N and the pad on the object)."""
         out = {}
-        for side, (pad, _travel, force) in hands.items():
+        for side, hand in hands.items():
+            pad, force = hand[0], hand[2]
             out[side] = (pad is not None and squeeze_of(force) >= float(self.cfg["press_squeeze_N"]) and pad_on_object(o.label, o.estimate, pad, self.cfg))
         return out
+
+    def _push_may_start(self, hand):
+        """True when a press may START a push: no gripper target, or the target is not tighter than the fingers (t >= travel - target_margin_m; row M992)."""
+        target = _target_of(hand)
+        return target is None or target >= float(hand[1]) - float(self.cfg["target_margin_m"])
 
     def _free_tick(self, t, name, o, st, hands, speeds, seen):
         """The object is not held: the grasp test, then the push (press) or the resting check."""
@@ -154,11 +175,15 @@ class RobotMoves:
         pressing = self._pressing(o, hands)
         if any(pressing.values()):
             self.fusion.request_look(name, "contact")          # a sensed contact asks for a look (row M949)
-        # (B) grasp evidence: fingers in the width range, squeezing, pad on the object, fingers stopped, for grasp_confirm_s
+        # (B) grasp evidence: fingers in the width range, squeezing, pad on the object, fingers stopped, for grasp_confirm_s;
+        # with a gripper target (row M992) the target must also be tighter than the fingers by more than target_margin_m
         lo, hi = self.pick["held_travel_range_m"]
-        for side, (pad, travel, force) in hands.items():
+        m = float(self.cfg["target_margin_m"])
+        for side, hand in hands.items():
+            pad, travel, force = hand[0], hand[1], hand[2]
+            target = _target_of(hand)
             ok = (pressing.get(side, False) and lo <= travel <= hi and squeeze_of(force) >= float(self.cfg["hold_squeeze_N"])
-                  and speeds.get(side, 0.0) < float(self.pick["stall_speed_m_s"]))
+                  and speeds.get(side, 0.0) < float(self.pick["stall_speed_m_s"]) and (target is None or target < travel - m))
             if not ok:
                 st.grasp_t0.pop(side, None)
                 continue
@@ -169,7 +194,7 @@ class RobotMoves:
                 self.fusion.set_held(name, np.asarray(pad, float) + st.offset, sigma_m=float(self.cfg["slip_sd_m"]))
                 return events + [GRASP]
         # (A) accidental push: a press moves the object with the pad
-        press_side = next((s for s in hands if pressing.get(s)), None)
+        press_side = next((s for s in hands if pressing.get(s) and self._push_may_start(hands[s])), None)
         if st.push is None and press_side is not None:
             pad = np.asarray(hands[press_side][0], float)
             st.push = {"side": press_side, "pad0": pad[:2].copy(), "base": np.asarray(o.estimate, float).copy(), "sd0": float(o.sigma_m)}
@@ -215,10 +240,19 @@ class RobotMoves:
         side = st.held_side
         if side not in hands or hands[side][0] is None:
             return []
-        pad, travel, force = hands[side]
+        hand = hands[side]
+        pad, travel, force = hand[0], hand[1], hand[2]
         pad = np.asarray(pad, float)
         slip_sd = float(self.cfg["slip_sd_m"])
-        if travel > st.travel0 + float(self.cfg["release_open_m"]):                        # the hand opened: a release
+        target = _target_of(hand)
+        m = float(self.cfg["target_margin_m"])
+        opened_5mm = travel > st.travel0 + float(self.cfg["release_open_m"])
+        if opened_5mm:
+            self.notes.append("finger_opening_5mm")                                        # logged whether or not a target is given; it decides only without one (row M992)
+        releasing = opened_5mm if target is None else target > travel + m                  # row M992: a target more open than the fingers releases, first
+        if releasing:                                                                      # the hand opened: a release
+            if target is not None:
+                self.notes.append("release_by_target")
             self.fusion.release(name, pad)
             self.fusion.set_position(name, pad, slip_sd)
             self.fusion.set_look_needed(name, True, "release")

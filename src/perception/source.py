@@ -112,7 +112,7 @@ class PerceptionSource:
         -> (3,) pad position replaces the kinematics (tests). kind_fusion_factory() -> PerceptionFusion makes the fusion of each other known kind
         (default: PerceptionFusion(cfg)). enabled: False until enable() is called; a disabled source captures nothing and writes nothing (row M942:
         the episode runner enables it when the robot has spawned). True (default) for the tests and experiments that build a source directly.
-        finger_fn(world, side) -> (finger travel m, gripper actuator force N) or None: the robot's finger signals (default: the sensors door, from
+        finger_fn(world, side) -> (finger travel m, gripper actuator force N[, gripper target m, row M992]) or None: the robot's finger signals (default: the sensors door, from
         model and data; None when there is no model, as in the stub tests). Row M946/M947: the held and pushed decisions read these."""
         self.frames, self.detector, self.fusion = frames, detector, fusion
         self.cfg, self.beaker_cfg = cfg, beaker_cfg
@@ -457,17 +457,19 @@ class PerceptionSource:
             if sig is None:
                 continue
             travel, force = float(sig[0]), float(sig[1])
+            target = float(sig[2]) if len(sig) > 2 else None                          # row M992: the gripper target (the commanded finger travel)
             pad = np.asarray(self.pad_fn(world, side), float) if self.moves.needs_pad(force, held_side == side) else None
-            hands[side] = (pad, travel, force)
+            hands[side] = (pad, travel, force) if target is None else (pad, travel, force, target)
         self.last_moves = self.moves.step(now, name, hands, seen, slip_seen)
         if "grasp" in self.last_moves:                                                   # logging only: the phase of the sighting log's rows
             self._diag_phase = "held"
         if "release" in self.last_moves or any(str(e).startswith("drop") for e in self.last_moves):
             self._diag_phase = "after_release"
-        if self.diag_enabled and self.last_moves:       # logging only: one event row per tick with robot-move events (no "path" key: intended)
+        if self.diag_enabled and (self.last_moves or self.moves.notes):       # logging only: one event row per tick with robot-move events or notes (no "path" key: intended)
             o = self.fusion.objects.get(name) if name is not None else None
             self.sighting_diag_rows.append({
-                "event": [str(e) for e in self.last_moves], "sim_t": float(now), "phase_after": self._diag_phase,
+                "event": [str(e) for e in self.last_moves], "notes": list(self.moves.notes),
+                "sim_t": float(now), "phase_after": self._diag_phase,
                 "beaker_name": name,
                 "fused_est": None if o is None else _plain(o.estimate), "fused_sd": None if o is None else float(o.sigma_m),
                 "fused_prec": None if o is None else float(o.prec), "fused_n_viewpoints": None if o is None else len(o.viewpoints),
@@ -475,8 +477,9 @@ class PerceptionSource:
                 "true_beaker": self._diag_last_true})
 
     def _finger_from_sensors(self, world, side):
-        """PERCEPTION STAND-IN input for the finger signals (rows M946, M947): the finger joint position and the gripper actuator force of one hand,
-        read through the robot's sensors (src/robot_sensors.py), the same two reads the holding verdict makes. None without a model (the stub tests)."""
+        """PERCEPTION STAND-IN input for the finger signals (rows M946, M947, M992): the finger joint position, the gripper actuator force and the gripper
+        target (the commanded finger travel, rs.commanded) of one hand, read through the robot's sensors (src/robot_sensors.py), the same reads the
+        holding verdict makes. None without a model (the stub tests)."""
         if self.model is None or self.data is None:
             return None
         if side not in self._fingers:
@@ -484,7 +487,7 @@ class PerceptionSource:
             aid = self.model.actuator(f"{side}_gripper_ctrl").id
             self._fingers[side] = (int(self.model.jnt_qposadr[jid]), int(aid))
         q_adr, a_id = self._fingers[side]
-        return rs.joint_angle(self.data, q_adr), rs.actuator_effort(self.data, a_id)
+        return rs.joint_angle(self.data, q_adr), rs.actuator_effort(self.data, a_id), float(rs.commanded(self.data)[a_id])
 
     # ---- one sighting -----------------------------------------------------------------------------------
 

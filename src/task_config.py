@@ -1183,6 +1183,12 @@ ROBOT_MOVES_CFG = {
     # PROVISIONAL [M946]. m, the resting sightings must all lie within this distance of each other (task wording, David Dec 20).
     # Why 1 cm: the task's "small radius"; the depth locator's own sd for the beaker is a few mm at the camera's range.
     "settle_radius_m": 0.01,
+    # PROVISIONAL [M992]. m, margin of the gripper-target rules: the gripper target (the finger travel the robot commanded) must be tighter
+    # than the finger travel by more than this to count as closing on the object (grasp), and more open by more than this to count as opening (release).
+    # Why 1 mm: the held hand's target did not change at all while holding in the seed 1-3 logs of the diagnostic run (largest step-to-step change
+    # 0.0 m at the log's 0.1 mm resolution, so the wobble is below 0.1 mm), and 1 mm is the sim's grip noise (the 1 mm grip noise that the
+    # PICK_PLACE_CFG drop_margin_m comment gives). Recalibrate on hardware.
+    "target_margin_m": 0.001,
 }
 
 # ----------------------------------------------------------------------------------------------------------

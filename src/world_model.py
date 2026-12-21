@@ -217,18 +217,20 @@ class WorldModel:
         return [e for e in self._entries.values() if kind is None or e.kind == kind]
 
     def prototypes(self):
-        """Gives one encoder prototype per entry, for layer 2 of grounding (src/grounding_encoder.py; row M868).
+        """Gives one encoder prototype per catalogue object, for layer 2 of grounding (src/grounding_encoder.py; row M868, full catalogue decided 2026-12-21).
 
-        The prototypes are stored here. They are built on the first call and rebuilt whenever the set of entry ids changes (an object added or removed).
+        The catalogue is OBJECT_SYNONYMS (src/task_config.py): every object of it has a prototype, found or not, so a phrase for an object not yet in the world model is
+        still matched to it (and then searched for). The prototypes are stored here. They are built on the first call and rebuilt whenever the catalogue's object names change.
 
         Returns:
-            dict: {entry id: numpy.ndarray} (unit vectors).
+            dict: {catalogue name: numpy.ndarray} (unit vectors).
 
         Raises:
             ImportError: If the encoder package is not installed.
         """
         from src.grounding_encoder import build_prototypes          # lazy: the encoder is needed only for layer 2
-        names = tuple(sorted(self._entries))
+        from src.task_config import OBJECT_SYNONYMS
+        names = tuple(sorted(OBJECT_SYNONYMS))
         if names != self._proto_names:
             self._protos = build_prototypes(names)
             self._proto_names = names

@@ -10,15 +10,21 @@ deterministic, no LLM: the phrase lower-cased with articles removed; a phrase eq
 head (last word) of one of the entry's phrases; every other word must be a word of the entry (its phrases, its text properties). A phrase with no noun ("the full one") matches every entry whose
 property words hold. Three results:
   * one match: the entry is the step's object for that role.
-  * none: the search module is called (search(phrase, world) -> {"status": "found" | "not_found" | "not_implemented", "entries": [...]}); found entries are written into the world model and the
-    phrase is resolved again; the stub returns "not_implemented" and the plan stops with "object not found, search not implemented: <phrase>"; the real search is item B8 of design plan 9.
+  * none: the search module is called (search(phrase, world) -> {"status": "found" | "not_found" | "not_implemented", "entries": [...]}); found entries are written into the world model and used
+    (the phrase is not matched again); the stub returns "not_implemented" and the plan stops with "object not found, search not implemented: <phrase>"; the real search is item B8 of design plan 9.
   * several: for a place step, the candidates are first narrowed to the ones the manipulating hand holds. If several remain the operator is asked (the candidates are printed on the console, with
     their positions and properties, and shown in the viewer's status text; the operator answers with a number; the choice is logged). With no operator present (unattended runs, the default)
     the plan stops with "ambiguous reference: <phrase>" and the candidates.
-Layer 2 (row M868): when no entry matches by its names, a sentence-transformer encoder scores the phrase against a prototype per entry (the entry's name plus its OBJECT_SYNONYMS words,
-src/grounding_encoder.py). The best score at or above GROUNDING_CFG["threshold"] is accepted ("encoder_accepted", logged with the runner-up and whether the phrase is listed for another
-object, "wrong_kind"). Layer 3: a lower best score asks the operator, who sees every entry with its score and answers with a number, or 0 for none. Without an operator (unattended) layer 3 is
-skipped and the search path runs as before. The encoder is not used for words that resolve by names (layer 1), and no LLM is used for word matching.
+Layers 2 and 3 (row M868; the full-catalogue and search-fallback decisions of 2026-12-21). When no entry matches by its names, a sentence-transformer encoder scores the phrase against
+every object of the catalogue (OBJECT_SYNONYMS in src/task_config.py, found or not; src/grounding_encoder.py). The chain, stopping at the first match:
+  2a. the best score is at or above GROUNDING_CFG["threshold"] and that object is in the world model: accepted ("encoder_accepted", logged with the runner-up and whether the phrase is
+      listed for another object, "wrong_kind");
+  2b. at or above the threshold but the object is not in the world model yet: search(phrase, world); an entry the search returns for that object is written into the world model and used;
+      otherwise the operator is asked;
+  3. below the threshold against everything: search(phrase, world) with the phrase as it is; found entries are written into the world model and used; otherwise the operator is asked.
+The operator is asked only after search has failed or is not implemented, and only when there is an operator: the operator picks among the objects already in the world model, by score, with 0 for none.
+Without an operator (unattended) the plan stops at the search result. With the encoder off or unavailable, the search path runs alone. The encoder is not used for words that resolve by names
+(layer 1), and no LLM is used for word matching.
 Then the step's own checks: a pick needs a manipulated object that nothing holds, in a hand that holds nothing; a place needs the manipulated object to be the one in the manipulating hand
 (the phrase must resolve to what the hand holds, or the step stops), and a destination.
 
@@ -86,10 +92,10 @@ def resolve(world, phrase):
 
 
 def _rank_by_encoder(world, phrase, note):
-    """Layer 2: every entry with its score against the phrase, best first; None when the encoder cannot be used (logged as "encoder_unavailable").
+    """Layer 2 (row M868, full catalogue decided 2026-12-21): the phrase scored against every object of the catalogue (OBJECT_SYNONYMS), found or not, best first.
 
     Returns:
-        list of (Entry, float) or None.
+        list of (str, float): (catalogue name, score) pairs, or None when the encoder cannot be used (logged as "encoder_unavailable").
     """
     from src import grounding_encoder as ge
     try:
@@ -97,7 +103,7 @@ def _rank_by_encoder(world, phrase, note):
     except (ImportError, FileNotFoundError) as e:
         note("encoder_unavailable", phrase=phrase, reason=str(e))
         return None
-    return [(world.get(name), score) for name, score in ge.rank(phrase, protos)]
+    return ge.rank(phrase, protos)
 
 
 def make_search_stub():
@@ -186,43 +192,86 @@ def make_grounder(world, search=None, operator=None, side="left"):
     def run(step):
         """Generator: yields ("ask", phrase, candidates) and receives the operator's number; returns the final result dict."""
         prim, resolved = step["primitive"], {}
+
+        def world_ids():
+            return {e.id for e in world.entries()}
+
+        def not_found(phrase, sr):
+            if sr is not None and sr["status"] == "not_implemented":
+                return fail(f"object not found, search not implemented: {phrase}", phrase=phrase, not_found=True)
+            return fail(f"object not found: {phrase}", phrase=phrase, not_found=True)
+
+        def search_once(phrase):
+            sr = search["search"](phrase, world)
+            note("search", phrase=phrase, status=sr["status"])
+            return sr
+
+        def operator_pick(phrase, ranking, sr):
+            """Generator, layer 3 (row M868): asked only after search has failed. The operator picks among the objects in the world model, by score; 0 = none.
+            Returns (entry, None) or (None, failure)."""
+            if not operator["present"]:
+                return None, not_found(phrase, sr)
+            known = world_ids()
+            scored = [(name, s) for name, s in ranking if name in known]
+            if not scored:
+                return None, not_found(phrase, sr)
+            cands = [world.get(name) for name, _ in scored]
+            scores = [round(s, 3) for _, s in scored]
+            note("operator_asked", phrase=phrase, candidates=[e.id for e in cands], why="unrecognised", scores=scores)
+            n = yield ("ask", phrase, cands, {"kind": "unrecognised", "scores": scores})
+            if not isinstance(n, int) or not 0 <= n <= len(cands):
+                return None, fail(f"the operator's answer {n!r} is not one of 0 to {len(cands)} for {phrase!r}", phrase=phrase)
+            if n == 0:
+                note("operator_chose", phrase=phrase, chosen=None, number=0)
+                return None, fail(f"object not found: {phrase}; the operator says none of the known objects", phrase=phrase, not_found=True)
+            note("operator_chose", phrase=phrase, chosen=cands[n - 1].id, number=n)
+            return cands[n - 1], None
+
         for o in step["objects"]:
             phrase, role = o["phrase"], o["role"]
-            found = resolve(world, phrase)
-            if not found and GROUNDING_CFG["enabled"]:               # layer 2 (encoder) and layer 3 (operator), row M868
-                scored = _rank_by_encoder(world, phrase, note)
-                if scored:
-                    best, score = scored[0][0], scored[0][1]
-                    runner, runner_score = (scored[1][0], scored[1][1]) if len(scored) > 1 else (None, None)
-                    owner = owner_of(phrase)
-                    if score >= GROUNDING_CFG["threshold"]:
-                        note("encoder_accepted", phrase=phrase, entry=best.id, score=round(score, 4), runner_up=runner and runner.id, runner_up_score=runner_score and round(runner_score, 4),
-                             listed_for=owner, wrong_kind=owner is not None and owner != best.id)
-                        found = [best]
+            found = resolve(world, phrase)                                 # layer 1: exact match on the names and synonyms of the entries in the world model
+            ranking = None
+            if not found and GROUNDING_CFG["enabled"]:
+                ranking = _rank_by_encoder(world, phrase, note)            # layer 2: the phrase against the whole catalogue (OBJECT_SYNONYMS), found or not
+            if ranking is not None and ranking[0][1] >= GROUNDING_CFG["threshold"] and not found:
+                best, score = ranking[0]
+                runner, runner_score = ranking[1] if len(ranking) > 1 else (None, None)
+                owner = owner_of(phrase)
+                note("encoder_accepted", phrase=phrase, entry=best, score=round(score, 4), runner_up=runner, runner_up_score=runner_score and round(runner_score, 4),
+                     listed_for=owner, wrong_kind=owner is not None and owner != best)
+                if best in world_ids():                                    # 2a: the catalogue object is in the world model
+                    found = [world.get(best)]
+                else:                                                      # 2b: it is not found yet: search for the phrase
+                    sr = search_once(phrase)
+                    hit = [] if sr["status"] == "not_implemented" else [e for e in sr["entries"] if e.id == best]
+                    if hit:
+                        for e in sr["entries"]:
+                            world.upsert(e)
+                        found = hit
                     else:
-                        note("encoder_below", phrase=phrase, best=best.id, score=round(score, 4), runner_up=runner and runner.id, listed_for=owner)
-                        if operator["present"]:
-                            cands = [e for e, _ in scored]
-                            scores = [round(s, 3) for _, s in scored]
-                            note("operator_asked", phrase=phrase, candidates=[e.id for e in cands], why="unrecognised", scores=scores)
-                            n = yield ("ask", phrase, cands, {"kind": "unrecognised", "scores": scores})
-                            if not isinstance(n, int) or not 0 <= n <= len(cands):
-                                return fail(f"the operator's answer {n!r} is not one of 0 to {len(cands)} for {phrase!r}", phrase=phrase)
-                            if n == 0:
-                                note("operator_chose", phrase=phrase, chosen=None, number=0)
-                                return fail(f"object not found: {phrase}; the operator says none of the known objects", phrase=phrase, not_found=True)
-                            found = [cands[n - 1]]
-                            note("operator_chose", phrase=phrase, chosen=found[0].id, number=n)
-            if not found:
-                sr = search["search"](phrase, world)
-                note("search", phrase=phrase, status=sr["status"])
-                if sr["status"] == "not_implemented":
-                    return fail(f"object not found, search not implemented: {phrase}", phrase=phrase, not_found=True)
+                        found, failed = yield from operator_pick(phrase, ranking, sr)
+                        if failed:
+                            return failed
+                        found = [found]
+            elif ranking is not None and not found:                        # 3: below the threshold against everything: search for the phrase as it is
+                note("encoder_below", phrase=phrase, best=ranking[0][0], score=round(ranking[0][1], 4))
+                sr = search_once(phrase)
+                if sr["status"] != "not_implemented" and sr["entries"]:
+                    for e in sr["entries"]:
+                        world.upsert(e)
+                    found = list(sr["entries"])
+                else:
+                    found, failed = yield from operator_pick(phrase, ranking, sr)
+                    if failed:
+                        return failed
+                    found = [found]
+            if not found:                                                  # the encoder is off or cannot be used: the search path as before
+                sr = search_once(phrase)
+                if sr["status"] == "not_implemented" or not sr["entries"]:
+                    return not_found(phrase, sr)
                 for e in sr["entries"]:
                     world.upsert(e)
-                found = resolve(world, phrase)
-                if not found:
-                    return fail(f"object not found: {phrase}", phrase=phrase, not_found=True)
+                found = list(sr["entries"])
             if len(found) > 1 and prim == "place" and role == "manipulated":
                 held = [e for e in found if e.properties.get("held_by") == side]
                 if held:

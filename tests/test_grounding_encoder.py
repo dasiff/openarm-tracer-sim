@@ -8,6 +8,10 @@ Needs the encoder package (sentence-transformers) and the simulator's world mode
 (a) an exact match resolves with no encoder call; (b) "flask" scores above the threshold and resolves to beaker; (c) a nonsense word scores below it and the operator is asked (the mock
 operator always picks the first option); (d) a word of the synonym list that scores above the threshold for the wrong object is accepted and logged with wrong_kind set; (e) adding
 an object rebuilds the prototypes and the new object can be matched.
+
+Full catalogue and search fallback (decided 2026-12-21; fake search and fake operator): (f) "flask" with beaker not yet in the world model: the encoder matches beaker in the catalogue,
+search is called and says not implemented, the operator is asked; (g) the same, and search finds beaker: it is added to the world model and returned; (h) "xqzvb" below the threshold:
+search is called with "xqzvb" as it is, finds nothing, the operator is asked; (i) the same, and search finds "xqzvb": it is added and returned.
 """
 
 import sys
@@ -46,12 +50,20 @@ def pick(phrase):
     return {"primitive": "pick", "objects": [{"phrase": phrase, "role": "manipulated"}]}
 
 
-def run(world, phrase, operator=None):
-    g = make_grounder(world, operator=operator)
+def run(world, phrase, operator=None, search=None):
+    g = make_grounder(world, search=search, operator=operator)
     r = g["begin"](pick(phrase))
     while r["state"] == "asking":
         r = g["poll"]()
     return r, g["log"]
+
+
+def fake_search(calls, status, entries=()):
+    """A search stand-in: records each phrase it is called with and returns the given status and entries."""
+    def search(phrase, world):
+        calls.append(phrase)
+        return {"status": status, "entries": list(entries)}
+    return {"name": "fake search", "search": search}
 
 
 def encoder_logs(log):
@@ -111,6 +123,55 @@ def main():
         del OBJECT_SYNONYMS["pipette"]
     check("the prototypes are rebuilt for the new object", before == ["beaker", "bench", "hotplate"] and after == ["beaker", "bench", "hotplate", "pipette"], f"{before} -> {after}")
     check("'dropper' resolves to the new object", r["state"] == "resolved" and r["resolved"]["manipulated"].id == "pipette", f"{encoder_logs(log)}")
+
+    print("(f) 'flask' with beaker not yet found: the catalogue match is beaker, search is called and says not implemented, the operator is asked")
+    world_f = make_world(ids=("hotplate", "bench"))                       # beaker is not in the world model yet
+    ranked = grounding_encoder.rank("flask", world_f.prototypes())       # the catalogue's scores (every object, found or not)
+    scores = dict(ranked)
+    print(f"     scores for 'flask': beaker {scores['beaker']:.4f}, hotplate {scores['hotplate']:.4f}, bench {scores['bench']:.4f} (threshold {thr})")
+    check("the best catalogue match for 'flask' is beaker, at or above the threshold", ranked[0][0] == "beaker" and ranked[0][1] >= thr, f"best {ranked[0][0]} {ranked[0][1]:.4f}")
+    check("the encoder does not match hotplate or bench (both below the threshold)", scores["hotplate"] < thr and scores["bench"] < thr)
+    calls_f = []
+    operator_f = make_scripted_operator([0], polls=0)                    # the operator says none, so the step fails
+    r, log = run(world_f, "flask", operator=operator_f, search=fake_search(calls_f, "not_implemented"))
+    check("search is called with 'flask' (after the encoder match, before the operator)", calls_f == ["flask"])
+    asked_f = operator_f["asked"]
+    check("the operator is asked once with 'flask', offered the objects in the world model only", len(asked_f) == 1 and asked_f[0][0] == "flask" and sorted(asked_f[0][1]) == ["bench", "hotplate"],
+          f"{asked_f}")
+    check("the operator's none fails the step as not found", r["state"] == "failed" and r["not_found"] is True, f"{r.get('reason')}")
+
+    print("(g) 'flask' with beaker not yet found, search finds beaker: beaker is added to the world model and returned")
+    world_g = make_world(ids=("hotplate", "bench"))
+    calls_g = []
+    beaker_found = Entry("beaker", "beaker", PHRASES["beaker"], "object", np.zeros(3))
+    operator_g = make_scripted_operator([1], polls=0)
+    r, log = run(world_g, "flask", operator=operator_g, search=fake_search(calls_g, "found", [beaker_found]))
+    check("search is called with 'flask' and the step resolves to beaker", calls_g == ["flask"] and r["state"] == "resolved" and r["resolved"]["manipulated"].id == "beaker",
+          f"{r.get('reason', '')}")
+    check("beaker is in the world model now", "beaker" in {e.id for e in world_g.entries()})
+    check("the operator is not asked", operator_g["asked"] == [])
+
+    print("(h) 'xqzvb' below the threshold: search is called with 'xqzvb' as it is, finds nothing, the operator is asked")
+    world_h = make_world()
+    calls_h = []
+    operator_h = make_scripted_operator([0], polls=0)
+    r, log = run(world_h, "xqzvb", operator=operator_h, search=fake_search(calls_h, "not_found"))
+    below_h = [x for x in log if x["kind"] == "encoder_below"]
+    check("'xqzvb' is below the threshold (logged as encoder_below), and search is called with 'xqzvb'",
+          below_h and below_h[0]["score"] < thr and calls_h == ["xqzvb"], f"score {below_h[0]['score'] if below_h else None}")
+    check("the operator is asked once with 'xqzvb' after search has found nothing",
+          len(operator_h["asked"]) == 1 and operator_h["asked"][0][0] == "xqzvb")
+    check("the operator's none fails the step as not found", r["state"] == "failed" and r["not_found"] is True)
+
+    print("(i) 'xqzvb' below the threshold, search finds 'xqzvb': it is added to the world model and returned")
+    world_i = make_world()
+    calls_i = []
+    xqzvb_found = Entry("xqzvb", "xqzvb", ("xqzvb",), "object", np.zeros(3))
+    operator_i = make_scripted_operator([0], polls=0)
+    r, log = run(world_i, "xqzvb", operator=operator_i, search=fake_search(calls_i, "found", [xqzvb_found]))
+    check("search finds 'xqzvb': the step resolves to it", r["state"] == "resolved" and r["resolved"]["manipulated"].id == "xqzvb", f"{r.get('reason', '')}")
+    check("'xqzvb' is in the world model now", "xqzvb" in {e.id for e in world_i.entries()})
+    check("the operator is not asked", operator_i["asked"] == [])
 
     n_ok = sum(results)
     print(f"{n_ok}/{len(results)} checks passed")

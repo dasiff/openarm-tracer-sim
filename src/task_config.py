@@ -539,8 +539,13 @@ LLM_CFG = {
     "secrets_file": "~/.config/openarm-tracer-sim/secrets.env",   # holds GEMINI_API_KEY=...; read when the environment variable is not set; never in the repository [row M114 PENDING David: no decision recorded]
 }
 
-# Grounding, layer 2 (src/grounding.py, src/grounding_encoder.py; row M868). When an operator phrase matches no object by its names, a sentence-transformer encoder scores the phrase
-# against a prototype per object: the mean of the encoder vectors of the object's name and the words below. Layer 3: when no score reaches the threshold, the operator is asked.
+# Grounding, layers 2 and 3 (src/grounding.py, src/grounding_encoder.py; row M868; full catalogue and search fallback decided 2026-12-21). When an operator phrase matches no object by its names,
+# a sentence-transformer encoder scores the phrase against a prototype per object HERE (the whole catalogue, found or not): the mean of the encoder vectors of the object's name and the words
+# below. A match to an object not yet in the world model is searched for; a phrase below the threshold against everything is searched for as it is; the operator is asked only after that.
+# KEYS MUST MATCH THE SCENE XML: each key is the world-model id of the object, which is the MuJoCo body name it is built from where the scene has one. "bench" is the body name
+# <body name="bench"> in models/scenes/chemistry_lab_beaker_hotplate.xml (its top geom is "bench_top"; "bench_top" is not a body name, so it is not used as the key). The beaker and the
+# hotplate keys are the world-model ids "beaker" and "hotplate": their scene bodies are "task_beaker" and "task_hotplate" (models/objects/beaker.xml, hotplate.xml), and the world model and
+# grounding use "beaker" and "hotplate", so those keys stay as they are.
 # OBJECT_SYNONYMS (this dict) holds, per object, the words an operator may use for it. To add an object: use its world-model id as the key (the id the world model gives the entry, e.g. "bench"),
 # list lower-case words or phrases with no articles, and it is matched from the next start (the prototypes are rebuilt when the set of objects changes). An object with no entry here
 # is matched by its name alone. Words here also tag a wrong-kind acceptance in the log (a phrase listed for another object). Source: the synonym test (tests/synonym/data/known_synonyms.txt

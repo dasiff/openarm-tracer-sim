@@ -7,7 +7,7 @@ readers and a stub world, so the held decision is shown to come from the finger 
 Checks:
   1. a finger pushes the beaker 6 cm (pad moves 6 cm while pressing, squeeze 5 N): the estimate moves 6 cm; sd >= 3 cm; 2 sd reaches back to
      the old spot; unsettled; the source locates it by depth while unsettled; a press that stops is not a settle;
-  2. settling: 3 resting sightings within 1 cm of each other settle it and re-seed the estimate from them; sightings while a finger still
+  2. settling: 3 resting sightings within 1 cm of each other settle it (the estimate starts from the hand-based position and is updated by fusion, not replaced: Step 3 rule, M993); sightings while a finger still
      presses do not count; a far sighting restarts the run;
   3. grasp evidence (fingers stop at the object's width, squeezing, pad on the object) sets held after grasp_confirm_s; the plan step alone
      (a world that says the hand holds it, with the fingers open) does not; fingers closed on nothing do not; a pad away from the object does not;
@@ -144,7 +144,11 @@ def main():
     ev = sim.go(np.array([0.9, 0.9, 0.95]), OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.05, 0.0])])
     o = fus.objects[name]
     check("2. the third resting sighting settles it", SETTLED in ev and not o.unsettled, f"(events {ev})")
-    check("2. the estimate is re-seeded from the resting sightings", np.allclose(o.estimate, base + [0.0, 0.05, 0.0], atol=1e-9),
+    # check 2 expectation changed to the Step 3 rule (row M993), approved by David, Dec 21. The resting spot is 5 cm from the hand-based estimate (sd 3 cm):
+    # inside the 3 sd match rule, so the settle step starts from the hand-based position and fuses the looks by the normal rule; it does not replace it.
+    # These looks come from the camera pose the object already used (make_object's first viewpoint), so by the same-viewpoint rule they add no evidence.
+    check("2. the estimate starts from the hand-based position and is updated by fusion, not replaced by the resting sightings",
+          np.allclose(o.estimate, base, atol=1e-9) and not np.allclose(o.estimate, base + [0.0, 0.05, 0.0], atol=1e-3),
           f"(estimate {np.round(o.estimate, 4)})")
 
     print("3. grasp evidence sets held; the plan step alone does not")

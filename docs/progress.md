@@ -1825,5 +1825,5 @@ DONE: D1 (edge_tol_frac 3 x post-fit jitter, border margin 3 x per-look sd), D2 
 
 TASK 2026-12-21 (ot-vfp-fix, branch overnight-2-vfp-fix; David's "root fixes" brief: A reverts, B detector, C tolerance, D shifted boxes, E renders, F reruns). Not pushed.
 DONE: A to D in commit 5ec32d06 (rows M987 revert note, M988); E renders in ~/scratch/bias_diag/vfp_fix/render; 5b under the new noise (5b2_*.csv, an5b3.py).
-RUN IN PROGRESS (started 2026-12-21 ~12:40): the three 5c runs one after the other (old, 073c0aa2, new), driver ~/scratch/bias_diag/vfp_fix/run3.sh in tmux c5all; each through run_capped.sh (4 GB); logs data/logs/c5old_*.log, c5073_*.log, c5new_*.log (copies in the scratch dir c5*.log); results 5c2_n2*.jsonl in the scratch dir and data/runs/image_check_n2* in wt_old, wt_073 and this tree.
-NEXT: an5c3 tables, report section "Root fixes" in ~/scratch/bias_diag/vfp_fix/report.md, final message.
+RUNS DONE 2026-12-21 (the three 5c runs under the new noise; all exit 0): the three 5c runs one after the other (old, 073c0aa2, new), driver ~/scratch/bias_diag/vfp_fix/run3.sh in tmux c5all; each through run_capped.sh (4 GB); logs data/logs/c5old_*.log, c5073_*.log, c5new_*.log (copies in the scratch dir c5*.log); results 5c2_n2*.jsonl in the scratch dir and data/runs/image_check_n2* in wt_old, wt_073 and this tree.
+DONE: report section "Root fixes" in ~/scratch/bias_diag/vfp_fix/report.md. Open (David): arm-only coverage of the new commit (75.9 %), the along-axis shortfall, one-number downstream.

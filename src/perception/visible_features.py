@@ -48,6 +48,7 @@ class VisibleFix:
     floor_m: float              # m: the steady-offset part (the fusion's floor), same formula with offset_sigma_px
     edges: tuple                # the edges the fit used, of ("left", "top", "right", "bottom")
     shift_m: float              # m: how far the fit moved the base from the centre estimate
+    cov: object = None          # (2, 2) m^2: the position covariance from the edges used (M987); None when visible_fix was called without cfg
 
 
 def model_edges(base_xy, surface_z, cam_pos, cam_R, fovy_deg, width, height, h, r, n_rim=48):
@@ -206,23 +207,44 @@ def _fit(start, idx, seen, surface_z, cam, h, r):
 
 def _agreeing_fit(start, usable, seen, surface_z, cam, h, r, tol_px, min_edges):
     """The fit on the largest group of the usable edges that all agree with the model within tol_px (all of them, then every group one smaller, down to
-    min_edges). Among the groups of one size that agree, the one with the smallest largest residual. (group, base), or None when no group agrees."""
+    min_edges). tol_px: one number, or one per edge (left, top, right, bottom). Among the groups of one size that agree, the one whose edges are
+    nearest their tolerances. (group, base), or None when no group agrees."""
+    tol = np.broadcast_to(np.asarray(tol_px, float), (4,))
     for size in range(len(usable), int(min_edges) - 1, -1):
         best = None
         for group in itertools.combinations(usable, size):
             out = _fit(start, group, seen, surface_z, cam, h, r)
             if out is None:
                 continue
-            worst = float(np.max(np.abs(out[1])))
-            if worst <= tol_px and (best is None or worst < best[0]):
+            worst = float(np.max(np.abs(out[1]) / tol[list(group)]))
+            if worst <= 1.0 and (best is None or worst < best[0]):
                 best = (worst, group, out[0])
         if best is not None:
             return best[1], best[2]
     return None
 
 
+def edge_covariance(base, used, seen, surface_z, cam, h, r, edge_sd_px, corr, raster_px):
+    """The 2-D covariance (m^2, world x y) of the fitted position from the box edges actually used (M987, David Dec 20 D2).
+    The edge errors: R = edge_sd_px^2 x corr + raster_px^2 x I over the used edges (corr: the measured correlation of the edge errors; the stand-in moves
+    the whole box, so left-right and top-bottom are fully correlated), J: the sensitivity of each used edge (px) to the position (numeric, at the fit).
+    The fit is an unweighted least squares, so the covariance is the sandwich A R A^T with A = (J^T J)^-1 J^T. (With weights R^-1 it is (J^T R^-1 J)^-1,
+    the same formula as David's; the measured R is singular without the raster term, so the sandwich of the estimator actually used is built.)
+    None when the used edges do not fix both coordinates."""
+    jac = _jacobian(base, used, seen, surface_z, cam, h, r, _residuals(base, used, seen, surface_z, cam, h, r))
+    if jac is None:
+        return None
+    jtj = jac.T @ jac
+    if abs(np.linalg.det(jtj)) < 1e-12 * max(float(np.trace(jtj)) ** 2, 1e-30):
+        return None
+    idx = list(used)
+    rmat = float(edge_sd_px) ** 2 * np.asarray(corr, float)[np.ix_(idx, idx)] + float(raster_px) ** 2 * np.eye(len(idx))
+    a = np.linalg.solve(jtj, jac.T)
+    return a @ rmat @ a.T
+
+
 def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface_z, h, r, bias_coef, start_xy,
-                tol_px, max_shift_m, min_edges=3):
+                tol_px, max_shift_m, min_edges=3, cfg=None):
     """The position fitted to the clearly visible edges of one beaker box, or None (the caller keeps the box-centre position and widens the sd).
 
     box: (u0, v0, u1, v1) of the detection, pixels. sigma_px, offset_sigma_px: the detection's pixel sd (total and steady-offset part).
@@ -230,6 +252,11 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
     start_xy: the centre estimate's base (x, y), m. tol_px: px, how far an edge may differ from the model and still count as seen, and how near the image
     border an edge counts as cut off by it (visible_feature_tol_px, PROVISIONAL). max_shift_m: the largest move (m) the fit may make.
     min_edges: the fewest edges a fit may use (3: one more than the two unknowns, so that one edge's disagreement shows; visible_feature_min_edges).
+    cfg (PERCEPTION_CFG, M987): when given, (D1) an edge agrees when its residual is within the larger of tol_px and visible_feature_edge_tol_frac x the
+    model box's longer side (per edge: the measured post-fit jitter of that edge scales with the box), and an edge counts as cut off by the image border
+    when the seen edge is within visible_feature_border_sigmas x the detection's per-look sd of the border; (D2) the sd and the floor come from the
+    covariance of the edges used (edge_covariance), sigma_m = the larger axis of its ellipse, and the covariance is returned in VisibleFix.cov. Without cfg:
+    the single tolerance tol_px, and the old path's sigma at the fitted point.
     """
     if not (float(h) > 0.0 and float(r) > 0.0):
         return None
@@ -241,11 +268,18 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
         e = model_edges(base, surface_z, *cam[:2], cam[2], cam[3], cam[4], h, r)
         if e is None:
             return None
-        hidden = _hidden_by_border(seen, e, float(tol_px), width, height)
+        if cfg is None:
+            tol_edges, margin = float(tol_px), float(tol_px)
+        else:
+            longer = max(float(e[2] - e[0]), float(e[3] - e[1]))
+            tol_edges = np.maximum(float(tol_px), np.asarray(cfg["visible_feature_edge_tol_frac"], float) * longer)
+            look_sd = math.sqrt(max(float(sigma_px) ** 2 - float(offset_sigma_px) ** 2, 0.0))
+            margin = max(float(tol_px), float(cfg["visible_feature_border_sigmas"]) * look_sd)
+        hidden = _hidden_by_border(seen, e, margin, width, height)
         usable = [k for k in range(4) if not hidden[k]]
         if len(usable) < int(min_edges):
             return None
-        out = _agreeing_fit(base, usable, seen, surface_z, cam, h, r, float(tol_px), min_edges)
+        out = _agreeing_fit(base, usable, seen, surface_z, cam, h, r, tol_edges, min_edges)
         if out is None:
             return None
         new_used, base = out
@@ -255,6 +289,14 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
     shift = float(np.linalg.norm(base - start))
     if shift > float(max_shift_m):
         return None
+    if cfg is not None:
+        # D2 (M987): the covariance of the edges actually used. sigma_m: the larger axis of its ellipse (the fusion and the match rule take one number).
+        raster = float(cfg["visible_feature_raster_px"])
+        cov = edge_covariance(base, used, seen, surface_z, cam, h, r, float(sigma_px), cfg["visible_feature_edge_corr"], raster)
+        cov_floor = edge_covariance(base, used, seen, surface_z, cam, h, r, float(offset_sigma_px), cfg["visible_feature_edge_corr"], raster)
+        if cov is not None and cov_floor is not None:
+            return VisibleFix(pos=np.array([base[0], base[1], float(surface_z)]), sigma_m=math.sqrt(float(np.linalg.eigvalsh(cov)[-1])),
+                              floor_m=math.sqrt(float(np.linalg.eigvalsh(cov_floor)[-1])), edges=tuple(EDGE_NAMES[k] for k in used), shift_m=shift, cov=cov)
     # Sigma: the old path's sigma for an unobstructed box at the fitted point (locate, no occlusion term). One convention (PROVISIONAL).
     mid = np.array([base[0], base[1], float(surface_z) + 0.5 * float(h)])
     uv = _project(mid, cam)

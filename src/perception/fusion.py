@@ -43,6 +43,7 @@ class Sighting:
     pos: np.ndarray     # (3,) world position on the surface, from locate()
     sigma_m: float      # total position sd along the surface, metres (from locate, total pixel sd)
     floor_m: float      # the steady-offset part of that sd, metres (from locate with the offset sd only)
+    cov_xy: object = None   # (2, 2) m^2 or None: the full position covariance of the sighting (visible-feature fit, M987). NOT used downstream: the fusion weights, the 3 sd match rule and WorldObject.sigma_m take the one number sigma_m (the larger axis of this ellipse); PROVISIONAL
 
 
 @dataclass

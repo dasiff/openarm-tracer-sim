@@ -410,10 +410,10 @@ class PerceptionSource:
         # usable, or the switch off) keeps the old path below: the centre, and the occlusion term widens the sd.
         if h > 0.0 and r > 0.0 and bool(self.cfg.get("visible_features", False)):
             fix = visible_fix(det.box, det.sigma_px, det.offset_sigma_px, *cam[:2], *cam[2:], surface_z, h, r, coef, hit[0][:2],
-                              self.cfg["visible_feature_tol_px"], self.cfg["visible_feature_max_shift_m"], self.cfg["visible_feature_min_edges"])
+                              self.cfg["visible_feature_tol_px"], self.cfg["visible_feature_max_shift_m"], self.cfg["visible_feature_min_edges"], cfg=self.cfg)
             if fix is not None:
                 self._sight_path = "visible_features"
-                return Sighting(BEAKER, np.asarray(fix.pos, float), float(fix.sigma_m), float(fix.floor_m))
+                return Sighting(BEAKER, np.asarray(fix.pos, float), float(fix.sigma_m), float(fix.floor_m), cov_xy=fix.cov)
         occ = 0.0
         if h > 0.0 and r > 0.0 and float(self.cfg.get("occlusion_coef", 0.0)) > 0.0:
             cut_px = occlusion_px(det.box, expected_box_px(hit[0], *cam[:2], *cam[2:], h, r))

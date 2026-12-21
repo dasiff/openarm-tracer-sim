@@ -47,7 +47,7 @@ from perception_catalogue_furniture_test import look_at_pose  # noqa: E402
 from src.perception.fusion import PerceptionFusion  # noqa: E402
 from src.perception.locator import locate, occlusion_px, expected_box_px  # noqa: E402
 from src.perception.source import PerceptionSource  # noqa: E402
-from src.perception.visible_features import image_cut_px, model_edges, visible_box, visible_fix  # noqa: E402
+from src.perception.visible_features import edge_covariance, image_cut_px, model_edges, visible_box, visible_fix  # noqa: E402
 from src.task_config import BEAKER_CFG, PERCEPTION_CFG  # noqa: E402
 
 FAILS = []
@@ -88,8 +88,8 @@ def centre_hit(box, cam, R):
     return locate(cu, 2.0, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF)
 
 
-def vfix(box, cam, R, start, tol=TOL, max_shift=0.2, min_edges=3):
-    return visible_fix(box, 2.0, 1.0, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, start, tol, max_shift, min_edges)
+def vfix(box, cam, R, start, tol=TOL, max_shift=0.2, min_edges=3, cfg=None):
+    return visible_fix(box, 2.0, 1.0, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, start, tol, max_shift, min_edges, cfg=cfg)
 
 
 class StubWorld:
@@ -245,8 +245,9 @@ def main():
     s_off = source(off_cfg)._sighting(world, detection(vbox, cam, R), frame(cam, R))
     e_on, e_off = err_mm(s_on.pos), err_mm(s_off.pos)
     check(f"switch ON: the vertical-cut sighting is nearer the truth ({e_on:.2f} mm vs OFF {e_off:.1f} mm)", e_on < e_off / 4.0 and e_on < 3.0, "")
-    fix = vfix(vbox, cam, R, centre_hit(vbox, cam, R)[0][:2])
-    check("switch ON: the sighting is the fit (position and sd)", np.allclose(s_on.pos, fix.pos) and abs(s_on.sigma_m - fix.sigma_m) < 1e-12, "")
+    fix = vfix(vbox, cam, R, centre_hit(vbox, cam, R)[0][:2], cfg=PERCEPTION_CFG)
+    check("switch ON: the sighting is the fit (position, sd and covariance, M987)", np.allclose(s_on.pos, fix.pos) and abs(s_on.sigma_m - fix.sigma_m) < 1e-12
+          and s_on.cov_xy is not None and np.allclose(s_on.cov_xy, fix.cov), "")
     cu = ((vbox[0] + vbox[2]) / 2.0, (vbox[1] + vbox[3]) / 2.0)
     base_c = centre_hit(vbox, cam, R)[0]
     exp_box = expected_box_px(base_c, cam, R, FOVY, W, HH, H_BEAKER, R_BEAKER)
@@ -264,7 +265,51 @@ def main():
     check("two edges cut by objects, switch ON: the old path's sighting exactly (position and sd)", np.array_equal(a.pos, b.pos) and a.sigma_m == b.sigma_m and a.floor_m == b.floor_m,
           f"(sigma {a.sigma_m * 1000:.2f} mm)")
 
+    print("D2 (M987): the covariance of the edges used")
+    k_px = 1.5 * 54.0 / 60.0                                            # the stand-in's scale for a 54 px box: per-edge sd = k x sqrt(3^2 + 2^2) total, 3 k steady
+    sig_px, off_px = k_px * math.sqrt(13.0), 3.0 * k_px
+    for dist, ang, elev in ((0.9, 0.7, 0.9), (1.4, 0.0, 0.9)):
+        cam, R = camera(dist, ang, elev)
+        tb = true_box(cam, R)
+        los = -cam[:2] / np.linalg.norm(cam[:2])                         # the horizontal line of sight, camera to beaker (the beaker is at the origin)
+        acr = np.array([-los[1], los[0]])
+        sd = lambda c, v: math.sqrt(float(v @ c @ v))
+        def fitv(box):
+            return visible_fix(box, sig_px, off_px, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, centre_hit(box, cam, R)[0][:2], TOL, 0.2, 3, PERCEPTION_CFG)
+        f4 = fitv(tuple(tb))
+        old = locate(((tb[0] + tb[2]) / 2.0, (tb[1] + tb[3]) / 2.0), sig_px, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF)
+        check(f"4-edge fit at dist {dist}: sd {f4.sigma_m * 1000:.1f} mm within 25 % of the old fixed sigma {old[1] * 1000:.1f} mm",
+              len(f4.edges) == 4 and abs(f4.sigma_m / old[1] - 1.0) < 0.25, "")
+        check("  the ellipse is longer along the line of sight than across, and sigma_m is its larger axis",
+              sd(f4.cov, los) > 1.2 * sd(f4.cov, acr) and abs(f4.sigma_m - math.sqrt(float(np.linalg.eigvalsh(f4.cov)[-1]))) < 1e-12, f"(along {sd(f4.cov, los) * 1000:.1f}, across {sd(f4.cov, acr) * 1000:.1f} mm)")
+        ft = fitv((tb[0], tb[1] + 12.0, tb[2], tb[3]))
+        check("  missing the top edge: still longer along than across, and within 10 % of the 4-edge sd (the measured edge errors move together)",
+              ft.edges == ("left", "right", "bottom") and sd(ft.cov, los) > 1.2 * sd(ft.cov, acr) and abs(ft.sigma_m / f4.sigma_m - 1.0) < 0.10, f"({ft.sigma_m * 1000:.1f} vs {f4.sigma_m * 1000:.1f} mm)")
+        # the mechanism, with independent edge errors (corr = identity: the edges do not move together): a missing top edge widens along, a missing side edge widens across
+        cam_t = (cam, R, FOVY, float(W), float(HH))
+        seen = np.array(tb, float)
+        c_all = edge_covariance(f4.pos[:2], (0, 1, 2, 3), seen, BENCH_Z, cam_t, H_BEAKER, R_BEAKER, sig_px, np.eye(4), 0.29)
+        c_nt = edge_covariance(f4.pos[:2], (0, 2, 3), seen, BENCH_Z, cam_t, H_BEAKER, R_BEAKER, sig_px, np.eye(4), 0.29)
+        c_ns = edge_covariance(f4.pos[:2], (1, 2, 3), seen, BENCH_Z, cam_t, H_BEAKER, R_BEAKER, sig_px, np.eye(4), 0.29)
+        check("  independent edge errors: missing the top edge widens along the line of sight (more than across)",
+              sd(c_nt, los) > 1.05 * sd(c_all, los) and sd(c_nt, los) / sd(c_all, los) > sd(c_nt, acr) / sd(c_all, acr),
+              f"(along {sd(c_all, los) * 1000:.1f} -> {sd(c_nt, los) * 1000:.1f}, across {sd(c_all, acr) * 1000:.1f} -> {sd(c_nt, acr) * 1000:.1f} mm)")
+        check("  independent edge errors: missing a side edge widens across (more than along)",
+              sd(c_ns, acr) > 1.05 * sd(c_all, acr) and sd(c_ns, acr) / sd(c_all, acr) > sd(c_ns, los) / sd(c_all, los),
+              f"(along {sd(c_all, los) * 1000:.1f} -> {sd(c_ns, los) * 1000:.1f}, across {sd(c_all, acr) * 1000:.1f} -> {sd(c_ns, acr) * 1000:.1f} mm)")
+
+    print("D1 (M987): the tolerance scales with the box")
+    cam, R = camera(0.9, 0.7, 0.9)
+    tb = true_box(cam, R)
+    check("the per-edge tolerance fractions are positive; a 120 px box gets more than the floor, a 40 px box gets the floor (fraction x longer side, never below visible_feature_tol_px)",
+          all(f > 0.0 for f in PERCEPTION_CFG["visible_feature_edge_tol_frac"]) and 0.037 * 120 > TOL and 0.039 * 40 < TOL, "")
+    clean_noisy = (tb[0] + 0.0, tb[1], tb[2], tb[3] - 0.45 * 0.037 * (tb[3] - tb[1]) * 3.0)
+    fx = visible_fix(clean_noisy, sig_px, off_px, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, centre_hit(clean_noisy, cam, R)[0][:2], TOL, 0.2, 3, PERCEPTION_CFG)
+    check("an uncut box with an edge off by less than its tolerance keeps all four edges", fx is not None and len(fx.edges) == 4, f"({None if fx is None else fx.edges})")
+
     print("config and no world truth")
+    check("PERCEPTION_CFG: the D1 and D2 entries are present (M987)", PERCEPTION_CFG["visible_feature_border_sigmas"] == 3.0 and PERCEPTION_CFG["visible_feature_raster_px"] == 0.29
+          and len(PERCEPTION_CFG["visible_feature_edge_tol_frac"]) == 4 and np.asarray(PERCEPTION_CFG["visible_feature_edge_corr"]).shape == (4, 4), "")
     check("PERCEPTION_CFG: visible_features True, tol 1.84 px, min edges 3, max shift 0.2 m", PERCEPTION_CFG["visible_features"] is True
           and PERCEPTION_CFG["visible_feature_tol_px"] == 1.84 and PERCEPTION_CFG["visible_feature_min_edges"] == 3
           and PERCEPTION_CFG["visible_feature_max_shift_m"] == 0.2, "")

@@ -1,3 +1,8 @@
+TASK 2026-12-21 (merge to one venv: sentence-transformers + regular torch into .venv; David: install is fine, the test venv is removed after)
+PLAN: 1 install into .venv (python -m pip; torch 2.16.0 regular PyPI build, sentence-transformers 6.3.0 = versions the test venv used; numpy stays 2.2.6 per requirements.txt). 2 check torch version and cuda.is_available(). 3 pin in requirements.txt, pip freeze to docs/reports/pip_freeze_20261221.txt. 4 run tests/test_grounding_encoder.py with no stubs (5 cases), then the grounding, decoder, llm_calls and postprocess tests in .venv. 5 delete ~/synonym_test/venv (1.5 GB). 6 commit on main, no push.
+Reuse note: the test venv is Python 3.14, so its compiled wheels (torch, numpy, scipy, sklearn) cannot be reused in .venv (3.12); the pip cache is empty. Only pure-Python and abi3 packages (safetensors, tokenizers) would carry over, and copying them by hand gives no pinned install. Clean install chosen.
+CURRENT: step 1 running (tmux pip_merge, log data/logs/venv_merge_20261221.log, .exit file alongside when done).
+
 TASK 2026-12-21 (three-layer grounding with the encoder; row M868) COMMITTED on main as e9f42747. tests/test_grounding_encoder.py: 10/10 only with the simulator import stubs (no environment has both mujoco and sentence-transformers yet). Not pushed.
 
 TASK 2026-12-21 (grammar file + learned rules with approval; row M867) DONE locally: models/instruction_grammar.json, src/instruction_learning.py, tools/instruction_rules.py; decoder test 74/74. Not pushed (the push was denied in Claude's shell last time; David pushed M866 himself).

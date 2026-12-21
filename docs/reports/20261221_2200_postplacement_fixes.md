@@ -1,9 +1,21 @@
 # Post-placement fixes: report (2026-12-21, branch postplace-fix)
 
 ## Summary in plain words
-All three checkpoint-2 seeds now finish with the beaker placed on the hotplate (result "success"; seed 2 used to fail at the pick, see below). Seed 1 used to end 69.6 mm off with a falsely small uncertainty; it now ends 5.0 mm off (horizontal), and seeds 2 and 3 end 9.1 mm and 11.8 mm off. The three biggest causes found in the diagnostic are fixed: (1) the camera's own housing no longer counts as something blocking the view; (2) the robot now reads the gripper command it sent, so a release is recognised the moment the open command goes out and is no longer logged as a drop (seed 1 and 2: one grasp, one release, no drops; seed 3: one release); (3) after a drop the resting looks are fused into the hand-based position instead of replacing it.
-Two things did NOT work out and need David: the height of the beaker after the release is wrong by about 8 cm in all three seeds (the release sets the position to the hand's position, not the beaker's base; this is old behaviour I was not asked to change), and seed 3 still shows 61 grasp/slip-drop pairs during the pick, a loop that is new in its cause (see below).
-Built in part: Step 5 (support surface) is built for choosing the surface on every sighting; recomputing the already-fused sightings when the surface changes is NOT built. Tie-to-the-stop (Step 4) was not built because no shift above 1 mm exists.
+All three checkpoint-2 seeds finish with "success" (seed 2 used to fail at the pick). The release is now recognised from the gripper command, so a normal release is no longer logged as a drop (seeds 1 and 2: one grasp, one release, no drops). The camera housing is no longer treated as blocking the view, and the settle step fuses new looks into the hand-based position.
+BUT the end positions in the table are NOT evidence that perception works after placement. The Opus review (below) and the logs show that after the release the fused estimate never changed in any seed: it is the hand's position at the release, and the place-check looks added no evidence (their distance from the estimate, about 83-87 mm in seeds 1 and 2, is outside the 3 sd match rule because the release puts the estimate at hand height, 8 cm above the beaker's base). So the horizontal end errors (5.0, 9.1, 11.8 mm) are how well the hand placed the beaker, the vertical error is 82-85 mm and the sd (5 mm) is falsely small. A second beaker object was created after the release in every seed.
+Also new and not wanted: in seed 2 the new world-model rule put 27 looks of a beaker that truly stood on the hotplate onto the bench (the world model's supported_by was stale).
+Built in part: Step 5 (surface chosen on every sighting) without the recompute on a surface change. Tie-to-the-stop not built (no shift above 1 mm).
+
+## Needs a decision (David)
+1. Release position: the release sets the estimate to the hand's position (robot_moves release branch), not to the beaker's base (pad + grasp offset). This leaves z about 8 cm too high and every later place look outside the 3 sd gate. Not changed (not asked).
+2. The open point about viewpoints: set_position keeps the viewpoints, so same-viewpoint place looks can add nothing (seed 3's 79 place looks at 15 mm median added no evidence, probably this).
+3. World-model rule: supported_by was stale in seed 2 (27 wrong looks). Should the world model's support rule rank above the estimate?
+4. Margin m = 1 mm: the measured wobble was 0, so the value came from the sim's grip noise, not from the wobble. PROVISIONAL.
+5. depth_min_clear_px = 50: a guess. PROVISIONAL.
+6. Bench validity: the bench is now valid only if its own ray hit is outside the plate footprint (the old code used the bench whenever the plate hit was outside). A bench hit inside the footprint with the plate hit outside now gives no sighting.
+7. Clear-pixel depth is also used while the beaker is held (the slip check), which the brief did not ask for; it may be linked to seed 3's slip loop.
+8. Recompute of already-fused sightings on a surface change: not built.
+9. Whether to rerun the image check with depth frames (harness change).
 
 ## Commits (branch postplace-fix, from diag-post-place faea6702; not pushed, not merged)
 46821775 Step 1 (M989 amended); 7033de8a Step 2 (M992); 6994c8f1 Step 3 (M993); cc2f521f Step 5a (M994); 48fcf7e6 check 2 changed (approved by David, Dec 21) and test registered; progress commits 14adb543, 499a1130, 108ddbf3.
@@ -20,7 +32,7 @@ In the new runs the release was recognised by target in every seed (note release
 ## Step 3: after a drop (row M993)
 `fusion.reseed` (fusion.py:214) no longer resets anything: each resting look is fused as update() does (3 sd gate, else a look with reason unknown_sighting; same-viewpoint test fusion.py `_same_viewpoint`, so same-viewpoint looks count once). Depth only from clear pixels: clear_pixels.py (new), source.py:508 `_depth_sighting`, minimum clear pixels PERCEPTION_CFG depth_min_clear_px = 50, PROVISIONAL (a guess; not measured).
 "Move the arm out of view before looking" (Dec 20 decision 3): only the REACTIVE part is built: a look blocked by the arm sets arm_to_safe_pose_requested (source.py:154, set at the end of `_judge_look`, taken at source.py:414 and orchestrator.py:416) and the look is retried once (M965, M964). A proactive move before a place check is NOT built here.
-Open point: set_position keeps the viewpoints, so if the earlier looks came from the same camera pose as the resting looks, the resting looks add no evidence (unit test 4(c)). It did not stop the estimate in these runs.
+Open point: set_position keeps the viewpoints, so if the earlier looks came from the same camera pose as the resting looks, the resting looks add no evidence (unit test 4(c)). In seeds 1 and 2 the place looks were rejected by the 3 sd gate instead; in seed 3 this is the probable cause (not confirmed). The estimate did not move after the release in any seed.
 
 ## Step 4: camera-position uncertainty
  (read-only; proxy)
@@ -420,7 +432,7 @@ It succeeded. In the diagnostic it failed at the pick (STALL BACK, 115 mm). I di
 
 ## What I noticed, did not change
 - The release sets the position to the hand's position (robot_moves.py release branch, fusion.set_position(name, pad)) not pad + the grasp offset. After the release the estimate's z is 83 / 85 / 81 mm too high in the three seeds (pad height vs beaker base). Horizontal error is small (5.0, 9.1, 11.8 mm) with sd 5.0 mm (1.0, 1.8, 2.4 sd horizontally by the end-of-run report: 0.99 sd and 1.81 sd for seeds 1, 2).
-- Seed 3 grasp/slip loop at the pick (61 drop:slip, 85.7 s onwards), with the post-drop sd widened to 507 mm in between. New slip source not diagnosed; held-depth sightings now come from clear pixels only (M993) and the slip check compares them with the hand-predicted place.
+- Seed 3 grasp/slip loop at the pick (61 drop:slip, 85.7 s onwards; the diagnostic run had 60 slip drops too, so the loop is not new; its cause here is not known), with the post-drop sd widened to 507 mm in between. New slip source not diagnosed; held-depth sightings now come from clear pixels only (M993) and the slip check compares them with the hand-predicted place.
 - In seed 3 the held (depth) coverage fell to 86.9 % and after_release to 77.8 % (2-D 2.45 sd), against 100 % and 99 % in the diagnostic: the sd values after the drop loop do not cover the errors.
 
 ## Could not determine
@@ -429,3 +441,9 @@ It succeeded. In the diagnostic it failed at the pick (STALL BACK, 115 mm). I di
 - Why seed 2 now succeeds.
 - The cause of seed 3's slip loop.
 - The localizer's own shift while stopped: its per-tick log was not saved; the proxy was the camera pose error.
+
+## Opus review (fresh read-only subagent, model opus; flags as returned, not fixed)
+High: (1) post-placement accuracy claim not supported: estimate unchanged after release in all seeds; place looks added no evidence (97 of 98, 110 of 111, 79 of 80 did not); 3-D error 82 mm at sd 5 mm. (2) seed 2: all 27 looks that changed surface were after the release with the beaker truly on the plate, put on the bench by the stale world-model supported_by. (3) a second beaker object (beaker_1) was created after release in every seed (98.55 s, 83.35 s, 98.15 s); in seed 2 it is on the bench at z 0.96. (4) "did not stop the estimate" was unsupported.
+Medium: (5) clear-pixel depth also applies to held depth (source.py:517), an extension; coverage of held depth fell to 86.9 % in seed 3. (6) bench validity rule changed (source.py:627). (7) the claim that the image-check harness would give the same 77 was asserted, not run. (8) margin 1 mm not set by the wobble method. (9) new check 2 locks in the open-point behaviour (estimate stays at the hand position). (10) report contradictions on seed 3's loop (fixed in this version). (11) test results given as exit codes, raw output only for robot_moves. (12) the byte-identical baseline file's provenance (it is the bench output saved from main earlier; project baselines under experiments/baselines and data/cc_baseline were not checked).
+Low: (13) report structure (fixed here: plain summary and Needs a decision at the top; the technical block is in the chat message); (14) floor-surface sightings labelled box_centre_bench; (15) mark_moved_by_surface marks the first beaker object by name even if held; (16) no test for the depth rule or the MOVED-by-no-surface path; (17) aa_check.py is in ~/scratch, not in the repo; (18) Step 4 rests on a proxy; (19) floor_z_m not labelled PROVISIONAL (a map fact).
+Checked and found consistent by the review: Step 1 (one shape), the Step 2 table, the reseed rule, depth_min_clear_px labelled PROVISIONAL, the not-built flags, no other config numbers changed, no other existing test changed.

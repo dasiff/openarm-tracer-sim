@@ -1827,3 +1827,8 @@ TASK 2026-12-21 (ot-vfp-fix, branch overnight-2-vfp-fix; David's "root fixes" br
 DONE: A to D in commit 5ec32d06 (rows M987 revert note, M988); E renders in ~/scratch/bias_diag/vfp_fix/render; 5b under the new noise (5b2_*.csv, an5b3.py).
 RUNS DONE 2026-12-21 (the three 5c runs under the new noise; all exit 0): the three 5c runs one after the other (old, 073c0aa2, new), driver ~/scratch/bias_diag/vfp_fix/run3.sh in tmux c5all; each through run_capped.sh (4 GB); logs data/logs/c5old_*.log, c5073_*.log, c5new_*.log (copies in the scratch dir c5*.log); results 5c2_n2*.jsonl in the scratch dir and data/runs/image_check_n2* in wt_old, wt_073 and this tree.
 DONE: report section "Root fixes" in ~/scratch/bias_diag/vfp_fix/report.md. Open (David): arm-only coverage of the new commit (75.9 %), the along-axis shortfall, one-number downstream.
+
+TASK 2026-12-21 (ot-vfp-fix, branch overnight-2-vfp-fix; David's "known occluders" brief). Not pushed.
+DONE: steps 1-3 in commit ae0178e7 (row M989; known_occluders.py, source _known_shapes/_predict_occlusion, visible_fix hidden_extra/occ_px; tests exit 0). 5b run done (5b3_new.csv in ~/scratch/bias_diag/vfp_fix).
+RUN IN PROGRESS (2026-12-21 ~13:50): 5c with the predictor and the render check: tmux c5k3, via run_capped.sh (4 GB), log data/logs/c5k3_*.log, driver ~/scratch/bias_diag/vfp_fix/run5c3.py, results 5c3_k3.jsonl (scratch) and data/runs/image_check_k3.
+NEXT: step 5 timing script, step 6 bench byte-identical check, tables, report section "Known occluders", final message.

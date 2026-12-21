@@ -1,0 +1,13 @@
+{
+  "comment": "The sentence patterns of the rule decoder (src/instruction_decoder.py, row M867). Add a phrasing by adding a rule here; no code change. Matching is on lower-case text with the articles the/a/an removed, so write patterns without articles. A pattern is words, {x} (the object phrase), {y} (the destination phrase) and (a|b c) groups of alternatives (a group may hold several words). shape place = navigate to X, pick up X, navigate to Y, place X on Y (needs {y}); shape pick = navigate to X, pick up X (no {y}). If two rules match, the more specific one (more fixed characters) wins, so the order in this file does not matter. A pattern must start with a word, hold {x} once and {y} at most once, and keep the two slots apart by a word. Rules learned from the LLM are added only by a person: tools/instruction_rules.py approve.",
+  "not_a_phrase": ["up", "down"],
+  "rules": [
+    {"shape": "place", "pattern": "(put|place) {x} (on|in) {y}"},
+    {"shape": "place", "pattern": "set {x} down on {y}"},
+    {"shape": "place", "pattern": "move {x} (onto|on to|to) {y}"},
+    {"shape": "pick", "pattern": "pick up {x}"},
+    {"shape": "pick", "pattern": "pick {x} up"},
+    {"shape": "pick", "pattern": "grab {x}"},
+    {"shape": "pick", "pattern": "pick {x}"}
+  ]
+}

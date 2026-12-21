@@ -544,6 +544,9 @@ LLM_CFG = {
 # to the LLM, as before. Why: simple instructions need no model, which saves calls, cost and time, and the plan is the same every time.
 DECODER_CFG = {
     "enabled": True,  # [row M866]
+    "grammar_file": "models/instruction_grammar.json",  # the sentence patterns the decoder reads (path from the project root); add a phrasing by adding a rule there, no code [row M867]
+    "learn": True,  # True: when the LLM reads an instruction the decoder could not, a candidate rule is written to pending_file for a person to review; the decoder never reads that file [row M867]
+    "pending_file": "data/instruction_rules_pending.json",  # candidate rules waiting for approval (git-ignored; tools/instruction_rules.py lists, approves into grammar_file, or rejects) [row M867]
 }
 
 # The orchestrator's failure handling (design plan 8 D4 item 2; docs/mpvi_decisions.md). A failed manipulation step is retried (the failing arm returns to its zombie pose, the world model is refreshed,

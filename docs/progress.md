@@ -1,3 +1,5 @@
+TASK 2026-12-21 (grammar file + learned rules with approval; row M867) DONE locally: models/instruction_grammar.json, src/instruction_learning.py, tools/instruction_rules.py; decoder test 74/74. Not pushed (the push was denied in Claude's shell last time; David pushed M866 himself).
+
 TASK 2026-12-20 (rule-based instruction decoder, LLM fallback; row M866) DONE: src/instruction_decoder.py, planner/postprocess/DECODER_CFG edits, experiments/instruction_decoder_test.py (51/51), llm_calls_test and mpvi_postprocess_test pass. Committed locally, not pushed.
 
 TASK 2026-12-18 c (David: kill the paused seed 1 run, add the recording flag, make a video of seed 3)

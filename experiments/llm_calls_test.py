@@ -192,6 +192,7 @@ def main():
     def structured(prompt, model):
         seen.update(prompt=prompt, model=model)
         return PLAN
+    mpvi_planner.DECODER_CFG["learn"] = False                       # the test must not write the real pending file (M867)
     plan = make_llm_planner(structured)("  heat the beaker on the hotplate  ")       # not a decoder pattern (M866), so the LLM path runs
     check("the prompt is the paper's text with the trimmed instruction in {task_description}; the model is Plan", seen["prompt"] == PLANNER_PROMPT.replace("{task_description}", "heat the beaker on the hotplate") and seen["model"] is Plan)
     check("the paper's prompts are stored verbatim (first and last lines, the JSON example, the fields) and fill_prompt touches only its fields",

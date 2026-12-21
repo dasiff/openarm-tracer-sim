@@ -34,37 +34,121 @@ one-off studies; every test is a script `experiments/<name>_test.py` that exits 
 recordings, baselines), `docs/reports/` (dated reports).
 
 ## Environment and running things
+# CLAUDE.md — project rules for every Claude Code session
 
-- Always `source .venv/bin/activate` first (Python 3.12, MuJoCo 3.13.0; it sets the geo_kin license variable). Never copy the license into the repo.
+Read and follow this file at the start of every session. It applies to every task unless the task names a specific exception.
+
+## Environment and running things
+
+- Always `source .venv/bin/activate` first (Python 3.12, MuJoCo 3.13.0, sentence-transformers 6.3.0, torch 2.16.0; it sets the geo_kin license variable). Never copy the license into the repo.
 - Headless rendering: `MUJOCO_GL=egl`. For the viewer from Claude's shell: `DISPLAY=:0 XAUTHORITY=$(ls /run/user/1000/.mutter-Xwaylandauth.* | head -1)`. The VM has no GPU
   (8 GB RAM, 4 CPUs), so camera renders are slow and the viewer runs at about 0.9x real time.
-- **Any number of MuJoCo processes, as long as the shared budget fits** (David, Dec 8, superseding "up to two processes" of Dec 4). `run_capped.sh` admits a job only when the sum of job caps fits the `sim.slice` budget (8 GB; the VM has 9.2 GiB) and MemAvailable covers the cap plus 1 GB; otherwise the job waits. Default cap 5 GB; two jobs at once need `CAP_GB=4`. Check `pgrep -af -i 'mujoco|python.*teleop'` first.
-  Heavy jobs: `bash experiments/run_capped.sh <log> <command...>` (6 GB cap, peak RSS in the log).
+- Tests and simulations run through `run_capped.sh`, which checks that the job fits in memory before starting. Default cap 4 GB; 6 GB for big tests run alone; 8 GB only if absolutely necessary and nothing else is running. Several jobs may run at once as long as the sum of their caps fits the sim.slice budget (8 GB). If a job would not fit, it waits. Check `pgrep -af -i 'mujoco|python.*teleop'` first.
+  Heavy jobs: `bash experiments/run_capped.sh <log> <command...>` (peak RSS in the log).
 - Full test suite: `[SKIP="test_a ..."] bash experiments/run_tests.sh [TAG]` in a detached tmux session (about an hour); summary in `data/logs/suite_<TAG>_summary.txt`.
   A test passes if its exit code is 0. Add a new test to the list in that script.
+  Do not run the full test suite during the day. Run targeted tests only. The full suite runs once overnight before any push.
 - Never use `mjr_overlay` text per frame in the viewer (it leaks GPU ids on this VM and aborts the process); the HUD is an OpenCV bitmap.
 - The Gemini API key is in `~/.config/openarm-tracer-sim/secrets.env` (outside the repo). Never print it or write it into the repo, docs, logs or memory.
+- Do not install packages or download anything.
 
-## Working rules (from docs/design_plan.md section 0, standing)
+## Roles
 
-- Design decisions are David's: stop and ask when a choice affects architecture, interfaces, physical layout, or robot/camera parameters. Implementation details are your call.
-  Do not guess an undecided design; write the question down and skip only the blocked part.
+**Manager (the Claude Code session David starts; Sonnet since Dec 20):**
+- Reads the task and the design-plan section it names.
+- Splits the work into coding steps, one subagent brief per step.
+- Reads every diff a subagent produces, runs the targeted tests itself, and sends back any work that fails.
+- Makes the commits.
+- Writes the docs-check, the decisions-log rows and the final report.
+- Makes no algorithm or number choices. Those are David's.
+
+**Subagent (model: haiku, always):**
+- Does only the coding step in its brief: the named files and the named change.
+- Does not decide anything. If the brief does not cover a case, it leaves that part unbuilt and lists it in its reply under "Not built."
+- Does not change any test, expected value, config number or doc unless the brief names that exact item.
+- Returns: files changed, a short summary of each change, and the "Not built" list.
+
+Subagents do not commit. A subagent may run one named targeted test and paste its raw output, but never judges it. The manager reruns the same test itself before any commit.
+
+## Guards against unauthorized changes
+
+A subagent's own report is never trusted on what it changed. The manager checks with git:
+
+- Each brief names the exact files the subagent may touch. Before reading the diff, the manager runs `git diff --name-only`. Any file not on the list is reverted and the step is redone.
+- Tests and expected-value files are protected. Before the subagent starts, the manager makes the test folders and expected-value files read-only (`chmod -R a-w`). After the step, the manager restores them and confirms `git diff --stat` shows no change in them. Any change there means the step fails.
+- Config changes are checked by value: the manager compares each changed number with the value the brief gives. Any other number is reverted.
+- The subagent works in its own worktree. Nothing it writes reaches the job branch until the manager has read the diff.
+- Test results are only accepted from raw output pasted in full. A summary such as "all passed" does not count. The manager reruns the test before commit.
+- One step per subagent. A subagent that finds a problem outside its brief lists it under "Not built" and changes nothing else.
+- If a guard fails, the step is not committed and the failure goes into the final message's technical block.
+
+## What subagents may write code for
+
+Subagents write code. The scope is kept narrow:
+
+- Yes: one clearly specified change at a time, in named files. Examples: add a named function with a given signature, set a config value the brief gives, wire a given module into a named place.
+- Yes: a mechanical follow-on change the brief spells out in full, such as renaming a function everywhere it is listed.
+- No: choosing an algorithm, a threshold, a number or a design. If the brief leaves a choice open, the subagent lists it under "Needs a decision" and writes nothing for it.
+- No: changes across several modules at once, or refactors not named in the brief.
+- No: touching tests, expected values or the decisions log, except the exact lines the brief names.
+- Noticed, not changed: if a subagent sees a bug or a questionable algorithm outside its brief, it writes it under "Noticed, not changed" with file and line, and changes nothing. Any algorithm change, however small, needs the manager's approval and David's decision first.
+- Algorithm guard: the manager's diff check rejects any change to a threshold, number, formula or function body that the brief does not name, even if the change looks like a fix.
+
+## Working rules
+
+- Design decisions are David's. When a choice affects architecture, interfaces, physical layout, or robot/camera parameters, do not guess or decide it. List it under "Needs a decision" and skip only the blocked part. Implementation details are your call.
 - Build only what is asked; propose extras instead of adding them. Keep it simple first and note simplifications on the "later" list.
 - Every decided value lives in config (`src/task_config.py`) with a plain-word comment: what it does, its unit, why this value, and its decisions-log row id.
+  Any new number the task does not give: use a PROVISIONAL value, label it PROVISIONAL in code and in the decisions log, and list it under "Needs a decision" in the report.
   Every MPVI decision gets a row (M001, ...) in `docs/mpvi_decisions.md` in the same commit that implements it. Paper facts are cited only from `docs/mpvi_paper_excerpts.md`
   or the Appendix D prompts; anything else is "not in excerpts, ask David".
 - Each task's commit updates the affected status markers in `docs/design_plan.md`. Do not leave the plan and the code disagreeing.
 - Do NOT add the line `Code generated by Claude` to new or edited code. This rule was withdrawn by David on Nov 2, 2026.
 - Existing pipeline output must stay byte-identical unless a change is decided: check the baselines (`experiments/baselines/`, `data/cc_baseline/`) before and after.
-- Naming: the arms-at-home pose is the "zombie pose" (code term: home pose; `home_q_left` / `home_q_right`). The eagle camera is on a pan-tilt neck on top of the torso (two servos, pan then tilt; the camera on the left lens; working pose pan 0, tilt 50 deg below level; rows M456, M463, M466; PROVISIONAL, sim only until the hardware team confirms). It was fixed to the torso with no neck (M153, 2026-10-22); the neck replaced that (M456).
+
+## Code style
+
+- Simple flat config dicts. No class hierarchies unless the task asks for one.
+- Explanatory comments wherever a value is overridden for a simulation-specific reason.
+- Code must generalize. No per-phase special cases (for example, a correction on for one phase and off for another).
+
+## Naming
+
+- The arms-at-home pose is the "zombie pose" (code term: home pose; `home_q_left` / `home_q_right`).
+- The eagle camera is on a pan-tilt neck on top of the torso (two servos, pan then tilt; the camera on the left lens; working pose pan 0, tilt 50 deg below level; rows M456, M463, M466; PROVISIONAL, sim only until the hardware team confirms). It was fixed to the torso with no neck (M153, 2026-10-22); the neck replaced that (M456).
+- World-model object ids are plain names (beaker, hotplate, bench). Scene XML body names (task_beaker, task_hotplate, bench) may differ. The world model maps between them. `WORLD_OBJECTS` in `src/task_config.py` holds the mapping.
+- Use descriptive names, not shorthand. "Approach angle" not "bin". "Reach maps", "quick search", "full check" not "layer 1/2/3". "No-peeking rule" not "four doors". "Checkpoint" not "gate".
 
 ## Git
 
-- Commits use the repo author David Siff. Push only with `git push origin main` to github.com/dasiff over HTTPS (never the gatech mirror).
-- **Push only when a feature or fix is complete (David, 2026-11-01; replaces the 2026-10-27 per-step rule, which over-pushed):**
-  - Push when a decided feature or fix is complete and its baselines are checked. Do not push for reports, experiments, measurements or the end of a task.
-  - Do not push after every step's commit, and do not push WIP commits on their own. Local commits already survive a VM crash, so the push is only the off-machine copy.
-  - Push without asking when a feature or fix completes. Ask first only if the push would include something not yet reviewed by David.
-  - Keep the local commit rule (commit after each step, per the crash rules above). Commits are not pushes.
-  - Record the last push in `docs/progress.md` when it matters (e.g. "pushed through <hash>").
-- Record the last push in `docs/progress.md` when it matters (e.g. "pushed through <hash>").
+- Commits use the repo author David Siff. Commits carry no "Co-Authored-By: Claude" line. Go ahead with git, bash and file changes without asking permission each time.
+- Do not push. David pushes from his own terminal.
+- Do not merge into main. Each job runs on its own branch in its own worktree.
+- Commit after each completed step (local commits survive a VM crash).
+
+## Every job
+
+- Update the docs for what the job changes: README (how to run it), the matching section of `docs/design_plan.md`, `docs/progress.md`, and the decisions log. A job is not done until its docs are.
+- Keep "how the robot works" docs separate from experiment notes.
+
+## Unexpected situations
+
+- Do not stop to ask. Finish the part that can be finished, leave the rest unbuilt, and list it under "Not built" and "Needs a decision." Then move to the next job.
+- Anything that cannot be undone (deleting files, overwriting a result folder, pushing, merging) is not done. It goes under "Needs a decision."
+
+## Final message (required, every job)
+
+The final chat message has two parts.
+
+1. **Plain-language summary first.** What was done, what it means, and what it changes, in full sentences. Explain every technical item. No shorthand and no unexplained abbreviations.
+2. **One technical block at the very end.** Commit hashes, branch name, files changed, measured numbers (tables where they help), tests run and their results, what was not built, and decisions needed. All of it together in this one block, so nothing has to be found by scrolling up.
+
+A final message with only a short note at the end does not count.
+
+## Manager model
+
+Sonnet runs the night's loop (briefs, guards, targeted tests, report). Then one Opus review pass at the end, run as a separate read-only subagent (model: opus) that is started fresh.
+- It gets the brief, the diffs, the final report and this rules file. It does NOT get the manager's reasoning, so it checks the work rather than the explanation of it.
+- Read-only: it may read files and run git diff. It changes nothing and commits nothing.
+- It looks for: changed numbers or formulas, overconfidence, physics or statistics that shifted, and report claims the diffs do not support.
+- Anything it flags goes to the final message under "Needs a decision." It fixes nothing.

@@ -1822,3 +1822,8 @@ DONE: visible_fix (any side, image border = hidden, agreeing group of >= 3 edges
 
 TASK 2026-12-21 (worktree ot-vfp-fix, branch overnight-2-vfp-fix; David's D1 and D2): cut tolerance from the measured edge jitter, sd from the covariance of the edges used. Row M987, PROVISIONAL, not pushed.
 DONE: D1 (edge_tol_frac 3 x post-fit jitter, border margin 3 x per-look sd), D2 (edge_covariance, Sighting.cov_xy; downstream uses the larger axis), tests (visible_features, disagreement_log, unsettled_depth, image_check, detector exit 0), 5b and 5c reruns (report in ~/scratch/bias_diag/vfp_fix/report.md, heading "D1 and D2"). 2-D coverage with the full covariance is under 95 % in most groups (needs David).
+
+TASK 2026-12-21 (ot-vfp-fix, branch overnight-2-vfp-fix; David's "root fixes" brief: A reverts, B detector, C tolerance, D shifted boxes, E renders, F reruns). Not pushed.
+DONE: A to D in commit 5ec32d06 (rows M987 revert note, M988); E renders in ~/scratch/bias_diag/vfp_fix/render; 5b under the new noise (5b2_*.csv, an5b3.py).
+RUN IN PROGRESS (started 2026-12-21 ~12:40): the three 5c runs one after the other (old, 073c0aa2, new), driver ~/scratch/bias_diag/vfp_fix/run3.sh in tmux c5all; each through run_capped.sh (4 GB); logs data/logs/c5old_*.log, c5073_*.log, c5new_*.log (copies in the scratch dir c5*.log); results 5c2_n2*.jsonl in the scratch dir and data/runs/image_check_n2* in wt_old, wt_073 and this tree.
+NEXT: an5c3 tables, report section "Root fixes" in ~/scratch/bias_diag/vfp_fix/report.md, final message.

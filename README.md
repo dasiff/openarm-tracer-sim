@@ -321,6 +321,7 @@ reads the robot's own camera pose and encoders.
   truth column is for the chart only):
   `MUJOCO_GL=egl python experiments/pipeline_pick_place_run.py --seed S --out <run folder> --perception`
   Without `--perception` nothing changes (the summary and the log are the same as before).
+  `--sighting-log` (with `--perception`; logging only, diagnostic run Dec 21): also writes `sighting_log.jsonl` in the run folder, one JSON object per beaker sighting (phase, believed and true camera, estimate, sd, edges used, predicted hidden edges, true beaker position, the detector's steady-offset draw id, the fused estimate after the update, and the true occlusion of the outline from a separate no-anti-aliasing render) and one event row per grasp, release, drop, push or settle. Without the flag no extra render is made and the run is the same as before (checked: a seed-2 run with and without the flag has identical episode and perception logs). Offline analysis scripts of that diagnostic are not in the repo.
 - The log also holds the camera pose of each detection frame (design plan 18.10, row M670; logging only): the believed position and forward
   direction (`camera_x_m` ... `camera_fwd_z`, `camera_capture_t_s` = the frame's time), then the TRUE pose in ORACLE columns
   (`oracle_camera_*`) at the end of each row. The columns are blank before the first frame.

@@ -236,14 +236,14 @@ class PerceptionSource:
                         continue
                     slip_seen.append(s.pos)
                     if self.diag_enabled:
-                        diag_items.append((d, s, "held_depth", None, None))
+                        diag_items.append((d, s, "held_depth", None, None, None))
             else:
                 found = []
                 for d in beaker_frame:
                     s_ = self._sighting(world, d, fr)
                     found.append(s_)
                     if self.diag_enabled:
-                        diag_items.append((d, s_, self._sight_path, self._diag_fix, self._diag_pred))
+                        diag_items.append((d, s_, self._sight_path, self._diag_fix, self._diag_pred, self._diag_surface))
                 for d, s_ in zip(beaker_frame, found):
                     if s_ is not None:
                         try:
@@ -279,17 +279,17 @@ class PerceptionSource:
         fused object is the held beaker); otherwise the rows follow the sightings in order, each with its fused object (the claimed one, or the new
         one it made)."""
         if held:
-            for d, s, path, _fix, _pred in diag_items:
+            for d, s, path, _fix, _pred, _surf in diag_items:
                 self.sighting_diag_rows.append(self._diag_row(fr, now, d, s, path, None, None, name, False, False, vp_before))
             return
         kept = [it for it in diag_items if it[1] is not None]          # the same order as sightings (None entries are not sightings)
-        for i, (d, s, path, fix, pred) in enumerate(kept):
+        for i, (d, s, path, fix, pred, surf) in enumerate(kept):
             fused = claimed.get(i) if i in claimed else made.get(i)
-            self.sighting_diag_rows.append(self._diag_row(fr, now, d, s, path, fix, pred, fused, i in claimed, i in made, vp_before))
+            self.sighting_diag_rows.append(self._diag_row(fr, now, d, s, path, fix, pred, fused, i in claimed, i in made, vp_before, surf))
 
-    def _diag_row(self, fr, now, d, s, path, fix, pred, fused_name, claimed_flag, born, vp_before):
+    def _diag_row(self, fr, now, d, s, path, fix, pred, fused_name, claimed_flag, born, vp_before, surf=None):
         """Logging only: one sighting's row (plain numbers, lists, strings and bools; None where a value does not exist). The fused fields are read
-        from the fusion object after the update."""
+        from the fusion object after the update. surf: the support-surface choice of this sighting (self._diag_surface, row M994), or None."""
         o = self.fusion.objects.get(fused_name) if fused_name is not None else None
         clean = fr.boxes.get(BEAKER)
         oc_R = getattr(fr, "oracle_cam_R", None)
@@ -338,6 +338,11 @@ class PerceptionSource:
             "claimed": bool(claimed_flag),
             "evidence_added": False if o is None else bool(len(o.viewpoints) > vp_before.get(fused_name, 0)),
             "born": bool(born),
+            # row M994 (logging only): the support-surface choice of this sighting (see _choose_support)
+            "surface": None if surf is None else surf["surface"],
+            "surface_rule": None if surf is None else surf["rule"],
+            "surface_scores": None if surf is None else surf["scores"],
+            "old_rule_surface": None if surf is None else surf["old_rule_surface"],
         }
 
     # ---- the look routine (Step 2e-2, rows M960 to M967) ---------------------------------------------
@@ -538,6 +543,7 @@ class PerceptionSource:
         or the box has none, it falls through to the bench plane below, as before."""
         self._diag_fix = None                  # logging only (the sighting log's extras)
         self._diag_pred = None
+        self._diag_surface = None              # logging only: the support-surface choice of this sighting (row M994; set by _choose_support)
         if self._unsettled_label(det.label) and getattr(fr, "depth", None) is not None:
             sight = self._depth_sighting(world, det, fr)
             if sight is not None:
@@ -554,13 +560,11 @@ class PerceptionSource:
         # Row M710 (David, 2026-12-14, item 2b): the box centre of a round known kind is pulled along the line of sight; its bias term uses the radius.
         r = known_radius(det.label)
         coef = float(self.cfg["box_bias_coef"])
-        surface_z = plate_z
-        hit = locate(det.center_uv, det.sigma_px, *cam, plate_z, h, r, coef)
-        if hit is None or not _in_plate_footprint(hit[0], plate.position):
-            surface_z = bench_z
-            hit = locate(det.center_uv, det.sigma_px, *cam, bench_z, h, r, coef)
-        if hit is None:
+        # Row M994 (David, Dec 21): the support surface (hotplate, bench or floor) is chosen by _choose_support, for every sighting
+        chosen = self._choose_support(world, det, fr, plate, plate_z, bench_z, h, r, coef)
+        if chosen is None:
             return None
+        surface_name, surface_z, hit = chosen
         # Row M900 (occlusion): a box cut short by something in front (the arms) moves its centre. The box is compared with the box an unobstructed
         # object of this kind would have at the located place (src/perception/locator.py expected_box_px); the shortfall adds a pixel sd.
         # Rows M983, M986 (Step 3b, David, Dec 20): visible-feature positioning. The position is fitted to the box edges that are clearly visible (an edge cut
@@ -597,8 +601,107 @@ class PerceptionSource:
         # the steady-offset part only (the fusion's floor), on the same raised plane; the bias part and the occlusion part are systematic per viewpoint, so they go in the floor too
         floor = locate(det.center_uv, det.offset_sigma_px, *cam, float(pos[2]), h, r, coef, occ)
         floor_m = floor[1] if floor is not None else 0.0
-        self._sight_path = "box_centre_plate" if surface_z == plate_z else "box_centre_bench"
+        self._sight_path = "box_centre_plate" if surface_name == "hotplate" else "box_centre_bench"
         return Sighting(BEAKER, np.asarray(pos, float), float(sigma_m), float(floor_m))
+
+    def _choose_support(self, world, det, fr, plate, plate_z, bench_z, h, r, coef):
+        """Row M994 (David, Dec 21): the support surface of one beaker sighting, chosen from three candidates: the hotplate top, the bench top and the
+        floor (PERCEPTION_CFG floor_z_m). The ray to each surface is located as in locate(). A candidate is valid when its hit exists and:
+        the hotplate's hit lies in the plate's footprint; the bench's hit does NOT (a beaker on the bench behind the plate is not put on the plate);
+        the floor's hit exists. The choice follows these rules in order; a rule that gives no answer falls to the next:
+          (1) depth (only when the frame has depth and known_occluders is on): each valid candidate gets a depth score from the box's clear pixels
+              (_depth_support_score). The candidate with the smallest score is chosen when the score is within gate_sigma. When no candidate passes,
+              and every valid candidate other than the floor could be scored, the depth matches no known surface: the fused beaker is marked moved
+              (fusion.mark_moved_by_surface) and the sighting is not made (None). Otherwise the rule gives no answer.
+          (2) world model: the beaker entry's supported_by, when that candidate is valid.
+          (3) agreement: the first beaker object that is not lost and not held (fusion order by name) has an estimate; the valid candidate whose base
+              point is nearest to it is chosen (the floor only when it is the only valid candidate or nearer than the nearest other one).
+          (4) old rule: the hotplate when valid, else the bench when valid; neither: no sighting (None).
+        Returns (name, surface_z, hit) of the chosen candidate, or None. self._diag_surface records the choice (logging only)."""
+        levels = {"hotplate": plate_z, "bench": bench_z, "floor": float(self.cfg["floor_z_m"])}
+        cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
+        hits = {n: locate(det.center_uv, det.sigma_px, *cam, z, h, r, coef) for n, z in levels.items()}
+        valid = {}
+        if hits["hotplate"] is not None and _in_plate_footprint(hits["hotplate"][0], plate.position):
+            valid["hotplate"] = hits["hotplate"]
+        if hits["bench"] is not None and not _in_plate_footprint(hits["bench"][0], plate.position):
+            valid["bench"] = hits["bench"]
+        if hits["floor"] is not None:
+            valid["floor"] = hits["floor"]
+        old_rule = "hotplate" if "hotplate" in valid else ("bench" if hits["bench"] is not None else None)     # logging: what the old rule chose
+        scores = {n: None for n in valid}
+        if not valid:
+            self._diag_surface = {"surface": None, "rule": "none", "scores": scores, "old_rule_surface": old_rule}
+            return None
+        choice, rule = None, None
+        # (1) depth, from clear pixels only (row M993 switch)
+        if getattr(fr, "depth", None) is not None and bool(self.cfg.get("known_occluders", False)):
+            shapes = self._known_shapes(world, fr)
+            for n, hit in valid.items():
+                scores[n] = self._depth_support_score(shapes, det, fr, levels[n], hit, h)
+            usable = {n: s for n, s in scores.items() if s is not None}
+            if usable:
+                best = min(usable, key=usable.get)
+                if usable[best] <= float(self.cfg["gate_sigma"]):
+                    choice, rule = best, "depth"
+                elif all(scores[n] is not None for n in valid if n != "floor"):
+                    # no known surface matches the depth: the beaker is moved (the first beaker object by name gets the flag and a look)
+                    beaker = next((o.name for o in sorted(self.fusion.objects.values(), key=lambda o: o.name) if o.label == det.label), None)
+                    if beaker is not None:
+                        self.fusion.mark_moved_by_surface(beaker)
+                    self._sight_path = "no_surface"
+                    self._diag_surface = {"surface": None, "rule": "none", "scores": scores, "old_rule_surface": old_rule}
+                    return None
+        # (2) world model: the entry's supported_by, when that candidate is valid (a world without the beaker gives no answer)
+        if rule is None:
+            try:
+                sup = world.get(BEAKER).properties.get("supported_by")
+            except (KeyError, AttributeError):
+                sup = None
+            if sup in valid:
+                choice, rule = sup, "world"
+        # (3) agreement with the current estimate of the first beaker object that is not lost and not held
+        if rule is None:
+            obj = next((o for o in sorted(self.fusion.objects.values(), key=lambda o: o.name)
+                        if o.label == det.label and o.status != "lost" and not o.held), None)
+            if obj is not None:
+                dist = {n: float(np.linalg.norm(np.asarray(hit[0], float) - np.asarray(obj.estimate, float))) for n, hit in valid.items()}
+                others = [n for n in valid if n != "floor"]
+                choice = min(others, key=dist.get) if others else None
+                if "floor" in valid and (choice is None or dist["floor"] < dist[choice]):
+                    choice = "floor"
+                rule = "estimate"
+        # (4) the old rule
+        if rule is None:
+            if "hotplate" in valid:
+                choice = "hotplate"
+            elif "bench" in valid:
+                choice = "bench"
+            else:
+                self._diag_surface = {"surface": None, "rule": "none", "scores": scores, "old_rule_surface": old_rule}
+                return None
+            rule = "old"
+        self._diag_surface = {"surface": choice, "rule": rule, "scores": scores, "old_rule_surface": old_rule}
+        return choice, levels[choice], valid[choice]
+
+    def _depth_support_score(self, shapes, det, fr, surface_z, hit, h):
+        """Row M994: the depth score of one candidate support surface (for _choose_support rule 1), or None when the reading is unusable.
+        The reference point is the candidate's box centre (its base point raised by half the height). The known occluders are only those above the
+        candidate surface (a shape whose top is not above it is that surface, not an occluder); the depth is taken from the box's clear pixels
+        (fewer than depth_min_clear_px: None). The score is the distance from the depth's centre estimate to the reference centre, in units of the
+        combined sd (the depth's sd and the ray's sd)."""
+        centre = np.asarray(hit[0], float) + np.array([0.0, 0.0, 0.5 * h])
+        depth_ref = float(np.dot(centre - np.asarray(fr.cam_pos, float), -np.asarray(fr.cam_R, float)[:, 2]))
+        shapes_c = [s for s in shapes if ko._top_z(s) > float(surface_z) + ko._SUPPORT_EPS_M]
+        mask = cp.occluder_mask(shapes_c, fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, depth_ref)
+        samples = cp.clear_depth_samples(fr.depth, det.box, mask, DEPTH_LOCATOR_CFG["center_frac"])
+        if samples.size < int(self.cfg["depth_min_clear_px"]):
+            return None
+        vp = Viewpoint(fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, det.box, depth=None, depth_samples=samples, sigma_px=det.sigma_px)
+        est = depth_estimate([vp])
+        if est is None:
+            return None
+        return float(np.linalg.norm(np.asarray(est.pos3, float) - centre)) / max(math.hypot(float(est.sigma_m), float(hit[1])), 1e-12)
 
     def _known_shapes(self, world, fr):
         """Row M989: the known occluders as simple shapes: (a) the robot's own links at the sensed joints on the world model's base pose, (b) the lab map's

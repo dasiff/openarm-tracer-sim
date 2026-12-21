@@ -271,3 +271,11 @@ class PerceptionFusion:
         o = self.objects[name]
         o.held = False
         o.estimate = np.asarray(pos, dtype=float).copy()
+
+    def mark_moved_by_surface(self, name):
+        """Object `name` is marked MOVED because its sighting's depth matches no known support surface (row M994, David Dec 21). In plain words: the
+        beaker is seen, but not where the robot thinks it stands, so its flag becomes "moved" and a look is asked for (reason "no_surface").
+        Its position and status are kept until that look decides."""
+        o = self.objects[name]
+        o.moved_flag = "moved"
+        self.request_look(name, "no_surface")

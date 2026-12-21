@@ -179,6 +179,94 @@ def main():
     check("5(d) a 10-pixel sample set is below depth_min_clear_px", np.ones(10).size < min_px, "")
     check("5(d) a 1600-pixel sample set is not below depth_min_clear_px", base.size >= min_px, "")
 
+    print("6. the settled height comes from the support surface (row M994; pure, no simulator)")
+    import perception_disagreement_log_test as dl  # noqa: E402  (the camera, box and frame helpers of the disagreement-log test)
+    from types import SimpleNamespace  # noqa: E402
+    from src.perception.fusion import Sighting  # noqa: E402
+
+    class World6:
+        """What the chain reads from the world: a hotplate whose footprint is centred at plate_xy with its top at plate_z, the bench top at
+        dl.BENCH_Z, and the beaker entry's properties (None: the world has no beaker entry)."""
+        def __init__(self, plate_xy, plate_z, beaker_props=None):
+            self.plate_xy, self.plate_z, self.beaker_props = plate_xy, plate_z, beaker_props
+
+        def get(self, name):
+            if name == "hotplate":
+                return SimpleNamespace(position=np.array([self.plate_xy[0], self.plate_xy[1], 0.2]), properties={})
+            if name == "bench":
+                return SimpleNamespace(position=np.zeros(3), properties={"top_z": dl.BENCH_Z})
+            if name == "beaker" and self.beaker_props is not None:
+                return SimpleNamespace(properties=self.beaker_props)
+            raise KeyError(name)
+
+        def plate_top_z(self):
+            return self.plate_z
+
+    def pose6(base_z, zc, ang):
+        """The camera at horizontal distance dl.D_HORIZ and height zc, aimed at the box centre of a beaker standing at (0, 0, base_z)."""
+        cam = np.array([dl.D_HORIZ * np.cos(ang), dl.D_HORIZ * np.sin(ang), zc])
+        return cam, dl.look_at_pose(cam, np.array([0.0, 0.0, base_z + 0.5 * dl.H_BEAKER]))
+
+    def box6(cam, R, base_z):
+        """The unoccluded box of a beaker standing at (0, 0, base_z): the model's expected box, centred on the projection of its mid-height point."""
+        w, h = dl.expected_box_px(np.array([0.0, 0.0, base_z]), cam, R, dl.FOVY, dl.W, dl.HH, dl.H_BEAKER, dl.R_BEAKER)
+        uc, vc = dl.project([0.0, 0.0, base_z + 0.5 * dl.H_BEAKER], cam, R)
+        return (uc - w / 2.0, vc - h / 2.0, uc + w / 2.0, vc + h / 2.0)
+
+    def choice_of(src):
+        """(rule, surface) of the last sighting's support-surface choice (None, None when there is none)."""
+        d = src._diag_surface or {}
+        return d.get("rule"), d.get("surface")
+
+    cfg6 = dict(dl.PERCEPTION_CFG, visible_features=False)     # the box-centre path (the visible-feature fit has its own path name)
+    plate_z6 = dl.BENCH_Z + 0.07                                # a plate 7 cm above the bench
+
+    cam, R = pose6(plate_z6, plate_z6 + 0.9, 0.3)               # (a) a beaker standing on the plate, the world says so
+    src = dl.make_source(cfg6)
+    s = src._sighting(World6((0.0, 0.0), plate_z6, {"supported_by": "hotplate"}), dl.detection(box6(cam, R, plate_z6)), dl.frame(cam, R))
+    check("6(a) the beaker on the plate is sighted", s is not None)
+    check("6(a) its settled height is the plate top (1e-6)", s is not None and abs(float(s.pos[2]) - plate_z6) < 1e-6,
+          f"(z {float(s.pos[2]):.6f})" if s is not None else "")
+    check("6(a) the path is box_centre_plate", src._sight_path == "box_centre_plate", f"({src._sight_path})")
+    check("6(a) the choice is the world model's: hotplate", choice_of(src) == ("world", "hotplate"), f"({choice_of(src)})")
+
+    cam, R = pose6(dl.BENCH_Z, dl.BENCH_Z + 0.9, 0.3)           # (b) a beaker on the bench, the hotplate far away, the world says bench
+    src = dl.make_source(cfg6)
+    s = src._sighting(World6((3.0, 3.0), 0.2, {"supported_by": "bench"}), dl.detection(box6(cam, R, dl.BENCH_Z)), dl.frame(cam, R))
+    check("6(b) the beaker on the bench is sighted", s is not None)
+    check("6(b) its settled height is the bench top (1e-6)", s is not None and abs(float(s.pos[2]) - dl.BENCH_Z) < 1e-6,
+          f"(z {float(s.pos[2]):.6f})" if s is not None else "")
+    check("6(b) the path is box_centre_bench", src._sight_path == "box_centre_bench", f"({src._sight_path})")
+    check("6(b) the choice is the world model's: bench", choice_of(src) == ("world", "bench"), f"({choice_of(src)})")
+
+    # (c) the ambiguity: the beaker stands on the bench BEHIND the plate. The camera is low, so the ray to the raised plate plane (the plate top plus
+    # half the beaker) crosses the beaker's own ray well in front of it; the plate's footprint is centred on that crossing, so the ray hits inside
+    # it while the beaker's base lies outside it (both candidates are valid).
+    zc3 = dl.BENCH_Z + 0.2
+    cam, R = pose6(dl.BENCH_Z, zc3, 0.3)
+    box_c = box6(cam, R, dl.BENCH_Z)
+    mid = np.array([0.0, 0.0, dl.BENCH_Z + 0.5 * dl.H_BEAKER])
+    t_cross = (plate_z6 + 0.5 * dl.H_BEAKER - zc3) / (mid[2] - zc3)
+    cross = cam + t_cross * (mid - cam)
+    src = dl.make_source(cfg6)
+    s = src._sighting(World6((float(cross[0]), float(cross[1])), plate_z6, {"supported_by": "bench"}), dl.detection(box_c), dl.frame(cam, R))
+    d = src._diag_surface
+    check("6(c) the hotplate and the bench are both valid candidates (the ray hits the footprint; the base lies outside it)",
+          set(d["scores"]) == {"hotplate", "bench", "floor"}, f"(valid {sorted(d['scores'])})")
+    check("6(c) the old rule would put the beaker on the plate", d["old_rule_surface"] == "hotplate", f"(old {d['old_rule_surface']})")
+    check("6(c) the world model's bench wins: settled height is the bench top (1e-6)", s is not None and abs(float(s.pos[2]) - dl.BENCH_Z) < 1e-6,
+          f"(z {float(s.pos[2]):.6f})" if s is not None else "")
+    check("6(c) the rule is world, the surface bench", choice_of(src) == ("world", "bench"), f"({choice_of(src)})")
+    check("6(c) the path is box_centre_bench", src._sight_path == "box_centre_bench", f"({src._sight_path})")
+
+    src = dl.make_source(cfg6)                                  # (d) the same, but the world has no supported_by: the agreement rule
+    src.fusion._new_object(Sighting("beaker", np.array([0.0, 0.0, dl.BENCH_Z]), 0.005, 0.002), 0.0, cam, -R[:, 2])   # a fused beaker on the bench
+    s = src._sighting(World6((float(cross[0]), float(cross[1])), plate_z6, {}), dl.detection(box_c), dl.frame(cam, R))
+    check("6(d) with no supported_by and a fused beaker on the bench, the settled height is the bench top (1e-6)",
+          s is not None and abs(float(s.pos[2]) - dl.BENCH_Z) < 1e-6, f"(z {float(s.pos[2]):.6f})" if s is not None else "")
+    check("6(d) the rule is estimate, the surface bench", choice_of(src) == ("estimate", "bench"), f"({choice_of(src)})")
+    check("6(d) the path is box_centre_bench", src._sight_path == "box_centre_bench", f"({src._sight_path})")
+
     print("PASS" if not FAILS else f"FAIL: {FAILS}")
     return 1 if FAILS else 0
 

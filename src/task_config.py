@@ -662,17 +662,18 @@ DECODER_CFG = {
 # instruction, drops the words "the", "a", "an", and tries the entries below IN ORDER; the FIRST entry that matches wins, so put a more specific pattern above a more general one. An entry matches
 # when the instruction starts with one of its "verbs" (a verb phrase may be several words) and then, later, holds one of its "preps". X (the object) is the words between the verb and the
 # preposition, Y (the destination) the words after the preposition. "plan" is the plan shape: "pick_and_place" = navigate to X, pick up X, navigate to Y, place X on Y; "pick_only" = navigate to X,
-# pick up X (then "preps" is an empty list and X is everything after the verb). To add a pattern, add one dict to the list, for example "carry X over to Y":
+# pick up X (then "preps" is an empty list and X is everything after the verb); "not_implemented" = one segment "action not implemented: ..." that the orchestrator stops at. To add a pattern, add one dict to the list, for example "carry X over to Y":
 #     {"verbs": ["carry"], "preps": ["over to"], "plan": "pick_and_place"},
 # No code changes. An instruction no entry matches (or with an empty X or Y) is not guessed: it goes to the LLM if LLM_CFG allows, else the plan stops. Simplification: in a pick_only entry a
 # trailing "up" is dropped from X ("pick the beaker up"). Why a table in config: the patterns are a decided value, so they live with the other decided values.
+# Patterns are tried in order. Put more specific patterns first (e.g. 'set down on' before 'set'). The decoder stops at the first match.
 DECODER_PATTERNS = [
     {"verbs": ["put", "place"], "preps": ["on", "in"], "plan": "pick_and_place"},                  # put the beaker on the hotplate [row M866]
     {"verbs": ["set"], "preps": ["down on"], "plan": "pick_and_place"},                            # set the beaker down on the hotplate [row M866]
     {"verbs": ["move"], "preps": ["onto", "on to", "to"], "plan": "pick_and_place"},               # move the beaker to the hotplate [row M866]
     {"verbs": ["pick up", "grab", "pick"], "preps": [], "plan": "pick_only"},                      # pick up the beaker; pick the beaker up; grab the beaker [row M866]
-    # Pour is an empty task for now. The decoder produces a plan but the orchestrator stops at 'no primitive for this step' when it tries to execute. [row M867]
-    {"verbs": ["pour"], "preps": ["into", "in", "onto", "on"], "plan": "pick_and_place"},
+    # Pour is not implemented. The decoder reads the sentence but the orchestrator stops immediately. [row M867]
+    {"verbs": ["pour"], "preps": ["into", "in", "onto", "on"], "plan": "not_implemented"},
 ]
 
 # The orchestrator's failure handling (design plan 8 D4 item 2; docs/mpvi_decisions.md). A failed manipulation step is retried (the failing arm returns to its zombie pose, the world model is refreshed,

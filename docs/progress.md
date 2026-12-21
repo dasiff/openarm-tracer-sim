@@ -1,3 +1,5 @@
+TASK 2026-12-21 (not_implemented plan shape for pour; M867 updated) DONE on decoder-patterns-config, not pushed. Decoder test 74/74 (log data/logs/instruction_decoder_test_*_notimpl2.log). Not run: llm_calls, postprocess (brief: decoder test only).
+
 TASK 2026-12-21 (move decoder grammar into config DECODER_PATTERNS + pour entry; amends M867) DONE on branch decoder-patterns-config, not pushed/merged. JSON file deleted; decode(instruction, patterns); learning now stores table entries, approve prints the dict. Tests: instruction_decoder 72/72, llm_calls 35/35, mpvi_postprocess 54/54 (logs data/logs/*_m867cfg.log). Pour plan is pick_and_place, so the orchestrator would try to pick the water (not 'no primitive'): open question.
 
 TASK 2026-12-21 (rule decoder with pattern table in config, pasted brief) NOT BUILT: already exists as M866/M867 (JSON grammar instead of DECODER_PATTERNS). Targeted tests pass (decoder 74/74, llm_calls 35/35, postprocess 54/54). Report docs/reports/20261221_1742_decoder_task_already_built.md; waiting on David's decision.

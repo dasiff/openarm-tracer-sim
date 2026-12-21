@@ -9,7 +9,7 @@ Tests of the rule-based instruction decoder (src/instruction_decoder.py) and its
 4. Plan and labels fit the schema; postprocess() tags them (check on the pick before navigation and on the last step) and takes the decoder's labels.
 5. The planner: a decoded instruction never constructs the API client (google.genai.Client is made to fail) and never calls the structured call; an undecodable one stops with
    "instruction not decoded by rule: <instruction>" in cache_only mode; with the decoder disabled the cached LLM reply is used.
-6. The pattern table (DECODER_PATTERNS in src/task_config.py, M867): the shipped entries; "pour the water into the beaker" decodes to a pick_and_place plan with X water and Y beaker; the first
+6. The pattern table (DECODER_PATTERNS in src/task_config.py, M867): the shipped entries; "pour the water into the beaker" decodes to one not_implemented segment; the first
    matching entry wins; a new dict in a table decodes a new phrasing with no code; a bad plan name is refused.
 7. Learning: the LLM's plan for an unread instruction gives a candidate table entry in the pending file only; the decoder does not read it; approve() only returns the dict to paste (no file changes)
    and reject drops it; plans that are not a plain pick or pick-and-place give no candidate; a duplicate is not recorded twice; the planner records a candidate after an LLM reply.
@@ -56,13 +56,18 @@ def grammar_and_learning():
     tmp = Path(tempfile.mkdtemp())
     print("6. the pattern table")
     check("the table holds the five entries (put/place, set, move, pick/grab, pour)", [e["verbs"][0] for e in DECODER_PATTERNS] == ["put", "set", "move", "pick up", "pour"])
-    check("each entry has verbs, preps and a plan shape", all(set(e) == {"verbs", "preps", "plan"} and e["plan"] in ("pick_and_place", "pick_only") for e in DECODER_PATTERNS))
+    check("each entry has verbs, preps and a plan shape", all(set(e) == {"verbs", "preps", "plan"} and e["plan"] in ("pick_and_place", "pick_only", "not_implemented") for e in DECODER_PATTERNS))
     out = decode("pour the water into the beaker")
-    check("pour: decodes to a pick_and_place plan with X = water, Y = beaker", out is not None and out[0]["segments"][1]["objects"][0]["phrase"] == "the water"
-          and out[0]["segments"][3]["objects"][1]["phrase"] == "the beaker" and [s["target"] for s in out[0]["segments"] if s["type"] == "navigation"] == ["water", "beaker"], str(out and shape(out[0])))
-    print("   pour output:", None if out is None else shape(out[0]), None if out is None else out[1])
+    seg = out[0]["segments"] if out else []
+    check("pour: one not_implemented segment, description 'action not implemented: pour the water into the beaker'", out is not None and len(seg) == 1 and seg[0]["type"] == "manipulation"
+          and seg[0]["description"] == "action not implemented: pour the water into the beaker" and seg[0]["completion_criteria"] == "n/a" and out[1] is None, str(out))
+    print("   pour plan:", None if out is None else out[0])
+    Plan.model_validate(out[0])
+    t = postprocess(out[0], stop_on_disagreement=True, say=quiet)["segments"]
+    check("pour: the plan fits the schema and postprocess; the primitive is other (the orchestrator stops: no primitive for this step)", t[0]["primitive"] == "other" and t[0]["check"] is True)
     check("pour: the preps in, onto, on also work", all(decode(f"pour water {p} beaker") is not None for p in ("in", "onto", "on")))
     check("pour without a destination gives None", decode("pour the water") is None and decode("pour the water into") is None)
+    check("pick X up: the trailing up is dropped", decode("pick the beaker up")[0]["segments"][0]["target"] == "beaker")
     for bad in [[{"verbs": ["stir"], "preps": [], "plan": "stir_only"}]]:
         try:
             decode("stir the beaker", bad)

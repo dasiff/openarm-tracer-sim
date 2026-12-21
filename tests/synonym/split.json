@@ -1,0 +1,99 @@
+{
+ "seed": 1,
+ "rule": "per kind, the synonyms and the variants are shuffled separately (random.Random(1)); the first ceil(n/2) are tuning, the rest held out",
+ "kinds": {
+  "beaker": {
+   "tuning_synonyms": [
+    "chemistry glass",
+    "glass container",
+    "glass",
+    "sample glass",
+    "graduated cylinder",
+    "measuring cylinder",
+    "flask",
+    "glassware"
+   ],
+   "heldout_synonyms": [
+    "lab glass",
+    "pyrex",
+    "glass cylinder",
+    "vial",
+    "liquid container",
+    "the glass thing",
+    "test tube"
+   ],
+   "tuning_variants": [
+    "beeker",
+    "bekar",
+    "beaker's"
+   ],
+   "heldout_variants": [
+    "beacker",
+    "beakers",
+    "beker"
+   ]
+  },
+  "hotplate": {
+   "tuning_synonyms": [
+    "stove",
+    "warmer",
+    "electric burner",
+    "cooking plate",
+    "lab stove",
+    "magnetic stirrer",
+    "heater",
+    "stirrer plate"
+   ],
+   "heldout_synonyms": [
+    "burner",
+    "the hot thing",
+    "cooktop",
+    "heat source",
+    "heating plate",
+    "heating element",
+    "induction plate"
+   ],
+   "tuning_variants": [
+    "hotpate",
+    "hot-plate",
+    "hot plat"
+   ],
+   "heldout_variants": [
+    "hotplate's",
+    "hot plate",
+    "hotplates"
+   ]
+  },
+  "bench_top": {
+   "tuning_synonyms": [
+    "workbench",
+    "table",
+    "work table",
+    "work surface",
+    "lab counter",
+    "worktop",
+    "bench",
+    "counter"
+   ],
+   "heldout_synonyms": [
+    "tabletop",
+    "the surface",
+    "lab table",
+    "the flat surface",
+    "countertop",
+    "lab bench",
+    "desk"
+   ],
+   "tuning_variants": [
+    "bench-top",
+    "benche",
+    "tabel"
+   ],
+   "heldout_variants": [
+    "table top",
+    "benchtop",
+    "bench top"
+   ]
+  }
+ }
+}

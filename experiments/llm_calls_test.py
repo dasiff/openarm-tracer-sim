@@ -27,6 +27,7 @@ import httpx  # noqa: E402
 from google.genai import errors  # noqa: E402
 
 from src.llm_gemini import GeminiCaller, LLMCache, LLMCacheMiss, LLMError, cache_key, load_api_key  # noqa: E402
+from src import mpvi_planner  # noqa: E402
 from src.mpvi_planner import PlannerError, make_llm_planner  # noqa: E402
 from src.mpvi_prompts import PLANNER_PROMPT, VLM_CHECK_PROMPT, fill_prompt  # noqa: E402
 from src.mpvi_schemas import Plan  # noqa: E402
@@ -191,8 +192,8 @@ def main():
     def structured(prompt, model):
         seen.update(prompt=prompt, model=model)
         return PLAN
-    plan = make_llm_planner(structured)("  put the beaker on the hotplate  ")
-    check("the prompt is the paper's text with the trimmed instruction in {task_description}; the model is Plan", seen["prompt"] == PLANNER_PROMPT.replace("{task_description}", "put the beaker on the hotplate") and seen["model"] is Plan)
+    plan = make_llm_planner(structured)("  heat the beaker on the hotplate  ")       # not a decoder pattern (M866), so the LLM path runs
+    check("the prompt is the paper's text with the trimmed instruction in {task_description}; the model is Plan", seen["prompt"] == PLANNER_PROMPT.replace("{task_description}", "heat the beaker on the hotplate") and seen["model"] is Plan)
     check("the paper's prompts are stored verbatim (first and last lines, the JSON example, the fields) and fill_prompt touches only its fields",
           PLANNER_PROMPT.startswith("You are creating a task plan for a robot based on a task description.\nTask description: {task_description}\n") and PLANNER_PROMPT.endswith('"target": null\n}\n]\n}\n```')
           and "Navigate to different areas/rooms in a house" in PLANNER_PROMPT and VLM_CHECK_PROMPT.startswith("You are checking if a robot manipulation task is complete.\nTask: {description}\nCompletion criteria: {completion_criteria}\n")
@@ -206,7 +207,11 @@ def main():
     print("\n7. the stored live replies replay")
     co = GeminiCaller(LLM_CFG, "cache_only", FakeClient([]), say=lambda *_: None)
     try:
-        plan = make_llm_planner(co.bind("plan", LLM_CFG["planner_prompt_version"]))("put the beaker on the hotplate")
+        mpvi_planner.DECODER_CFG["enabled"] = False                   # the stored reply is the LLM path's; with the decoder on this instruction never reaches it (M866)
+        try:
+            plan = make_llm_planner(co.bind("plan", LLM_CFG["planner_prompt_version"]))("put the beaker on the hotplate")
+        finally:
+            mpvi_planner.DECODER_CFG["enabled"] = True
         check("the stored reply for 'put the beaker on the hotplate' gives a valid plan with no API call", Plan.model_validate(plan) and co._client.calls == [] and co.log[0]["from_cache"], f"{[s['description'] for s in plan['segments']]}")
     except LLMCacheMiss:
         BLOCKED.append("the stored plan reply for 'put the beaker on the hotplate' (the schema gained primitive and objects, so the key changed): needs ONE live planner call after the quota resets: python experiments/mpvi_text_test.py --mode cache_or_live --checker oracle --out data/mpvi_text_run/planner_refresh")

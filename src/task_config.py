@@ -539,6 +539,13 @@ LLM_CFG = {
     "secrets_file": "~/.config/openarm-tracer-sim/secrets.env",   # holds GEMINI_API_KEY=...; read when the environment variable is not set; never in the repository [row M114 PENDING David: no decision recorded]
 }
 
+# The rule decoder of the planner (src/instruction_decoder.py, row M866). With "enabled" True the planner reads a simple instruction by its sentence pattern (put/place X on/in Y, move X to/onto Y,
+# pick up/grab X) and builds the plan itself, with no API call; the LLM is called only when no pattern matches (and only if LLM_CFG["mode"] allows a cached or live call). False: every instruction goes
+# to the LLM, as before. Why: simple instructions need no model, which saves calls, cost and time, and the plan is the same every time.
+DECODER_CFG = {
+    "enabled": True,  # [row M866]
+}
+
 # The orchestrator's failure handling (design plan 8 D4 item 2; docs/mpvi_decisions.md). A failed manipulation step is retried (the failing arm returns to its zombie pose, the world model is refreshed,
 # the objects are grounded again, the skill runs again), then the operator is asked, or in an unattended run the plan stops.
 ORCH_CFG = {

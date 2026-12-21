@@ -1,3 +1,5 @@
+TASK 2026-12-20 (rule-based instruction decoder, LLM fallback; row M866) DONE: src/instruction_decoder.py, planner/postprocess/DECODER_CFG edits, experiments/instruction_decoder_test.py (51/51), llm_calls_test and mpvi_postprocess_test pass. Committed locally, not pushed.
+
 TASK 2026-12-18 c (David: kill the paused seed 1 run, add the recording flag, make a video of seed 3)
 DONE: paused seed 1 killed with its chain (no seed 2 run). Flag --record-run added to experiments/pipeline_pick_place_run.py (commit 394a0285, logging only).
 RUNNING: tmux s3_rec, CAP_GB=6, seed 3 with the 1 mm overshoot and --record-run data/recordings/s3_overshoot_20261218_124739; log data/logs/sweep_stall_diag_20261217/s3_recorded_20261218_124739.log (.exit). Then replay: experiments/replay_run.py data/recordings/s3_overshoot_20261218_124739 --video viewer --name seed3_overshoot --out data/videos (verify first with --video none).

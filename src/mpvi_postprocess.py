@@ -55,13 +55,15 @@ def keyword_primitive(description):
     return {"primitive": prims[-1] if prims else None, "ambiguous": len(set(prims)) > 1, "matches": matches}
 
 
-def postprocess(plan, stop_on_disagreement=False, say=print):
+def postprocess(plan, stop_on_disagreement=False, say=print, labels=None):
     """Tags a plan for the orchestrator.
 
     Args:
         plan (dict): The planner's reply (src/mpvi_schemas.Plan: the paper's fields plus primitive and objects on the manipulation segments).
         stop_on_disagreement (bool): Raise PostprocessError when the LLM's primitive and the keyword rule disagree. Defaults to False.
         say (callable): Where log lines go (one string each). Defaults to print.
+        labels (dict or None): The rule decoder's labels (src/instruction_decoder.decode, M866): {"labels": [{"index", "primitive", "objects"}]}, put into the plan's segments before the
+            checks, the same checks as for the LLM's labels. None (default): the plan's own primitive and objects are used.
 
     Returns:
         dict: The tagged plan (see the module docstring); its "postprocess"["log"] lists the logged cases as dicts with "kind" ("no_keyword_match", "ambiguous", "disagreement"), "segment"
@@ -71,6 +73,9 @@ def postprocess(plan, stop_on_disagreement=False, say=print):
         PostprocessError: If the plan does not fit its schema (including a manipulation segment without its primitive or objects, or a navigation segment with them) or (with the setting) the
         answers disagree.
     """
+    if labels is not None:
+        from src.mpvi_plan import attach_labels
+        plan = attach_labels(plan, labels)
     try:
         valid = Plan.model_validate(plan)
     except ValidationError as e:

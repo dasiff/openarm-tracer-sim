@@ -15,6 +15,10 @@ property words hold. Three results:
   * several: for a place step, the candidates are first narrowed to the ones the manipulating hand holds. If several remain the operator is asked (the candidates are printed on the console, with
     their positions and properties, and shown in the viewer's status text; the operator answers with a number; the choice is logged). With no operator present (unattended runs, the default)
     the plan stops with "ambiguous reference: <phrase>" and the candidates.
+Layer 2 (row M868): when no entry matches by its names, a sentence-transformer encoder scores the phrase against a prototype per entry (the entry's name plus its OBJECT_SYNONYMS words,
+src/grounding_encoder.py). The best score at or above GROUNDING_CFG["threshold"] is accepted ("encoder_accepted", logged with the runner-up and whether the phrase is listed for another
+object, "wrong_kind"). Layer 3: a lower best score asks the operator, who sees every entry with its score and answers with a number, or 0 for none. Without an operator (unattended) layer 3 is
+skipped and the search path runs as before. The encoder is not used for words that resolve by names (layer 1), and no LLM is used for word matching.
 Then the step's own checks: a pick needs a manipulated object that nothing holds, in a hand that holds nothing; a place needs the manipulated object to be the one in the manipulating hand
 (the phrase must resolve to what the hand holds, or the step stops), and a destination.
 
@@ -29,6 +33,9 @@ Contents:
 """
 
 import re
+
+from src.grounding_encoder import owner_of
+from src.task_config import GROUNDING_CFG
 
 ARTICLES = {"the", "a", "an", "this", "that", "these", "those", "some", "one", "ones", "it"}
 PROPERTY_WORDS = {
@@ -78,6 +85,21 @@ def resolve(world, phrase):
     return out
 
 
+def _rank_by_encoder(world, phrase, note):
+    """Layer 2: every entry with its score against the phrase, best first; None when the encoder cannot be used (logged as "encoder_unavailable").
+
+    Returns:
+        list of (Entry, float) or None.
+    """
+    from src import grounding_encoder as ge
+    try:
+        protos = world.prototypes()
+    except (ImportError, FileNotFoundError) as e:
+        note("encoder_unavailable", phrase=phrase, reason=str(e))
+        return None
+    return [(world.get(name), score) for name, score in ge.rank(phrase, protos)]
+
+
 def make_search_stub():
     """Builds the search module's stand-in: it reports that search is not implemented.
 
@@ -96,7 +118,11 @@ def make_operator(present=False):
     Returns:
         dict: See the module docstring; ask() only prints, answer() is always None.
     """
-    def ask(phrase, candidates, kind="ambiguous"):
+    def ask(phrase, candidates, kind="ambiguous", scores=None):
+        if kind == "unrecognised":                          # layer 3 (row M868): every known object with its score; 0 = none of them
+            text = "; ".join(f"{i + 1}) {c.describe()} score {s:.3f}" for i, (c, s) in enumerate(zip(candidates, scores)))
+            print(f"[grounding] {phrase!r} matches no object by name and no score reaches the threshold; 0) none; {text}")
+            return
         text = "; ".join(f"{i + 1}) {c.describe()}" for i, c in enumerate(candidates))
         print(f"[operator] {phrase}: {text}" if kind == "failure" else f"[grounding] {phrase!r} is ambiguous; candidates: {text}")
     return {"name": "operator" if present else "no operator", "present": present, "ask": ask, "answer": lambda: None}
@@ -115,8 +141,8 @@ def make_scripted_operator(answers, polls=1):
     S = {"i": 0, "wait": 0, "open": False, "asked": []}
     base = make_operator(True)
 
-    def ask(phrase, candidates, kind="ambiguous"):
-        base["ask"](phrase, candidates, kind)
+    def ask(phrase, candidates, kind="ambiguous", scores=None):
+        base["ask"](phrase, candidates, kind, scores)
         S["asked"].append((phrase, [c.id for c in candidates]))
         S["open"], S["wait"] = True, polls
 
@@ -163,6 +189,30 @@ def make_grounder(world, search=None, operator=None, side="left"):
         for o in step["objects"]:
             phrase, role = o["phrase"], o["role"]
             found = resolve(world, phrase)
+            if not found and GROUNDING_CFG["enabled"]:               # layer 2 (encoder) and layer 3 (operator), row M868
+                scored = _rank_by_encoder(world, phrase, note)
+                if scored:
+                    best, score = scored[0][0], scored[0][1]
+                    runner, runner_score = (scored[1][0], scored[1][1]) if len(scored) > 1 else (None, None)
+                    owner = owner_of(phrase)
+                    if score >= GROUNDING_CFG["threshold"]:
+                        note("encoder_accepted", phrase=phrase, entry=best.id, score=round(score, 4), runner_up=runner and runner.id, runner_up_score=runner_score and round(runner_score, 4),
+                             listed_for=owner, wrong_kind=owner is not None and owner != best.id)
+                        found = [best]
+                    else:
+                        note("encoder_below", phrase=phrase, best=best.id, score=round(score, 4), runner_up=runner and runner.id, listed_for=owner)
+                        if operator["present"]:
+                            cands = [e for e, _ in scored]
+                            scores = [round(s, 3) for _, s in scored]
+                            note("operator_asked", phrase=phrase, candidates=[e.id for e in cands], why="unrecognised", scores=scores)
+                            n = yield ("ask", phrase, cands, {"kind": "unrecognised", "scores": scores})
+                            if not isinstance(n, int) or not 0 <= n <= len(cands):
+                                return fail(f"the operator's answer {n!r} is not one of 0 to {len(cands)} for {phrase!r}", phrase=phrase)
+                            if n == 0:
+                                note("operator_chose", phrase=phrase, chosen=None, number=0)
+                                return fail(f"object not found: {phrase}; the operator says none of the known objects", phrase=phrase, not_found=True)
+                            found = [cands[n - 1]]
+                            note("operator_chose", phrase=phrase, chosen=found[0].id, number=n)
             if not found:
                 sr = search["search"](phrase, world)
                 note("search", phrase=phrase, status=sr["status"])
@@ -199,12 +249,14 @@ def make_grounder(world, search=None, operator=None, side="left"):
 
     def advance(value=None):
         try:
-            kind, phrase, cands = S["gen"].send(value) if value is not None else next(S["gen"])
+            item = S["gen"].send(value) if value is not None else next(S["gen"])
         except StopIteration as stop:
             S["gen"] = None
             return stop.value
+        _, phrase, cands = item[0], item[1], item[2]
+        meta = item[3] if len(item) > 3 else {}
         S["phrase"], S["candidates"] = phrase, cands
-        operator["ask"](phrase, cands)
+        operator["ask"](phrase, cands, **meta)
         return {"state": "asking", "phrase": phrase, "candidates": cands}
 
     def begin(step):

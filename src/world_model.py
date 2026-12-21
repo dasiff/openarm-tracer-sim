@@ -146,6 +146,8 @@ class WorldModel:
         self._obstacle_sig = {}
         self.obstacle_version = 0
         self._base = None
+        self._proto_names = None                                           # the object names the prototypes were built for (layer 2 of grounding, row M868)
+        self._protos = {}
 
     def upsert(self, entry):
         """Adds an entry or replaces the one with the same id.
@@ -213,6 +215,24 @@ class WorldModel:
             list[Entry]: The entries, in the order they were first added.
         """
         return [e for e in self._entries.values() if kind is None or e.kind == kind]
+
+    def prototypes(self):
+        """Gives one encoder prototype per entry, for layer 2 of grounding (src/grounding_encoder.py; row M868).
+
+        The prototypes are stored here. They are built on the first call and rebuilt whenever the set of entry ids changes (an object added or removed).
+
+        Returns:
+            dict: {entry id: numpy.ndarray} (unit vectors).
+
+        Raises:
+            ImportError: If the encoder package is not installed.
+        """
+        from src.grounding_encoder import build_prototypes          # lazy: the encoder is needed only for layer 2
+        names = tuple(sorted(self._entries))
+        if names != self._proto_names:
+            self._protos = build_prototypes(names)
+            self._proto_names = names
+        return self._protos
 
     def set_base_pose(self, pose):
         """Writes the robot base's pose (a source calls this: the simulator source with robot_base_pose; later the localizer).

@@ -539,6 +539,96 @@ LLM_CFG = {
     "secrets_file": "~/.config/openarm-tracer-sim/secrets.env",   # holds GEMINI_API_KEY=...; read when the environment variable is not set; never in the repository [row M114 PENDING David: no decision recorded]
 }
 
+# Grounding, layer 2 (src/grounding.py, src/grounding_encoder.py; row M868). When an operator phrase matches no object by its names, a sentence-transformer encoder scores the phrase
+# against a prototype per object: the mean of the encoder vectors of the object's name and the words below. Layer 3: when no score reaches the threshold, the operator is asked.
+# OBJECT_SYNONYMS (this dict) holds, per object, the words an operator may use for it. To add an object: use its world-model id as the key (the id the world model gives the entry, e.g. "bench"),
+# list lower-case words or phrases with no articles, and it is matched from the next start (the prototypes are rebuilt when the set of objects changes). An object with no entry here
+# is matched by its name alone. Words here also tag a wrong-kind acceptance in the log (a phrase listed for another object). Source: the synonym test (tests/synonym/data/known_synonyms.txt
+# on the synonym-test branch, 63 entries: 15 synonyms and 6 misspellings or spelling variants per kind; the kind "bench_top" is written here as the world-model id "bench"). [row M868]
+OBJECT_SYNONYMS = {
+    "beaker": [
+        "glass",
+        "vial",
+        "test tube",
+        "flask",
+        "glass cylinder",
+        "measuring cylinder",
+        "graduated cylinder",
+        "lab glass",
+        "glassware",
+        "the glass thing",
+        "glass container",
+        "pyrex",
+        "liquid container",
+        "sample glass",
+        "chemistry glass",
+        "beker",
+        "beeker",
+        "beaker's",
+        "beakers",
+        "beacker",
+        "bekar",
+    ],
+    "hotplate": [
+        "heater",
+        "burner",
+        "stove",
+        "cooktop",
+        "heating plate",
+        "stirrer plate",
+        "magnetic stirrer",
+        "heating element",
+        "electric burner",
+        "the hot thing",
+        "warmer",
+        "induction plate",
+        "cooking plate",
+        "lab stove",
+        "heat source",
+        "hot plate",
+        "hotplate's",
+        "hot-plate",
+        "hotplates",
+        "hotpate",
+        "hot plat",
+    ],
+    "bench": [
+        "bench",
+        "table",
+        "workbench",
+        "lab bench",
+        "counter",
+        "countertop",
+        "work surface",
+        "tabletop",
+        "desk",
+        "worktop",
+        "lab table",
+        "the surface",
+        "work table",
+        "the flat surface",
+        "lab counter",
+        "bench top",
+        "bench-top",
+        "benchtop",
+        "table top",
+        "tabel",
+        "benche",
+    ],
+}
+
+# The encoder and the threshold. "threshold": cosine similarity (0 to 1) the best prototype must reach for the object to be accepted without asking; below it the operator is asked.
+# 0.30 is the candidate from the prototype experiment (tests/synonym/results/prototype_report.md): zero unknown words wrongly accepted at this value and the gap set to zero (no gap or margin
+# rule, by David's decision of Dec 21). It is not a tuned final value: the fresh check (tests/synonym/results/fresh_check.md) showed 2 of 25 accepted to the known kinds at a gap of 0.26. [row M868]
+# "model_dir": the folder of the pinned encoder, all-MiniLM-L6-v2 at commit 1110a243fdf4706b3f48f1d95db1a4f5529b4d41 (model.safetensors sha256 53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db),
+# downloaded by hand (not by the code: the code runs offline). The encoder runs on the CPU and is loaded once, on the first layer-2 match of the process (the package sentence-transformers is
+# imported only then). "enabled": False turns layer 2 off, so grounding is exact match and the operator as before. [row M868]
+GROUNDING_CFG = {
+    "enabled": True,
+    "threshold": 0.30,
+    "model_dir": "data/models/all-MiniLM-L6-v2",
+}
+
 # The rule decoder of the planner (src/instruction_decoder.py, row M866). With "enabled" True the planner reads a simple instruction by its sentence pattern (put/place X on/in Y, move X to/onto Y,
 # pick up/grab X) and builds the plan itself, with no API call; the LLM is called only when no pattern matches (and only if LLM_CFG["mode"] allows a cached or live call). False: every instruction goes
 # to the LLM, as before. Why: simple instructions need no model, which saves calls, cost and time, and the plan is the same every time.

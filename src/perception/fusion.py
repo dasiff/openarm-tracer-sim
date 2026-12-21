@@ -66,6 +66,7 @@ class WorldObject:
     prec: float = 0.0                           # sum of 1/sigma^2 over the evidence used
     wsum: np.ndarray = field(default_factory=lambda: np.zeros(3))   # sum of position/sigma^2 over the evidence used
     floor_m: float = 0.0                        # steady-offset part of the newest evidence, metres
+    support: object = None                      # the name of the surface the object rests on: "hotplate", "bench" or "floor", set by the source at a release (row M995); None = not known, the export derives it from the height
 
 
 def _unit(v):

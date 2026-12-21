@@ -24,7 +24,9 @@ A press of an object the robot does not hold also asks for a look at it (look_ne
     widened to height_above_floor / reach_sd_n, and it is UNSETTLED and look_needed.
     Release: with a gripper target (row M992) the target is more open than the fingers by more than target_margin_m (t > travel + m), tested first,
     whatever the squeeze says. Without a target, the fingers open past the grasp travel by release_open_m (the old rule). Either way the estimate
-    is the hand's position at the release, sd = slip_sd_m, and look_needed is set (so the place check looks); not unsettled.
+    is the hand's position at the release plus the grasp offset (row M995: the beaker stays where the fingers held it, not at the finger pad),
+    sd = slip_sd_m, and look_needed is set (so the place check looks); not unsettled. The height of that estimate is then set by the source from
+    the support surface under it (the hotplate top or the bench top; PerceptionSource._settle_release, row M995).
     With a target the 5 mm finger-opening test decides nothing: it is only logged in notes ("finger_opening_5mm"; "release_by_target" on a release by target).
 The camera sightings of a held object never move its estimate (they are used only for the slip check).
 """
@@ -253,8 +255,9 @@ class RobotMoves:
         if releasing:                                                                      # the hand opened: a release
             if target is not None:
                 self.notes.append("release_by_target")
-            self.fusion.release(name, pad)
-            self.fusion.set_position(name, pad, slip_sd)
+            place = pad + st.offset                                                        # row M995: the beaker's place is the hand's position plus the grasp offset (read before the offset is cleared)
+            self.fusion.release(name, place)
+            self.fusion.set_position(name, place, slip_sd)
             self.fusion.set_look_needed(name, True, "release")
             st.held_side, st.offset, st.travel0 = None, None, None
             return [RELEASE]

@@ -455,7 +455,8 @@ class PerceptionSource:
     def _moves_tick(self, world, now, name, seen, slip_seen):
         """The robot's own signals for this tick (rows M946, M947): each hand's finger travel and squeeze (the sensors door) and, only when a finger
         presses or the beaker is held, the pad position (kinematics). The rules of src/perception/robot_moves.py then decide the push, the grasp,
-        the drop and the release. world is the calling world (the pad is read through it); None when no world is given."""
+        the drop and the release. A release then sets the beaker's height from its support surface (_settle_release, row M995). world is the calling
+        world (the pad is read through it); None when no world is given."""
         held_side = None if name is None else self.moves.held_side(name)
         hands = {}
         for side in ("left", "right"):
@@ -467,6 +468,10 @@ class PerceptionSource:
             pad = np.asarray(self.pad_fn(world, side), float) if self.moves.needs_pad(force, held_side == side) else None
             hands[side] = (pad, travel, force) if target is None else (pad, travel, force, target)
         self.last_moves = self.moves.step(now, name, hands, seen, slip_seen)
+        if "release" in self.last_moves and name is not None:
+            self._settle_release(world, name)                                            # row M995: the released beaker's height is its support surface's
+        if name is not None and any(str(e) == "grasp" or str(e) == "push" or str(e).startswith("drop") for e in self.last_moves):
+            self.fusion.objects[name].support = None                                     # row M995: a grasp, a push or a drop ends the release's support (the export derives it again)
         if "grasp" in self.last_moves:                                                   # logging only: the phase of the sighting log's rows
             self._diag_phase = "held"
         if "release" in self.last_moves or any(str(e).startswith("drop") for e in self.last_moves):
@@ -481,6 +486,27 @@ class PerceptionSource:
                 "fused_prec": None if o is None else float(o.prec), "fused_n_viewpoints": None if o is None else len(o.viewpoints),
                 "fused_held": None if o is None else bool(o.held), "fused_unsettled": None if o is None else bool(o.unsettled),
                 "true_beaker": self._diag_last_true})
+
+    def _settle_release(self, world, name):
+        """Row M995 (David, Dec 21): the beaker's place after a release. The release (robot_moves.py) puts the estimate at the hand's position plus the
+        grasp offset, which is the beaker's place, not the finger pad. Its height is set here from the support surface under that position: the hotplate
+        top when the position lies in the plate's footprint, else the bench top. Depth is not used at the release tick, because no camera frame exists
+        at that moment; the world model's known surface under the position decides, and the current estimate's height is not used to pick it. The
+        estimate is the object's base point (as locate() returns it), so its z is the surface height; the centre is half the catalogue height above.
+        The horizontal position and the sd are kept as the release set them. A world without the hotplate or bench entries leaves the position as it is
+        and sets no support."""
+        o = self.fusion.objects[name]
+        xy = o.estimate[:2]
+        try:
+            plate = world.get("hotplate")
+            if _in_plate_footprint(o.estimate, plate.position):
+                surface, z = "hotplate", float(world.plate_top_z())
+            else:
+                surface, z = "bench", float(world.get("bench").properties["top_z"])
+        except (KeyError, AttributeError):
+            return
+        self.fusion.set_position(name, np.array([xy[0], xy[1], z]), float(o.sigma_m))
+        o.support = surface
 
     def _finger_from_sensors(self, world, side):
         """PERCEPTION STAND-IN input for the finger signals (rows M946, M947, M992): the finger joint position, the gripper actuator force and the gripper
@@ -862,7 +888,8 @@ class PerceptionSource:
         on_plate = abs(float(pos[2]) - world.plate_top_z()) < ON_PLATE_Z_TOL_M and _in_plate_footprint(pos, plate.position)
         bc = self.beaker_cfg
         props = {"contents": "liquid" if bc["liquid_mass"] > 0 else "empty", "height": bc["height"], "held_by": held_by,
-                 "location": "bench", "supported_by": "hotplate" if on_plate else "bench", "shape": BEAKER_SHAPE(), "body": bc["body"],
+                 "location": "bench", "supported_by": o.support if o.support is not None else ("hotplate" if on_plate else "bench"),
+                 "shape": BEAKER_SHAPE(), "body": bc["body"],
                  "quat": UPRIGHT_QUAT.copy(), "catalog_geometry": _catalog_geometry(BEAKER, pos), "sigma_m": float(o.sigma_m)}
         world.upsert(Entry(BEAKER, BEAKER, BEAKER_PHRASES, "object", pos, UP.copy(), props, "detector", float(now),
                            position_sd_m=float(o.sigma_m)))      # M941: the fused position sd (horizontal) the safety filter's margin reads

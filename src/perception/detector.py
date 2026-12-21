@@ -37,6 +37,7 @@ import zlib
 from dataclasses import dataclass
 
 import numpy as np
+from src.task_config import BEAKER_ID
 
 PER_KIND_KEYS = ("offset_px", "wobble_px", "miss_full_px", "miss_none_px")   # the error values that can differ by kind (row M721)
 
@@ -91,7 +92,7 @@ def miss_chance(px, cfg):
 class StandInDetector:
     """PERCEPTION STAND-IN. Call due(t); when it is True, call detect(...) with the frame; call ready(t) to get the results."""
 
-    def __init__(self, cfg, seed, glass_objects=("beaker",)):
+    def __init__(self, cfg, seed, glass_objects=(BEAKER_ID,)):
         if cfg["miss_curve"] != "linear":
             raise ValueError(f"miss_curve {cfg['miss_curve']!r} is not built (only \"linear\")")
         if cfg["false_alarm_rate"] != 0:
@@ -100,7 +101,7 @@ class StandInDetector:
             raise ValueError("miss_full_px must be larger than miss_none_px")
         self.cfg = cfg
         self.glass = set(glass_objects)
-        self.kinds = tuple(cfg.get("known_kinds", ("beaker",)))       # the open-vocabulary prompt set (row M720): the only kinds reported
+        self.kinds = tuple(cfg.get("known_kinds", (BEAKER_ID,)))       # the open-vocabulary prompt set (row M720): the only kinds reported
         self.per_kind = cfg.get("per_kind", {})
         for kind, values in self.per_kind.items():
             unknown = set(values) - set(PER_KIND_KEYS)

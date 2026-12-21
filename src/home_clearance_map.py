@@ -23,12 +23,12 @@ import numpy as np
 from scipy import ndimage
 
 from src import robot_specs
-from src.task_config import STANCE_CFG, STANCE_REQUIREMENTS
+from src.task_config import BEAKER_BODY, HOTPLATE_BODY, STANCE_CFG, STANCE_REQUIREMENTS
 
 T = mujoco.mjtGeom
 
 
-def furniture_primitives(model, data, exclude_bodies=("task_beaker", "task_hotplate"), exclude_geom_prefix="fc_slot", robot_root="base_link"):
+def furniture_primitives(model, data, exclude_bodies=(BEAKER_BODY, HOTPLATE_BODY), exclude_geom_prefix="fc_slot", robot_root="base_link"):
     """Lists the static collision geoms of the scene that are furniture: (type, centre, rotation, size).
 
     Args:

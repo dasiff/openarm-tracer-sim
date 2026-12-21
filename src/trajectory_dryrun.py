@@ -32,7 +32,7 @@ from src.mink_arm import MinkArm, pad_rotation
 from src.move_rules import arrival_bound, move_class
 from src.mpvi_modules import move_duration
 from src.rate_limit import min_jerk
-from src.task_config import BEAKER_CFG, DRYRUN_CFG, MINK_CFG, PICK_PLACE_CFG, STANCE_SEARCH_LOG_CFG, TASK_CFG
+from src.task_config import BEAKER_CFG, BEAKER_ID, DRYRUN_CFG, HOTPLATE_ID, MINK_CFG, PICK_PLACE_CFG, STANCE_SEARCH_LOG_CFG, TASK_CFG
 from src.task_points import pick_waypoints
 
 
@@ -213,13 +213,13 @@ def dry_run_stance(chk, model, stance, world, pick_k, place_theta_deg, cfg=PICK_
     _track(model, d, arm)
     cfg = dict(cfg, _record_ticks=record, _record_trace=trace)
     traces = []
-    beaker_xy = world.object_pose("beaker")["position"]               # WORLD MODEL: the beaker's bottom centre (on the bench or the plate)
+    beaker_xy = world.object_pose(BEAKER_ID)["position"]               # WORLD MODEL: the beaker's bottom centre (on the bench or the plate)
     bx, by = float(beaker_xy[0]), float(beaker_xy[1])
     bench_top = world.bench_top_z()
     height = float(BEAKER_CFG["height"])
     hg = bench_top + cfg["grasp_height_frac"] * height
     h = float(stance[2])
-    hp_top = world.object_pose("hotplate")["position"]                # WORLD MODEL: the hotplate's top centre
+    hp_top = world.object_pose(HOTPLATE_ID)["position"]                # WORLD MODEL: the hotplate's top centre
     W = pick_waypoints((bx, by), hg, height, bench_top, float(world.plate_top_z()), h, pick_k, cfg)
     subtasks = []
 

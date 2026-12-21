@@ -41,6 +41,23 @@ import math
 from src.safety_filter.config import MARGINS      # the safety filter's margins (1 cm arm vs world, M288); home_min_clearance is computed from them below (M381)
 
 # ----------------------------------------------------------------------------------------------------------
+# World-model objects (M869, David 2026-12-21). The one place where the object ids and the scene body names are written. The id is the name the world model gives the
+# entry, which the plan, the grounding and OBJECT_SYNONYMS use. The body is the name of the object's body in the MuJoCo model. Code reads these constants and does not write
+# the names again. Changing a value here changes the ids and the body lookups (not the scene XML files).
+# ----------------------------------------------------------------------------------------------------------
+BEAKER_ID = "beaker"          # world-model id of the beaker (models/objects/beaker.xml)
+HOTPLATE_ID = "hotplate"      # world-model id of the hotplate (models/objects/hotplate.xml)
+BENCH_ID = "bench"            # world-model id of the lab bench (models/scenes/chemistry_lab_beaker_hotplate.xml; its top geom is bench_top)
+WORLD_OBJECTS = {
+    BEAKER_ID: {"body": "task_beaker"},      # the scene body of the beaker
+    HOTPLATE_ID: {"body": "task_hotplate"},  # the scene body of the hotplate
+    BENCH_ID: {"body": "bench"},             # the scene body of the bench
+}
+BEAKER_BODY = WORLD_OBJECTS[BEAKER_ID]["body"]
+HOTPLATE_BODY = WORLD_OBJECTS[HOTPLATE_ID]["body"]
+BENCH_BODY = WORLD_OBJECTS[BENCH_ID]["body"]
+
+# ----------------------------------------------------------------------------------------------------------
 # Scene, objects and poses
 # ----------------------------------------------------------------------------------------------------------
 TASK_CFG = {
@@ -115,7 +132,7 @@ TASK_CFG = {
 # The beaker and the grip force (src/beaker.py builds the beaker into the model at load time)
 # ----------------------------------------------------------------------------------------------------------
 BEAKER_CFG = {
-    "body": "task_beaker",                 # the body in models/objects/beaker.xml (free joint and the site "beaker_base" at its origin, the bottom centre) [row M102 PENDING David: no decision recorded]
+    "body": BEAKER_BODY,                 # the body in models/objects/beaker.xml (free joint and the site "beaker_base" at its origin, the bottom centre) [row M102 PENDING David: no decision recorded]
     "outer_diameter": 0.070,               # m. The gripper opens to ~84 mm between the finger pads (7 mm of margin a side) [row M102 PENDING David: no decision recorded]
     "height": 0.100,                       # m [row M102 PENDING David: no decision recorded]
     "wall": 0.002,                         # m, glass wall thickness (also the bottom disk's thickness) [row M102 PENDING David: no decision recorded]
@@ -513,7 +530,7 @@ SUCCESS_CFG = {
     "beaker_site": "beaker_base",  # name of the model site at the beaker's bottom centre [row M113 PENDING David: no decision recorded]
     "hotplate_site": "hotplate_top",  # name of the model site at the hotplate's top [row M113 PENDING David: no decision recorded]
     "hotplate_plate_geom": "task_hotplate_top_plate",   # its half extents are the top footprint [row M113 PENDING David: no decision recorded]
-    "beaker_body": "task_beaker",  # name of the beaker's body in the model [row M113 PENDING David: no decision recorded]
+    "beaker_body": BEAKER_BODY,  # name of the beaker's body in the model [row M113 PENDING David: no decision recorded]
     "footprint_margin": 0.01,              # m, beaker_base must be inside the top footprint minus this [row M113 PENDING David: no decision recorded]
     "height_tol": 0.005,                   # m, |beaker_base z - hotplate_top z| [row M113 PENDING David: no decision recorded]
     "upright_max_deg": 15.0,               # beaker local z against world z [row M113 PENDING David: no decision recorded]
@@ -542,13 +559,13 @@ LLM_CFG = {
 # Grounding, layers 2 and 3 (src/grounding.py, src/grounding_encoder.py; row M868; full catalogue and search fallback decided 2026-12-21). When an operator phrase matches no object by its names,
 # a sentence-transformer encoder scores the phrase against a prototype per object HERE (the whole catalogue, found or not): the mean of the encoder vectors of the object's name and the words
 # below. A match to an object not yet in the world model is searched for; a phrase below the threshold against everything is searched for as it is; the operator is asked only after that.
-# Keys are world-model object ids, not MuJoCo body names. The world model maps between them. task_beaker in the scene XML is 'beaker' here. (Decided by David, Dec 21.)
+# Keys are the world-model ids in WORLD_OBJECTS (above), not MuJoCo body names: the scene body of each is WORLD_OBJECTS[id]["body"] (M869, decided by David, Dec 21).
 # OBJECT_SYNONYMS (this dict) holds, per object, the words an operator may use for it. To add an object: use its world-model id as the key (the id the world model gives the entry, e.g. "bench"),
 # list lower-case words or phrases with no articles, and it is matched from the next start (the prototypes are rebuilt when the set of objects changes). An object with no entry here
 # is matched by its name alone. Words here also tag a wrong-kind acceptance in the log (a phrase listed for another object). Source: the synonym test (tests/synonym/data/known_synonyms.txt
 # on the synonym-test branch, 63 entries: 15 synonyms and 6 misspellings or spelling variants per kind; the kind "bench_top" is written here as the world-model id "bench"). [row M868]
 OBJECT_SYNONYMS = {
-    "beaker": [
+    BEAKER_ID: [
         "glass",
         "vial",
         "test tube",
@@ -571,7 +588,7 @@ OBJECT_SYNONYMS = {
         "beacker",
         "bekar",
     ],
-    "hotplate": [
+    HOTPLATE_ID: [
         "heater",
         "burner",
         "stove",
@@ -594,7 +611,7 @@ OBJECT_SYNONYMS = {
         "hotpate",
         "hot plat",
     ],
-    "bench": [
+    BENCH_ID: [
         "bench",
         "table",
         "workbench",
@@ -826,7 +843,7 @@ BENCH_STANCE_CFG = {
     # (STANCE_REQUIREMENTS["occlusion_max_hidden"]); a sampled share of exactly 0 is too brittle on a 1 cm grid (one sample on a pixel edge flips it), so this much is allowed on top of the limit.
     # Which stance method serves which root surface (G2, M174): one block per surface root of the world model, keyed by its name. The bench's values are the ones the region builder used to hard-code; a root with no
     # block stops with "no stance method for surface: <name>" (a cabinet or shelf is LATER, design plan 10).
-    "surfaces": {"bench": {"entry": "bench",                       # the world-model entry that is the surface (its top_z is the surface height)
+    "surfaces": {BENCH_ID: {"entry": BENCH_ID,                       # the world-model entry that is the surface (its top_z is the surface height)
                            "depth_rule": "edge_to_object_centre",  # the region's key is the object's distance from the surface's near edge to the object's centre
                            "approach_bins": (9, 10, 11, 0, 1, 2, 3),   # the bench-approach bins (the same list as the key above: this block is the one the code reads when present)
                            "heading_rule": "perpendicular_to_edge"}},   # the robot faces the surface's edge head on
@@ -853,7 +870,7 @@ BENCH_STANCE_CFG = {
 }
 STANCE_REQUIREMENTS["placed_beaker_min_clearance"] = MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]   # M387 (2026-12-02): as the home clearance, no literal
 STANCE_REQUIREMENTS["home_min_clearance"] = MARGINS["arm_world_m"] + BENCH_STANCE_CFG["path_in_margin_m"]   # M381 (2026-12-02): the arms at home keep the safety filter's arm-vs-world margin (10 mm) plus the base's stopping error (the path-in check's 1 cm) = 20 mm today; no copy of either value
-STANCE_REQUIREMENTS["occlusion_max_hidden"] = {name: 1.0 - STANCE_REQUIREMENTS["occlusion_min_visible"] for name in ("beaker", "hotplate")}   # M382: the hidden share allowed = 1 - the visible share
+STANCE_REQUIREMENTS["occlusion_max_hidden"] = {name: 1.0 - STANCE_REQUIREMENTS["occlusion_min_visible"] for name in (BEAKER_ID, HOTPLATE_ID)}   # M382: the hidden share allowed = 1 - the visible share
 
 # The ray occlusion test (task aa62 follow-up Part 2, DECIDED 2026-12-02; row M419, PROVISIONAL). Straight rays from the eagle camera to points on the
 # target's camera-facing side replace the segmentation render (the render stays callable as the oracle comparison only).
@@ -1180,8 +1197,8 @@ PERCEPTION_CFG = {
     "fastcheck_move_m": 0.010,       # m (10 mm): the fast check re-runs when the beaker's estimate has moved more than this since the last fast check. Why: David's Dec 14 brief. PROVISIONAL [row M751]
     # The "same viewpoint never triggers" rule uses redraw_angle_deg and redraw_move_m above (fusion's own same-viewpoint test, row M752): no new numbers.
     # ---- Item 2c (Dec 14 run, David): the detector reports every object of a KNOWN kind in view, like an open-vocabulary detector (GroundingDINO-like), with per-kind errors. PROVISIONAL. ----
-    "known_kinds": ("beaker", "hotplate"),   # the kinds the stand-in detector reports (its open-vocabulary prompt set): every object of these kinds in view is reported; unknown things are not. The kinds are the scene's labelled objects that map to OBJECT_CATALOG kinds (bench_top is a surface, not an object, so it is not one). Why: the scene bodies that have a kind (src/perception/camera_frames.py). PROVISIONAL, for David to decide (the prompt set is open). [row M720]
-    "kind_bodies": {"hotplate": "task_hotplate"},   # the scene body of each known kind other than the beaker (the beaker's body is BEAKER_CFG["body"]). Why: the hotplate's body name in models/objects/hotplate.xml. [row M720]
+    "known_kinds": (BEAKER_ID, HOTPLATE_ID),   # the kinds the stand-in detector reports (its open-vocabulary prompt set): every object of these kinds in view is reported; unknown things are not. The kinds are the scene's labelled objects that map to OBJECT_CATALOG kinds (bench_top is a surface, not an object, so it is not one). Why: the scene bodies that have a kind (src/perception/camera_frames.py). PROVISIONAL, for David to decide (the prompt set is open). [row M720]
+    "kind_bodies": {HOTPLATE_ID: HOTPLATE_BODY},   # the scene body of each known kind other than the beaker (the beaker's body is BEAKER_CFG["body"]). Why: the hotplate's body name in models/objects/hotplate.xml. [row M720]
     # Per-kind errors (row M721): the same keys as the top-level values above (offset_px, wobble_px, miss_full_px, miss_none_px). A kind not listed uses the top-level values.
     # The beaker's entries equal the top-level values (checked by experiments/perception_kinds_test.py); the hotplate's are PROVISIONAL guesses.
     "per_kind": {

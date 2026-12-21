@@ -21,6 +21,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from src.task_config import BEAKER_BODY
 from src import held_mass_ramp as hmr
 from src import sag_layer
 from src.gripper_geometry import gripper_frame
@@ -72,7 +73,7 @@ class SignalTrace:
         self.arm = {s: arm_ids(model, s) for s in SIDES}
         self.tcp = {s: int(model.body(f"openarm_{s}_hand_tcp").id) for s in SIDES}
         self.pad = {s: np.asarray(gripper_frame(model, s)["pad_center_in_tcp"], float) for s in SIDES}
-        self.beaker = int(model.body("task_beaker").id)
+        self.beaker = int(model.body(BEAKER_BODY).id)
         self.finger_side = {int(model.body(f"openarm_{s}_{k}_finger").id): s for s in SIDES for k in ("left", "right")}
         self.bench = {g for g in range(model.ngeom)
                       if (mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, int(model.geom_bodyid[g])) or "").startswith("bench")}

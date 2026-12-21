@@ -14,6 +14,7 @@ import mujoco
 import numpy as np
 from scipy.spatial import ConvexHull
 
+from src.task_config import BEAKER_BODY, HOTPLATE_BODY
 from src.home_clearance_map import surface_samples
 from src.nav_grid import footprint_radii
 from src.stance_checks import StanceChecks
@@ -52,7 +53,7 @@ def robot_footprint(model, data, pedestal_q, spacing=0.02):
     return {"polygon": poly, "r_in": r_in, "r_out": r_out, "h_top": float(P[:, 2].max())}
 
 
-def obstacles_from_model(model, data, exclude_bodies=("task_beaker", "task_hotplate"), exclude_geom_prefix="fc_slot", spacing=0.05):
+def obstacles_from_model(model, data, exclude_bodies=(BEAKER_BODY, HOTPLATE_BODY), exclude_geom_prefix="fc_slot", spacing=0.05):
     """The scene's static collidable geoms as navigation obstacles: the convex hull from above of each geom's surface and the heights it spans.
 
     The room's walls, the bench top and legs and the other furniture; the robot, the objects on the bench (the hotplate and the beaker stand inside the bench's outline), the floor plane and the object

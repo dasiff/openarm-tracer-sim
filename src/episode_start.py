@@ -16,7 +16,7 @@ The task module keeps both names as re-exports, so the callers do not change.
 import mujoco
 import numpy as np
 
-from src.task_config import BEAKER_CFG, TASK_CFG
+from src.task_config import BEAKER_CFG, HOTPLATE_BODY, TASK_CFG
 
 
 def set_qpos(data, index, values):
@@ -44,7 +44,7 @@ def apply_task_poses(model, data, cfg=TASK_CFG):
     """
     from src.task_beaker_hotplate import bench_top_z      # lazy: the task module imports this module
     top = bench_top_z(model)
-    hp = model.body("task_hotplate")
+    hp = model.body(HOTPLATE_BODY)
     model.body_pos[hp.id] = [cfg["hotplate_xy"][0], cfg["hotplate_xy"][1], top]
     jq = model.joint("task_beaker_free").qposadr[0]
     set_qpos(data, slice(jq, jq + 7), [cfg["beaker_xy"][0], cfg["beaker_xy"][1], top + cfg["beaker_settle_clearance"], 1, 0, 0, 0])

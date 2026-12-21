@@ -18,6 +18,7 @@ import math
 import mujoco
 import numpy as np
 from scipy.spatial import ConvexHull
+from src.task_config import BEAKER_ID
 
 BODY_GROUPS = {"hand": ("hand",), "fingers": ("left_finger", "right_finger"), "forearm": ("link4", "link5", "link6", "link7")}
 SURFACE_SUBDIV = 2          # points per hull edge is this + 1: the sampling density on each hull triangle
@@ -93,7 +94,7 @@ def _hull_surface(W, subdiv):
     return np.vstack([W[hull.vertices], pts])
 
 
-def check_boxes(groups, boxes, margin, target_ids=("beaker",)):
+def check_boxes(groups, boxes, margin, target_ids=(BEAKER_ID,)):
     """Per group: the signed distance to every box (exemptions applied), the smallest over the boxes, and the clearance (that minimum capped at the margin).
 
     Returns {group: {"per_box": {box id: distance}, "min": distance or None, "clearance": min(margin, min) or margin when no box}}.

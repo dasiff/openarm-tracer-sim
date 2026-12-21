@@ -19,6 +19,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from src.task_config import BEAKER_ID, HOTPLATE_ID
 from src.localization_map import robot_body_ids
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -275,17 +276,17 @@ def occlusion_inputs(model, d, world, camera="eagle_cam"):
         p = e.properties
         if e.id == "beaker":
             up = np.asarray(e.axis, float)
-            targets["beaker"] = {"kind": "cylinder", "bottom": np.asarray(e.position, float), "up": up, "radius": float(p["shape"]["radius"]), "height": float(p["height"])}
+            targets[BEAKER_ID] = {"kind": "cylinder", "bottom": np.asarray(e.position, float), "up": up, "radius": float(p["shape"]["radius"]), "height": float(p["height"])}
             R = _frame_from_up(up)
-            objects["beaker"] = _box(np.asarray(e.position, float) + up * p["height"] / 2, R, (p["shape"]["radius"], p["shape"]["radius"], p["height"] / 2))
+            objects[BEAKER_ID] = _box(np.asarray(e.position, float) + up * p["height"] / 2, R, (p["shape"]["radius"], p["shape"]["radius"], p["height"] / 2))
         elif e.id == "hotplate":
             up = np.asarray(e.axis, float)
             h = float(p["height"])
             R = _frame_from_up(up)
             centre = np.asarray(e.position, float) - up * h / 2
             hx, hy = p["shape"]["half"]
-            targets["hotplate"] = {"kind": "box", "centre": centre, "R": R, "half": np.array([hx, hy, h / 2])}
-            objects["hotplate"] = _box(centre, R, (hx, hy, h / 2))
+            targets[HOTPLATE_ID] = {"kind": "box", "centre": centre, "R": R, "half": np.array([hx, hy, h / 2])}
+            objects[HOTPLATE_ID] = _box(centre, R, (hx, hy, h / 2))
         elif e.kind == "furniture" and e.outline is not None and e.height_range is not None:
             xy = np.asarray(e.outline, float)
             z0, z1 = e.height_range

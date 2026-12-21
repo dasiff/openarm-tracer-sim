@@ -23,7 +23,7 @@ from src import robot_sensors as rs
 from src.robot_helpers import arm_ids  # noqa: F401  (the experiments import it from here)
 from src.beaker import add_hollow_beaker
 from src.simulator import RobotSimulator
-from src.task_config import BEAKER_CFG, EPISODE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
+from src.task_config import BEAKER_BODY, BEAKER_CFG, BEAKER_ID, EPISODE_CFG, HOTPLATE_BODY, HOTPLATE_ID, STAGING_CFG, SUCCESS_CFG, TASK_CFG
 from src.episode_start import apply_task_poses, spawn_and_settle  # noqa: F401  (moved to src/episode_start.py, task aa62 harness leftovers, Part 5; callers import them from here)
 from src.oracle import check_success  # noqa: F401  (moved to src/oracle.py: the ORACLE door, task aa62 harness leftovers, Part 5; callers import it from here)
 
@@ -98,7 +98,7 @@ def plate_top_z_world(world):
     Returns:
         float: World z of the top face of the hotplate, in metres.
     """
-    g = world.get("hotplate").properties["catalog_geometry"]
+    g = world.get(HOTPLATE_ID).properties["catalog_geometry"]
     return float(g["centre"][2] + g["size"][2])
 
 
@@ -117,7 +117,7 @@ def scene_heights(world, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
         dict: "bench_top" (the bench top's surface), "plate_top" (the hotplate's plate top), "beaker_z" (the beaker's base: the bottom centre)
             and "beaker_height" (the beaker's height above its bottom, from its configuration).
     """
-    return {"bench_top": world.bench_top_z(), "plate_top": plate_top_z_world(world), "beaker_z": float(world.get("beaker").position[2]),
+    return {"bench_top": world.bench_top_z(), "plate_top": plate_top_z_world(world), "beaker_z": float(world.get(BEAKER_ID).position[2]),
             "beaker_height": float(beaker_cfg["height"])}
 
 
@@ -226,7 +226,7 @@ def view_points(model, data, cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
         "hotplate_corner0" to "hotplate_corner7", and for every side "<side>_gripper_tcp", "<side>_gripper_hand", "<side>_gripper_tip0" and
         "<side>_gripper_tip1". Empty if the scene has no body "task_beaker".
     """
-    if mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "task_beaker") < 0:
+    if mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, BEAKER_BODY) < 0:
         return {}
     pts = {}
 
@@ -242,11 +242,11 @@ def view_points(model, data, cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
             pts[f"{name}_corner{i}"] = np.array(center) + np.array([sx, sy, sz]) * np.array(half)
 
     r, hh = beaker_cfg["outer_diameter"] / 2, beaker_cfg["height"] / 2
-    bpos = data.body("task_beaker").xpos
-    box("beaker", bpos + [0, 0, hh], [r, r, hh])
-    hot = data.body("task_hotplate").xpos
+    bpos = data.body(BEAKER_BODY).xpos
+    box(BEAKER_ID, bpos + [0, 0, hh], [r, r, hh])
+    hot = data.body(HOTPLATE_BODY).xpos
     base = model.geom("task_hotplate_base")
-    box("hotplate", hot + [0, 0, float(model.geom_size[base.id][2])], [float(model.geom_size[base.id][0]), float(model.geom_size[base.id][1]),
+    box(HOTPLATE_ID, hot + [0, 0, float(model.geom_size[base.id][2])], [float(model.geom_size[base.id][0]), float(model.geom_size[base.id][1]),
                                                                        float(model.geom_size[base.id][2])])
     for side in cfg.get("view_arms", ("left", "right")):
         hand = data.body(f"openarm_{side}_hand")
@@ -279,7 +279,7 @@ def view_points_world(world, model, data, cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
         "<side>_gripper_hand", "<side>_gripper_tip0", "<side>_gripper_tip1". Empty if the world has no beaker.
     """
     try:
-        beaker = world.get("beaker")
+        beaker = world.get(BEAKER_ID)
     except KeyError:
         return {}
     pts = {}
@@ -290,9 +290,9 @@ def view_points_world(world, model, data, cfg=TASK_CFG, beaker_cfg=BEAKER_CFG):
             pts[f"{name}_corner{i}"] = np.array(center) + np.array([sx, sy, sz]) * np.array(half)
 
     r, hh = beaker_cfg["outer_diameter"] / 2, beaker_cfg["height"] / 2
-    box("beaker", np.array(beaker.position, float) + [0, 0, hh], [r, r, hh])
-    hp = world.get("hotplate").properties["catalog_geometry"]
-    box("hotplate", np.array(hp["centre"], float), np.array(hp["size"], float))
+    box(BEAKER_ID, np.array(beaker.position, float) + [0, 0, hh], [r, r, hh])
+    hp = world.get(HOTPLATE_ID).properties["catalog_geometry"]
+    box(HOTPLATE_ID, np.array(hp["centre"], float), np.array(hp["size"], float))
     for side in cfg.get("view_arms", ("left", "right")):
         hand_pos, hand_R = rs.link_pose(data, model.body(f"openarm_{side}_hand").id)          # ROBOT MODEL: the robot's own link (labelled in the guard)
         tcp_pos, _ = rs.link_pose(data, model.body(f"openarm_{side}_hand_tcp").id)              # ROBOT MODEL: the robot's own tool point (labelled in the guard)

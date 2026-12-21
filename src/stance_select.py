@@ -35,7 +35,7 @@ from pathlib import Path
 from src import bench_stance as bs
 from src.grounding import resolve
 from src.support import SupportError, band_points, check_band, stance_method, step_support, support_chain, top_of
-from src.task_config import BEAKER_CFG, BENCH_STANCE_CFG, FULLCHECK_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, TASK_CFG
+from src.task_config import BEAKER_BODY, BEAKER_CFG, BEAKER_ID, BENCH_STANCE_CFG, FULLCHECK_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, TASK_CFG
 from src.arm_collision import bench_geoms
 from src.task_beaker_hotplate import bench_top_z, plate_top_z_world
 from src.fixture_map import fixtures                                  # Part 2 (task aa62 follow-up): the bench top is a fixed fixture, read from the lab map
@@ -92,9 +92,9 @@ class StanceContext:
         self.world = WorldModel([SimGroundTruthSource(model, data, task_cfg)])      # the object positions of this scene, read from the simulator (M266); the stance search keeps truth under the perception switch (Job 13 step 2)
         self.world.refresh(data.time)
         # the loose furniture at the world model's poses (four-doors rule: a scratch state from the world model, not a blank MjData at the scene file's pose)
-        furn = FurnitureMap.from_model(model, scratch_state(model, self.world, {}), exclude_bodies=("task_beaker",))
+        furn = FurnitureMap.from_model(model, scratch_state(model, self.world, {}), exclude_bodies=(BEAKER_BODY,))
         self.furniture = furn
-        hcm = HomeClearanceMap(model, data, self.chk, np.array(self.world.object_pose("beaker")["position"][:2], float), robot_geometry=self.rg, slack=0.0)
+        hcm = HomeClearanceMap(model, data, self.chk, np.array(self.world.object_pose(BEAKER_ID)["position"][:2], float), robot_geometry=self.rg, slack=0.0)
         self.home_clear = hcm.clear_mask
         self.hcm = hcm
         c, hs = fixtures().centre("bench_top"), fixtures().half("bench_top")     # Part 2: the bench top's centre and half sizes from the lab map (fixed fixture)
@@ -536,7 +536,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         if path_back is not None:
             from src.furniture_map import FurnitureMap
             from src.scratch_state import scratch_state
-            furn_path = FurnitureMap.from_model(fc.model, scratch_state(fc.model, world, {}), exclude_bodies=("task_beaker",))   # the world model's poses (four-doors rule)
+            furn_path = FurnitureMap.from_model(fc.model, scratch_state(fc.model, world, {}), exclude_bodies=(BEAKER_BODY,))   # the world model's poses (four-doors rule)
             rg_path = robot_geometry(fc.model)
 
             def path_in_clear(stance):

@@ -12,6 +12,7 @@ force with a bench geom (N, from the contacts the physics reports), and the time
 import json
 
 import numpy as np
+from src.task_config import BENCH_BODY
 
 PARTS = {"elbow housing": "link4", "upper arm": "link3", "forearm": "link5"}
 GAP_LIMIT_M = 0.3
@@ -29,7 +30,7 @@ def make_elbow_clearance_monitor(model, data, every=5):
         dict: {"name", "step": step(obs), "state"}; state["arms"][side] holds "min_elbow_z_m", "t_min_elbow_s", and "parts" (name -> min_gap_mm, t_min_gap_s,
             max_force_N, t_max_force_s, touched).
     """
-    bench = [g for g in range(model.ngeom) if model.geom_bodyid[g] == model.body("bench").id and (model.geom_contype[g] or model.geom_conaffinity[g])]
+    bench = [g for g in range(model.ngeom) if model.geom_bodyid[g] == model.body(BENCH_BODY).id and (model.geom_contype[g] or model.geom_conaffinity[g])]
     bench_set = set(bench)
     arms = {}
     for side in ("left", "right"):

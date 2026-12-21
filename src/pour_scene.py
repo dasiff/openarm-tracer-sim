@@ -23,7 +23,7 @@ import numpy as np
 
 from src import episode_start                  # SIMULATOR TOOLS: the scene setup writes (task aa62 Part 3)
 from src.beaker import add_hollow_beaker, beaker_dims
-from src.task_config import BEAKER_CFG, POUR_CFG, TASK_CFG
+from src.task_config import BEAKER_CFG, HOTPLATE_BODY, POUR_CFG, TASK_CFG
 
 BALL_PREFIX = "pour_ball_"
 
@@ -130,7 +130,7 @@ def apply_pour_poses(model, data, pour_cfg=POUR_CFG, task_cfg=TASK_CFG, setup=No
     """
     setup = setup or draw_setup(pour_cfg)
     mujoco.mj_forward(model, data)
-    top = float(data.xpos[model.body("task_hotplate").id][2])             # the hotplate stands on the bench top
+    top = float(data.xpos[model.body(HOTPLATE_BODY).id][2])             # the hotplate stands on the bench top
     z0 = top + task_cfg["beaker_settle_clearance"]
     j2 = model.joint(f"{pour_cfg['second_body']}_free")
     episode_start.set_qpos(data, slice(j2.qposadr[0], j2.qposadr[0] + 7), [*pour_cfg["second_xy"], z0, 1, 0, 0, 0])     # SIMULATOR TOOLS: scene setup (task aa62 Part 3)

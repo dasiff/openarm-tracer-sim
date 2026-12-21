@@ -34,7 +34,7 @@ from src.eagle_view import view_margins
 from src.head import posed_data
 from src.robot_helpers import arm_ids
 from src.task_beaker_hotplate import view_points, home_targets, yaw_to_quat
-from src.task_config import OCCLUSION_RAY_CFG, STAGING_CFG, STANCE_REQUIREMENTS, TASK_CFG
+from src.task_config import BEAKER_BODY, BEAKER_ID, HOTPLATE_BODY, HOTPLATE_ID, OCCLUSION_RAY_CFG, STAGING_CFG, STANCE_REQUIREMENTS, TASK_CFG
 
 
 def contiguous_runs(ok):
@@ -68,7 +68,7 @@ class OcclusionMeter:
         targets (dict): {"beaker": body id, "hotplate": body id} of the objects measured.
     """
 
-    def __init__(self, model, camera="eagle_cam", targets=(("beaker", "task_beaker"), ("hotplate", "task_hotplate")), occluders="robot", extra_geoms=()):
+    def __init__(self, model, camera="eagle_cam", targets=((BEAKER_ID, BEAKER_BODY), (HOTPLATE_ID, HOTPLATE_BODY)), occluders="robot", extra_geoms=()):
         """Args:
             model (mujoco.MjModel): The compiled model.
             camera (str): The camera. Defaults to "eagle_cam".
@@ -320,7 +320,7 @@ class StanceChecks:
         """
         m, d = self.model, self.d
         try:
-            beaker, plate = m.body("task_beaker"), m.geom("task_hotplate_top_plate")
+            beaker, plate = m.body(BEAKER_BODY), m.geom("task_hotplate_top_plate")
         except KeyError:
             return None
         self.place(stance)

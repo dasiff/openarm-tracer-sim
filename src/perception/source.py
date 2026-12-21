@@ -35,10 +35,10 @@ from src.perception.fusion import PerceptionFusion, Sighting
 from src.perception.locator import known_height, known_radius, locate
 from src.scratch_state import SensedKinematics
 from src.sag_layer import _PadGeometry
-from src.task_config import BEAKER_CFG, PERCEPTION_CFG
+from src.task_config import BEAKER_CFG, BEAKER_ID, BENCH_ID, HOTPLATE_ID, PERCEPTION_CFG
 from src.world_model import BEAKER_PHRASES, BEAKER_SHAPE, HOTPLATE_SHAPE, Entry, _catalog_geometry
 
-BEAKER = "beaker"
+BEAKER = BEAKER_ID
 UPRIGHT_QUAT = np.array([1.0, 0.0, 0.0, 0.0])        # (w, x, y, z): the beaker stands upright (tilt upright, the interim choice)
 UP = np.array([0.0, 0.0, 1.0])
 ON_PLATE_Z_TOL_M = 0.02                             # m: the estimate counts as on the hotplate when its height is within this of the plate top (as SimGroundTruthSource's on_plate test)
@@ -137,9 +137,9 @@ class PerceptionSource:
 
     def _sighting(self, world, det, fr):
         """Locates one beaker detection: on the hotplate top when its ray hits inside the hotplate's footprint, else on the bench top. None if the ray misses."""
-        plate = world.get("hotplate")
+        plate = world.get(HOTPLATE_ID)
         plate_z = world.plate_top_z()
-        bench_z = float(world.get("bench").properties["top_z"])
+        bench_z = float(world.get(BENCH_ID).properties["top_z"])
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
         # Row M700 (David, 2026-12-14): a KNOWN kind is aimed at its box centre, which is at mid-height, so the ray meets the plane raised by half its
         # catalogue height and the base is that point dropped by half the height. An unknown kind has no height (None): 0, the support plane as before.
@@ -163,7 +163,7 @@ class PerceptionSource:
         """One detection of a known kind other than the beaker (row M723), located on the bench top with its known height (row M700: the box
         centre at mid-height). No fusion: the world model has no place for these kinds yet (design plan 18.11). Only the bench plane is tried (the
         hotplate's top is not, so an object standing on the hotplate is located on the bench plane: a stated limit; the hotplate itself is on the bench)."""
-        bench_z = float(world.get("bench").properties["top_z"])
+        bench_z = float(world.get(BENCH_ID).properties["top_z"])
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
         h = known_height(det.label)
         h = 0.0 if h is None else h
@@ -246,12 +246,12 @@ class PerceptionSource:
             held_by = world.get(BEAKER).properties.get("held_by")       # the finger rule's answer (WorldModel.set_held), kept across refreshes
         except KeyError:
             held_by = None
-        plate = world.get("hotplate")
+        plate = world.get(HOTPLATE_ID)
         pos = np.asarray(o.estimate, float).copy()
         on_plate = abs(float(pos[2]) - world.plate_top_z()) < ON_PLATE_Z_TOL_M and _in_plate_footprint(pos, plate.position)
         bc = self.beaker_cfg
         props = {"contents": "liquid" if bc["liquid_mass"] > 0 else "empty", "height": bc["height"], "held_by": held_by,
-                 "location": "bench", "supported_by": "hotplate" if on_plate else "bench", "shape": BEAKER_SHAPE(), "body": bc["body"],
+                 "location": BENCH_ID, "supported_by": HOTPLATE_ID if on_plate else BENCH_ID, "shape": BEAKER_SHAPE(), "body": bc["body"],
                  "quat": UPRIGHT_QUAT.copy(), "catalog_geometry": _catalog_geometry(BEAKER, pos), "sigma_m": float(o.sigma_m)}
         world.upsert(Entry(BEAKER, BEAKER, BEAKER_PHRASES, "object", pos, UP.copy(), props, "detector", float(now)))
 

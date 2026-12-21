@@ -49,7 +49,7 @@ from src.robot_specs import HEAD_CFG
 from src.task_points import task_points  # noqa: F401  (moved to src/task_points.py; kept importable from here)
 from src import stance_failure_log as sfl
 from src.check_order import load_part_order
-from src.task_config import BEAKER_CFG, FULLCHECK_CFG, FULLCHECK_PART_CFG, PICK_PLACE_CFG, STAGING_CFG, STANCE_LOG_CFG, STANCE_REQUIREMENTS, TASK_CFG
+from src.task_config import BEAKER_BODY, BEAKER_CFG, BEAKER_ID, FULLCHECK_CFG, FULLCHECK_PART_CFG, HOTPLATE_BODY, HOTPLATE_ID, PICK_PLACE_CFG, STAGING_CFG, STANCE_LOG_CFG, STANCE_REQUIREMENTS, TASK_CFG
 from src.task_points import expand_pick_points
 
 SIDE = "left"
@@ -99,7 +99,7 @@ class PathClearance:
             return False
         col = [bool(m.geom_contype[g] or m.geom_conaffinity[g]) for g in range(m.ngeom)]
         bname = lambda g: m.body(int(m.geom_bodyid[g])).name
-        beaker = m.body("task_beaker").id
+        beaker = m.body(BEAKER_BODY).id
         self.hand = [g for g in range(m.ngeom) if col[g] and bname(g) in HAND_BODIES]
         self.arm = [g for g in range(m.ngeom) if col[g] and bname(g).startswith("openarm_left_") and not bname(g).endswith("link0") and g not in self.hand]
         self.world = [g for g in range(m.ngeom) if col[g] and not under(int(m.geom_bodyid[g]), root) and not under(int(m.geom_bodyid[g]), beaker) and int(m.geom_type[g]) != int(mujoco.mjtGeom.mjGEOM_PLANE)]
@@ -399,11 +399,11 @@ class FullCheck:
             world (WorldModel): The world model the check is given.
         """
         try:
-            entry = world.get("hotplate")
+            entry = world.get(HOTPLATE_ID)
         except KeyError:
             return
         m = self.model
-        hp = m.body("task_hotplate").id
+        hp = m.body(HOTPLATE_BODY).id
         if int(m.body_parentid[hp]) != 0 or not np.array_equal(m.body_quat[hp], np.array([1.0, 0.0, 0.0, 0.0])):
             raise ValueError("the hotplate body is not an unrotated body on the world: its placement from the world entry needs that")
         offset = np.asarray(m.site_pos[m.site("hotplate_top").id], float)
@@ -448,12 +448,12 @@ class FullCheck:
         h.update(repr(approach_bin).encode() + repr(sorted(self.cfg.items(), key=lambda kv: kv[0])).encode() + repr(sorted(STANCE_REQUIREMENTS.items())).encode() + repr(sorted(HEAD_CFG.items())).encode())      # the head's bracket and pivot are part of the answer (they set the view)
         h.update(np.round(self.chk.q_scene[self._beaker_free:self._beaker_free + 7], 6).tobytes())                    # the beaker's pose
         try:                                                                                  # N2/N3 (M581): the hotplate's world entry (position and shape), in place of the model's hotplate position
-            e = world.get("hotplate")
+            e = world.get(HOTPLATE_ID)
             h.update(np.round(np.asarray(e.position, float), 6).tobytes() + repr(e.properties.get("shape")).encode() + repr(e.properties.get("catalog_geometry")).encode())
         except KeyError:
             pass
         try:                                                                                  # N3 (M581): the beaker's shape from its world entry
-            b = world.get("beaker")
+            b = world.get(BEAKER_ID)
             h.update(repr(b.properties.get("shape")).encode() + repr(b.properties.get("catalog_geometry")).encode())
         except KeyError:
             pass
@@ -740,7 +740,7 @@ class FullCheck:
         end = self._snapshot()
         x, y, th, q0 = stance
         heights = [float(np.clip(q0 + off, 0.0, robot_specs.PEDESTAL_SPECS["range"][1])) for off in self.cfg["height_offsets"]]
-        hp = self.model.body("task_hotplate").id
+        hp = self.model.body(HOTPLATE_BODY).id
         beaker_free = self._beaker_free
         rec = {"id": f"{self.run_id}-{self.check_n}", "run": self.run_id, "n": self.check_n, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "commit": self.commit, "dirty": self.dirty,
                "stance": {"x": x, "y": y, "heading_deg": math.degrees(th), "pedestal": q0}, "stance_raw": [x, y, th, q0], "arm": SIDE,
@@ -927,8 +927,8 @@ class FullCheck:
                 oc = timed("occlusion", chk.occlusion, st)
                 row.update(beaker_hidden=oc["beaker_hidden_frac"], hotplate_hidden=oc["hotplate_hidden_frac"], arm_frac=oc["arm_frac"])
                 lim = STANCE_REQUIREMENTS["occlusion_max_hidden"]
-                omeas.append({"q": h, "beaker_hidden": oc["beaker_hidden_frac"], "limit_beaker": lim["beaker"], "hotplate_hidden": oc["hotplate_hidden_frac"], "limit_hotplate": lim["hotplate"]})
-                if oc["beaker_hidden_frac"] > lim["beaker"] or oc["hotplate_hidden_frac"] > lim["hotplate"]:
+                omeas.append({"q": h, "beaker_hidden": oc["beaker_hidden_frac"], "limit_beaker": lim[BEAKER_ID], "hotplate_hidden": oc["hotplate_hidden_frac"], "limit_hotplate": lim[HOTPLATE_ID]})
+                if oc["beaker_hidden_frac"] > lim[BEAKER_ID] or oc["hotplate_hidden_frac"] > lim[HOTPLATE_ID]:
                     fails.append((["occlusion"], f"at pedestal {h:.3f} something hides {100 * oc['beaker_hidden_frac']:.1f} % of the beaker and {100 * oc['hotplate_hidden_frac']:.1f} % of the hotplate in the eagle image"))
                     if early:
                         return

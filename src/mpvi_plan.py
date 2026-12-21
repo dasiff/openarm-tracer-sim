@@ -9,12 +9,13 @@ only, `primitive` and `objects` for manipulation segments only. The tagging of t
 """
 
 import copy
+from src.task_config import BENCH_ID
 
 BEAKER_ON_HOTPLATE_PLAN = {
     "task_name": "Put the beaker on the hotplate",
     "segments": [
         {"type": "navigation", "description": "Go to the bench with the beaker and the hotplate",
-         "completion_criteria": "The robot is standing at the bench in front of the beaker and the hotplate", "target": "bench"},
+         "completion_criteria": "The robot is standing at the bench in front of the beaker and the hotplate", "target": BENCH_ID},
         {"type": "manipulation", "description": "Pick up the beaker",
          "completion_criteria": "The beaker is held in the gripper", "target": None,
          "primitive": "pick", "objects": [{"phrase": "the beaker", "role": "manipulated"}]},

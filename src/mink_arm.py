@@ -34,7 +34,7 @@ RESEED_LOG = []
 from src import robot_sensors as rs
 from src.gripper_geometry import gripper_frame
 from src.robot_helpers import arm_ids
-from src.task_config import MINK_CFG
+from src.task_config import BENCH_BODY, HOTPLATE_BODY, MINK_CFG
 
 
 def pad_rotation(approach, closing_hint):
@@ -114,7 +114,7 @@ class MinkArm:
         col = [g for g in range(model.ngeom) if model.geom_contype[g] or model.geom_conaffinity[g]]
         other = "right" if side == "left" else "left"
         mine = [g for g in col if body(g).startswith(f"openarm_{side}_") and not body(g).endswith(("link0", "link1", "link2"))]
-        furniture = [g for g in col if body(g) in ("bench", "task_hotplate")]
+        furniture = [g for g in col if body(g) in (BENCH_BODY, HOTPLATE_BODY)]
         theirs = [g for g in col if body(g).startswith(f"openarm_{other}_") and not body(g).endswith("link0")]
         out = []
         for pair, key in (((mine, furniture), "furniture"), ((mine, theirs), "right_arm")):

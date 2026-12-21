@@ -77,7 +77,7 @@ from src.rate_limit import min_jerk, rate_limit
 from src.scratch_state import robot_joint_addresses, scratch_state
 from src.tilt_sensor import lean_trips                              # N3 (NAV-16): the lean limit test (the tilt sensor's reading in localizer mode)
 from src.task_beaker_hotplate import arm_ids, home_targets, wrap
-from src.task_config import NAV_CFG, STAGING_CFG, TASK_CFG
+from src.task_config import BENCH_BODY, NAV_CFG, STAGING_CFG, TASK_CFG
 from src.world_model import make_sim_world_model
 
 
@@ -545,7 +545,7 @@ def make_staging_source(model, data, task_cfg=TASK_CFG, cfg=STAGING_CFG, nav_cfg
                  and not model.body(int(model.geom_bodyid[g])).name.endswith("link0")]            # both arms
     world_geoms = [g for g in range(model.ngeom) if (model.geom_contype[g] or model.geom_conaffinity[g]) and int(model.geom_type[g]) != int(mujoco.mjtGeom.mjGEOM_PLANE)
                    and not _under_root(int(model.geom_bodyid[g])) and (not _free_body(int(model.geom_bodyid[g])) or int(model.geom_bodyid[g]) in loose_bodies)]
-    bench_geoms = [g for g in range(model.ngeom) if int(model.geom_bodyid[g]) == model.body("bench").id]
+    bench_geoms = [g for g in range(model.ngeom) if int(model.geom_bodyid[g]) == model.body(BENCH_BODY).id]
     ft = np.zeros(6)
     look = 1.0
     W = {"base": None, "arm": None, "tick": 0, "min_base": {}, "min_arm": {}}

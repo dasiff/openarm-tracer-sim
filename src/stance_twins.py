@@ -29,7 +29,7 @@ from src import robot_specs
 from src.bench_stance import creep_blocked
 from src.home_clearance_map import SdfGrid, _sdf_primitive, surface_samples
 from src.stance_score import Stance, view_margins_analytic
-from src.task_config import BENCH_STANCE_CFG, STANCE_REQUIREMENTS, STANCE_TWIN_CFG
+from src.task_config import BEAKER_BODY, BENCH_STANCE_CFG, STANCE_REQUIREMENTS, STANCE_TWIN_CFG
 
 T = mujoco.mjtGeom
 PRIM = (T.mjGEOM_BOX, T.mjGEOM_CYLINDER, T.mjGEOM_CAPSULE, T.mjGEOM_SPHERE)
@@ -135,7 +135,7 @@ class LayoutTwin:
         lo = np.array(STANCE_TWIN_CFG["bounds_lo"], float)
         hi = np.array(STANCE_TWIN_CFG["bounds_hi"], float)
         self.body_field = _Field(m, clr.d, clr.world, lo, hi, self.voxel, spacing=sp)
-        beaker = m.body("task_beaker").id
+        beaker = m.body(BEAKER_BODY).id
         beaker_geoms = [g for g in range(m.ngeom) if int(m.geom_bodyid[g]) == beaker and (m.geom_contype[g] or m.geom_conaffinity[g])]
         self.beaker_geoms = beaker_geoms
         chk.place((0.0, 0.0, 0.0, 0.0))

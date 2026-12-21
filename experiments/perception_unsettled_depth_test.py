@@ -36,6 +36,10 @@ from src.perception.detector import Detection  # noqa: E402
 from src.perception.fusion import PerceptionFusion, Sighting, WorldObject  # noqa: E402
 from src.perception.locator import expected_box_px, known_height, known_radius, locate, occlusion_px  # noqa: E402
 from src.task_config import BEAKER_CFG, PERCEPTION_CFG  # noqa: E402
+
+# M986: this test is about the depth path against the bench-plane path. Its box is a sphere's, not the catalogue cylinder's, so visible-feature positioning
+# (which fits the catalogue cylinder to the box) is switched off here; the bench-plane reference below is the box-centre path.
+PERCEPTION_CFG = dict(PERCEPTION_CFG, visible_features=False)
 from src.world_model import HOTPLATE_SHAPE  # noqa: E402
 
 FAILS = []

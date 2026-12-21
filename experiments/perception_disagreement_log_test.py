@@ -9,8 +9,9 @@ Checks:
   1. the 13 sighting columns: unique names, last in the header, 41 columns in all;
   2. an unoccluded beaker (the box centred on the projection of its mid-height point, its size the model's expected box): the chain's estimate is the
      base (0, 0, bench) (the mid-height ray), the stand-in lies on the bench plane at a distance 0.05 * D / (zc - zt) from it (D: horizontal distance
-     from the camera, zc, zt: camera and mid-height heights), and disagree_xy = disagree_3d = that distance (to 1e-6 m);
-  3. the chain path of that sighting is box_centre_bench; the stand-in and the chain do not depend on the visible-feature switch when the box is not cut;
+     from the camera, zc, zt: camera and mid-height heights), and disagree_xy = disagree_3d = that distance (to 3 mm: the chain fits the box, M986);
+  3. the chain path of that sighting is visible_features (M986: an uncut box is fitted with its four edges); with the switch OFF it is box_centre_bench, the chain
+     estimate is within 3 mm and the stand-in is the same;
   4. a vertically cut box (its top 10 px lower): with the switch ON the chain path is visible_features and the chain's estimate is the fitted one; with
      the switch OFF it is box_centre_bench; the stand-in is the same in both (it is the centre of the box that was seen);
   5. end to end: a source with a camera stand-in that renders one fixed beaker box, the log on the same clock: the sighting cells of the last row
@@ -159,25 +160,28 @@ def main():
     rec = src_on.last_sighting
     zc, zt = cam[2], MID_Z
     expected = 0.05 * D_HORIZ / (zc - zt)
-    check("the chain estimate is the base (0, 0, bench) to 1e-6 m",
-          np.allclose(sight.pos, [0.0, 0.0, BENCH_Z], atol=1e-6), f"(got {np.round(sight.pos, 6).tolist()})")
+    # M986: an uncut box is fitted too. This box is the model's size centred on the mid-height projection, not a true rim box (the true box centre is pulled
+    # along the line of sight, row M710), so the fit sits a millimetre or two from the base: 3 mm here, not 1e-6 m.
+    check("the chain estimate is the base (0, 0, bench) to 3 mm",
+          np.allclose(sight.pos, [0.0, 0.0, BENCH_Z], atol=3e-3), f"(got {np.round(sight.pos, 6).tolist()})")
     check("the stand-in lies on the bench plane", abs(rec["classic"][2] - BENCH_Z) < 1e-9)
-    check("disagree_xy equals 0.05 D / (zc - zt) to 1e-6 m", abs(rec["disagree_xy_m"] - expected) < 1e-6,
+    check("disagree_xy equals 0.05 D / (zc - zt) to 3 mm (the chain is fitted, M986)", abs(rec["disagree_xy_m"] - expected) < 3e-3,
           f"(got {rec['disagree_xy_m']:.6f}, expected {expected:.6f})")
     check("disagree_3d equals disagree_xy (both on the bench plane)", abs(rec["disagree_3d_m"] - rec["disagree_xy_m"]) < 1e-9)
     check("the stand-in's sd is positive", rec["classic_sigma_m"] is not None and rec["classic_sigma_m"] > 0.0)
-    check("the chain path is box_centre_bench", rec["chain_path"] == "box_centre_bench", f"({rec['chain_path']})")
+    check("the chain path is visible_features (an uncut box is fitted with its four edges, M986)", rec["chain_path"] == "visible_features", f"({rec['chain_path']})")
     check("the method label says it is the stand-in", rec["classic_method"] == source.CLASSIC_METHOD and "standin" in rec["classic_method"])
 
     src_off = make_source(dict(PERCEPTION_CFG, visible_features=False))
     sight_off = src_off._sighting(world, detection(box), f)
     src_off._disagreement_record(world, detection(box), f, sight_off)
-    check("switch OFF: the same chain estimate and the same stand-in (not cut)",
-          np.allclose(sight_off.pos, sight.pos, atol=1e-12) and src_off.last_sighting["classic"] == rec["classic"])
+    check("switch OFF: the box-centre estimate (within 3 mm of the fit, M986) and the same stand-in (not cut)",
+          np.allclose(sight_off.pos, sight.pos, atol=3e-3) and src_off.last_sighting["classic"] == rec["classic"]
+          and src_off.last_sighting["chain_path"] == "box_centre_bench")
 
     print("3. a vertically cut box: the path follows the switch; the stand-in is the seen box's centre")
     cut = (box[0], box[1] + 10.0, box[2], box[3])                  # the top 10 px hidden
-    fix = visible_fix(cut, 2.0, 1.0, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, np.array([0.0, 0.0]), 2.0, 0.2)
+    fix = visible_fix(cut, 2.0, 1.0, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, np.array([0.0, 0.0]), PERCEPTION_CFG["visible_feature_tol_px"], 0.2)
     check("the cut box is fitted (visible_fix is not None)", fix is not None)
     src_c_on = make_source(dict(PERCEPTION_CFG, visible_features=True))
     s_on = src_c_on._sighting(world, detection(cut), f)

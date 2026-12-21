@@ -1,25 +1,30 @@
-"""PERCEPTION visible-feature positioning: live occlusion correction for the beaker (Step 3b, David, Dec 20; rows M983 to M985; PROVISIONAL,
+"""PERCEPTION visible-feature positioning: live occlusion correction for the beaker (Step 3b, David, Dec 20; rows M983 to M986; PROVISIONAL,
 sim NOT run). Pure synthetic: a MuJoCo-style camera and the beaker's model box, no simulation, no rendering.
 
 The rules are src/perception/visible_features.py (visible_fix) and its use in src/perception/source.py (_sighting). Partly occluded detections
-are made from the true beaker's box (the same rim model) with a cut: a VERTICAL cut (the box's top or bottom moved in by d pixels, so its height
-is short) or a SIDEWAYS cut (the left side moved in). The synthetic truth box is drawn with 720 rim points, the model uses 48.
+are made from the true beaker's box (the same rim model, 720 points; the model uses 48) with a cut made by an object in front (an edge moved in by d
+pixels) or by the image border (the true silhouette cut to the image: visible_box with 720 points).
 
 Checks:
-  1. the vertical cut (top or bottom, d = 10 px, six camera views): the fitted position is nearer the true base than the centre estimate, by at
-     least a factor of 4, and within 3 mm of it (noise-free data);
+  1. a vertical cut by an object (top or bottom moved in by 10 px, six camera views): the fitted position is nearer the true base than the centre estimate,
+     by at least a factor of 4, and within 3 mm of it (noise-free data);
   2. the fit's sd is the old path's sigma at the fitted point (no occlusion term), and the floor is the offset part, both positive;
-  3. the sideways cut is not used: visible_fix returns None (the top and bottom edges fix the range only; the box does not say which side is cut);
-  4. a box cut on both dimensions has no clear feature: None;
-  5. an unoccluded box (no cut): None (the old path is the same as before);
-  6. a box touching the image edge with a vertical cut: None (a clipped side says nothing);
-  7. the refusal: a move larger than visible_feature_max_shift_m gives None;
-  8. the source, switch ON (PERCEPTION_CFG default): a vertical cut moves the sighting to the fitted position, and its sigma is the fitted one;
-  9. the source, switch OFF: the sighting is the old path exactly (the centre locate and the occlusion term, computed here from the same formulas);
-     and an unoccluded detection gives the same sighting with the switch ON and OFF (no change where no cut is seen);
- 10. the sideways and both-cut cases with the switch ON give the old path's sighting exactly (position and sd widened by the occlusion term);
- 11. the config: PERCEPTION_CFG visible_features is True, visible_feature_tol_px 2.0, visible_feature_max_shift_m 0.2 (PROVISIONAL);
- 12. src/perception/visible_features.py reads no world truth: it does not import the simulator, the world model or the oracle fields.
+  3. a SIDEWAYS cut by an object (left side moved in 10 px) is used now (M986): the three other edges fit, and the cut one is the one left out;
+  4. a box cut on two sides by objects (two edges short): fewer than 3 agreeing edges, None;
+  5. an unoccluded box: fitted with all four edges, within 1 mm of the truth;
+  6. a box cut at the TOP image border (M986): the top edge counts as hidden, the other three fit, the fit is nearer than the centre estimate by a factor of 4
+     and within 3 mm; the box edge at the border is not used even when a noisy detector moved it away from the border (the model's edge is beyond the image);
+  7. a box cut at a SIDE image border (left): same, the left edge is not used;
+  8. an uncut box whose size is within the tolerance (its bottom 1.5 px short, below visible_feature_tol_px) is not treated as cut: all four edges are used;
+     the same box 5 px short is: the bottom edge is left out (a single edge off by d px is partly absorbed by the position, so d has to be about 4 px);
+  9. too few edges: a box cut by the image border at two sides leaves 2 edges: visible_fix is None, and the source keeps the centre with a wider sd
+     (image_cut_px, the occlusion term for the part the border cuts off);
+ 10. the refusal: a move larger than visible_feature_max_shift_m gives None;
+ 11. the source, switch ON (PERCEPTION_CFG default): a vertical cut moves the sighting to the fitted position, and its sigma is the fitted one;
+ 12. the source, switch OFF: the old path exactly; an unoccluded detection with the switch ON is the fit (within 1 mm of the truth);
+ 13. the source, a box cut on two sides by objects, switch ON: the old path's sighting exactly;
+ 14. the config: PERCEPTION_CFG visible_features True, visible_feature_tol_px 1.84, visible_feature_min_edges 3, visible_feature_max_shift_m 0.2 (PROVISIONAL);
+ 15. src/perception/visible_features.py reads no world truth: it does not import the simulator, the world model or the oracle fields.
 
 Run: python experiments/perception_visible_features_test.py   (exit 0 = pass).
 """
@@ -42,7 +47,7 @@ from perception_catalogue_furniture_test import look_at_pose  # noqa: E402
 from src.perception.fusion import PerceptionFusion  # noqa: E402
 from src.perception.locator import locate, occlusion_px, expected_box_px  # noqa: E402
 from src.perception.source import PerceptionSource  # noqa: E402
-from src.perception.visible_features import model_edges, visible_fix  # noqa: E402
+from src.perception.visible_features import image_cut_px, model_edges, visible_box, visible_fix  # noqa: E402
 from src.task_config import BEAKER_CFG, PERCEPTION_CFG  # noqa: E402
 
 FAILS = []
@@ -51,6 +56,7 @@ H_BEAKER, R_BEAKER = 0.10, 0.035          # the beaker's catalogue height and ra
 BENCH_Z = 0.12                            # the support surface of the synthetic beaker (m)
 BASE = np.array([0.0, 0.0])               # the true base (x, y), m
 COEF = 0.25                               # the box-centre bias coefficient (the test uses the default, PERCEPTION_CFG box_bias_coef)
+TOL = PERCEPTION_CFG["visible_feature_tol_px"]
 
 
 def check(name, cond, detail=""):
@@ -59,16 +65,21 @@ def check(name, cond, detail=""):
         FAILS.append(name)
 
 
-def camera(dist, ang, elev):
-    """A camera looking at the beaker's middle from dist (m) at azimuth ang (rad) and elev (m) above the surface."""
+def camera(dist, ang, elev, aim=(0.0, 0.0, 0.0)):
+    """A camera looking from dist (m) at azimuth ang (rad) and elev (m) above the surface at the beaker's middle, plus aim (a world offset of the aim point: moves the beaker in the image)."""
     cam = np.array([dist * math.cos(ang), dist * math.sin(ang), BENCH_Z + elev])
-    R = look_at_pose(cam, np.array([BASE[0], BASE[1], BENCH_Z + 0.5 * H_BEAKER]))
+    R = look_at_pose(cam, np.array([BASE[0], BASE[1], BENCH_Z + 0.5 * H_BEAKER]) + np.asarray(aim, float))
     return cam, R
 
 
 def true_box(cam, R):
-    """The beaker's box as the camera sees it (720 rim points: the truth; the model uses 48)."""
+    """The beaker's box as the camera sees it, not cut (720 rim points: the truth; the model uses 48)."""
     return model_edges(BASE, BENCH_Z, cam, R, FOVY, W, HH, H_BEAKER, R_BEAKER, n_rim=720)
+
+
+def border_box(cam, R):
+    """What the detector draws of the beaker when the image border cuts it: the true silhouette cut to the image (720 rim points)."""
+    return tuple(visible_box(BASE, BENCH_Z, cam, R, FOVY, W, HH, H_BEAKER, R_BEAKER, n_rim=720))
 
 
 def centre_hit(box, cam, R):
@@ -77,8 +88,8 @@ def centre_hit(box, cam, R):
     return locate(cu, 2.0, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF)
 
 
-def vfix(box, cam, R, start, tol=2.0, max_shift=0.2):
-    return visible_fix(box, 2.0, 1.0, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, start, tol, max_shift)
+def vfix(box, cam, R, start, tol=TOL, max_shift=0.2, min_edges=3):
+    return visible_fix(box, 2.0, 1.0, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, start, tol, max_shift, min_edges)
 
 
 class StubWorld:
@@ -107,11 +118,15 @@ def detection(box, cam, R):
     return SimpleNamespace(label="beaker", box=box, center_uv=cu, sigma_px=2.0, offset_sigma_px=1.0)
 
 
+def err_mm(p):
+    return float(np.linalg.norm(np.asarray(p)[:2] - BASE)) * 1000.0
+
+
 def main():
     views = [(dist, ang, elev) for dist in (0.9, 1.4) for ang in (0.0, 0.7, 1.5) for elev in (0.9,)]
 
-    print("vertical cut: the position moves to the true base")
-    worst_fit, worst_ratio, n_fit = 0.0, np.inf, 0
+    print("vertical cut by an object: the position moves to the true base")
+    n_fit = 0
     for dist, ang, elev in views:
         cam, R = camera(dist, ang, elev)
         tb = true_box(cam, R)
@@ -124,18 +139,16 @@ def main():
             box = tuple(box)
             hit = centre_hit(box, cam, R)
             fix = vfix(box, cam, R, hit[0][:2])
-            e_c = float(np.linalg.norm(hit[0][:2] - BASE))
+            e_c = err_mm(hit[0])
             if fix is None:
                 check(f"vertical cut {side} d=10 at dist {dist} ang {ang}: a fit is made", False, "")
                 continue
-            e_f = float(np.linalg.norm(fix.pos[:2] - BASE))
+            e_f = err_mm(fix.pos)
             n_fit += 1
-            worst_fit = max(worst_fit, e_f)
-            worst_ratio = min(worst_ratio, e_c / max(e_f, 1e-12))
-            check(f"vertical cut {side} at dist {dist} ang {ang}: fitted error {e_f * 1000:.2f} mm < centre error {e_c * 1000:.1f} mm / 4",
-                  e_f < e_c / 4.0 and e_f < 3e-3, "")
-            check(f"  fit dimension is 'width' (the left and right edges) and the sd is positive", fix.dimension == "width"
-                  and fix.sigma_m > 0.0 and fix.floor_m > 0.0, f"(sigma {fix.sigma_m * 1000:.1f} mm, floor {fix.floor_m * 1000:.1f} mm)")
+            check(f"vertical cut {side} at dist {dist} ang {ang}: fitted error {e_f:.2f} mm < centre error {e_c:.1f} mm / 4", e_f < e_c / 4.0 and e_f < 3.0, "")
+            want = ("left", "right", "bottom") if side == "top" else ("left", "top", "right")
+            check("  the cut edge is the one left out; the sd and the floor are positive", fix.edges == want and fix.sigma_m > 0.0 and fix.floor_m > 0.0,
+                  f"(edges {fix.edges}, sigma {fix.sigma_m * 1000:.1f} mm, floor {fix.floor_m * 1000:.1f} mm)")
     check("all vertical-cut views fitted", n_fit == 2 * len(views), f"({n_fit})")
 
     print("the sd is the old path's sigma at the fitted point, no occlusion term")
@@ -150,58 +163,111 @@ def main():
     check("sigma equals locate() at the fitted point with the total pixel sd (no occlusion term)", abs(fix.sigma_m - ref[1]) < 1e-12,
           f"({fix.sigma_m * 1000:.2f} vs {ref[1] * 1000:.2f} mm)")
 
-    print("no feature: sideways cut, both cut, unoccluded, clipped, refused")
+    print("sideways cut by an object, two cuts, no cut")
+    side_box = (tb[0] + 10.0, tb[1], tb[2], tb[3])
+    fix = vfix(side_box, cam, R, centre_hit(side_box, cam, R)[0][:2])
+    check("sideways cut (left side moved in 10 px): used, the other three edges fit", fix is not None and fix.edges == ("top", "right", "bottom")
+          and err_mm(fix.pos) < 3.0, f"({None if fix is None else (fix.edges, round(err_mm(fix.pos), 2))})")
+    both_box = (tb[0] + 10.0, tb[1] + 10.0, tb[2], tb[3])
+    check("two edges cut by objects (left and top): fewer than 3 agree, None", vfix(both_box, cam, R, centre_hit(both_box, cam, R)[0][:2]) is None, "")
+    fix = vfix(tb, cam, R, centre_hit(tb, cam, R)[0][:2])
+    check("unoccluded box: fitted with all four edges, within 1 mm of the truth", fix is not None and len(fix.edges) == 4 and err_mm(fix.pos) < 1.0,
+          f"({None if fix is None else round(err_mm(fix.pos), 3)} mm)")
+
+    print("cut by the image border (M986)")
+    # top border: aim the camera 1.9 m below the beaker's middle so that it sits at the top of the image, partly out of it
+    cam, R = camera(0.9, 0.7, 0.9, aim=(0.0, 0.0, -1.9))
+    full = model_edges(BASE, BENCH_Z, cam, R, FOVY, W, HH, H_BEAKER, R_BEAKER, n_rim=720)
+    cb = border_box(cam, R)
+    check("setup: the box is cut at the top border (unclipped top above the image, clipped top at 0)", full[1] < -5.0 and cb[1] <= 0.0, f"(top {full[1]:.1f}, clipped {cb[1]:.1f})")
+    hit = centre_hit(cb, cam, R)
+    fix = vfix(cb, cam, R, hit[0][:2])
+    e_c = err_mm(hit[0])
+    check("top border cut: fitted from left, right and bottom; error under 3 mm and 4 times under the centre estimate's",
+          fix is not None and fix.edges == ("left", "right", "bottom") and err_mm(fix.pos) < 3.0 and err_mm(fix.pos) < e_c / 4.0,
+          f"({None if fix is None else (fix.edges, round(err_mm(fix.pos), 2))}, centre {e_c:.1f} mm)")
+    shifted = (cb[0] + 4.0, cb[1] + 4.0, cb[2] + 4.0, cb[3] + 4.0)       # a noisy detector moved the whole box 4 px away from the border
+    hit2 = centre_hit(shifted, cam, R)
+    fix2 = vfix(shifted, cam, R, hit2[0][:2])
+    check("top border cut, box moved 4 px off the border by the detector's error: the top edge is still left out (the model's edge is beyond the image)",
+          fix2 is not None and "top" not in fix2.edges, f"({None if fix2 is None else fix2.edges})")
+    # side border: aim the camera sideways so that the beaker sits at the left border (the clip is at u = 0)
+    cam, R = camera(0.9, 0.7, 0.9, aim=(-1.2 * math.sin(0.7), 1.2 * math.cos(0.7), -1.0))
+    full = model_edges(BASE, BENCH_Z, cam, R, FOVY, W, HH, H_BEAKER, R_BEAKER, n_rim=720)
+    cb = border_box(cam, R)
+    side = "left" if cb[0] <= 0.0 else ("right" if cb[2] >= W else None)
+    check("setup: the box is cut at a side border", side is not None and (full[0] < -5.0 or full[2] > W + 5.0), f"(u {full[0]:.1f} to {full[2]:.1f}, clipped {cb[0]:.1f} to {cb[2]:.1f})")
+    hit = centre_hit(cb, cam, R)
+    fix = vfix(cb, cam, R, hit[0][:2])
+    e_c = err_mm(hit[0])
+    check("side border cut: that edge is left out, the other three fit; error under 3 mm and 4 times under the centre estimate's",
+          fix is not None and side not in fix.edges and len(fix.edges) == 3 and err_mm(fix.pos) < 3.0 and err_mm(fix.pos) < e_c / 4.0,
+          f"({None if fix is None else (fix.edges, round(err_mm(fix.pos), 2))}, centre {e_c:.1f} mm)")
+
+    print("an uncut box within the tolerance is not treated as cut")
     cam, R = camera(0.9, 0.7, 0.9)
     tb = true_box(cam, R)
-    side_box = (tb[0] + 10.0, tb[1], tb[2], tb[3])
-    check("sideways cut (left side moved in 10 px): not used, None", vfix(side_box, cam, R, centre_hit(side_box, cam, R)[0][:2]) is None, "")
-    both_box = (tb[0] + 10.0, tb[1] + 10.0, tb[2], tb[3])
-    check("cut on both dimensions: no clear feature, None", vfix(both_box, cam, R, centre_hit(both_box, cam, R)[0][:2]) is None, "")
-    check("unoccluded box (no cut): None", vfix(tb, cam, R, centre_hit(tb, cam, R)[0][:2]) is None, "")
-    clipped = (tb[0], tb[1] + 10.0, tb[2], HH)          # touches the bottom image edge: a clipped height says nothing
-    check("box touching the image edge with a top cut: None (clipped)", vfix(clipped, cam, R, centre_hit(clipped, cam, R)[0][:2]) is None, "")
-    vbox = (tb[0], tb[1] + 10.0, tb[2], tb[3])
-    check("refusal: a move above the largest allowed shift is refused (max shift 1e-4 m)", vfix(vbox, cam, R, centre_hit(vbox, cam, R)[0][:2], 2.0, 1e-4) is None, "")
+    near = (tb[0], tb[1], tb[2], tb[3] - 1.5)                           # the bottom 1.5 px short: rounding, below the tolerance
+    fix = vfix(near, cam, R, centre_hit(near, cam, R)[0][:2])
+    check(f"bottom 1.5 px short (tolerance {TOL} px): all four edges used", fix is not None and len(fix.edges) == 4, f"({None if fix is None else fix.edges})")
+    far = (tb[0], tb[1], tb[2], tb[3] - 5.0)                            # 5 px short: a single edge off by more than the fit can absorb
+    fix = vfix(far, cam, R, centre_hit(far, cam, R)[0][:2])
+    check(f"bottom 5 px short (more than the fit absorbs): the bottom edge is left out", fix is not None and fix.edges == ("left", "top", "right"), f"({None if fix is None else fix.edges})")
 
-    print("source: switch ON and OFF")
+    print("too few edges: the centre is kept and the sd widened")
+    cam2, R2 = camera(0.9, 0.7, 0.9, aim=(0.0, 0.0, -1.9))             # cut at the top border, and the right side moved in 6 px by an arm
+    cb2 = border_box(cam2, R2)
+    corner = (cb2[0], cb2[1], cb2[2] - 6.0, cb2[3])
+    check("setup: the box is cut at the top border and short on the right", cb2[1] <= 0.0, f"({np.round(corner, 1)})")
+    hit = centre_hit(corner, cam2, R2)
+    check("top border cut plus an arm's cut on the right: the three left edges disagree, visible_fix is None", vfix(corner, cam2, R2, hit[0][:2]) is None, "")
+    cut_px = image_cut_px(hit[0][:2], cam2, R2, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER)
     on_cfg = copy.deepcopy(PERCEPTION_CFG)
     off_cfg = copy.deepcopy(PERCEPTION_CFG)
     off_cfg["visible_features"] = False
     world = StubWorld()
+    d = detection(corner, cam2, R2)
+    s_on = source(on_cfg)._sighting(world, d, frame(cam2, R2))
+    s_off = source(off_cfg)._sighting(world, d, frame(cam2, R2))
+    wider = locate(d.center_uv, 2.0, cam2, R2, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, float(on_cfg["occlusion_coef"]) * cut_px)
+    check("the source keeps the centre position and widens the sd by occlusion_coef x image_cut_px (image_cut_px > 0)",
+          cut_px > 0.0 and np.allclose(s_on.pos, s_off.pos) and s_on.sigma_m > s_off.sigma_m and abs(s_on.sigma_m - wider[1]) < 1e-12,
+          f"(cut {cut_px:.2f} px, sigma {s_off.sigma_m * 1000:.1f} -> {s_on.sigma_m * 1000:.1f} mm)")
+
+    print("refusal")
     cam, R = camera(0.9, 0.7, 0.9)
     tb = true_box(cam, R)
     vbox = (tb[0], tb[1] + 10.0, tb[2], tb[3])
+    check("a move above the largest allowed shift is refused (max shift 1e-4 m)", vfix(vbox, cam, R, centre_hit(vbox, cam, R)[0][:2], TOL, 1e-4) is None, "")
+
+    print("source: switch ON and OFF")
     s_on = source(on_cfg)._sighting(world, detection(vbox, cam, R), frame(cam, R))
     s_off = source(off_cfg)._sighting(world, detection(vbox, cam, R), frame(cam, R))
-    e_on = float(np.linalg.norm(s_on.pos[:2] - BASE))
-    e_off = float(np.linalg.norm(s_off.pos[:2] - BASE))
-    check(f"switch ON: the vertical-cut sighting is nearer the truth ({e_on * 1000:.2f} mm vs OFF {e_off * 1000:.1f} mm)", e_on < e_off / 4.0 and e_on < 3e-3, "")
+    e_on, e_off = err_mm(s_on.pos), err_mm(s_off.pos)
+    check(f"switch ON: the vertical-cut sighting is nearer the truth ({e_on:.2f} mm vs OFF {e_off:.1f} mm)", e_on < e_off / 4.0 and e_on < 3.0, "")
     fix = vfix(vbox, cam, R, centre_hit(vbox, cam, R)[0][:2])
     check("switch ON: the sighting is the fit (position and sd)", np.allclose(s_on.pos, fix.pos) and abs(s_on.sigma_m - fix.sigma_m) < 1e-12, "")
-    # the old path, from the same formulas (locate with the centre, the occlusion term from the box shortfall; row M901)
     cu = ((vbox[0] + vbox[2]) / 2.0, (vbox[1] + vbox[3]) / 2.0)
-    base_c = centre_hit(vbox, cam, R)[0]                       # the source's own centre base (the box is expected at this place, as in _sighting)
+    base_c = centre_hit(vbox, cam, R)[0]
     exp_box = expected_box_px(base_c, cam, R, FOVY, W, HH, H_BEAKER, R_BEAKER)
     occ = float(off_cfg["occlusion_coef"]) * occlusion_px(vbox, exp_box)
     old = locate(cu, 2.0, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, occ)
     check("switch OFF: the old path exactly (centre locate with the occlusion term)", np.allclose(s_off.pos, old[0]) and abs(s_off.sigma_m - old[1]) < 1e-12,
           f"(sigma {s_off.sigma_m * 1000:.2f} mm, occlusion {occ:.2f} px)")
-
     clean = detection(tb, cam, R)
     a = source(on_cfg)._sighting(world, clean, frame(cam, R))
-    b = source(off_cfg)._sighting(world, clean, frame(cam, R))
-    check("unoccluded detection: the same sighting with the switch ON and OFF", np.array_equal(a.pos, b.pos) and a.sigma_m == b.sigma_m and a.floor_m == b.floor_m, "")
-
-    for name, box in (("sideways cut", side_box), ("cut on both dimensions", both_box)):
-        d = detection(box, cam, R)
-        a = source(on_cfg)._sighting(world, d, frame(cam, R))
-        b = source(off_cfg)._sighting(world, d, frame(cam, R))
-        check(f"{name}: the switch ON gives the old path's sighting exactly", np.array_equal(a.pos, b.pos) and a.sigma_m == b.sigma_m and a.floor_m == b.floor_m,
-              f"(sigma {a.sigma_m * 1000:.2f} mm)")
+    check("unoccluded detection, switch ON: the fit, within 1 mm of the truth", err_mm(a.pos) < 1.0 and source(on_cfg)._sight_path is None, f"({err_mm(a.pos):.3f} mm)")
+    both_box = (tb[0] + 10.0, tb[1] + 10.0, tb[2], tb[3])
+    d = detection(both_box, cam, R)
+    a = source(on_cfg)._sighting(world, d, frame(cam, R))
+    b = source(off_cfg)._sighting(world, d, frame(cam, R))
+    check("two edges cut by objects, switch ON: the old path's sighting exactly (position and sd)", np.array_equal(a.pos, b.pos) and a.sigma_m == b.sigma_m and a.floor_m == b.floor_m,
+          f"(sigma {a.sigma_m * 1000:.2f} mm)")
 
     print("config and no world truth")
-    check("PERCEPTION_CFG: visible_features True, tol 2.0 px, max shift 0.2 m", PERCEPTION_CFG["visible_features"] is True
-          and PERCEPTION_CFG["visible_feature_tol_px"] == 2.0 and PERCEPTION_CFG["visible_feature_max_shift_m"] == 0.2, "")
+    check("PERCEPTION_CFG: visible_features True, tol 1.84 px, min edges 3, max shift 0.2 m", PERCEPTION_CFG["visible_features"] is True
+          and PERCEPTION_CFG["visible_feature_tol_px"] == 1.84 and PERCEPTION_CFG["visible_feature_min_edges"] == 3
+          and PERCEPTION_CFG["visible_feature_max_shift_m"] == 0.2, "")
     text = (ROOT / "src" / "perception" / "visible_features.py").read_text()
     imports = re.findall(r"^(?:from|import) ([\w.]+)", text, flags=re.M)
     forbidden = [m for m in imports if any(k in m for k in ("mujoco", "world", "oracle", "sim", "safety_filter"))]

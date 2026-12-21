@@ -1,32 +1,32 @@
-"""Visible-feature positioning: live occlusion correction for a beaker box (Step 3b, David, Dec 20; rows M983 to M985; PROVISIONAL, sim NOT run).
+"""Visible-feature positioning: live occlusion correction for a beaker box (Step 3b, David, Dec 20; rows M983 to M985; M986 replaces the rule of M983 and M985; PROVISIONAL, sim NOT run).
 
-Why. Something in front of the object (an arm) can cut its detection box short. The box centre then moves, and the position taken from the centre is
-biased. The old path (src/perception/source.py _sighting) keeps the centre and widens the sd with the occlusion term (occlusion_coef, row M901).
-This module instead uses the parts of the box that are still clearly visible: when one dimension of the box is cut short and the other is not,
-the edges of the uncut dimension have a known place on the object, and the position is fitted to them.
+The decision (David, Dec 20): use any part of the object that is clearly visible and whose place on the object is known from the catalogue to work back to the
+object's centre, using the known bench height. An edge cut off by the image border counts as hidden on that side, just like an edge hidden by an object in
+front. If no feature can be used, leave the position as it is and widen the uncertainty.
 
-  - a VERTICAL cut (the height of the box short by more than visible_feature_tol_px, the width not cut): the LEFT and RIGHT edges are used
-    (the silhouette's two sides; the width gives the range and the centre the across position);
-  - a sideways cut (the width short, the height not): NOT used. The top and bottom edges fix the range but not the across position, which is
-    the error a sideways cut causes, and the box does not say which side is cut (a limit, PROVISIONAL; the old path is kept, the sd widened);
-  - both dimensions cut, neither cut, or a dimension that touches the image edge (clipped, so its size says nothing): no feature.
+What it does (M986). The detector gives only a box (no mask; src/perception/detector.py), so the box's four edges (left, top, right, bottom) are the features:
+the catalogue shape (an upright cylinder, height h, radius r) standing at the base (x, y) on the support surface has a known box, the bounding box of its two
+projected rim circles (model_edges). The position is the (x, y) whose model box matches the clearly visible edges:
+  - an edge is HIDDEN BY THE IMAGE BORDER when the seen edge is within visible_feature_tol_px of the border, or when the model's edge (at the current position)
+    lies outside the image. A noisy detector shifts the whole box, so the model test is needed as well as the seen one;
+  - an edge hidden by something in front (an arm) is found by the fit: the edges are fitted together and the fit is accepted only when every edge it uses
+    agrees with the model within visible_feature_tol_px; if not, the largest agreeing group of at least visible_feature_min_edges edges is searched for
+    (all four, then every three; the edge that disagrees is the hidden one). A cut on ANY side is therefore used (top, bottom, left, right);
+  - fewer than visible_feature_min_edges usable edges (or no group that agrees): None, the caller keeps the position of the box centre and widens the
+    uncertainty (image_cut_px below, for the part cut off by the image border; the arm's part is the old occlusion term, row M901).
+A box with no cut at all is fitted with its four edges (the model then agrees with the box centre convention, which has a pull along the line of sight, row M710).
 
-The detector gives only a box (no mask; src/perception/detector.py), so the box edges stand in for the object's parts. The model of the box is the
-rim model of src/perception/locator.py (expected_box_px), here unclipped, so that its edges can be compared with the seen edges.
+Levenberg-Marquardt on the base (x, y) from the centre estimate, numeric Jacobian. A move longer than visible_feature_max_shift_m is refused (None).
 
-The fit: the base position (x, y, on the support surface) that makes the model's edges match the seen edges, Levenberg-Marquardt from the centre
-estimate, with a numeric Jacobian. A step that moves the base more than visible_feature_max_shift_m is refused (the old path is kept).
+Sigma: the detection's pixel sd (sigma_px for the position, offset_sigma_px for the floor) through locate() at the fitted point, with the box-centre bias
+term of the old path (row M710). Simplification (PROVISIONAL): the same sigma as an uncut box, whatever number of edges was used.
 
-Sigma: the detection's pixel sd (sigma_px for the position, offset_sigma_px for the floor) through the Jacobian, (J^T J)^-1 sigma^2, the largest
-axis taken (conservative), with the box-centre bias term of the old path (row M710, locator.locate) in quadrature. Simplification (PROVISIONAL): the
-detection's error is a shift of the whole box, so the edges are correlated; the independent-pixel formula is used anyway, as the old path does.
-
-No world truth: only the camera pose the source already reads (fr.cam_pos, fr.cam_R), the box, the catalogue height and radius, and the start
-estimate from the centre.
+No world truth: only the camera pose the source already reads (fr.cam_pos, fr.cam_R), the box, the catalogue height and radius, and the start estimate.
 """
 
 from __future__ import annotations
 
+import itertools
 import math
 from dataclasses import dataclass
 
@@ -37,6 +37,7 @@ from src.perception.locator import locate
 LM_MAX_ITER = 30            # count: Levenberg-Marquardt iterations at most (a numerical limit, not a decided value)
 LM_STEP_TOL_M = 1.0e-7      # m: a step this small ends the fit (numerical, not a decided value)
 LM_EPS_M = 1.0e-5           # m: the numeric Jacobian's step (numerical, not a decided value)
+EDGE_NAMES = ("left", "top", "right", "bottom")      # the order of a box (u0, v0, u1, v1)
 
 
 @dataclass
@@ -45,7 +46,7 @@ class VisibleFix:
     pos: np.ndarray             # (3,) base position, world frame: (x, y) fitted, z the support surface
     sigma_m: float              # m: the position sd (pixel part and bias part, in quadrature)
     floor_m: float              # m: the steady-offset part (the fusion's floor), same formula with offset_sigma_px
-    dimension: str              # "width": the left and right edges were used (a vertical cut); the only value so far
+    edges: tuple                # the edges the fit used, of ("left", "top", "right", "bottom")
     shift_m: float              # m: how far the fit moved the base from the centre estimate
 
 
@@ -76,10 +77,71 @@ def _project(p, cam):
     return width / 2.0 + f * rel[0] / -rel[2], height / 2.0 - f * rel[1] / -rel[2]
 
 
+def _hull(points):
+    """Convex hull of 2-D points (Andrew's monotone chain), counter-clockwise, as a list of (u, v)."""
+    pts = sorted(set((float(a), float(b)) for a, b in points))
+    if len(pts) < 3:
+        return pts
+
+    def half(seq):
+        out = []
+        for p in seq:
+            while len(out) >= 2 and (out[-1][0] - out[-2][0]) * (p[1] - out[-2][1]) - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0]) <= 0.0:
+                out.pop()
+            out.append(p)
+        return out
+    lower, upper = half(pts), half(reversed(pts))
+    return lower[:-1] + upper[:-1]
+
+
+def _clip_polygon(poly, width, height):
+    """Sutherland-Hodgman: the convex polygon cut to the image rectangle [0, width] x [0, height]."""
+    sides = ((0, 1.0, 0.0), (0, -1.0, float(width)), (1, 1.0, 0.0), (1, -1.0, float(height)))      # (axis, sign, limit): keep sign * (p[axis] - limit) >= 0
+    for axis, sign, limit in sides:
+        out = []
+        for i, p in enumerate(poly):
+            q = poly[i - 1]
+            p_in, q_in = sign * (p[axis] - limit) >= 0.0, sign * (q[axis] - limit) >= 0.0
+            if p_in != q_in:
+                t = (limit - q[axis]) / (p[axis] - q[axis])
+                out.append((q[0] + t * (p[0] - q[0]), q[1] + t * (p[1] - q[1])))
+            if p_in:
+                out.append(p)
+        poly = out
+        if not poly:
+            return []
+    return poly
+
+
+def visible_box(base_xy, surface_z, cam_pos, cam_R, fovy_deg, width, height, h, r, n_rim=48):
+    """The box the image can show of the catalogue cylinder: the bounding box of its silhouette (the hull of the two projected rim circles) cut to the image.
+    Where the cylinder is inside the image this is model_edges exactly. Where the image border cuts it, the box's other edges follow the cut silhouette: a top
+    cut that takes away the widest part of the rim also narrows the box (by 4 to 6 px for a small, far beaker), which the unclipped box does not say
+    (M986). None when a rim point is not in front of the camera, or nothing of the cylinder is in the image."""
+    e = model_edges(base_xy, surface_z, cam_pos, cam_R, fovy_deg, width, height, h, r, n_rim)
+    if e is None:
+        return None
+    if e[0] >= 0.0 and e[1] >= 0.0 and e[2] <= float(width) and e[3] <= float(height):
+        return e
+    f = 0.5 * float(height) / math.tan(math.radians(float(fovy_deg)) / 2.0)
+    ang = np.linspace(0.0, 2.0 * math.pi, int(n_rim), endpoint=False)
+    ring = np.stack([float(r) * np.cos(ang), float(r) * np.sin(ang), np.zeros_like(ang)], axis=1)
+    base = np.array([float(base_xy[0]), float(base_xy[1]), float(surface_z)])
+    pts = np.concatenate([ring, ring + np.array([0.0, 0.0, float(h)])]) + base
+    rel = (pts - np.asarray(cam_pos, dtype=float)) @ np.asarray(cam_R, dtype=float)
+    depth = -rel[:, 2]
+    uv = np.stack([width / 2.0 + f * rel[:, 0] / depth, height / 2.0 - f * rel[:, 1] / depth], axis=1)
+    poly = _clip_polygon(_hull(uv), width, height)
+    if len(poly) < 3:
+        return None
+    a = np.array(poly)
+    return np.array([float(a[:, 0].min()), float(a[:, 1].min()), float(a[:, 0].max()), float(a[:, 1].max())])
+
+
 def _residuals(base_xy, idx, seen, surface_z, cam, h, r):
-    """seen minus model for the edges idx (u0, v0, u1, v1 indices); None when the model is not defined there."""
+    """seen minus model for the edges idx (u0, v0, u1, v1 indices); the model is the visible box (cut to the image); None when it is not defined there."""
     cam_pos, cam_R, fovy, width, height = cam
-    e = model_edges(base_xy, surface_z, cam_pos, cam_R, fovy, width, height, h, r)
+    e = visible_box(base_xy, surface_z, cam_pos, cam_R, fovy, width, height, h, r)
     if e is None:
         return None
     return np.array([seen[k] - e[k] for k in idx], dtype=float)
@@ -96,40 +158,32 @@ def _jacobian(base_xy, idx, seen, surface_z, cam, h, r, res0):
     return np.stack(cols, axis=1)
 
 
-def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface_z, h, r, bias_coef, start_xy,
-                tol_px, max_shift_m):
-    """The position fitted to the clearly visible edges of one beaker box, or None (the caller keeps the old path).
+def _hidden_by_border(seen, e, tol_px, width, height):
+    """[left, top, right, bottom] flags: the edge is cut off by the image border. seen: the detection's box; e: the model's unclipped box at the current position."""
+    return [seen[0] <= tol_px or e[0] < 0.0, seen[1] <= tol_px or e[1] < 0.0,
+            seen[2] >= float(width) - tol_px or e[2] > float(width), seen[3] >= float(height) - tol_px or e[3] > float(height)]
 
-    box: (u0, v0, u1, v1) of the detection, pixels. sigma_px, offset_sigma_px: the detection's pixel sd (total and steady-offset part).
-    h, r: the catalogue height and radius (m). surface_z: the support surface (m). bias_coef: the old path's box-centre coefficient (row M710).
-    start_xy: the centre estimate's base (x, y), m. tol_px: the shortfall (px) that counts as a cut. max_shift_m: the largest move (m) the fit may make.
-    """
-    if not (float(h) > 0.0 and float(r) > 0.0):
-        return None
-    cam = (np.asarray(cam_pos, float), np.asarray(cam_R, float), float(fovy_deg), float(width), float(height))
-    start = np.asarray(start_xy, float)
-    e0 = model_edges(start, surface_z, *cam[:2], cam[2], cam[3], cam[4], h, r)
-    if e0 is None:
-        return None
-    u0, v0, u1, v1 = (float(x) for x in box)
-    clip_u = u0 <= 0.0 or u1 >= float(width)          # the box touches the left or right image edge: its width says nothing
-    clip_v = v0 <= 0.0 or v1 >= float(height)
-    cut_w = (not clip_u) and ((e0[2] - e0[0]) - (u1 - u0)) > float(tol_px)
-    cut_h = (not clip_v) and ((e0[3] - e0[1]) - (v1 - v0)) > float(tol_px)
-    ok_w = (not clip_u) and not cut_w
-    ok_h = (not clip_v) and not cut_h
-    if cut_h and ok_w:
-        idx, dimension = (0, 2), "width"           # vertical cut: the left and right edges (the sideways cut is not used, see the module docstring)
-    else:
-        return None
-    seen = np.array([u0, v0, u1, v1], dtype=float)
-    base = start.copy()
+
+def image_cut_px(start_xy, cam_pos, cam_R, fovy_deg, width, height, surface_z, h, r):
+    """How far the image border cuts the beaker's box, as the centre-shift bound the old occlusion term uses (row M901, M986): half the larger of the
+    width and height the model box loses past the border (a lost strip of d px moves the box centre by at most d / 2). 0 when the whole model box is in the
+    image, or when it is not defined. The caller multiplies it by occlusion_coef (the same widening as an arm's cut: 0.577 x this, in pixels of sd)."""
+    e = model_edges(start_xy, surface_z, cam_pos, cam_R, fovy_deg, width, height, h, r)
+    if e is None:
+        return 0.0
+    lost_w = max(0.0, -e[0]) + max(0.0, e[2] - float(width))
+    lost_h = max(0.0, -e[1]) + max(0.0, e[3] - float(height))
+    return 0.5 * max(lost_w, lost_h)
+
+
+def _fit(start, idx, seen, surface_z, cam, h, r):
+    """Levenberg-Marquardt from start on the edges idx. Returns (base, residuals), or None when the model is not defined along the way."""
+    base = np.asarray(start, float).copy()
     lam = 1e-6                                   # damping (numerical): keeps the step finite when one direction is weakly seen
     res = _residuals(base, idx, seen, surface_z, cam, h, r)
     if res is None:
         return None
     cost = float(res @ res)
-    jac = None
     for _ in range(LM_MAX_ITER):
         jac = _jacobian(base, idx, seen, surface_z, cam, h, r, res)
         if jac is None:
@@ -147,14 +201,61 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
             lam *= 10.0
             if lam > 1e6:
                 break
+    return base, res
+
+
+def _agreeing_fit(start, usable, seen, surface_z, cam, h, r, tol_px, min_edges):
+    """The fit on the largest group of the usable edges that all agree with the model within tol_px (all of them, then every group one smaller, down to
+    min_edges). Among the groups of one size that agree, the one with the smallest largest residual. (group, base), or None when no group agrees."""
+    for size in range(len(usable), int(min_edges) - 1, -1):
+        best = None
+        for group in itertools.combinations(usable, size):
+            out = _fit(start, group, seen, surface_z, cam, h, r)
+            if out is None:
+                continue
+            worst = float(np.max(np.abs(out[1])))
+            if worst <= tol_px and (best is None or worst < best[0]):
+                best = (worst, group, out[0])
+        if best is not None:
+            return best[1], best[2]
+    return None
+
+
+def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface_z, h, r, bias_coef, start_xy,
+                tol_px, max_shift_m, min_edges=3):
+    """The position fitted to the clearly visible edges of one beaker box, or None (the caller keeps the box-centre position and widens the sd).
+
+    box: (u0, v0, u1, v1) of the detection, pixels. sigma_px, offset_sigma_px: the detection's pixel sd (total and steady-offset part).
+    h, r: the catalogue height and radius (m). surface_z: the support surface (m). bias_coef: the old path's box-centre coefficient (row M710).
+    start_xy: the centre estimate's base (x, y), m. tol_px: px, how far an edge may differ from the model and still count as seen, and how near the image
+    border an edge counts as cut off by it (visible_feature_tol_px, PROVISIONAL). max_shift_m: the largest move (m) the fit may make.
+    min_edges: the fewest edges a fit may use (3: one more than the two unknowns, so that one edge's disagreement shows; visible_feature_min_edges).
+    """
+    if not (float(h) > 0.0 and float(r) > 0.0):
+        return None
+    cam = (np.asarray(cam_pos, float), np.asarray(cam_R, float), float(fovy_deg), float(width), float(height))
+    start = np.asarray(start_xy, float)
+    seen = np.array([float(x) for x in box], dtype=float)
+    base, used = start.copy(), None
+    for _ in range(3):                           # the hidden edges are decided at the current position, and again at the fitted one
+        e = model_edges(base, surface_z, *cam[:2], cam[2], cam[3], cam[4], h, r)
+        if e is None:
+            return None
+        hidden = _hidden_by_border(seen, e, float(tol_px), width, height)
+        usable = [k for k in range(4) if not hidden[k]]
+        if len(usable) < int(min_edges):
+            return None
+        out = _agreeing_fit(base, usable, seen, surface_z, cam, h, r, float(tol_px), min_edges)
+        if out is None:
+            return None
+        new_used, base = out
+        if new_used == used:
+            break
+        used = new_used
     shift = float(np.linalg.norm(base - start))
     if shift > float(max_shift_m):
         return None
-    jac = _jacobian(base, idx, seen, surface_z, cam, h, r, _residuals(base, idx, seen, surface_z, cam, h, r))
-    if jac is None:
-        return None
-    # Sigma: the old path's sigma for an unobstructed box at the fitted point (locate, no occlusion term). A box shift does not change the
-    # widths, so the fit's own propagation would understate nothing but would be a different model; this keeps one convention (PROVISIONAL).
+    # Sigma: the old path's sigma for an unobstructed box at the fitted point (locate, no occlusion term). One convention (PROVISIONAL).
     mid = np.array([base[0], base[1], float(surface_z) + 0.5 * float(h)])
     uv = _project(mid, cam)
     if uv is None:
@@ -164,4 +265,5 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
     if fit_pos is None or fit_floor is None:
         return None
     sigma_m, floor_m = float(fit_pos[1]), float(fit_floor[1])
-    return VisibleFix(pos=np.array([base[0], base[1], float(surface_z)]), sigma_m=sigma_m, floor_m=floor_m, dimension=dimension, shift_m=shift)
+    return VisibleFix(pos=np.array([base[0], base[1], float(surface_z)]), sigma_m=sigma_m, floor_m=floor_m,
+                      edges=tuple(EDGE_NAMES[k] for k in used), shift_m=shift)

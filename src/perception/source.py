@@ -47,8 +47,9 @@ from src.perception.fusion import PerceptionFusion, Sighting
 from src.perception.look_result import apply_look
 from src.perception.locator import expected_box_px, known_height, known_radius, locate, occlusion_px
 from src.perception.robot_moves import RobotMoves, footprint
+from src.perception import known_occluders as ko
 from src.perception.visible_features import image_cut_px, visible_fix
-from src.scratch_state import SensedKinematics
+from src.scratch_state import SensedKinematics, _box, _frame_from_up, robot_occluders
 from src.safety_filter.config import OBJECT_CATALOG
 from src.sag_layer import _PadGeometry
 from src.task_config import BEAKER_CFG, LOOK_CFG, LOOK_ROUTINE_CFG, PERCEPTION_CFG
@@ -67,6 +68,25 @@ def _in_plate_footprint(p, plate_xy):
     half = float(HOTPLATE_SHAPE["half"][0])
     return abs(float(p[0]) - float(plate_xy[0])) <= half and abs(float(p[1]) - float(plate_xy[1])) <= half
 
+
+
+_LAB_MAP_SHAPES = {}
+
+
+def _lab_map_shapes():
+    """Row M989: the lab map's fixture boxes (data/safety_filter/lab_map.json, read once) as occluder shapes. The microscope base is not on the map."""
+    if "shapes" not in _LAB_MAP_SHAPES:
+        import json
+        import mujoco
+        from src.scratch_state import _LAB_MAP
+        out = []
+        if _LAB_MAP.exists():
+            for f in json.loads(_LAB_MAP.read_text())["fixtures"]:
+                R = np.zeros(9)
+                mujoco.mju_quat2Mat(R, np.asarray(f["quat"], float))
+                out.append(_box(f["center"], R.reshape(3, 3), f["half"]))
+        _LAB_MAP_SHAPES["shapes"] = out
+    return _LAB_MAP_SHAPES["shapes"]
 
 class PerceptionSource:
     """The beaker from the perception chain (see the module docstring). One instance per simulation: every world model of the simulation calls it,
@@ -114,6 +134,8 @@ class PerceptionSource:
         self.kind_rows = []            # row M723: the other known kinds' located detections (logged; fused per kind, rows M921 to M923)
         self.last_sighting = None      # row M990: the latest beaker sighting and its classic-CV stand-in (the log's sighting columns; _disagreement_record)
         self.sighting_rows = []        # row M990: every beaker sighting's record, in order (logging only)
+        self.extra_known_shapes = None  # row M989: optional callable () -> list of occluder shapes added to the known ones (the rendered-image check's stand-in arm); None in a run
+        self.last_prediction = None     # row M989: the latest known-occluder prediction (dict of ko.predict) or None; for tests and the offline checks
         self._sight_path = None        # row M990: which path the last _sighting call used (depth, visible_features, box_centre_plate, box_centre_bench)
         self._kind_factory = kind_fusion_factory if kind_fusion_factory is not None else (lambda: PerceptionFusion(cfg))
         self.kind_fusions = {}         # label -> PerceptionFusion (row M921): one state per known kind other than the beaker
@@ -408,10 +430,17 @@ class PerceptionSource:
         # Rows M983, M986 (Step 3b, David, Dec 20): visible-feature positioning. The position is fitted to the box edges that are clearly visible (an edge cut
         # off by the image border counts as hidden, on any side; src/perception/visible_features.py). None (fewer than visible_feature_min_edges edges
         # usable, or the switch off) keeps the old path below: the centre, and the occlusion term widens the sd.
+        pred = None
+        if h > 0.0 and r > 0.0 and bool(self.cfg.get("visible_features", False)) and bool(self.cfg.get("known_occluders", False)):
+            pred = self._predict_occlusion(world, fr, hit[0][:2], surface_z, h, r)       # row M989: occlusion predicted from what the robot knows
+        self.last_prediction = pred
+        pred_hidden = None if pred is None else pred["hidden"]
+        pred_occ_px = 0.0 if pred is None else float(self.cfg["occlusion_coef"]) * pred["cut_px"]
         if h > 0.0 and r > 0.0 and bool(self.cfg.get("visible_features", False)):
             fix = visible_fix(det.box, det.sigma_px, det.offset_sigma_px, *cam[:2], *cam[2:], surface_z, h, r, coef, hit[0][:2],
                               self.cfg["visible_feature_tol_px"], self.cfg["visible_feature_max_shift_m"], self.cfg["visible_feature_min_edges"], cfg=self.cfg,
-                              edge_cov=getattr(det, "edge_cov_px", None), edge_cov_floor=getattr(det, "edge_cov_floor_px", None))
+                              edge_cov=getattr(det, "edge_cov_px", None), edge_cov_floor=getattr(det, "edge_cov_floor_px", None),
+                              hidden_extra=pred_hidden, occ_px=pred_occ_px)
             if fix is not None:
                 self._sight_path = "visible_features"
                 return Sighting(BEAKER, np.asarray(fix.pos, float), float(fix.sigma_m), float(fix.floor_m), cov_xy=fix.cov)
@@ -421,6 +450,8 @@ class PerceptionSource:
             if bool(self.cfg.get("visible_features", False)):
                 # Row M986: no usable feature left, so the centre is kept; the part the IMAGE BORDER cuts off widens the sd like an arm's cut (the clipped expected box above does not see it)
                 cut_px = max(cut_px, image_cut_px(hit[0][:2], *cam[:2], *cam[2:], surface_z, h, r))
+                if pred is not None:
+                    cut_px = max(cut_px, pred["cut_px"])       # row M989: the predicted known occluder's strip, by the same rule
             occ = float(self.cfg["occlusion_coef"]) * cut_px
             if occ > 0.0:
                 hit = locate(det.center_uv, det.sigma_px, *cam, surface_z, h, r, coef, occ)
@@ -430,6 +461,43 @@ class PerceptionSource:
         floor_m = floor[1] if floor is not None else 0.0
         self._sight_path = "box_centre_plate" if surface_z == plate_z else "box_centre_bench"
         return Sighting(BEAKER, np.asarray(pos, float), float(sigma_m), float(floor_m))
+
+    def _known_shapes(self, world, fr):
+        """Row M989: the known occluders as simple shapes: (a) the robot's own links at the sensed joints on the world model's base pose, (b) the lab map's
+        fixtures, (c) the world model's objects and loose furniture at their estimated places (the beaker itself left out), (d) extra_known_shapes()."""
+        shapes = []
+        if self.model is not None and self.data is not None:
+            entry = self._kin.get(id(world))
+            if entry is None or entry[0]() is not world:
+                entry = (weakref.ref(world), SensedKinematics(self.model, world))
+                self._kin[id(world)] = entry
+            kin = entry[1]
+            sensed = {int(a): float(v) for a, v in zip(kin.robot_qadr, rs.joint_angles(self.data, kin.robot_qadr))}
+            shapes += robot_occluders(self.model, kin.refresh(sensed))
+        shapes += _lab_map_shapes()
+        entries = world.entries() if hasattr(world, "entries") else []
+        for e in entries:
+            p = e.properties
+            if e.id == BEAKER:
+                continue
+            if e.id == "hotplate" and "height" in p and "shape" in p:
+                up = np.asarray(e.axis, float)
+                hh = float(p["height"])
+                hx, hy = p["shape"]["half"]
+                shapes.append(_box(np.asarray(e.position, float) - up * hh / 2, _frame_from_up(up), (hx, hy, hh / 2)))
+            elif e.kind == "furniture" and getattr(e, "outline", None) is not None and getattr(e, "height_range", None) is not None:
+                xy = np.asarray(e.outline, float)
+                z0, z1 = e.height_range
+                lo, hi = xy.min(axis=0), xy.max(axis=0)
+                shapes.append(_box(((lo + hi) / 2).tolist() + [(z0 + z1) / 2], np.eye(3), ((hi - lo) / 2).tolist() + [(z1 - z0) / 2]))
+        if self.extra_known_shapes is not None:
+            shapes += list(self.extra_known_shapes())
+        return shapes
+
+    def _predict_occlusion(self, world, fr, base_xy, surface_z, h, r):
+        """Row M989: the predicted partial occlusion of the beaker at base_xy (ko.predict) from the known shapes, by the frame's camera."""
+        return ko.predict(self._known_shapes(world, fr), base_xy, surface_z, fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, h, r,
+                          float(self.cfg["visible_feature_tol_px"]))
 
     def _disagreement_record(self, world, det, fr, sight):
         """Row M990 (Step 3c, David, Dec 20; logging only): one beaker sighting, with the classic-CV stand-in estimate of the same box. The stand-in is

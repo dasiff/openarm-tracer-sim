@@ -105,7 +105,8 @@ class StubWorld:
         return 0.2
 
 
-def source(cfg):
+def source(cfg, known=False):
+    cfg = dict(cfg, known_occluders=known)      # M989: the synthetic scene is not the lab (the lab map's fixtures would sit in it); the known-occluder tests ask for it
     return PerceptionSource(None, None, PerceptionFusion(cfg), cfg=cfg, beaker_cfg=BEAKER_CFG, enabled=True)
 
 

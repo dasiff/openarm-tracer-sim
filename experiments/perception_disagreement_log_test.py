@@ -49,6 +49,8 @@ from src.perception.source import PerceptionSource  # noqa: E402
 from src.perception.visible_features import visible_fix  # noqa: E402
 from src.task_config import BEAKER_CFG, PERCEPTION_CFG  # noqa: E402
 
+PERCEPTION_CFG = dict(PERCEPTION_CFG, known_occluders=False)      # M989: the synthetic scene is not the lab (the lab map's fixtures would sit in it)
+
 FAILS = []
 W, HH, FOVY = 640, 480, 60.0
 H_BEAKER, R_BEAKER = 0.10, 0.035

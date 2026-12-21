@@ -281,7 +281,7 @@ def shifted_box_covariance(base, used, seen, surface_z, cam, h, r, edge_cov, ras
 
 
 def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface_z, h, r, bias_coef, start_xy,
-                tol_px, max_shift_m, min_edges=3, cfg=None, edge_cov=None, edge_cov_floor=None):
+                tol_px, max_shift_m, min_edges=3, cfg=None, edge_cov=None, edge_cov_floor=None, hidden_extra=None, occ_px=0.0):
     """The position fitted to the clearly visible edges of one beaker box, or None (the caller keeps the box-centre position and widens the sd).
 
     box: (u0, v0, u1, v1) of the detection, pixels. sigma_px, offset_sigma_px: the detection's pixel sd (total and steady-offset part).
@@ -295,7 +295,9 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
     covariance of the edges used (shifted_box_covariance, M988; plus the box-centre bias term of M710 along the line of sight), sigma_m = the larger axis of
     its ellipse, and the covariance is returned in VisibleFix.cov; an edge counts as cut off by the image border only when the seen edge is within
     visible_feature_border_tol_px of the border (M988). edge_cov, edge_cov_floor: the detection's per-look and steady 4 x 4 edge covariances (px^2; None:
-    sigma_px^2 and offset_sigma_px^2 times visible_feature_edge_corr). Without cfg: the single tolerance tol_px, and the old path's sigma at the fitted point.
+    sigma_px^2 and offset_sigma_px^2 times visible_feature_edge_corr). hidden_extra: [left, top, right, bottom] edges a known occluder overlaps (M989; they count
+    as hidden like the border's); occ_px: the pixel sd the predicted occlusion adds (occlusion_coef x cut_px, the M901 rule), widening the covariance along the
+    line of sight and across it as locate() does. Without cfg: the single tolerance tol_px, and the old path's sigma at the fitted point.
     """
     if not (float(h) > 0.0 and float(r) > 0.0):
         return None
@@ -314,6 +316,8 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
             tol_edges = np.maximum(float(tol_px), np.asarray(cfg["visible_feature_edge_tol_frac"], float) * longer)
             margin = float(cfg["visible_feature_border_tol_px"])
         hidden = _hidden_by_border(seen, e, margin, width, height) if cfg is None else _on_border(seen, margin, width, height)
+        if cfg is not None and hidden_extra is not None:
+            hidden = [bool(a) or bool(b) for a, b in zip(hidden, hidden_extra)]        # M989: an edge a known occluder overlaps counts as hidden
         usable = [k for k in range(4) if not hidden[k]]
         if len(usable) < int(min_edges):
             return None
@@ -351,6 +355,15 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
         if cov is not None and cov_floor is not None:
             cov = cov + bias_m ** 2 * np.outer(los, los)
             cov_floor = cov_floor + bias_m ** 2 * np.outer(los, los)
+            if float(occ_px) > 0.0 and uv_mid is not None:
+                occ_hit = locate(uv_mid, float(occ_px), cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), float(r), 0.0)
+                if occ_hit is not None:
+                    along = float(occ_hit[1])
+                    across = along * math.sin(float(occ_hit[2]))
+                    acr = np.array([-los[1], los[0]])
+                    extra = along ** 2 * np.outer(los, los) + across ** 2 * np.outer(acr, acr)
+                    cov = cov + extra
+                    cov_floor = cov_floor + extra
             return VisibleFix(pos=np.array([base[0], base[1], float(surface_z)]), sigma_m=math.sqrt(float(np.linalg.eigvalsh(cov)[-1])),
                               floor_m=math.sqrt(float(np.linalg.eigvalsh(cov_floor)[-1])), edges=tuple(EDGE_NAMES[k] for k in used), shift_m=shift,
                               cov=cov, bias_m=bias_m, los=los, mean_shift=mean_shift, n_fits=n_fits)

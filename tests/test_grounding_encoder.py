@@ -12,6 +12,8 @@ an object rebuilds the prototypes and the new object can be matched.
 Full catalogue and search fallback (decided 2026-12-21; fake search and fake operator): (f) "flask" with beaker not yet in the world model: the encoder matches beaker in the catalogue,
 search is called and says not implemented, the operator is asked; (g) the same, and search finds beaker: it is added to the world model and returned; (h) "xqzvb" below the threshold:
 search is called with "xqzvb" as it is, finds nothing, the operator is asked; (i) the same, and search finds "xqzvb": it is added and returned.
+(j) "flask" with beaker unfound: the operator is offered every catalogue object, picks beaker, search for "beaker" fails, the plan stops with "object not found after search: beaker";
+(k) the same, and the operator picks 0: the plan stops with "operator rejected all matches: flask".
 """
 
 import sys
@@ -136,9 +138,10 @@ def main():
     r, log = run(world_f, "flask", operator=operator_f, search=fake_search(calls_f, "not_implemented"))
     check("search is called with 'flask' (after the encoder match, before the operator)", calls_f == ["flask"])
     asked_f = operator_f["asked"]
-    check("the operator is asked once with 'flask', offered the objects in the world model only", len(asked_f) == 1 and asked_f[0][0] == "flask" and sorted(asked_f[0][1]) == ["bench", "hotplate"],
+    check("the operator is asked once with 'flask', offered every catalogue object", len(asked_f) == 1 and asked_f[0][0] == "flask" and sorted(asked_f[0][1]) == ["beaker", "bench", "hotplate"],
           f"{asked_f}")
-    check("the operator's none fails the step as not found", r["state"] == "failed" and r["not_found"] is True, f"{r.get('reason')}")
+    check("the operator's none fails the step: 'operator rejected all matches: flask'",
+          r["state"] == "failed" and r["not_found"] is True and r["reason"] == "operator rejected all matches: flask", f"{r.get('reason')}")
 
     print("(g) 'flask' with beaker not yet found, search finds beaker: beaker is added to the world model and returned")
     world_g = make_world(ids=("hotplate", "bench"))
@@ -172,6 +175,29 @@ def main():
     check("search finds 'xqzvb': the step resolves to it", r["state"] == "resolved" and r["resolved"]["manipulated"].id == "xqzvb", f"{r.get('reason', '')}")
     check("'xqzvb' is in the world model now", "xqzvb" in {e.id for e in world_i.entries()})
     check("the operator is not asked", operator_i["asked"] == [])
+
+    print("(j) 'flask' with beaker unfound: search says not implemented, the operator is offered beaker, bench and hotplate and picks beaker, search is called for 'beaker', and that fails too")
+    world_j = make_world(ids=("hotplate", "bench"))
+    calls_j = []
+    operator_j = make_scripted_operator([1], polls=0)                    # the first offered option
+    r, log = run(world_j, "flask", operator=operator_j, search=fake_search(calls_j, "not_implemented"))
+    offered_j = operator_j["asked"][0][1] if operator_j["asked"] else []
+    print(f"     offered to the operator, in order: {[getattr(c, 'id', c) for c in offered_j]}")
+    check("the operator is offered beaker, bench and hotplate", sorted(getattr(c, "id", c) for c in offered_j) == ["beaker", "bench", "hotplate"],
+          f"{[getattr(c, 'id', c) for c in offered_j]}")
+    check("the operator picks beaker (the first offered, and the best catalogue match)", offered_j and getattr(offered_j[0], "id", offered_j[0]) == "beaker")
+    check("search is called for 'flask', then for 'beaker' after the pick", calls_j == ["flask", "beaker"], f"{calls_j}")
+    check("the plan stops with 'object not found after search: beaker'",
+          r["state"] == "failed" and r["reason"] == "object not found after search: beaker", f"{r.get('reason')}")
+
+    print("(k) same setup, the operator picks 0: the plan stops with 'operator rejected all matches: flask'")
+    world_k = make_world(ids=("hotplate", "bench"))
+    calls_k = []
+    operator_k = make_scripted_operator([0], polls=0)
+    r, log = run(world_k, "flask", operator=operator_k, search=fake_search(calls_k, "not_implemented"))
+    check("the plan stops with 'operator rejected all matches: flask'",
+          r["state"] == "failed" and r["reason"] == "operator rejected all matches: flask", f"{r.get('reason')}")
+    check("search is called only for 'flask' (not for any object the operator did not pick)", calls_k == ["flask"], f"{calls_k}")
 
     n_ok = sum(results)
     print(f"{n_ok}/{len(results)} checks passed")

@@ -542,10 +542,7 @@ LLM_CFG = {
 # Grounding, layers 2 and 3 (src/grounding.py, src/grounding_encoder.py; row M868; full catalogue and search fallback decided 2026-12-21). When an operator phrase matches no object by its names,
 # a sentence-transformer encoder scores the phrase against a prototype per object HERE (the whole catalogue, found or not): the mean of the encoder vectors of the object's name and the words
 # below. A match to an object not yet in the world model is searched for; a phrase below the threshold against everything is searched for as it is; the operator is asked only after that.
-# KEYS MUST MATCH THE SCENE XML: each key is the world-model id of the object, which is the MuJoCo body name it is built from where the scene has one. "bench" is the body name
-# <body name="bench"> in models/scenes/chemistry_lab_beaker_hotplate.xml (its top geom is "bench_top"; "bench_top" is not a body name, so it is not used as the key). The beaker and the
-# hotplate keys are the world-model ids "beaker" and "hotplate": their scene bodies are "task_beaker" and "task_hotplate" (models/objects/beaker.xml, hotplate.xml), and the world model and
-# grounding use "beaker" and "hotplate", so those keys stay as they are.
+# Keys are world-model object ids, not MuJoCo body names. The world model maps between them. task_beaker in the scene XML is 'beaker' here. (Decided by David, Dec 21.)
 # OBJECT_SYNONYMS (this dict) holds, per object, the words an operator may use for it. To add an object: use its world-model id as the key (the id the world model gives the entry, e.g. "bench"),
 # list lower-case words or phrases with no articles, and it is matched from the next start (the prototypes are rebuilt when the set of objects changes). An object with no entry here
 # is matched by its name alone. Words here also tag a wrong-kind acceptance in the log (a phrase listed for another object). Source: the synonym test (tests/synonym/data/known_synonyms.txt
@@ -623,8 +620,9 @@ OBJECT_SYNONYMS = {
 }
 
 # The encoder and the threshold. "threshold": cosine similarity (0 to 1) the best prototype must reach for the object to be accepted without asking; below it the operator is asked.
+# Threshold 0.30 with no gap. Decided Dec 21. A phrase scoring above 0.30 for the best catalogue object is accepted. Below 0.30, the robot searches for the phrase, then asks the operator.
 # 0.30 is the candidate from the prototype experiment (tests/synonym/results/prototype_report.md): zero unknown words wrongly accepted at this value and the gap set to zero (no gap or margin
-# rule, by David's decision of Dec 21). It is not a tuned final value: the fresh check (tests/synonym/results/fresh_check.md) showed 2 of 25 accepted to the known kinds at a gap of 0.26. [row M868]
+# rule). The fresh check (tests/synonym/results/fresh_check.md) showed 2 of 25 accepted to the known kinds at a gap of 0.26. Final for now (David, Dec 21). [row M868]
 # "model_dir": the folder of the pinned encoder, all-MiniLM-L6-v2 at commit 1110a243fdf4706b3f48f1d95db1a4f5529b4d41 (model.safetensors sha256 53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db),
 # downloaded by hand (not by the code: the code runs offline). The encoder runs on the CPU and is loaded once, on the first layer-2 match of the process (the package sentence-transformers is
 # imported only then). "enabled": False turns layer 2 off, so grounding is exact match and the operator as before. [row M868]

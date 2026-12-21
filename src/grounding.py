@@ -22,7 +22,9 @@ every object of the catalogue (OBJECT_SYNONYMS in src/task_config.py, found or n
   2b. at or above the threshold but the object is not in the world model yet: search(phrase, world); an entry the search returns for that object is written into the world model and used;
       otherwise the operator is asked;
   3. below the threshold against everything: search(phrase, world) with the phrase as it is; found entries are written into the world model and used; otherwise the operator is asked.
-The operator is asked only after search has failed or is not implemented, and only when there is an operator: the operator picks among the objects already in the world model, by score, with 0 for none.
+The operator is asked only after search has failed or is not implemented, and only when there is an operator: the operator is offered every catalogue object, by score (the ones not yet found
+as CatalogueObject, by name), and picks one or answers 0 for none. A picked object not in the world model is searched for by its name; if that search fails, the plan stops with
+"object not found after search: <name>"; 0 stops it with "operator rejected all matches: <phrase>".
 Without an operator (unattended) the plan stops at the search result. With the encoder off or unavailable, the search path runs alone. The encoder is not used for words that resolve by names
 (layer 1), and no LLM is used for word matching.
 Then the step's own checks: a pick needs a manipulated object that nothing holds, in a hand that holds nothing; a place needs the manipulated object to be the one in the manipulating hand
@@ -164,6 +166,20 @@ def make_scripted_operator(answers, polls=1):
     return {"name": "scripted operator", "present": True, "ask": ask, "answer": answer, "asked": S["asked"]}
 
 
+class CatalogueObject:
+    """A catalogue object (OBJECT_SYNONYMS) that is not in the world model yet. The operator can pick it by its name; grounding then searches for the name (row M868).
+
+    Attributes:
+        id (str): The catalogue name, which is the world-model id the object will have.
+    """
+
+    def __init__(self, name):
+        self.id = name
+
+    def describe(self):
+        return f"{self.id} (not found yet)"
+
+
 def make_grounder(world, search=None, operator=None, side="left"):
     """Builds the grounding module.
 
@@ -207,25 +223,32 @@ def make_grounder(world, search=None, operator=None, side="left"):
             return sr
 
         def operator_pick(phrase, ranking, sr):
-            """Generator, layer 3 (row M868): asked only after search has failed. The operator picks among the objects in the world model, by score; 0 = none.
+            """Generator, layer 3 (row M868): asked only after search has failed. The operator is offered EVERY catalogue object (OBJECT_SYNONYMS), best score first: the ones in
+            the world model as their entries, the others as CatalogueObject (by name). 0 = none. A picked object that is not in the world model is searched for by its name.
             Returns (entry, None) or (None, failure)."""
             if not operator["present"]:
                 return None, not_found(phrase, sr)
-            known = world_ids()
-            scored = [(name, s) for name, s in ranking if name in known]
-            if not scored:
-                return None, not_found(phrase, sr)
-            cands = [world.get(name) for name, _ in scored]
-            scores = [round(s, 3) for _, s in scored]
-            note("operator_asked", phrase=phrase, candidates=[e.id for e in cands], why="unrecognised", scores=scores)
+            known = {e.id: e for e in world.entries()}
+            cands = [known.get(name) or CatalogueObject(name) for name, _ in ranking]
+            scores = [round(s, 3) for _, s in ranking]
+            note("operator_asked", phrase=phrase, candidates=[c.id for c in cands], why="unrecognised", scores=scores)
             n = yield ("ask", phrase, cands, {"kind": "unrecognised", "scores": scores})
             if not isinstance(n, int) or not 0 <= n <= len(cands):
                 return None, fail(f"the operator's answer {n!r} is not one of 0 to {len(cands)} for {phrase!r}", phrase=phrase)
             if n == 0:
                 note("operator_chose", phrase=phrase, chosen=None, number=0)
-                return None, fail(f"object not found: {phrase}; the operator says none of the known objects", phrase=phrase, not_found=True)
-            note("operator_chose", phrase=phrase, chosen=cands[n - 1].id, number=n)
-            return cands[n - 1], None
+                return None, fail(f"operator rejected all matches: {phrase}", phrase=phrase, not_found=True)
+            chosen = cands[n - 1]
+            note("operator_chose", phrase=phrase, chosen=chosen.id, number=n)
+            if isinstance(chosen, CatalogueObject):                  # not in the world model yet: search for its name
+                sr_name = search_once(chosen.id)
+                hit = [] if sr_name["status"] == "not_implemented" else [e for e in sr_name["entries"] if e.id == chosen.id]
+                if not hit:
+                    return None, fail(f"object not found after search: {chosen.id}", phrase=phrase, not_found=True)
+                for e in sr_name["entries"]:
+                    world.upsert(e)
+                return hit[0], None
+            return chosen, None
 
         for o in step["objects"]:
             phrase, role = o["phrase"], o["role"]

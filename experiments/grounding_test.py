@@ -27,6 +27,12 @@ from src.mpvi_plan import attach_labels  # noqa: E402
 from src.mpvi_postprocess import postprocess  # noqa: E402
 from src.orchestrator import make_orchestrator  # noqa: E402
 from src.world_model import Entry, WorldModel  # noqa: E402
+from src.task_config import GROUNDING_CFG  # noqa: E402
+
+# The encoder layer (layer 2) and the operator question (layer 3) are tested in tests/test_grounding_encoder.py. This test covers layer 1 and the
+# search path, which were written when sentence-transformers was not installed; with it installed (2026-12-21) layer 2 would resolve 'flask' and
+# change these expectations. Switched off here so this test keeps its meaning.
+GROUNDING_CFG["enabled"] = False
 
 results = []
 

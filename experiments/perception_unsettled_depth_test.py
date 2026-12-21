@@ -159,7 +159,7 @@ class StubDetector:
     def due(self, t):
         return True
 
-    def detect(self, boxes, cam_pos, cam_forward, cam_speed_mps, t):
+    def detect(self, boxes, cam_pos, cam_forward, cam_speed_mps, t, image_size=None):
         d = dataclasses.replace(detection(), t_capture=float(t), t_ready=float(t) + self.delay_s)
         self.queue.append(d)
         return [d]

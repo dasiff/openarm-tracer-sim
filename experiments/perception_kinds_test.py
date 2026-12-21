@@ -108,10 +108,10 @@ def check_per_kind_sd():
     got = det.detect({"beaker": box_of(60, px=2000), "hotplate": box_of(60, u=300, px=2000)}, POS, FWD, 0.0, 0.0)
     sig = {d.label: d.sigma_px for d in got}
     off = {d.label: d.offset_sigma_px for d in got}
-    want_b = 1.5 * math.sqrt(3.0 ** 2 + 2.0 ** 2)
-    want_h = math.sqrt(3.0 ** 2 + 2.0 ** 2)               # row M920: the hotplate = the beaker's values without the glass factor
-    check("beaker sigma_px = 1.5 x sqrt(3^2 + 2^2) at a 60 px box", math.isclose(sig["beaker"], want_b, rel_tol=1e-9), f"{sig['beaker']:.4f} vs {want_b:.4f}")
-    check("hotplate sigma_px = sqrt(3^2 + 2^2) at a 60 px box (the beaker without the glass factor)", math.isclose(sig["hotplate"], want_h, rel_tol=1e-9), f"{sig['hotplate']:.4f} vs {want_h:.4f}")
+    want_b = 1.5 * math.sqrt(3.0 ** 2 + 3.0)       # M988: the centre's wobble variance is 3
+    want_h = math.sqrt(3.0 ** 2 + 3.0)               # row M920: the hotplate = the beaker's values without the glass factor
+    check("beaker sigma_px = 1.5 x sqrt(3^2 + 3) at a 60 px box", math.isclose(sig["beaker"], want_b, rel_tol=1e-9), f"{sig['beaker']:.4f} vs {want_b:.4f}")
+    check("hotplate sigma_px = sqrt(3^2 + 3) at a 60 px box (the beaker without the glass factor)", math.isclose(sig["hotplate"], want_h, rel_tol=1e-9), f"{sig['hotplate']:.4f} vs {want_h:.4f}")
     check("beaker steady-offset floor = 1.5 x 3 px", math.isclose(off["beaker"], 4.5, rel_tol=1e-9), f"{off['beaker']:.4f}")
     check("hotplate steady-offset floor = 3 px", math.isclose(off["hotplate"], 3.0, rel_tol=1e-9), f"{off['hotplate']:.4f}")
     # measured: the camera moves 0.5 m between frames (over the redraw distance), so each frame draws a new steady offset; no blur (speed 0)
@@ -191,7 +191,7 @@ BENCH_Z = 0.8
 PLATE_POS = np.array([0.5, 0.0, BENCH_Z])          # the hotplate's body origin: on the bench top
 PLATE_MID = np.array([0.5, 0.0, BENCH_Z + 0.03])   # its box centre: half the catalogue height (0.06 m) up
 BEAKER_POS = np.array([0.25, 0.1, BENCH_Z])
-STOOL_POS = np.array([0.8, -0.3, BENCH_Z])
+STOOL_POS = np.array([0.35, 0.1, BENCH_Z])      # M988: the detector now cuts its box to the image, so the stool must be in view (it was at (0.8, -0.3), off the image)
 
 
 def project(p):

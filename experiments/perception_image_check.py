@@ -376,7 +376,7 @@ class Harness:
         exp = expected_box_px(truth, cam_true, cam_R, fr.fovy_deg, fr.width, fr.height, known_height("beaker"), known_radius("beaker"))
         if exp is not None:
             res.update(exp_w=round(exp[0], 3), exp_h=round(exp[1], 3), occ_px=round(occlusion_px((u0, v0, u1, v1), exp), 3))
-        dets = [d for d in StandInDetector(PERCEPTION_CFG, det_seed).detect(fr.boxes, fr.cam_pos, _forward(fr.cam_R), speed, 0.0) if d.label == "beaker"]
+        dets = [d for d in StandInDetector(PERCEPTION_CFG, det_seed).detect(fr.boxes, fr.cam_pos, _forward(fr.cam_R), speed, 0.0, image_size=(fr.width, fr.height)) if d.label == "beaker"]
         if not dets:
             res["status"] = "miss"
             res["wall_s"] = round(time.time() - t0, 3)

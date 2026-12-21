@@ -176,7 +176,7 @@ class PerceptionSource:
             self._pending.append(frame)
             self.last_capture = _capture_record(frame)
             self.stats["frames"] += 1
-            self.detector.detect(frame.boxes, frame.cam_pos, _forward(frame.cam_R), frame.speed_mps, now)
+            self.detector.detect(frame.boxes, frame.cam_pos, _forward(frame.cam_R), frame.speed_mps, now, image_size=(frame.width, frame.height))
         dets = self.detector.ready(now)
         beaker_dets = [d for d in dets if d.label == BEAKER]
         self.stats["detections"] += len(beaker_dets)
@@ -410,7 +410,8 @@ class PerceptionSource:
         # usable, or the switch off) keeps the old path below: the centre, and the occlusion term widens the sd.
         if h > 0.0 and r > 0.0 and bool(self.cfg.get("visible_features", False)):
             fix = visible_fix(det.box, det.sigma_px, det.offset_sigma_px, *cam[:2], *cam[2:], surface_z, h, r, coef, hit[0][:2],
-                              self.cfg["visible_feature_tol_px"], self.cfg["visible_feature_max_shift_m"], self.cfg["visible_feature_min_edges"], cfg=self.cfg)
+                              self.cfg["visible_feature_tol_px"], self.cfg["visible_feature_max_shift_m"], self.cfg["visible_feature_min_edges"], cfg=self.cfg,
+                              edge_cov=getattr(det, "edge_cov_px", None), edge_cov_floor=getattr(det, "edge_cov_floor_px", None))
             if fix is not None:
                 self._sight_path = "visible_features"
                 return Sighting(BEAKER, np.asarray(fix.pos, float), float(fix.sigma_m), float(fix.floor_m), cov_xy=fix.cov)

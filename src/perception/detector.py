@@ -14,9 +14,12 @@ Error model (per detection, per object, per axis; sd in pixels):
          more than redraw_angle_deg or moved more than redraw_move_m since it was drawn;
   wobble: a new random 2-D error with sd wobble_px every frame;
   blur:   a new random 2-D error with sd blur_px_per_mps * camera speed every frame.
-  The box is shifted by the sum of the three, so the box centre and center_uv agree.
-  sigma_px = scale * glass * sqrt(offset_px^2 + wobble_px^2 + blur_sd^2) (the total sd per axis);
-  offset_sigma_px = scale * glass * offset_px (the steady part only; fusion uses it as the floor).
+  Row M988 (David, Dec 21; PROVISIONAL): the wobble keeps its total sd wobble_px on every edge, but a share of its variance,
+  detector_edge_independent_frac (0.5), is drawn separately for each of the four edges, and the rest moves the whole box with the steady offset and
+  the blur (the whole-box shift). The noisy box is then cut to the image (a real detector's box never leaves the image), when image_size is given.
+  sigma_px = scale * glass * sqrt(offset_px^2 + (1 - frac/2) wobble_px^2 + blur_sd^2) (the total sd of the box CENTRE per axis, what locate() takes);
+  offset_sigma_px = scale * glass * offset_px (the steady part only; fusion uses it as the floor);
+  edge_cov_px, edge_cov_floor_px: the 4 x 4 covariance (left, top, right, bottom) of the edges' errors per look, and its steady part.
 
 Known kinds (item 2c, rows M720, M721; PROVISIONAL): the detector reports every object in view whose kind is in cfg["known_kinds"] (the
 open-vocabulary prompt set) and nothing else: an unknown label in boxes is not reported. Each kind takes its own error values from
@@ -51,6 +54,8 @@ class Detection:
     t_ready: float                  # sim time when the detection can be used: t_capture + delay_s, s
     sigma_px: float                 # total sd of the error per axis, pixels (steady + wobble + blur)
     offset_sigma_px: float = 0.0    # the steady-offset part only, pixels (the fusion floor, M479)
+    edge_cov_px: object = None      # (4, 4) px^2: covariance of the four edges' errors (left, top, right, bottom) in this look, steady part included (M988); None when not known
+    edge_cov_floor_px: object = None  # (4, 4) px^2: the steady-offset part of edge_cov_px (M988)
 
 
 def boxes_from_segmentation(seg_geom_ids, geom_to_object):
@@ -120,9 +125,9 @@ class StandInDetector:
         """True when a new detection frame may run at sim time t (at most rate_hz per second)."""
         return self._last_t is None or t - self._last_t >= self._period - 1e-9
 
-    def detect(self, boxes, cam_pos, cam_forward, cam_speed_mps, t):
+    def detect(self, boxes, cam_pos, cam_forward, cam_speed_mps, t, image_size=None):
         """Run one frame. boxes: {name: (u0, v0, u1, v1, px)} from boxes_from_segmentation. Returns the new detections
-        (they are also queued for ready()). Returns [] if the frame is not due. A label that is not a known kind is skipped (row M720)."""
+        (they are also queued for ready()). image_size: (width, height) in pixels; the noisy box is cut to it (M988); None: not cut. Returns [] if the frame is not due. A label that is not a known kind is skipped (row M720)."""
         if not self.due(t):
             return []
         self._last_t = t
@@ -143,12 +148,27 @@ class StandInDetector:
             k = scale * glass
             steady = self._steady_offset(label, pos, fwd, rng, cfg)
             blur_sd = float(cfg["blur_px_per_mps"]) * max(float(cam_speed_mps), 0.0)
-            wobble = rng.normal(0.0, float(cfg["wobble_px"]), 2)
+            frac = float(cfg["detector_edge_independent_frac"])      # row M988: the share of the wobble variance that is independent per edge
+            wob = float(cfg["wobble_px"])
+            wobble = rng.normal(0.0, wob * math.sqrt(1.0 - frac), 2)                 # the whole-box part
             blur = rng.normal(0.0, blur_sd, 2)
+            edge_noise = rng.normal(0.0, wob * math.sqrt(frac), 4) * k               # the per-edge part (u0, v0, u1, v1)
             err = (steady + wobble + blur) * k
             du, dv = float(err[0]), float(err[1])
-            box = (u0 + du, v0 + dv, u1 + du, v1 + dv)
-            total_sd = k * math.sqrt(float(cfg["offset_px"]) ** 2 + float(cfg["wobble_px"]) ** 2 + blur_sd ** 2)
+            box = (u0 + du + edge_noise[0], v0 + dv + edge_noise[1], u1 + du + edge_noise[2], v1 + dv + edge_noise[3])
+            if image_size is not None:                                                # row M988: noise first, then the cut to the image
+                w_img, h_img = float(image_size[0]), float(image_size[1])
+                box = (min(max(box[0], 0.0), w_img), min(max(box[1], 0.0), h_img), min(max(box[2], 0.0), w_img), min(max(box[3], 0.0), h_img))
+                box = (box[0], box[1], max(box[2], box[0]), max(box[3], box[1]))
+            off = float(cfg["offset_px"])
+            rigid_var = (off ** 2 + wob ** 2 * (1.0 - frac) + blur_sd ** 2) * k * k
+            indep_var = wob ** 2 * frac * k * k
+            pair = np.zeros((4, 4))
+            pair[0, 0] = pair[0, 2] = pair[2, 0] = pair[2, 2] = 1.0                  # u0, u1 share the whole-box shift
+            pair[1, 1] = pair[1, 3] = pair[3, 1] = pair[3, 3] = 1.0                  # v0, v1 likewise
+            edge_cov = rigid_var * pair + indep_var * np.eye(4)
+            edge_cov_floor = (off * k) ** 2 * pair
+            total_sd = math.sqrt(rigid_var + 0.5 * indep_var)                        # the box centre's sd per axis
             det = Detection(
                 label=label,
                 box=box,
@@ -158,6 +178,8 @@ class StandInDetector:
                 t_ready=float(t) + float(cfg["delay_s"]),
                 sigma_px=total_sd,
                 offset_sigma_px=k * float(cfg["offset_px"]),
+                edge_cov_px=edge_cov,
+                edge_cov_floor_px=edge_cov_floor,
             )
             out.append(det)
         self._queue.extend(out)

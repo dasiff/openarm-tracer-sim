@@ -104,7 +104,7 @@ class StubDetector:
     def due(self, t):
         return self._last is None or t - self._last >= 0.1 - 1e-9
 
-    def detect(self, boxes, cam_pos, cam_forward, speed, t):
+    def detect(self, boxes, cam_pos, cam_forward, speed, t, image_size=None):
         self._last = float(t)
         self._q.append(SimpleNamespace(label="beaker", t_capture=float(t), t_ready=float(t) + DELAY, box=(0, 0, 1, 1), center_uv=(0.0, 0.0),
                                        px=1, sigma_px=1.0, offset_sigma_px=0.5))

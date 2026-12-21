@@ -150,11 +150,11 @@ def main():
         det = StandInDetector(CFG, seed=10)
         got = det.detect({"cup": box_of(60, px=2000)}, POS, FWD, speed, 0.0)
         s_vals.append(got[0].sigma_px)
-    expect0 = math.sqrt(3.0 ** 2 + 2.0 ** 2)
-    check("speed 0: sigma = sqrt(offset^2 + wobble^2) = 3.606 px", math.isclose(s_vals[0], expect0, rel_tol=1e-12), f"{s_vals[0]:.4f}")
-    check("speed 0.1 m/s: sigma includes 1 px of blur", math.isclose(s_vals[1], math.sqrt(3.0 ** 2 + 2.0 ** 2 + 1.0 ** 2), rel_tol=1e-12),
+    expect0 = math.sqrt(3.0 ** 2 + 3.0)      # M988: the centre's wobble variance is (1 - 0.5/2) x 2^2 = 3
+    check("speed 0: sigma = sqrt(offset^2 + (1 - frac/2) wobble^2) = 3.464 px", math.isclose(s_vals[0], expect0, rel_tol=1e-12), f"{s_vals[0]:.4f}")
+    check("speed 0.1 m/s: sigma includes 1 px of blur", math.isclose(s_vals[1], math.sqrt(3.0 ** 2 + 3.0 + 1.0 ** 2), rel_tol=1e-12),
           f"{s_vals[1]:.4f}")
-    check("speed 1 m/s: sigma includes 10 px of blur", math.isclose(s_vals[2], math.sqrt(3.0 ** 2 + 2.0 ** 2 + 10.0 ** 2), rel_tol=1e-12),
+    check("speed 1 m/s: sigma includes 10 px of blur", math.isclose(s_vals[2], math.sqrt(3.0 ** 2 + 3.0 + 10.0 ** 2), rel_tol=1e-12),
           f"{s_vals[2]:.4f}")
     check("blur grows with speed", s_vals[0] < s_vals[1] < s_vals[2])
 

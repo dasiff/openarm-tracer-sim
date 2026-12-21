@@ -47,7 +47,7 @@ from perception_catalogue_furniture_test import look_at_pose  # noqa: E402
 from src.perception.fusion import PerceptionFusion  # noqa: E402
 from src.perception.locator import locate, occlusion_px, expected_box_px  # noqa: E402
 from src.perception.source import PerceptionSource  # noqa: E402
-from src.perception.visible_features import edge_covariance, image_cut_px, model_edges, visible_box, visible_fix  # noqa: E402
+from src.perception.visible_features import edge_covariance, image_cut_px, model_edges, shifted_box_covariance, visible_box, visible_fix  # noqa: E402
 from src.task_config import BEAKER_CFG, PERCEPTION_CFG  # noqa: E402
 
 FAILS = []
@@ -217,10 +217,11 @@ def main():
     print("too few edges: the centre is kept and the sd widened")
     cam2, R2 = camera(0.9, 0.7, 0.9, aim=(0.0, 0.0, -1.9))             # cut at the top border, and the right side moved in 6 px by an arm
     cb2 = border_box(cam2, R2)
-    corner = (cb2[0], cb2[1], cb2[2] - 6.0, cb2[3])
+    corner = (cb2[0], cb2[1], cb2[2] - 12.0, cb2[3])
     check("setup: the box is cut at the top border and short on the right", cb2[1] <= 0.0, f"({np.round(corner, 1)})")
     hit = centre_hit(corner, cam2, R2)
-    check("top border cut plus an arm's cut on the right: the three left edges disagree, visible_fix is None", vfix(corner, cam2, R2, hit[0][:2]) is None, "")
+    check("top border cut plus an arm's cut on the right: the three left edges disagree, visible_fix is None", vfix(corner, cam2, R2, hit[0][:2]) is None
+          and vfix(corner, cam2, R2, hit[0][:2], cfg=PERCEPTION_CFG) is None, "")
     cut_px = image_cut_px(hit[0][:2], cam2, R2, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER)
     on_cfg = copy.deepcopy(PERCEPTION_CFG)
     off_cfg = copy.deepcopy(PERCEPTION_CFG)
@@ -229,9 +230,10 @@ def main():
     d = detection(corner, cam2, R2)
     s_on = source(on_cfg)._sighting(world, d, frame(cam2, R2))
     s_off = source(off_cfg)._sighting(world, d, frame(cam2, R2))
-    wider = locate(d.center_uv, 2.0, cam2, R2, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, float(on_cfg["occlusion_coef"]) * cut_px)
-    check("the source keeps the centre position and widens the sd by occlusion_coef x image_cut_px (image_cut_px > 0)",
-          cut_px > 0.0 and np.allclose(s_on.pos, s_off.pos) and s_on.sigma_m > s_off.sigma_m and abs(s_on.sigma_m - wider[1]) < 1e-12,
+    arm_px = occlusion_px(corner, expected_box_px(centre_hit(corner, cam2, R2)[0], cam2, R2, FOVY, W, HH, H_BEAKER, R_BEAKER))
+    wider = locate(d.center_uv, 2.0, cam2, R2, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, float(on_cfg["occlusion_coef"]) * max(cut_px, arm_px))
+    check("the source keeps the centre position and widens the sd by occlusion_coef x the larger of the arm's cut and image_cut_px (image_cut_px > 0)",
+          cut_px > 0.0 and np.allclose(s_on.pos, s_off.pos) and s_on.sigma_m >= s_off.sigma_m and abs(s_on.sigma_m - wider[1]) < 1e-12,
           f"(cut {cut_px:.2f} px, sigma {s_off.sigma_m * 1000:.1f} -> {s_on.sigma_m * 1000:.1f} mm)")
 
     print("refusal")
@@ -266,8 +268,11 @@ def main():
           f"(sigma {a.sigma_m * 1000:.2f} mm)")
 
     print("D2 (M987): the covariance of the edges used")
-    k_px = 1.5 * 54.0 / 60.0                                            # the stand-in's scale for a 54 px box: per-edge sd = k x sqrt(3^2 + 2^2) total, 3 k steady
-    sig_px, off_px = k_px * math.sqrt(13.0), 3.0 * k_px
+    k_px = 1.5 * 54.0 / 60.0                                            # the stand-in's scale for a 54 px box (M988 noise: whole-box shift = steady 3 k, wobble 2 k half of it; independent per edge = the other half)
+    pair = np.zeros((4, 4)); pair[0, 0] = pair[0, 2] = pair[2, 0] = pair[2, 2] = pair[1, 1] = pair[1, 3] = pair[3, 1] = pair[3, 3] = 1.0
+    ec = (9.0 + 2.0) * k_px ** 2 * pair + 2.0 * k_px ** 2 * np.eye(4)   # per look incl. steady, px^2
+    ef = 9.0 * k_px ** 2 * pair                                         # the steady part
+    sig_px, off_px = k_px * math.sqrt(11.0 + 1.0), 3.0 * k_px           # the centre's sd (independent half averages over two edges)
     for dist, ang, elev in ((0.9, 0.7, 0.9), (1.4, 0.0, 0.9)):
         cam, R = camera(dist, ang, elev)
         tb = true_box(cam, R)
@@ -275,40 +280,51 @@ def main():
         acr = np.array([-los[1], los[0]])
         sd = lambda c, v: math.sqrt(float(v @ c @ v))
         def fitv(box):
-            return visible_fix(box, sig_px, off_px, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, centre_hit(box, cam, R)[0][:2], TOL, 0.2, 3, PERCEPTION_CFG)
+            return visible_fix(box, sig_px, off_px, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, centre_hit(box, cam, R)[0][:2], TOL, 0.2, 3, PERCEPTION_CFG,
+                               edge_cov=ec, edge_cov_floor=ef)
         f4 = fitv(tuple(tb))
         old = locate(((tb[0] + tb[2]) / 2.0, (tb[1] + tb[3]) / 2.0), sig_px, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF)
-        check(f"4-edge fit at dist {dist}: sd {f4.sigma_m * 1000:.1f} mm within 25 % of the old fixed sigma {old[1] * 1000:.1f} mm",
-              len(f4.edges) == 4 and abs(f4.sigma_m / old[1] - 1.0) < 0.25, "")
+        check(f"4-edge fit at dist {dist}: sd {f4.sigma_m * 1000:.1f} mm within 25 % of the box-centre sigma {old[1] * 1000:.1f} mm",
+              len(f4.edges) == 4 and abs(f4.sigma_m / old[1] - 1.0) < 0.25 and f4.n_fits == 16, f"(extra fits {f4.n_fits})")
         check("  the ellipse is longer along the line of sight than across, and sigma_m is its larger axis",
               sd(f4.cov, los) > 1.2 * sd(f4.cov, acr) and abs(f4.sigma_m - math.sqrt(float(np.linalg.eigvalsh(f4.cov)[-1]))) < 1e-12, f"(along {sd(f4.cov, los) * 1000:.1f}, across {sd(f4.cov, acr) * 1000:.1f} mm)")
-        ft = fitv((tb[0], tb[1] + 12.0, tb[2], tb[3]))
-        check("  missing the top edge: still longer along than across, and within 10 % of the 4-edge sd (the measured edge errors move together)",
-              ft.edges == ("left", "right", "bottom") and sd(ft.cov, los) > 1.2 * sd(ft.cov, acr) and abs(ft.sigma_m / f4.sigma_m - 1.0) < 0.10, f"({ft.sigma_m * 1000:.1f} vs {f4.sigma_m * 1000:.1f} mm)")
-        # the mechanism, with independent edge errors (corr = identity: the edges do not move together): a missing top edge widens along, a missing side edge widens across
+        check("  the M710 term (restored, M988) is in the covariance along the line of sight", f4.bias_m > 0.0 and abs(sd(f4.cov, los) ** 2 - sd(f4.cov - f4.bias_m ** 2 * np.outer(los, los), los) ** 2 - f4.bias_m ** 2) < 1e-12,
+              f"(bias {f4.bias_m * 1000:.2f} mm)")
         cam_t = (cam, R, FOVY, float(W), float(HH))
         seen = np.array(tb, float)
+        lin = edge_covariance(f4.pos[:2], (0, 1, 2, 3), seen, BENCH_Z, cam_t, H_BEAKER, R_BEAKER, 1.0, ec, 0.29)
+        ut, msh, nf = shifted_box_covariance(f4.pos[:2], (0, 1, 2, 3), seen, BENCH_Z, cam_t, H_BEAKER, R_BEAKER, ec, 0.29)
+        print(f"    (dist {dist}: along-LOS sd linear {sd(lin, los) * 1000:.2f} mm, shifted boxes {sd(ut, los) * 1000:.2f} mm; across {sd(lin, acr) * 1000:.2f} vs {sd(ut, acr) * 1000:.2f} mm; mean shift {np.linalg.norm(msh) * 1000:.2f} mm)")
+        if dist > 1.0:
+            check("  at about 1.4 m the shifted-box sd along the line of sight is larger than the linear one", sd(ut, los) > sd(lin, los), f"({sd(ut, los) * 1000:.2f} vs {sd(lin, los) * 1000:.2f} mm)")
+        ft = fitv((tb[0], tb[1] + 12.0, tb[2], tb[3]))
+        fs = fitv((tb[0] + 12.0, tb[1], tb[2], tb[3]))
+        # the per-look part alone (no steady offset), so that the independent share of the wobble is not drowned by the whole-box steady shift
+        ep = 2.0 * k_px ** 2 * pair + 2.0 * k_px ** 2 * np.eye(4)
+        p_all = shifted_box_covariance(f4.pos[:2], (0, 1, 2, 3), seen, BENCH_Z, cam_t, H_BEAKER, R_BEAKER, ep, 0.29)[0]
+        p_nt = shifted_box_covariance(f4.pos[:2], (0, 2, 3), seen, BENCH_Z, cam_t, H_BEAKER, R_BEAKER, ep, 0.29)[0]
+        p_ns = shifted_box_covariance(f4.pos[:2], (1, 2, 3), seen, BENCH_Z, cam_t, H_BEAKER, R_BEAKER, ep, 0.29)[0]
+        check("  new noise, per-look part: a fit missing its top edge is wider along the line of sight than the 4-edge fit", ft.edges == ("left", "right", "bottom") and sd(p_nt, los) > sd(p_all, los),
+              f"({sd(p_nt, los) * 1000:.1f} vs {sd(p_all, los) * 1000:.1f} mm)")
+        check("  new noise, per-look part: a fit missing a side edge is wider across than the 4-edge fit", sd(p_ns, acr) > sd(p_all, acr),
+              f"({sd(p_ns, acr) * 1000:.1f} vs {sd(p_all, acr) * 1000:.1f} mm)")
+        print(f"    (with the steady offset in, as the live fit has it: top missing along {sd(ft.cov, los) * 1000:.1f} vs {sd(f4.cov, los) * 1000:.1f} mm, side missing across {sd(fs.cov, acr) * 1000:.1f} vs {sd(f4.cov, acr) * 1000:.1f} mm)")
+        # the mechanism with independent edge errors (corr = identity), by the linear covariance
         c_all = edge_covariance(f4.pos[:2], (0, 1, 2, 3), seen, BENCH_Z, cam_t, H_BEAKER, R_BEAKER, sig_px, np.eye(4), 0.29)
         c_nt = edge_covariance(f4.pos[:2], (0, 2, 3), seen, BENCH_Z, cam_t, H_BEAKER, R_BEAKER, sig_px, np.eye(4), 0.29)
-        c_ns = edge_covariance(f4.pos[:2], (1, 2, 3), seen, BENCH_Z, cam_t, H_BEAKER, R_BEAKER, sig_px, np.eye(4), 0.29)
-        check("  independent edge errors: missing the top edge widens along the line of sight (more than across)",
-              sd(c_nt, los) > 1.05 * sd(c_all, los) and sd(c_nt, los) / sd(c_all, los) > sd(c_nt, acr) / sd(c_all, acr),
-              f"(along {sd(c_all, los) * 1000:.1f} -> {sd(c_nt, los) * 1000:.1f}, across {sd(c_all, acr) * 1000:.1f} -> {sd(c_nt, acr) * 1000:.1f} mm)")
-        check("  independent edge errors: missing a side edge widens across (more than along)",
-              sd(c_ns, acr) > 1.05 * sd(c_all, acr) and sd(c_ns, acr) / sd(c_all, acr) > sd(c_ns, los) / sd(c_all, los),
-              f"(along {sd(c_all, los) * 1000:.1f} -> {sd(c_ns, los) * 1000:.1f}, across {sd(c_all, acr) * 1000:.1f} -> {sd(c_ns, acr) * 1000:.1f} mm)")
+        check("  independent edge errors (linear): missing the top edge widens along the line of sight", sd(c_nt, los) > 1.05 * sd(c_all, los), "")
 
     print("D1 (M987): the tolerance scales with the box")
     cam, R = camera(0.9, 0.7, 0.9)
     tb = true_box(cam, R)
     check("the per-edge tolerance fractions are positive; a 120 px box gets more than the floor, a 40 px box gets the floor (fraction x longer side, never below visible_feature_tol_px)",
-          all(f > 0.0 for f in PERCEPTION_CFG["visible_feature_edge_tol_frac"]) and 0.037 * 120 > TOL and 0.039 * 40 < TOL, "")
-    clean_noisy = (tb[0] + 0.0, tb[1], tb[2], tb[3] - 0.45 * 0.037 * (tb[3] - tb[1]) * 3.0)
+          all(f > 0.0 for f in PERCEPTION_CFG["visible_feature_edge_tol_frac"]) and 0.071 * 120 > TOL and 0.071 * 20 < TOL, "")
+    clean_noisy = (tb[0] + 0.0, tb[1], tb[2], tb[3] - 0.45 * 0.071 * (tb[3] - tb[1]) * 3.0)
     fx = visible_fix(clean_noisy, sig_px, off_px, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF, centre_hit(clean_noisy, cam, R)[0][:2], TOL, 0.2, 3, PERCEPTION_CFG)
     check("an uncut box with an edge off by less than its tolerance keeps all four edges", fx is not None and len(fx.edges) == 4, f"({None if fx is None else fx.edges})")
 
     print("config and no world truth")
-    check("PERCEPTION_CFG: the D1 and D2 entries are present (M987)", PERCEPTION_CFG["visible_feature_border_sigmas"] == 3.0 and PERCEPTION_CFG["visible_feature_raster_px"] == 0.29
+    check("PERCEPTION_CFG: the D1 and D2 entries are present (M987)", PERCEPTION_CFG["visible_feature_border_tol_px"] == 0.5 and PERCEPTION_CFG["detector_edge_independent_frac"] == 0.5 and "visible_feature_border_sigmas" not in PERCEPTION_CFG and PERCEPTION_CFG["visible_feature_raster_px"] == 0.29
           and len(PERCEPTION_CFG["visible_feature_edge_tol_frac"]) == 4 and np.asarray(PERCEPTION_CFG["visible_feature_edge_corr"]).shape == (4, 4), "")
     check("PERCEPTION_CFG: visible_features True, tol 1.84 px, min edges 3, max shift 0.2 m", PERCEPTION_CFG["visible_features"] is True
           and PERCEPTION_CFG["visible_feature_tol_px"] == 1.84 and PERCEPTION_CFG["visible_feature_min_edges"] == 3

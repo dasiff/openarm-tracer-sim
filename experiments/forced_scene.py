@@ -132,7 +132,7 @@ class Detector:
     def due(self, t):
         return self._last is None or float(t) - self._last >= 0.1 - 1e-9
 
-    def detect(self, boxes, cam_pos, cam_forward, speed, t):
+    def detect(self, boxes, cam_pos, cam_forward, speed, t, image_size=None):
         self._last = float(t)
         for label, rec in boxes.items():
             self._q.append(SimpleNamespace(label=label, t_capture=float(t), t_ready=float(t) + DELAY, box=rec.box, center_uv=rec.center_uv,

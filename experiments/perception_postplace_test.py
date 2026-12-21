@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.perception import known_occluders as ko  # noqa: E402
+from src.perception import clear_pixels as cp  # noqa: E402
+from src.task_config import PERCEPTION_CFG  # noqa: E402
 
 import perception_robot_moves_test as rt  # noqa: E402  (the grasp and push helpers, and the constants, of the robot-moves test)
 
@@ -110,6 +112,72 @@ def main():
     ev = go_t(sim, pad0, rt.GRIP, -rt.SQUEEZE, 0.0, n=40)                   # the same pad, stopped; target 0.0 (closing on the object)
     check("3(b) the closed target with a squeeze and stopped fingers gives GRASP", rt.GRASP in ev, f"(events {ev})")
     check("3(b) the closed target gives no PUSH", rt.PUSH not in ev, f"(events {ev})")
+
+    print("4. after a drop, reseed keeps the hand-based estimate as its start (row M993)")
+    fus, name = rt.make_object()
+    fus.set_position(name, np.array([0.30, 0.10, 1.00]), 0.05)                 # the hand-based estimate, sd 5 cm
+    o = fus.objects[name]
+    o.viewpoints = [(rt.CAM + np.array([2.0, 0.0, 0.0]), rt.FWD.copy())]       # the earlier looks (before the pick) were from another camera pose
+    items = [rt.sighting([0.31, 0.10, 1.00], 0.005) for _ in range(3)]        # three resting sightings, all from the same viewpoint
+    fus.reseed(name, items)
+    want_prec = 1.0 / 0.05 ** 2 + 1.0 / 0.005 ** 2
+    check("4(a) prec is the hand-based precision plus one sighting's (the three same-viewpoint items count once)",
+          abs(o.prec - want_prec) <= 1e-6 * want_prec, f"(prec {o.prec:.6g}, want {want_prec:.6g})")
+    wmean = (0.30 / 0.0025 + 0.31 / 2.5e-5) / (1.0 / 0.0025 + 1.0 / 2.5e-5)
+    check("4(a) estimate x is between 0.30 and 0.31", 0.30 <= o.estimate[0] <= 0.31, f"(x {o.estimate[0]:.6f})")
+    check("4(a) estimate x is within 1 mm of the inverse-variance weighted mean", abs(o.estimate[0] - wmean) < 1e-3,
+          f"(x {o.estimate[0]:.6f}, weighted mean {wmean:.6f})")
+    check("4(a) the resting viewpoint was added once to the earlier one (2 viewpoints)", len(o.viewpoints) == 2, f"(viewpoints {len(o.viewpoints)})")
+
+    fus, name = rt.make_object()                                                # (c) the rule is the normal one: a viewpoint already used counts once
+    fus.set_position(name, np.array([0.30, 0.10, 1.00]), 0.05)
+    o = fus.objects[name]                                                       # make_object's first viewpoint is the same camera pose as the items
+    prec0 = o.prec
+    fus.reseed(name, [rt.sighting([0.31, 0.10, 1.00], 0.005) for _ in range(3)])
+    check("4(c) items from an already used viewpoint add no evidence (the same test as update)", abs(o.prec - prec0) < 1e-9, f"(prec {o.prec:.6g}, was {prec0:.6g})")
+
+    fus, name = rt.make_object()
+    fus.set_position(name, [0.30, 0.10, 1.00], 0.005)
+    o = fus.objects[name]
+    est0 = o.estimate.copy()
+    fus.reseed(name, [rt.sighting([0.50, 0.10, 1.00], 0.005)])                 # 20 cm away: beyond 3 sd
+    check("4(b) a sighting beyond 3 sd leaves the estimate unchanged", np.allclose(o.estimate, est0, atol=1e-12),
+          f"(estimate {np.round(o.estimate, 4)})")
+    check("4(b) it asks for a look for unknown_sighting", bool(o.look_needed) and o.look_reason == "unknown_sighting",
+          f"(look {o.look_needed}, reason {o.look_reason})")
+
+    print("5. depth only from pixels no known occluder covers (row M993)")
+    cam0 = np.zeros(3)
+    eye = np.eye(3)
+    depth = np.ones((200, 200))
+    box5 = (60, 60, 140, 140)
+    central = 40 * 40
+    none_mask = cp.occluder_mask([], cam0, eye, 60.0, 200, 200, 1.0)
+    base = cp.clear_depth_samples(depth, box5, none_mask, 0.5)
+    check("5(a) no shapes: the mask is all False", not none_mask.any(), f"(covered {int(none_mask.sum())})")
+    check("5(a) no shapes: the central part gives 1600 samples", base.size == central, f"(samples {base.size})")
+
+    small = [{"kind": "box", "centre": np.array([0.0, 0.0, -0.5]), "R": eye, "half": np.array([0.5, 0.5, 0.01]), "geom": ""}]
+    m_small = cp.occluder_mask(small, cam0, eye, 60.0, 200, 200, 1.0)
+    s_small = cp.clear_depth_samples(depth, box5, m_small, 0.5)
+    check("5(b) an occluder in front covers some pixels", m_small.any(), f"(covered {int(m_small.sum())})")
+    check("5(b) an occluder in front leaves fewer clear samples than the central part", s_small.size < base.size,
+          f"(samples {s_small.size}, central {base.size})")
+    big = [{"kind": "box", "centre": np.array([0.0, 0.0, -0.5]), "R": eye, "half": np.array([5.0, 5.0, 0.01]), "geom": ""}]
+    m_big = cp.occluder_mask(big, cam0, eye, 60.0, 200, 200, 1.0)
+    s_big = cp.clear_depth_samples(depth, box5, m_big, 0.5)
+    check("5(b) a big occluder in front leaves exactly 0 clear samples", s_big.size == 0, f"(samples {s_big.size})")
+
+    behind = [{"kind": "box", "centre": np.array([0.0, 0.0, -2.0]), "R": eye, "half": np.array([5.0, 5.0, 0.01]), "geom": ""}]
+    m_behind = cp.occluder_mask(behind, cam0, eye, 60.0, 200, 200, 1.0)
+    s_behind = cp.clear_depth_samples(depth, box5, m_behind, 0.5)
+    check("5(c) a big occluder behind the reference covers nothing", not m_behind.any(), f"(covered {int(m_behind.sum())})")
+    check("5(c) with it behind, the central part gives 1600 samples", s_behind.size == central, f"(samples {s_behind.size})")
+
+    min_px = PERCEPTION_CFG["depth_min_clear_px"]
+    check("5(d) depth_min_clear_px is 50", min_px == 50, f"(value {min_px})")
+    check("5(d) a 10-pixel sample set is below depth_min_clear_px", np.ones(10).size < min_px, "")
+    check("5(d) a 1600-pixel sample set is not below depth_min_clear_px", base.size >= min_px, "")
 
     print("PASS" if not FAILS else f"FAIL: {FAILS}")
     return 1 if FAILS else 0

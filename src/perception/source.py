@@ -48,11 +48,12 @@ from src.perception.look_result import apply_look
 from src.perception.locator import expected_box_px, known_height, known_radius, locate, occlusion_px
 from src.perception.robot_moves import RobotMoves, footprint
 from src.perception import known_occluders as ko
+from src.perception import clear_pixels as cp
 from src.perception.visible_features import image_cut_px, visible_fix
 from src.scratch_state import SensedKinematics, _box, _frame_from_up, robot_occluders
 from src.safety_filter.config import OBJECT_CATALOG
 from src.sag_layer import _PadGeometry
-from src.task_config import BEAKER_CFG, LOOK_CFG, LOOK_ROUTINE_CFG, PERCEPTION_CFG
+from src.task_config import BEAKER_CFG, DEPTH_LOCATOR_CFG, LOOK_CFG, LOOK_ROUTINE_CFG, PERCEPTION_CFG
 from src.world_model import BEAKER_PHRASES, BEAKER_SHAPE, HOTPLATE_SHAPE, Entry, _catalog_geometry
 
 BEAKER = "beaker"
@@ -230,7 +231,7 @@ class PerceptionSource:
                 for d in beaker_frame:
                     if getattr(fr, "depth", None) is None:
                         continue
-                    s = self._depth_sighting(d, fr)
+                    s = self._depth_sighting(world, d, fr)
                     if s is None:
                         continue
                     slip_seen.append(s.pos)
@@ -499,17 +500,32 @@ class PerceptionSource:
         """True when the fusion has an unsettled object of this label (row M945; the association is by label, see the design plan)."""
         return any(o.unsettled and o.label == label for o in self.fusion.objects.values())
 
-    def _depth_sighting(self, det, fr):
+    def _depth_sighting(self, world, det, fr):
         """PERCEPTION STAND-IN input, depth locator (row M945): one beaker detection of an UNSETTLED object, located from the frame's depth image
         with src/perception/depth_locator.py instead of the bench plane. The depth locator returns the object's CENTRE; the fusion keeps the base
         point (as locate() does), so the centre is dropped by half the catalogue height. The sigma is the depth locator's (its own floor included),
         and the steady-offset part for the fusion's floor is the depth locator's catalogue-equivalent floor for the offset sd only.
-        None when the box has no depth in it (the caller then uses the bench plane)."""
-        vp = Viewpoint(fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, det.box, depth=fr.depth, sigma_px=det.sigma_px)
+        None when the box has no depth in it (the caller then uses the bench plane).
+        Row M993 (David, Dec 21): with known_occluders on and an unsettled or held object of this kind in the fusion, the depth is taken only from
+        the box's central pixels that no known occluder covers (src/perception/clear_pixels.py). Fewer than depth_min_clear_px such pixels: None."""
+        depth_src, clear = fr.depth, None
+        ref_obj = next((o for o in sorted(self.fusion.objects.values(), key=lambda o: o.name) if o.label == det.label and (o.unsettled or o.held)), None)
+        if bool(self.cfg.get("known_occluders", False)) and ref_obj is not None:
+            # Row M993: the reference point is the object's estimate raised to mid-height; the occluder shapes are cut at its depth
+            h0 = known_height(det.label)
+            h0 = 0.0 if h0 is None else h0
+            ref = np.asarray(ref_obj.estimate, float) + np.array([0.0, 0.0, 0.5 * h0])
+            depth_ref = float(np.dot(ref - np.asarray(fr.cam_pos, float), -np.asarray(fr.cam_R, float)[:, 2]))
+            mask = cp.occluder_mask(self._known_shapes(world, fr), fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, depth_ref)
+            clear = cp.clear_depth_samples(fr.depth, det.box, mask, DEPTH_LOCATOR_CFG["center_frac"])
+            if clear.size < int(self.cfg["depth_min_clear_px"]):
+                return None
+            depth_src = None
+        vp = Viewpoint(fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, det.box, depth=depth_src, depth_samples=clear, sigma_px=det.sigma_px)
         est = depth_estimate([vp])
         if est is None:
             return None
-        floor = depth_estimate([Viewpoint(fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, det.box, depth=fr.depth,
+        floor = depth_estimate([Viewpoint(fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, det.box, depth=depth_src, depth_samples=clear,
                                           sigma_px=det.offset_sigma_px)])
         h = known_height(det.label)
         h = 0.0 if h is None else h
@@ -523,7 +539,7 @@ class PerceptionSource:
         self._diag_fix = None                  # logging only (the sighting log's extras)
         self._diag_pred = None
         if self._unsettled_label(det.label) and getattr(fr, "depth", None) is not None:
-            sight = self._depth_sighting(det, fr)
+            sight = self._depth_sighting(world, det, fr)
             if sight is not None:
                 self._sight_path = "depth"
                 return sight

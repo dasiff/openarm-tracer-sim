@@ -212,12 +212,24 @@ class PerceptionFusion:
         o.wsum = o.estimate / var
 
     def reseed(self, name, items):
-        """Re-seeds object `name` from a list of (Sighting, cam_pos, cam_forward) (row M946: the object is seen resting again): its evidence
-        is restarted from these sightings only, with the same precision rule as update(). The viewpoints are restarted too."""
+        """Settle step (row M946, changed by row M993, David Dec 21): object `name` has been seen resting again, from a list of
+        (Sighting, cam_pos, cam_forward). The resting sightings are FUSED INTO the object's current estimate, not used to replace it: the
+        hand-based estimate (set by the drop or release) keeps its precision and its viewpoints. Each sighting, in order, is then handled by the
+        normal rules: (i) it is fused only if it lies within gate_sigma times the combined sd of the object and the sighting (the same 3 sd
+        match rule as update()); a sighting outside that gate is not fused and asks for a look (reason "unknown_sighting"); (ii) a sighting
+        from a viewpoint already used for the object is not fused again (the same-viewpoint rule, as update()). Nothing is reset."""
         o = self.objects[name]
-        o.prec, o.wsum, o.viewpoints = 0.0, np.zeros(3), []
+        gate = float(self.cfg["gate_sigma"])
         for s, cam, fwd in items:
-            self._add_evidence(o, s, np.asarray(cam, dtype=float), _unit(fwd))
+            cam = np.asarray(cam, dtype=float)
+            fwd = _unit(fwd)
+            zone_sd = max(math.hypot(o.sigma_m, float(s.sigma_m)), _EPS_VAR)
+            d = float(np.linalg.norm(np.asarray(s.pos, dtype=float) - o.estimate))
+            if d > gate * zone_sd:
+                self.request_look(name, "unknown_sighting")
+                continue
+            if not self._same_viewpoint(o, cam, fwd):
+                self._add_evidence(o, s, cam, fwd)
         o.n_sightings = max(o.n_sightings, len(items))
 
     def request_look(self, name, reason):

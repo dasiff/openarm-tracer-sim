@@ -30,6 +30,32 @@ _CIRCLE_PTS = 24             # count: points of a projected sphere's circle (num
 _SUPPORT_EPS_M = 1.0e-3      # m: a shape whose top is no higher than the beaker's base plus this is the support, not an occluder (numerical)
 
 
+def drop_camera_shapes(shapes, cam_pos, housing_geoms):
+    """Split the shapes into (kept, removed), original order kept (row M989 amended, David Dec 21).
+
+    A shape is removed when it is part of the camera's own housing, or when the camera's optical centre (cam_pos, world metres) lies inside it:
+      * by name: its "geom" name (set by scratch_state.robot_occluders) is in housing_geoms (the MuJoCo geom names, e.g. the camera box);
+      * by volume: a sphere contains cam_pos when the distance to its centre is at most its radius; a box contains it when, in the box's own frame,
+        the camera is within the box's half sizes along each side.
+    A shape that contains the camera would cover the whole image, so it cannot be an occluder of the beaker. Shapes of any other kind are kept.
+    """
+    cam = np.asarray(cam_pos, float)
+    housing = set(housing_geoms)
+    kept, removed = [], []
+    for s in shapes:
+        if s.get("geom") in housing:
+            inside = True
+        elif s["kind"] == "sphere":
+            inside = float(np.linalg.norm(cam - np.asarray(s["centre"], float))) <= float(s["r"])
+        elif s["kind"] == "box":
+            local = np.asarray(s["R"], float).T @ (cam - np.asarray(s["centre"], float))
+            inside = bool(np.all(np.abs(local) <= np.asarray(s["half"], float)))
+        else:
+            inside = False
+        (removed if inside else kept).append(s)
+    return kept, removed
+
+
 def _top_z(shape):
     c = np.asarray(shape["centre"], float)
     if shape["kind"] == "box":

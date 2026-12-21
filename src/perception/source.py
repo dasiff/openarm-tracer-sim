@@ -136,6 +136,7 @@ class PerceptionSource:
         self.sighting_rows = []        # row M990: every beaker sighting's record, in order (logging only)
         self.extra_known_shapes = None  # row M989: optional callable () -> list of occluder shapes added to the known ones (the rendered-image check's stand-in arm); None in a run
         self.last_prediction = None     # row M989: the latest known-occluder prediction (dict of ko.predict) or None; for tests and the offline checks
+        self.removed_occluder_geoms = set()  # row M989 amended: geom names of the robot shapes left out as the camera's housing or as containing the camera (ko.drop_camera_shapes); "<unnamed>" for an unnamed geom
         self._sight_path = None        # row M990: which path the last _sighting call used (depth, visible_features, box_centre_plate, box_centre_bench)
         self.diag_enabled = False      # logging only: True when the sighting log is on (the per-sighting rows below are then written)
         self.sighting_diag_rows = []   # logging only: one plain dict per beaker sighting (the sighting log, src/perception/log.py make_sighting_log)
@@ -591,7 +592,10 @@ class PerceptionSource:
                 self._kin[id(world)] = entry
             kin = entry[1]
             sensed = {int(a): float(v) for a, v in zip(kin.robot_qadr, rs.joint_angles(self.data, kin.robot_qadr))}
-            shapes += robot_occluders(self.model, kin.refresh(sensed))
+            robot_shapes = robot_occluders(self.model, kin.refresh(sensed))
+            kept, removed = ko.drop_camera_shapes(robot_shapes, fr.cam_pos, self.cfg["camera_housing_geoms"])
+            shapes += kept
+            self.removed_occluder_geoms.update(s.get("geom") or "<unnamed>" for s in removed)
         shapes += _lab_map_shapes()
         entries = world.entries() if hasattr(world, "entries") else []
         for e in entries:

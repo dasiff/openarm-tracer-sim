@@ -220,7 +220,9 @@ def _box(c, R, half):
 
 def robot_occluders(model, d):
     """The robot's collision shapes at the scratch state d (kinematics computed), as simple shapes: boxes and spheres; a capsule or a cylinder as
-    a chain of five spheres along its axis; a mesh as its own local bounding box. Only the robot's own bodies (under base_link)."""
+    a chain of five spheres along its axis; a mesh as its own local bounding box. Only the robot's own bodies (under base_link).
+    Each shape also carries "geom": the MuJoCo geom name ("" when the geom is unnamed); a capsule's or cylinder's five spheres all carry the same name.
+    The perception source uses it to leave out the camera's own housing (src/perception/known_occluders.py drop_camera_shapes)."""
     root = model.body("base_link").id
     out = []
     for g in range(model.ngeom):
@@ -238,18 +240,19 @@ def robot_occluders(model, d):
             b = int(model.body_parentid[b])
         if not under:
             continue
+        name = model.geom(g).name or ""
         c = np.array(d.geom_xpos[g], float)
         R = np.array(d.geom_xmat[g], float).reshape(3, 3)
         s = np.array(model.geom_size[g], float)
         if t == _SPHERE:
-            out.append(_sphere(c, s[0]))
+            out.append(dict(_sphere(c, s[0]), geom=name))
         elif t in (_CAPSULE, _CYLINDER):
             for f in np.linspace(-1.0, 1.0, 5):
-                out.append(_sphere(c + f * s[1] * R[:, 2], s[0]))
+                out.append(dict(_sphere(c + f * s[1] * R[:, 2], s[0]), geom=name))
         elif t == _BOX:
-            out.append(_box(c, R, s[:3]))
+            out.append(dict(_box(c, R, s[:3]), geom=name))
         else:                                                         # mesh: its box in the geom's own frame (the mesh's local bounding box, oriented by the geom)
-            out.append(_box(c + R @ np.array(model.geom_aabb[g, :3], float), R, np.array(model.geom_aabb[g, 3:], float)))
+            out.append(dict(_box(c + R @ np.array(model.geom_aabb[g, :3], float), R, np.array(model.geom_aabb[g, 3:], float)), geom=name))
     return out
 
 

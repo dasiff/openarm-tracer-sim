@@ -34,7 +34,7 @@ if not os.environ.get("DISPLAY"):
 from src import base_pose_source, oracle, perception_source, robot_specs  # noqa: E402
 from src.end_of_run_report import build as build_end_report, object_ids as task_object_ids, write as write_end_report  # noqa: E402
 from src.episode_runner import run_episode  # noqa: E402
-from src.perception.log import make_kinds_log, make_perception_log, make_pick_gap_log  # noqa: E402
+from src.perception.log import make_kinds_log, make_perception_log, make_pick_gap_log, make_sighting_log  # noqa: E402
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.stance_select import StanceSelectionError  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
@@ -81,6 +81,8 @@ def main():
     ap.add_argument("--perception", action="store_true",
                     help="the beaker comes from the PERCEPTION STAND-IN chain (PERCEPTION_CFG source 'perception', design plan section 18) instead of the "
                          "simulator's truth; writes perception_log.csv in the run folder (the truth column there is ORACLE, for the chart only)")
+    ap.add_argument("--sighting-log", action="store_true",
+                    help="logging only: writes sighting_log.jsonl (one JSON object per beaker sighting) in the run folder; needs --perception")
     ap.add_argument("--record-run", default=None,
                     help="record the run's physics inputs in this folder for an exact offline replay and video (src/run_record.py, experiments/replay_run.py); "
                          "logging only, the run is unchanged (default: no recording)")
@@ -129,6 +131,8 @@ def main():
         if args.perception:                                             # the chart's log of the stand-in (its truth column is ORACLE)
             sources["perception log"] = make_perception_log(model, data, out / "perception_log.csv")
             sources["perception kinds log"] = make_kinds_log(model, data, out / "perception_kinds_log.csv")   # row M723: the other known kinds (located, not fused)
+            if args.sighting_log:
+                sources["sighting log"] = make_sighting_log(out / "sighting_log.jsonl")
         if perception_source.setting() == perception_source.PERCEPTION:                 # row M930: estimate against the true beaker at each pick plan (logging only; no file with the switch OFF)
             sources["pick gap log"] = make_pick_gap_log(out / "pick_gap_log.csv", lambda: _pick_gap_records(task))
         return sources

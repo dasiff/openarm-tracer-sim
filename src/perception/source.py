@@ -137,6 +137,11 @@ class PerceptionSource:
         self.extra_known_shapes = None  # row M989: optional callable () -> list of occluder shapes added to the known ones (the rendered-image check's stand-in arm); None in a run
         self.last_prediction = None     # row M989: the latest known-occluder prediction (dict of ko.predict) or None; for tests and the offline checks
         self._sight_path = None        # row M990: which path the last _sighting call used (depth, visible_features, box_centre_plate, box_centre_bench)
+        self.diag_enabled = False      # logging only: True when the sighting log is on (the per-sighting rows below are then written)
+        self.sighting_diag_rows = []   # logging only: one plain dict per beaker sighting (the sighting log, src/perception/log.py make_sighting_log)
+        self._diag_phase = "before_pick"   # logging only: the task phase for the rows: before_pick, held or after_release (set in _moves_tick)
+        self._diag_fix = None          # logging only: the VisibleFix of the latest _sighting call (None when it did not use the visible features)
+        self._diag_pred = None         # logging only: the known-occluder prediction of the latest _sighting call (None when there was none)
         self._kind_factory = kind_fusion_factory if kind_fusion_factory is not None else (lambda: PerceptionFusion(cfg))
         self.kind_fusions = {}         # label -> PerceptionFusion (row M921): one state per known kind other than the beaker
         self._written = set()          # ids of every extra entry this source has ever written (each world removes the ones not confirmed now)
@@ -214,12 +219,26 @@ class PerceptionSource:
             fr = self._pending.popleft()
             frame_dets = by_frame.get(fr.t, [])
             beaker_frame = [d for d in frame_dets if d.label == BEAKER]
+            diag_items = []                     # logging only (diag_enabled): (detection, sighting or None, path, fix, pred) for each beaker detection of this frame
             if held:
                 # a held beaker is not located into the fusion (it is where the hand is, row M947): its depth-located base points are the slip check only
                 found = []
-                slip_seen += [s.pos for s in (self._depth_sighting(d, fr) for d in beaker_frame if getattr(fr, "depth", None) is not None) if s is not None]
+                for d in beaker_frame:
+                    if getattr(fr, "depth", None) is None:
+                        continue
+                    s = self._depth_sighting(d, fr)
+                    if s is None:
+                        continue
+                    slip_seen.append(s.pos)
+                    if self.diag_enabled:
+                        diag_items.append((d, s, "held_depth", None, None))
             else:
-                found = [self._sighting(world, d, fr) for d in beaker_frame]
+                found = []
+                for d in beaker_frame:
+                    s_ = self._sighting(world, d, fr)
+                    found.append(s_)
+                    if self.diag_enabled:
+                        diag_items.append((d, s_, self._sight_path, self._diag_fix, self._diag_pred))
                 for d, s_ in zip(beaker_frame, found):
                     if s_ is not None:
                         try:
@@ -229,13 +248,92 @@ class PerceptionSource:
             sightings = [s for s in found if s is not None]
             self.stats["sightings"] += len(sightings)
             before = set(self.fusion.objects)
+            vp_before = {k: len(o.viewpoints) for k, o in self.fusion.objects.items()} if self.diag_enabled else None     # logging only: evidence counts before the update
             claimed = self.fusion.update(sightings, fr.t, fr.cam_pos, _forward(fr.cam_R), fr.visible_spots_fn)
+            made = self._diag_made(sightings, claimed, before) if self.diag_enabled else None     # logging only: new objects matched to sightings as _judge_look matches them
             if getattr(fr, "look", None) is not None:
                 self._judge_look(fr, sightings, claimed, before)
+            if self.diag_enabled:
+                self._diag_rows(fr, now, name, held, diag_items, claimed, made, vp_before)
             if name is not None:
                 seen += [(sightings[i], fr.cam_pos, _forward(fr.cam_R)) for i, n in claimed.items() if n == name]
             self._kinds_frame(world, frame_dets, fr, now)
         self._moves_tick(world, now, name, seen, slip_seen)
+
+    # ---- the sighting log (logging only; written only when diag_enabled) -------------------------------
+
+    def _diag_made(self, sightings, claimed, before):
+        """Logging only: which unclaimed sighting made which new object: the unclaimed sightings in order, matched in order to the new objects (as
+        _judge_look matches them). Returns {sighting index: object name}."""
+        unclaimed = [i for i in range(len(sightings)) if i not in claimed]
+        new = [k for k in self.fusion.objects if k not in before]
+        return dict(zip(unclaimed, new))
+
+    def _diag_rows(self, fr, now, name, held, diag_items, claimed, made, vp_before):
+        """Logging only: appends one row per beaker sighting of this frame to sighting_diag_rows. A held frame's rows are its depth sightings (the
+        fused object is the held beaker); otherwise the rows follow the sightings in order, each with its fused object (the claimed one, or the new
+        one it made)."""
+        if held:
+            for d, s, path, _fix, _pred in diag_items:
+                self.sighting_diag_rows.append(self._diag_row(fr, now, d, s, path, None, None, name, False, False, vp_before))
+            return
+        kept = [it for it in diag_items if it[1] is not None]          # the same order as sightings (None entries are not sightings)
+        for i, (d, s, path, fix, pred) in enumerate(kept):
+            fused = claimed.get(i) if i in claimed else made.get(i)
+            self.sighting_diag_rows.append(self._diag_row(fr, now, d, s, path, fix, pred, fused, i in claimed, i in made, vp_before))
+
+    def _diag_row(self, fr, now, d, s, path, fix, pred, fused_name, claimed_flag, born, vp_before):
+        """Logging only: one sighting's row (plain numbers, lists, strings and bools; None where a value does not exist). The fused fields are read
+        from the fusion object after the update."""
+        o = self.fusion.objects.get(fused_name) if fused_name is not None else None
+        clean = fr.boxes.get(BEAKER)
+        oc_R = getattr(fr, "oracle_cam_R", None)
+        oc = getattr(fr, "oracle_occlusion", None)
+        return {
+            "phase": self._diag_phase,
+            "capture_t": float(fr.t),
+            "sim_t": float(now),
+            "path": path,
+            "cam_believed_pos": _plain(fr.cam_pos),
+            "cam_believed_R": _plain(np.asarray(fr.cam_R, dtype=float).reshape(-1)),
+            "cam_true_pos": _plain(getattr(fr, "oracle_cam_pos", None)),
+            "cam_true_R": None if oc_R is None else _plain(np.asarray(oc_R, dtype=float).reshape(-1)),
+            "fovy_deg": float(fr.fovy_deg),
+            "width": int(fr.width),
+            "height": int(fr.height),
+            "box": [float(v) for v in d.box],
+            "clean_box": None if clean is None else [float(v) for v in clean[:4]],
+            "px": int(d.px),
+            "sigma_px": float(d.sigma_px),
+            "offset_sigma_px": float(d.offset_sigma_px),
+            "edge_cov_px": _plain(d.edge_cov_px),
+            "offset_draw_id": int(d.offset_draw_id),
+            "steady_offset_ref_px": _plain(d.steady_offset_ref_px),
+            "box_scale_k": float(d.box_scale_k),
+            "est": _plain(s.pos),
+            "sd": float(s.sigma_m),
+            "floor_m": float(s.floor_m),
+            "cov_xy": _plain(s.cov_xy),
+            "edges_used": list(fix.edges) if fix is not None else None,
+            "fix_shift_m": float(fix.shift_m) if fix is not None else None,
+            "pred_hidden": None if pred is None else [bool(v) for v in pred["hidden"]],
+            "pred_cut_px": float(pred["cut_px"]) if pred is not None else None,
+            "pred_covered_frac": None if pred is None or pred.get("covered_frac") is None else float(pred["covered_frac"]),
+            "true_beaker": _plain(getattr(fr, "oracle_beaker_pos", None)),
+            "occlusion_truth": oc,
+            "fused_name": fused_name,
+            "fused_est": None if o is None else _plain(o.estimate),
+            "fused_sd": None if o is None else float(o.sigma_m),
+            "fused_status": None if o is None else o.status,
+            "fused_n": None if o is None else int(o.n_sightings),
+            "fused_n_viewpoints": None if o is None else len(o.viewpoints),
+            "fused_prec": None if o is None else float(o.prec),
+            "fused_floor_m": None if o is None else float(o.floor_m),
+            "fused_held": None if o is None else bool(o.held),
+            "claimed": bool(claimed_flag),
+            "evidence_added": False if o is None else bool(len(o.viewpoints) > vp_before.get(fused_name, 0)),
+            "born": bool(born),
+        }
 
     # ---- the look routine (Step 2e-2, rows M960 to M967) ---------------------------------------------
 
@@ -358,6 +456,10 @@ class PerceptionSource:
             pad = np.asarray(self.pad_fn(world, side), float) if self.moves.needs_pad(force, held_side == side) else None
             hands[side] = (pad, travel, force)
         self.last_moves = self.moves.step(now, name, hands, seen, slip_seen)
+        if "grasp" in self.last_moves:                                                   # logging only: the phase of the sighting log's rows
+            self._diag_phase = "held"
+        if "release" in self.last_moves or any(str(e).startswith("drop") for e in self.last_moves):
+            self._diag_phase = "after_release"
 
     def _finger_from_sensors(self, world, side):
         """PERCEPTION STAND-IN input for the finger signals (rows M946, M947): the finger joint position and the gripper actuator force of one hand,
@@ -402,6 +504,8 @@ class PerceptionSource:
         """Locates one beaker detection: on the hotplate top when its ray hits inside the hotplate's footprint, else on the bench top. None if the ray misses.
         Row M945: a detection of an unsettled object is located from the frame's depth image instead (_depth_sighting); when the frame has no depth
         or the box has none, it falls through to the bench plane below, as before."""
+        self._diag_fix = None                  # logging only (the sighting log's extras)
+        self._diag_pred = None
         if self._unsettled_label(det.label) and getattr(fr, "depth", None) is not None:
             sight = self._depth_sighting(det, fr)
             if sight is not None:
@@ -434,6 +538,7 @@ class PerceptionSource:
         if h > 0.0 and r > 0.0 and bool(self.cfg.get("visible_features", False)) and bool(self.cfg.get("known_occluders", False)):
             pred = self._predict_occlusion(world, fr, hit[0][:2], surface_z, h, r)       # row M989: occlusion predicted from what the robot knows
         self.last_prediction = pred
+        self._diag_pred = pred                 # logging only (the sighting log's extras)
         pred_hidden = None if pred is None else pred["hidden"]
         pred_occ_px = 0.0 if pred is None else float(self.cfg["occlusion_coef"]) * pred["cut_px"]
         if h > 0.0 and r > 0.0 and bool(self.cfg.get("visible_features", False)):
@@ -443,6 +548,7 @@ class PerceptionSource:
                               hidden_extra=pred_hidden, occ_px=pred_occ_px)
             if fix is not None:
                 self._sight_path = "visible_features"
+                self._diag_fix = fix                # logging only (the sighting log's extras)
                 return Sighting(BEAKER, np.asarray(fix.pos, float), float(fix.sigma_m), float(fix.floor_m), cov_xy=fix.cov)
         occ = 0.0
         if h > 0.0 and r > 0.0 and float(self.cfg.get("occlusion_coef", 0.0)) > 0.0:
@@ -671,6 +777,13 @@ class PerceptionSource:
         props = {"height": known_height(label), "held_by": None, "location": "bench", "supported_by": "bench", "shape": shape, "sigma_m": float(o.sigma_m)}
         return Entry(o.name, label, (label,), "object", pos, UP.copy(), props, "detector",
                      float(o.last_seen if o.last_seen is not None else now), position_sd_m=float(o.sigma_m))   # M941: the fused position sd
+
+
+def _plain(x):
+    """Logging only: a value (array, tuple or number) as nested plain Python lists and floats; None stays None."""
+    if x is None:
+        return None
+    return np.asarray(x, dtype=float).tolist()
 
 
 def _forward(cam_R):

@@ -56,6 +56,9 @@ class Detection:
     offset_sigma_px: float = 0.0    # the steady-offset part only, pixels (the fusion floor, M479)
     edge_cov_px: object = None      # (4, 4) px^2: covariance of the four edges' errors (left, top, right, bottom) in this look, steady part included (M988); None when not known
     edge_cov_floor_px: object = None  # (4, 4) px^2: the steady-offset part of edge_cov_px (M988)
+    offset_draw_id: int = -1          # logging only: which steady-offset draw of this label this detection used (0 = first); -1 = not known
+    steady_offset_ref_px: object = None  # logging only: the steady offset (du, dv) in reference pixels used in this frame; None = not known
+    box_scale_k: float = 0.0          # logging only: the scale k (box size / ref box, times glass factor) used in this frame
 
 
 def boxes_from_segmentation(seg_geom_ids, geom_to_object):
@@ -119,6 +122,7 @@ class StandInDetector:
         self._period = 1.0 / float(cfg["rate_hz"])
         self._last_t = None
         self._offsets = {}          # label -> (steady offset in reference pixels (2,), camera position, camera forward)
+        self._draw_ids = {}         # label -> count of steady-offset draws so far (logging only)
         self._queue = []            # detections waiting for their delay
 
     def due(self, t):
@@ -180,6 +184,9 @@ class StandInDetector:
                 offset_sigma_px=k * float(cfg["offset_px"]),
                 edge_cov_px=edge_cov,
                 edge_cov_floor_px=edge_cov_floor,
+                offset_draw_id=self._draw_ids.get(label, -1),
+                steady_offset_ref_px=(float(steady[0]), float(steady[1])),
+                box_scale_k=float(k),
             )
             out.append(det)
         self._queue.extend(out)
@@ -211,6 +218,7 @@ class StandInDetector:
         if rec is None or self._viewpoint_changed(rec, pos, fwd):
             rec = (rng.normal(0.0, float(cfg["offset_px"]), 2), pos.copy(), fwd.copy())
             self._offsets[label] = rec
+            self._draw_ids[label] = self._draw_ids.get(label, -1) + 1
         return rec[0]
 
     def _viewpoint_changed(self, rec, pos, fwd):

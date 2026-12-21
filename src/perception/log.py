@@ -27,6 +27,7 @@ The full list of sightings is src.sighting_rows.
 """
 
 import csv
+import json
 
 import numpy as np
 
@@ -185,6 +186,40 @@ def make_perception_log(model, data, path):
         state["rows"] += 1
 
     return {"name": "perception log", "step": step, "state": state}
+
+
+def make_sighting_log(path):
+    """The passive sighting log (logging only, the run flag --sighting-log): writes sighting_log.jsonl, one JSON object per beaker sighting of the
+    registered perception source (its sighting_diag_rows, in order). The first tick that sees a source switches its diagnostics on (diag_enabled, and
+    the frames' oracle fields when the frames have them). Nothing in the robot's software reads this file.
+
+    Args:
+        path (str or pathlib.Path): The JSON Lines file (the run folder's sighting_log.jsonl).
+
+    Returns:
+        dict: {"name", "step": step(obs), "state"}; state["rows"] counts the rows written.
+    """
+    f = open(path, "w", newline="")
+    f.flush()
+    state = {"rows": 0, "index": 0, "src": None}
+
+    def step(obs):
+        src = perception_source.active()
+        if src is None:
+            return
+        if state["src"] is not src:                                    # a new source (a new simulation): its rows start at the top
+            state["src"], state["index"] = src, 0
+            src.diag_enabled = True
+            frames = getattr(src, "frames", None)
+            if getattr(frames, "oracle_diag", None) is not None:
+                frames.oracle_diag = True
+        for row in src.sighting_diag_rows[state["index"]:]:
+            f.write(json.dumps(row, default=float) + "\n")
+            state["rows"] += 1
+        state["index"] = len(src.sighting_diag_rows)
+        f.flush()
+
+    return {"name": "sighting log", "step": step, "state": state}
 
 
 PICK_GAP_COLUMNS = ("t_s", "object", "est_x", "est_y", "est_z", "true_x", "true_y", "true_z", "gap_m", "gap_dx", "gap_dy", "gap_dz", "source")

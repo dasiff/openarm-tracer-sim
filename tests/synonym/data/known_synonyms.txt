@@ -1,0 +1,46 @@
+# 45 entries: 3 catalogue kinds x 15 synonyms; format "<kind> | <word or phrase>"; lines starting with # are not entries
+beaker | glass
+beaker | vial
+beaker | test tube
+beaker | flask
+beaker | glass cylinder
+beaker | measuring cylinder
+beaker | graduated cylinder
+beaker | lab glass
+beaker | glassware
+beaker | the glass thing
+beaker | glass container
+beaker | pyrex
+beaker | liquid container
+beaker | sample glass
+beaker | chemistry glass
+hotplate | heater
+hotplate | burner
+hotplate | stove
+hotplate | cooktop
+hotplate | heating plate
+hotplate | stirrer plate
+hotplate | magnetic stirrer
+hotplate | heating element
+hotplate | electric burner
+hotplate | the hot thing
+hotplate | warmer
+hotplate | induction plate
+hotplate | cooking plate
+hotplate | lab stove
+hotplate | heat source
+bench_top | bench
+bench_top | table
+bench_top | workbench
+bench_top | lab bench
+bench_top | counter
+bench_top | countertop
+bench_top | work surface
+bench_top | tabletop
+bench_top | desk
+bench_top | worktop
+bench_top | lab table
+bench_top | the surface
+bench_top | work table
+bench_top | the flat surface
+bench_top | lab counter

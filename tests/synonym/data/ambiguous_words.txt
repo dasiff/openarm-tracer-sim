@@ -1,0 +1,8 @@
+# 7 entries: words that fit two catalogue kinds about equally; format "<word> | <kind A> | <kind B>"
+platform | hotplate | bench_top
+stand | hotplate | bench_top
+hot surface | hotplate | bench_top
+glass plate | beaker | hotplate
+heating vessel | beaker | hotplate
+equipment | beaker | hotplate
+glass surface | beaker | bench_top

@@ -1,0 +1,10 @@
+# read from the test venv (~/synonym_test/venv) package metadata with importlib.metadata, not pip list
+python 3.14.4
+sentence-transformers 6.3.0
+torch 2.16.0+cpu
+transformers 5.27.1
+huggingface-hub 2.8.0
+numpy 2.5.5
+safetensors 0.8.0
+tokenizers 0.23.3
+model all-MiniLM-L6-v2 commit 1110a243fdf4706b3f48f1d95db1a4f5529b4d41 model.safetensors sha256 53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db

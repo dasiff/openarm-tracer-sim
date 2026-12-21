@@ -1,0 +1,26 @@
+# 25 words for the fresh unknown-word check (Dec 21); one word per line
+flask
+test tube
+vial
+petri dish
+funnel
+crucible
+pipette
+spatula
+rack
+sink
+fume hood
+shelf
+drawer
+cup
+bottle
+jar
+mug
+lid
+stirrer
+burner
+glassware
+container
+bin
+cabinet
+tray

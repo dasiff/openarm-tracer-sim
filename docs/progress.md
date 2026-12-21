@@ -1,4 +1,4 @@
-TASK 2026-12-21 (three-layer grounding with the encoder; row M868) BUILT on main, not committed yet at this line; tests/test_grounding_encoder.py passes 10/10 only with the simulator import stubs (no environment has both mujoco and sentence-transformers). Not pushed.
+TASK 2026-12-21 (three-layer grounding with the encoder; row M868) COMMITTED on main as e9f42747. tests/test_grounding_encoder.py: 10/10 only with the simulator import stubs (no environment has both mujoco and sentence-transformers yet). Not pushed.
 
 TASK 2026-12-21 (grammar file + learned rules with approval; row M867) DONE locally: models/instruction_grammar.json, src/instruction_learning.py, tools/instruction_rules.py; decoder test 74/74. Not pushed (the push was denied in Claude's shell last time; David pushed M866 himself).
 

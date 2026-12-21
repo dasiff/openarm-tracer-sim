@@ -1,4 +1,4 @@
-# 45 entries: 3 catalogue kinds x 15 synonyms; format "<kind> | <word or phrase>"; lines starting with # are not entries
+# 63 entries: 3 catalogue kinds x 15 synonyms plus 6 misspellings or spelling variants each (tagged variant); format "<kind> | <word or phrase>" or "<kind> | <word> | variant"; lines starting with # are not entries
 beaker | glass
 beaker | vial
 beaker | test tube
@@ -14,6 +14,12 @@ beaker | pyrex
 beaker | liquid container
 beaker | sample glass
 beaker | chemistry glass
+beaker | beker | variant
+beaker | beeker | variant
+beaker | beaker's | variant
+beaker | beakers | variant
+beaker | beacker | variant
+beaker | bekar | variant
 hotplate | heater
 hotplate | burner
 hotplate | stove
@@ -29,6 +35,12 @@ hotplate | induction plate
 hotplate | cooking plate
 hotplate | lab stove
 hotplate | heat source
+hotplate | hot plate | variant
+hotplate | hotplate's | variant
+hotplate | hot-plate | variant
+hotplate | hotplates | variant
+hotplate | hotpate | variant
+hotplate | hot plat | variant
 bench_top | bench
 bench_top | table
 bench_top | workbench
@@ -44,3 +56,9 @@ bench_top | the surface
 bench_top | work table
 bench_top | the flat surface
 bench_top | lab counter
+bench_top | bench top | variant
+bench_top | bench-top | variant
+bench_top | benchtop | variant
+bench_top | table top | variant
+bench_top | tabel | variant
+bench_top | benche | variant

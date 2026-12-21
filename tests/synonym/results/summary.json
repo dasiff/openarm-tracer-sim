@@ -1,0 +1,17 @@
+{
+ "kinds": [
+  "beaker",
+  "hotplate",
+  "bench_top"
+ ],
+ "counts": {
+  "known": 63,
+  "known_variants": 18,
+  "unknown": 40,
+  "ambiguous": 7
+ },
+ "cap": 3,
+ "pairs_meeting_both": [],
+ "known_right_kind_is_top_share": 0.7936507936507936,
+ "cap_cutoff_top3": 0.0
+}

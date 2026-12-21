@@ -1,115 +1,47 @@
-"""Rule-based decoder of simple instructions: the planner's first try, no API call (decisions-log M866).
+"""Rule-based decoder of simple instructions: the planner's first try, no API call (decisions-log M866, M867).
 
     result = decode("Put the beaker on the hotplate")      # (plan, labels), or None when no pattern matches
     plan, labels = result
 
-The instruction is lower-cased, the articles "the", "a" and "an" are removed, and it is matched against the sentence patterns in models/instruction_grammar.json (DECODER_CFG["grammar_file"]; the
-first rule that matches wins). X is the object phrase (the text between the verb and the preposition, or after the verb) and Y the destination phrase (the text after the preposition). The file
-starts with three patterns:
+The instruction is lower-cased, the articles "the", "a" and "an" are removed, and it is matched against the table DECODER_PATTERNS in src/task_config.py (see the comment there). The patterns are
+tried in table order and the first one that matches wins. A pattern matches when the instruction starts with one of its verb phrases and, for a pattern with prepositions, one of them
+follows later. X is the object phrase (the words between the verb and the preposition, or after the verb) and Y the destination phrase (the words after the preposition).
 
-    1. put / place X on / in Y        set X down on Y
-    2. move X to / onto / on to Y
-    3. pick up X      pick X up      grab X      pick X
+Plan shape "pick_and_place" gives four segments: navigate to X, pick up the X, navigate to Y, place the X on the Y. Plan shape "pick_only" gives two: navigate to X, pick up the X. The plan is
+in the format of src/mpvi_schemas.Plan (the manipulation segments carry their primitive and object phrases); `labels` holds the same primitives and phrases apart, in the format of
+src/mpvi_plan.attach_labels ({"labels": [{"index", "primitive", "objects"}]}). Navigation targets stay the bare phrases ("beaker"); the world model resolves them later. The check tags (the last
+manipulation step before a navigation step, and the last step of the plan) are added by src/mpvi_postprocess.postprocess(), as for a reply of the LLM.
 
-A new phrasing is a new line in the file, no code (a rule learned from the LLM is proposed by src/instruction_learning.py and added only after a person approves it).
-
-Patterns 1 and 2 give four segments: navigate to X, pick up the X, navigate to Y, place the X on the Y. Pattern 3 gives two: navigate to X, pick up the X. The plan is in the format of
-src/mpvi_schemas.Plan (the manipulation segments carry their primitive and object phrases); `labels` holds the same primitives and phrases apart, in the format of src/mpvi_plan.attach_labels
-({"labels": [{"index", "primitive", "objects"}]}). Navigation targets stay the bare phrases ("beaker"); the world model resolves them later. The check tags (the last manipulation step before a
-navigation step, and the last step of the plan) are added by src/mpvi_postprocess.postprocess(), as for a reply of the LLM.
-
-An instruction that matches no pattern, or whose X or Y is empty, gives None: the decoder does not guess.
+An instruction that matches no pattern, or whose X or Y is empty, gives None: the decoder does not guess. Simplification (kept from the old grammar file): in a pick_only pattern a trailing
+"up" is dropped from X ("pick the beaker up"), and X or Y that is only "up" or "down" is not a phrase.
 
 Contents:
-    GrammarError, compile_rule, load_grammar, normalize, decode.
+    normalize, decode.
 """
 
-import json
 import re
-from pathlib import Path
 
-from src.task_config import DECODER_CFG
+from src.task_config import DECODER_PATTERNS
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _ARTICLES = re.compile(r"\b(the|a|an)\b")
-_PIECES = re.compile(r"(\{x\}|\{y\}|\([^()]*\))")
-_cache = {}
-
-
-class GrammarError(ValueError):
-    """The grammar file or a rule in it is not usable."""
-
-
-def compile_rule(rule):
-    """Checks one rule and turns its pattern into a regular expression.
-
-    Args:
-        rule (dict): {"shape": "place" or "pick", "pattern": "put {x} (on|in) {y}"}; see models/instruction_grammar.json.
-
-    Returns:
-        tuple: (shape, compiled regular expression with the groups x and, for place, y).
-
-    Raises:
-        GrammarError: If the rule breaks the pattern rules (a missing slot, a repeated slot, two slots side by side, no leading word, an empty alternative).
-    """
-    shape, pattern = rule.get("shape"), str(rule.get("pattern", "")).lower().strip()
-    if shape not in ("place", "pick"):
-        raise GrammarError(f"rule {rule!r}: the shape is place or pick")
-    if pattern.count("{x}") != 1 or pattern.count("{y}") != (1 if shape == "place" else 0):
-        raise GrammarError(f"rule {rule!r}: a place pattern holds {{x}} once and {{y}} once, a pick pattern {{x}} once and no {{y}}")
-    if re.search(r"\}\s*\{", pattern) or not re.match(r"^[a-z(]", pattern):
-        raise GrammarError(f"rule {rule!r}: the pattern must start with a word and keep the slots apart by a word")
-    out = []
-    for piece in _PIECES.split(pattern):
-        if piece == "{x}":
-            out.append("(?P<x>.+?)")
-        elif piece == "{y}":
-            out.append("(?P<y>.+)")
-        elif piece.startswith("("):
-            alts = [a.strip() for a in piece[1:-1].split("|")]
-            if not all(alts):
-                raise GrammarError(f"rule {rule!r}: an empty alternative")
-            out.append("(?:" + "|".join(re.escape(a) for a in sorted(alts, key=len, reverse=True)) + ")")
-        else:
-            out.append(re.escape(piece))
-    return shape, re.compile("^" + "".join(out) + "$")
-
-
-def _literal_length(pattern):
-    """The number of fixed characters in a pattern (slots do not count, a group counts its longest alternative): its specificity."""
-    total = 0
-    for piece in _PIECES.split(pattern.lower()):
-        if piece in ("{x}", "{y}"):
-            continue
-        total += max(len(a.strip()) for a in piece[1:-1].split("|")) if piece.startswith("(") else len(piece.strip())
-    return total
-
-
-def load_grammar(path=None):
-    """Reads the grammar file (re-read when it changes).
-
-    Args:
-        path (str or Path or None): Defaults to DECODER_CFG["grammar_file"].
-
-    Returns:
-        dict: {"rules": [(shape, regex, pattern)], "not_a_phrase": set}.
-    """
-    path = PROJECT_ROOT / (path or DECODER_CFG["grammar_file"])
-    stamp = path.stat().st_mtime_ns
-    if _cache.get("path") == path and _cache.get("stamp") == stamp:
-        return _cache["grammar"]
-    data = json.loads(path.read_text())
-    rules = [(*compile_rule(r), r["pattern"]) for r in data["rules"]]
-    rules.sort(key=lambda r: -_literal_length(r[2]))              # the most specific pattern first; ties keep the file's order
-    grammar = {"rules": rules, "not_a_phrase": set(data.get("not_a_phrase", []))}
-    _cache.update(path=path, stamp=stamp, grammar=grammar)
-    return grammar
+_NOT_A_PHRASE = {"up", "down"}
+_PLANS = ("pick_and_place", "pick_only")
 
 
 def normalize(instruction):
     """Lower case, trailing punctuation off, articles removed, spaces collapsed."""
     text = instruction.lower().strip().rstrip(".!?").strip()
     return " ".join(_ARTICLES.sub(" ", text).split())
+
+
+def _split(words, preps):
+    """Finds the first preposition (more than one word allowed) after at least one word; returns (x_words, y_words) or None. At one position the longest preposition wins."""
+    options = sorted((p.lower().split() for p in preps), key=len, reverse=True)
+    for i in range(1, len(words)):
+        for prep in options:
+            if words[i:i + len(prep)] == prep:
+                return words[:i], words[i + len(prep):]
+    return None
 
 
 def _nav(target):
@@ -127,28 +59,44 @@ def _place(x, y):
             "primitive": "place", "objects": [{"phrase": f"the {x}", "role": "manipulated"}, {"phrase": f"the {y}", "role": "destination"}]}
 
 
-def decode(instruction, grammar=None):
-    """Reads a simple instruction by the sentence patterns of the grammar file.
+def decode(instruction, patterns=None):
+    """Reads a simple instruction by the sentence patterns of DECODER_PATTERNS.
 
     Args:
         instruction (str): The typed instruction, e.g. "Put the beaker on the hotplate".
-        grammar (dict or None): As load_grammar() returns. Defaults to the grammar file.
+        patterns (list or None): A pattern table in the format of DECODER_PATTERNS. Defaults to DECODER_PATTERNS.
 
     Returns:
         tuple or None: (plan, labels): plan is a dict in the format of src/mpvi_schemas.Plan, labels a dict {"labels": [{"index", "primitive", "objects"}]} for the manipulation segments;
         None when no pattern matches or an object phrase is empty.
+
+    Raises:
+        ValueError: If a pattern names a plan shape other than pick_and_place or pick_only.
     """
-    grammar = grammar or load_grammar()
+    patterns = DECODER_PATTERNS if patterns is None else patterns
     text = normalize(instruction)
-    for shape, regex, _ in grammar["rules"]:
-        m = regex.match(text)
-        if m is None:
-            continue
-        x, y = m.group("x").strip(), (m.groupdict().get("y") or "").strip()
-        if not x or x in grammar["not_a_phrase"] or (shape == "place" and (not y or y in grammar["not_a_phrase"])):
-            return None
-        segments = [_nav(x), _pick(x)] + ([_nav(y), _place(x, y)] if shape == "place" else [])
-        plan = {"task_name": instruction.strip(), "segments": segments}
-        labels = {"labels": [{"index": i, "primitive": s["primitive"], "objects": [dict(o) for o in s["objects"]]} for i, s in enumerate(segments) if s["type"] == "manipulation"]}
-        return plan, labels
+    for entry in patterns:
+        if entry["plan"] not in _PLANS:
+            raise ValueError(f"pattern {entry!r}: plan is one of {_PLANS}")
+        for verb in sorted((v.lower() for v in entry["verbs"]), key=len, reverse=True):
+            if not text.startswith(verb + " "):
+                continue
+            rest = text[len(verb):].split()
+            if entry["plan"] == "pick_only":
+                if entry["preps"]:
+                    raise ValueError(f"pattern {entry!r}: a pick_only pattern has no prepositions")
+                xw, yw = (rest[:-1] if len(rest) > 1 and rest[-1] == "up" else rest), None
+            else:
+                found = _split(rest, entry["preps"])
+                if found is None:
+                    continue
+                xw, yw = found
+            x, y = " ".join(xw), " ".join(yw or [])
+            place = entry["plan"] == "pick_and_place"
+            if not x or x in _NOT_A_PHRASE or (place and (not y or y in _NOT_A_PHRASE)):
+                return None
+            segments = [_nav(x), _pick(x)] + ([_nav(y), _place(x, y)] if place else [])
+            plan = {"task_name": instruction.strip(), "segments": segments}
+            labels = {"labels": [{"index": i, "primitive": s["primitive"], "objects": [dict(o) for o in s["objects"]]} for i, s in enumerate(segments) if s["type"] == "manipulation"]}
+            return plan, labels
     return None

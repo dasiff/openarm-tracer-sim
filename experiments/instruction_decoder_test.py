@@ -9,13 +9,13 @@ Tests of the rule-based instruction decoder (src/instruction_decoder.py) and its
 4. Plan and labels fit the schema; postprocess() tags them (check on the pick before navigation and on the last step) and takes the decoder's labels.
 5. The planner: a decoded instruction never constructs the API client (google.genai.Client is made to fail) and never calls the structured call; an undecodable one stops with
    "instruction not decoded by rule: <instruction>" in cache_only mode; with the decoder disabled the cached LLM reply is used.
-6. The grammar file: a rule is words, {x}, {y} and (a|b) groups; bad rules are refused; the more specific rule wins whatever the order; a new line in a grammar file decodes a new phrasing with no code.
-7. Learning: the LLM's plan for an unread instruction gives a candidate pattern in the pending file only; the decoder does not read it; only approve() adds it to the grammar (and reject drops it);
-   plans that are not a plain pick or pick-and-place give no candidate; a duplicate is not recorded twice; the planner records a candidate after an LLM reply and never changes the grammar.
+6. The pattern table (DECODER_PATTERNS in src/task_config.py, M867): the shipped entries; "pour the water into the beaker" decodes to a pick_and_place plan with X water and Y beaker; the first
+   matching entry wins; a new dict in a table decodes a new phrasing with no code; a bad plan name is refused.
+7. Learning: the LLM's plan for an unread instruction gives a candidate table entry in the pending file only; the decoder does not read it; approve() only returns the dict to paste (no file changes)
+   and reject drops it; plans that are not a plain pick or pick-and-place give no candidate; a duplicate is not recorded twice; the planner records a candidate after an LLM reply.
 """
 
 import copy
-import json
 import shutil
 import sys
 import tempfile
@@ -25,13 +25,13 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src import mpvi_planner  # noqa: E402
-from src import instruction_decoder, instruction_learning  # noqa: E402
-from src.instruction_decoder import GrammarError, compile_rule, decode, load_grammar  # noqa: E402
+from src import instruction_learning  # noqa: E402
+from src.instruction_decoder import decode  # noqa: E402
 from src.llm_gemini import GeminiCaller  # noqa: E402
 from src.mpvi_planner import PlannerError, make_llm_planner  # noqa: E402
 from src.mpvi_postprocess import postprocess  # noqa: E402
 from src.mpvi_schemas import Plan  # noqa: E402
-from src.task_config import LLM_CFG  # noqa: E402
+from src.task_config import DECODER_PATTERNS, LLM_CFG  # noqa: E402
 
 results = []
 
@@ -54,62 +54,61 @@ quiet = lambda *a, **k: None   # noqa: E731
 
 def grammar_and_learning():
     tmp = Path(tempfile.mkdtemp())
-    print("6. the grammar file")
-    for bad in [{"shape": "place", "pattern": "put {x}"}, {"shape": "pick", "pattern": "grab {x} {y}"}, {"shape": "place", "pattern": "put {x}{y}"}, {"shape": "pick", "pattern": "{x} grab"},
-                {"shape": "pick", "pattern": "take {x} {x}"}, {"shape": "pick", "pattern": "(grab|) {x}"}, {"shape": "stir", "pattern": "stir {x}"}]:
+    print("6. the pattern table")
+    check("the table holds the five entries (put/place, set, move, pick/grab, pour)", [e["verbs"][0] for e in DECODER_PATTERNS] == ["put", "set", "move", "pick up", "pour"])
+    check("each entry has verbs, preps and a plan shape", all(set(e) == {"verbs", "preps", "plan"} and e["plan"] in ("pick_and_place", "pick_only") for e in DECODER_PATTERNS))
+    out = decode("pour the water into the beaker")
+    check("pour: decodes to a pick_and_place plan with X = water, Y = beaker", out is not None and out[0]["segments"][1]["objects"][0]["phrase"] == "the water"
+          and out[0]["segments"][3]["objects"][1]["phrase"] == "the beaker" and [s["target"] for s in out[0]["segments"] if s["type"] == "navigation"] == ["water", "beaker"], str(out and shape(out[0])))
+    print("   pour output:", None if out is None else shape(out[0]), None if out is None else out[1])
+    check("pour: the preps in, onto, on also work", all(decode(f"pour water {p} beaker") is not None for p in ("in", "onto", "on")))
+    check("pour without a destination gives None", decode("pour the water") is None and decode("pour the water into") is None)
+    for bad in [[{"verbs": ["stir"], "preps": [], "plan": "stir_only"}]]:
         try:
-            compile_rule(bad)
-            check(f"rule {bad['pattern']!r} is refused", False)
-        except GrammarError:
-            check(f"rule {bad['pattern']!r} is refused", True)
-    g = tmp / "grammar.json"
-    base = json.loads((PROJECT_ROOT / "models/instruction_grammar.json").read_text())
-    check("the shipped rules are the three patterns", len(base["rules"]) == 7)
-    g.write_text(json.dumps({**base, "rules": base["rules"] + [{"shape": "place", "pattern": "carry {x} (over to|across to) {y}"}, {"shape": "pick", "pattern": "pick {x} up carefully"}]}))
-    gr = load_grammar(g)
-    out = decode("Carry the beaker over to the hotplate", gr)
-    check("a rule added to a grammar file decodes a new phrasing with no code", out is not None and shape(out[0]) == PLACE)
-    out = decode("pick the beaker up carefully", gr)
-    check("the more specific rule wins over 'pick {x}'", out is not None and out[0]["segments"][0]["target"] == "beaker")
-    check("without the rule the phrasing is not decoded", decode("carry the beaker over to the hotplate") is None)
+            decode("stir the beaker", bad)
+            check("a bad plan shape is refused", False)
+        except ValueError:
+            check("a bad plan shape is refused", True)
+    table = DECODER_PATTERNS + [{"verbs": ["carry"], "preps": ["over to", "across to"], "plan": "pick_and_place"}]
+    out = decode("Carry the beaker over to the hotplate", table)
+    check("a dict added to a table decodes a new phrasing with no code", out is not None and shape(out[0]) == PLACE)
+    check("without the dict the phrasing is not decoded", decode("carry the beaker over to the hotplate") is None)
+    first = [{"verbs": ["put"], "preps": [], "plan": "pick_only"}] + DECODER_PATTERNS
+    check("the first matching entry wins (table order)", len(decode("put the beaker on the hotplate", first)[0]["segments"]) == 2)
 
     print("7. learning")
     pend = tmp / "pending.json"
-    grammar = tmp / "g2.json"
-    shutil.copy(PROJECT_ROOT / "models/instruction_grammar.json", grammar)
-    llm_plan = lambda inst: make_llm_planner(GeminiCaller(mode="cache_only").bind("plan", LLM_CFG["planner_prompt_version"]))(inst)   # noqa: E731
     cached = copy.deepcopy(__import__("src.mpvi_plan", fromlist=["x"]).BEAKER_ON_HOTPLATE_PLAN)
     full = {"task_name": "t", "segments": [{"type": "navigation", "description": "n", "completion_criteria": "c", "target": "beaker", "primitive": None, "objects": None}] + cached["segments"][1:]}
     cand = instruction_learning.propose_rule("Carry the beaker over to the hotplate.", full)
-    check("candidate from a pick-and-place plan", cand is not None and cand["shape"] == "place" and cand["pattern"] == "carry {x} over to {y}" and (cand["x"], cand["y"]) == ("beaker", "hotplate"), str(cand))
+    check("candidate from a pick-and-place plan", cand is not None and cand["plan"] == "pick_and_place" and cand["verbs"] == ["carry"] and cand["preps"] == ["over to"] and (cand["x"], cand["y"]) == ("beaker", "hotplate"), str(cand))
     pick_plan = {"task_name": "t", "segments": [full["segments"][0], full["segments"][1]]}
     c2 = instruction_learning.propose_rule("lift the beaker", pick_plan)
-    check("candidate from a pick plan", c2 is not None and c2["shape"] == "pick" and c2["pattern"] == "lift {x}")
+    check("candidate from a pick plan", c2 is not None and c2["plan"] == "pick_only" and c2["verbs"] == ["lift"] and c2["preps"] == [])
     other = {"task_name": "t", "segments": [full["segments"][0], {**full["segments"][1], "primitive": "other"}]}
     check("no candidate for another primitive, a phrase not found, or a repeated phrase", instruction_learning.propose_rule("stir the beaker", other) is None
           and instruction_learning.propose_rule("lift the cup", pick_plan) is None and instruction_learning.propose_rule("lift the beaker and the beaker", pick_plan) is None)
     check("no candidate for a pattern with special characters", instruction_learning.propose_rule("lift (the beaker)", pick_plan) is None)
-    check("recorded once", instruction_learning.record_candidate(cand, str(pend), str(grammar)) is True and instruction_learning.record_candidate(cand, str(pend), str(grammar)) is False)
-    check("a known pattern is not recorded", instruction_learning.record_candidate({**cand, "pattern": "(put|place) {x} (on|in) {y}"}, str(pend), str(grammar)) is False)
-    check("the decoder does not read the pending file", decode("carry the beaker over to the hotplate", load_grammar(grammar)) is None)
-    rule = instruction_learning.approve(0, str(pend), str(grammar))
-    gr = load_grammar(grammar)
-    check("approve adds the rule to the grammar and clears the pending entry", decode("carry the beaker over to the hotplate", gr) is not None and instruction_learning.load_pending(str(pend)) == []
-          and json.loads(grammar.read_text())["rules"][-1]["learned_from"] == "Carry the beaker over to the hotplate." and rule["pattern"] == "carry {x} over to {y}")
-    instruction_learning.record_candidate(c2, str(pend), str(grammar))
+    check("recorded once", instruction_learning.record_candidate(cand, str(pend)) is True and instruction_learning.record_candidate(cand, str(pend)) is False)
+    check("a candidate equal to a table entry is not recorded", instruction_learning.record_candidate({**cand, "verbs": ["put", "place"], "preps": ["on", "in"]}, str(pend)) is False)
+    check("the decoder does not read the pending file", decode("carry the beaker over to the hotplate") is None)
+    entry = instruction_learning.approve(0, str(pend))
+    check("approve returns the dict to paste and clears the pending entry; the table is unchanged", entry == {"verbs": ["carry"], "preps": ["over to"], "plan": "pick_and_place"}
+          and instruction_learning.load_pending(str(pend)) == [] and decode("carry the beaker over to the hotplate") is None and len(DECODER_PATTERNS) == 5)
+    instruction_learning.record_candidate(c2, str(pend))
     instruction_learning.reject(0, str(pend))
-    check("reject drops it and the grammar is unchanged", instruction_learning.load_pending(str(pend)) == [] and decode("lift the beaker", gr) is None)
+    check("reject drops it", instruction_learning.load_pending(str(pend)) == [])
 
-    print("   the planner records a candidate after an LLM reply and does not change the grammar")
-    cfg = instruction_decoder.DECODER_CFG
+    print("   the planner records a candidate after an LLM reply and does not change the table")
+    cfg = instruction_decoder_cfg = mpvi_planner.DECODER_CFG
     old = dict(cfg)
-    before = (PROJECT_ROOT / "models/instruction_grammar.json").read_text()
+    before = copy.deepcopy(DECODER_PATTERNS)
     cfg.update(pending_file=str(pend), learn=True)
     try:
         llm = lambda prompt, model: full   # noqa: E731
         make_llm_planner(llm)("carry the beaker over to the hotplate")
         pending = instruction_learning.load_pending(str(pend))
-        check("one candidate pending, the grammar file untouched", [c["pattern"] for c in pending] == ["carry {x} over to {y}"] and (PROJECT_ROOT / "models/instruction_grammar.json").read_text() == before)
+        check("one candidate pending, the table untouched", [c["verbs"] for c in pending] == [["carry"]] and DECODER_PATTERNS == before)
         cfg["learn"] = False
         make_llm_planner(llm)("take the beaker over to the hotplate")
         check("learn False records nothing", len(instruction_learning.load_pending(str(pend))) == 1)

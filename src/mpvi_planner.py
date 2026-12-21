@@ -3,7 +3,7 @@
     planner = make_llm_planner(caller.bind("plan", LLM_CFG["planner_prompt_version"]))
     plan = planner("put the beaker on the hotplate")     # a dict in the paper's segment format (src/mpvi_schemas.Plan)
 
-The rule decoder (src/instruction_decoder.py, DECODER_CFG, M866) reads the instruction first; the LLM is called only when the decoder returns None. A plain pick or pick-and-place the LLM planned is also proposed as a candidate pattern in DECODER_CFG["pending_file"]; only a person's approval (tools/instruction_rules.py) adds it to the grammar (M867).
+The rule decoder (src/instruction_decoder.py, DECODER_CFG, M866) reads the instruction first; the LLM is called only when the decoder returns None. A plain pick or pick-and-place the LLM planned is also proposed as a candidate pattern in DECODER_CFG["pending_file"]; only a person's approval (tools/instruction_rules.py, then a paste into DECODER_PATTERNS) adds it to the decoder (M867).
 When the decoder cannot read it and the LLM call is not
 possible (no caller, or a cache miss in cache_only mode) the plan does not start: PlannerError "instruction not decoded by rule: <instruction>".
 
@@ -61,10 +61,10 @@ def make_llm_planner(structured_call):
 
 
 def _propose_rule(instruction, plan):
-    """Writes a candidate sentence pattern from an LLM plan to the pending file for a person to review (M867); it never changes the grammar and never stops the plan."""
+    """Writes a candidate sentence pattern from an LLM plan to the pending file for a person to review (M867); it never changes the pattern table and never stops the plan."""
     try:
         candidate = propose_rule(instruction, plan)
         if candidate is not None and record_candidate(candidate):
-            print(f"[planner] candidate rule {candidate['pattern']!r} ({candidate['shape']}) waits for approval: python tools/instruction_rules.py list")
+            print(f"[planner] candidate pattern {candidate['verbs']} {candidate['preps']} ({candidate['plan']}) waits for approval: python tools/instruction_rules.py list")
     except Exception as e:      # learning is a side job: a failure here must not stop the plan
         print(f"[planner] could not record a candidate rule: {e}")

@@ -1,7 +1,7 @@
-"""Review the sentence patterns the planner proposed from LLM replies (row M867). A rule is added to the decoder's grammar only when a person approves it here.
+"""Review the sentence patterns the planner proposed from LLM replies (row M867). A pattern reaches the decoder only when a person approves it here and pastes it into DECODER_PATTERNS.
 
     python tools/instruction_rules.py list                 # the pending candidates, numbered
-    python tools/instruction_rules.py approve 0            # add candidate 0 to models/instruction_grammar.json (then commit the file)
+    python tools/instruction_rules.py approve 0            # print candidate 0 as a dict to paste into DECODER_PATTERNS in src/task_config.py, and clear it from the pending list
     python tools/instruction_rules.py reject 0             # drop candidate 0
 """
 
@@ -18,14 +18,14 @@ def main(argv):
     if cmd == "list":
         pending = load_pending()
         for i, c in enumerate(pending):
-            print(f"{i}: [{c['shape']}] {c['pattern']}    from {c['example']!r} (x={c['x']!r}, y={c['y']!r}, proposed {c['proposed']})")
+            print(f"{i}: [{c['plan']}] verbs {c['verbs']} preps {c['preps']}    from {c['example']!r} (x={c['x']!r}, y={c['y']!r}, proposed {c['proposed']})")
         print(f"{len(pending)} pending")
         return 0
     if cmd in ("approve", "reject") and len(argv) == 3:
         if cmd == "approve":
-            print("added:", approve(int(argv[2])))
+            print("paste into DECODER_PATTERNS in src/task_config.py:\n   ", approve(int(argv[2])))
         else:
-            print("dropped:", reject(int(argv[2]))["pattern"])
+            print("dropped:", reject(int(argv[2]))["verbs"])
         return 0
     print(__doc__)
     return 2

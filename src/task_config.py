@@ -654,10 +654,26 @@ GROUNDING_CFG = {
 # to the LLM, as before. Why: simple instructions need no model, which saves calls, cost and time, and the plan is the same every time.
 DECODER_CFG = {
     "enabled": True,  # [row M866]
-    "grammar_file": "models/instruction_grammar.json",  # the sentence patterns the decoder reads (path from the project root); add a phrasing by adding a rule there, no code [row M867]
-    "learn": True,  # True: when the LLM reads an instruction the decoder could not, a candidate rule is written to pending_file for a person to review; the decoder never reads that file [row M867]
-    "pending_file": "data/instruction_rules_pending.json",  # candidate rules waiting for approval (git-ignored; tools/instruction_rules.py lists, approves into grammar_file, or rejects) [row M867]
+    "learn": True,  # True: when the LLM reads an instruction the decoder could not, a candidate pattern is written to pending_file for a person to review; the decoder never reads that file [row M867]
+    "pending_file": "data/instruction_rules_pending.json",  # candidate patterns waiting for approval (git-ignored; tools/instruction_rules.py lists, approves (prints the dict to paste into DECODER_PATTERNS) or rejects) [row M867]
 }
+
+# The sentence patterns of the rule decoder (src/instruction_decoder.py, rows M866, M867; moved from models/instruction_grammar.json into config by David, 2026-12-21). The decoder lower-cases the
+# instruction, drops the words "the", "a", "an", and tries the entries below IN ORDER; the FIRST entry that matches wins, so put a more specific pattern above a more general one. An entry matches
+# when the instruction starts with one of its "verbs" (a verb phrase may be several words) and then, later, holds one of its "preps". X (the object) is the words between the verb and the
+# preposition, Y (the destination) the words after the preposition. "plan" is the plan shape: "pick_and_place" = navigate to X, pick up X, navigate to Y, place X on Y; "pick_only" = navigate to X,
+# pick up X (then "preps" is an empty list and X is everything after the verb). To add a pattern, add one dict to the list, for example "carry X over to Y":
+#     {"verbs": ["carry"], "preps": ["over to"], "plan": "pick_and_place"},
+# No code changes. An instruction no entry matches (or with an empty X or Y) is not guessed: it goes to the LLM if LLM_CFG allows, else the plan stops. Simplification: in a pick_only entry a
+# trailing "up" is dropped from X ("pick the beaker up"). Why a table in config: the patterns are a decided value, so they live with the other decided values.
+DECODER_PATTERNS = [
+    {"verbs": ["put", "place"], "preps": ["on", "in"], "plan": "pick_and_place"},                  # put the beaker on the hotplate [row M866]
+    {"verbs": ["set"], "preps": ["down on"], "plan": "pick_and_place"},                            # set the beaker down on the hotplate [row M866]
+    {"verbs": ["move"], "preps": ["onto", "on to", "to"], "plan": "pick_and_place"},               # move the beaker to the hotplate [row M866]
+    {"verbs": ["pick up", "grab", "pick"], "preps": [], "plan": "pick_only"},                      # pick up the beaker; pick the beaker up; grab the beaker [row M866]
+    # Pour is an empty task for now. The decoder produces a plan but the orchestrator stops at 'no primitive for this step' when it tries to execute. [row M867]
+    {"verbs": ["pour"], "preps": ["into", "in", "onto", "on"], "plan": "pick_and_place"},
+]
 
 # The orchestrator's failure handling (design plan 8 D4 item 2; docs/mpvi_decisions.md). A failed manipulation step is retried (the failing arm returns to its zombie pose, the world model is refreshed,
 # the objects are grounded again, the skill runs again), then the operator is asked, or in an unattended run the plan stops.

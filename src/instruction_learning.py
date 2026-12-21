@@ -1,8 +1,8 @@
 """Learning new sentence patterns from the LLM, with a person's approval (decisions-log M867).
 
-When the rule decoder cannot read an instruction and the LLM can, the planner proposes one candidate rule: the instruction with its object phrases cut out and replaced by {x} and {y}
-("carry the beaker over to the hotplate" -> "carry {x} over to {y}"). The candidate is written to DECODER_CFG["pending_file"]. The decoder never reads that file, so nothing is learned until a
-person runs tools/instruction_rules.py approve, which adds the rule to the grammar file (models/instruction_grammar.json). The LLM never edits the grammar.
+When the rule decoder cannot read an instruction and the LLM can, the planner proposes one candidate pattern: the instruction with its object phrases cut out and replaced by {x} and {y}
+("carry the beaker over to the hotplate" -> "carry {x} over to {y}"), stored as a table entry (verbs ["carry"], preps ["over to"]). The candidate is written to DECODER_CFG["pending_file"]. The decoder never reads that file, so nothing is learned until a
+person runs tools/instruction_rules.py approve, which prints the dict to paste into DECODER_PATTERNS in src/task_config.py (the config is edited by a person, never by code or the LLM).
 
 Only two plan shapes give a candidate: pick (one pick step) and place (a pick step then a place step of the same object); any other plan gives none. The candidate must match the instruction it was
 made from and give back the same phrases.
@@ -18,8 +18,10 @@ import re
 import tempfile
 from pathlib import Path
 
-from src.instruction_decoder import PROJECT_ROOT, compile_rule, normalize
-from src.task_config import DECODER_CFG
+from src.instruction_decoder import decode, normalize
+from src.task_config import DECODER_CFG, DECODER_PATTERNS
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 def write_json_atomic(path, text):
@@ -51,7 +53,7 @@ def propose_rule(instruction, plan):
         plan (dict): The LLM's plan (src/mpvi_schemas.Plan as a dict).
 
     Returns:
-        dict or None: {"shape", "pattern", "example", "x", "y"}; None when the plan is not a plain pick or pick-and-place, a phrase is not found exactly once in the instruction, or the pattern
+        dict or None: {"verbs", "preps", "plan", "example", "x", "y"} (a table entry plus the example); None when the plan is not a plain pick or pick-and-place, a phrase is not found exactly once in the instruction, or the pattern
         would not match the instruction it came from.
     """
     manip = [s for s in plan["segments"] if s["type"] == "manipulation"]
@@ -80,14 +82,23 @@ def propose_rule(instruction, plan):
     pattern = " ".join(pattern.split())
     if re.search(r"[(){}|]", pattern.replace("{x}", "").replace("{y}", "")):
         return None
-    try:
-        got_shape, regex = compile_rule({"shape": shape, "pattern": pattern})
-    except ValueError:
+    head, _, tail = pattern.partition("{x}")
+    verb = head.strip()
+    prep = ""
+    if shape == "place":
+        mid, _, after = tail.partition("{y}")
+        prep, trailing = mid.strip(), after.strip()
+        if trailing or not prep:
+            return None        # a table entry is verb X preposition Y: words after Y or no preposition do not fit
+    elif tail.strip():
+        return None            # a pick pattern is verb X: words after X do not fit
+    if not verb:
         return None
-    m = regex.match(text)
-    if m is None or m.group("x") != x or (shape == "place" and m.group("y") != y):
+    entry = {"verbs": [verb], "preps": [prep] if prep else [], "plan": "pick_and_place" if shape == "place" else "pick_only"}
+    got = decode(instruction, [entry])
+    if got is None or [s_["target"] for s_ in got[0]["segments"] if s_["type"] == "navigation"] != ([x, y] if shape == "place" else [x]):
         return None
-    return {"shape": shape, "pattern": pattern, "example": instruction.strip(), "x": x, "y": y}
+    return {**entry, "example": instruction.strip(), "x": x, "y": y}
 
 
 def load_pending(path=None):
@@ -96,54 +107,39 @@ def load_pending(path=None):
     return json.loads(path.read_text()) if path.is_file() else []
 
 
-def _known_patterns(grammar_path=None):
-    data = json.loads((PROJECT_ROOT / (grammar_path or DECODER_CFG["grammar_file"])).read_text())
-    return {r["pattern"] for r in data["rules"]}
+def _same_entry(a, b):
+    return a["plan"] == b["plan"] and a["preps"] == b["preps"] and a["verbs"] == b["verbs"]
 
 
-def record_candidate(candidate, pending_path=None, grammar_path=None):
-    """Adds a candidate to the pending file unless its pattern is already a rule or already pending.
+def record_candidate(candidate, pending_path=None, patterns=None):
+    """Adds a candidate to the pending file unless it is already an entry of the pattern table or already pending.
 
     Returns:
         bool: True when it was added.
     """
     pending = load_pending(pending_path)
-    if candidate["pattern"] in _known_patterns(grammar_path) or any(c["pattern"] == candidate["pattern"] and c["shape"] == candidate["shape"] for c in pending):
+    table = DECODER_PATTERNS if patterns is None else patterns
+    if any(_same_entry(candidate, e) for e in table) or any(_same_entry(candidate, c) for c in pending):
         return False
     pending.append({**candidate, "proposed": datetime.date.today().isoformat()})
     write_json_atomic(PROJECT_ROOT / (pending_path or DECODER_CFG["pending_file"]), json.dumps(pending, indent=1) + "\n")
     return True
 
 
-def _grammar_text(data):
-    head = {k: v for k, v in data.items() if k != "rules"}
-    lines = [f"  {json.dumps(k)}: {json.dumps(v)}," for k, v in head.items()]
-    rules = ",\n".join("    " + json.dumps(r) for r in data["rules"])
-    return "{\n" + "\n".join(lines) + '\n  "rules": [\n' + rules + "\n  ]\n}\n"
-
-
-def approve(index, pending_path=None, grammar_path=None):
-    """Moves pending candidate number `index` into the grammar file (the person's approval).
+def approve(index, pending_path=None):
+    """Takes pending candidate number `index` out of the pending file and returns the table entry for a person to paste into DECODER_PATTERNS (src/task_config.py). No file of the project changes.
 
     Returns:
-        dict: The rule added.
+        dict: The entry {"verbs", "preps", "plan"}.
 
     Raises:
-        IndexError, ValueError: If there is no such candidate, or the rule is not valid or already there.
+        IndexError: If there is no such candidate.
     """
     pending = load_pending(pending_path)
     cand = pending[index]
-    rule = {"shape": cand["shape"], "pattern": cand["pattern"]}
-    compile_rule(rule)
-    gpath = PROJECT_ROOT / (grammar_path or DECODER_CFG["grammar_file"])
-    data = json.loads(gpath.read_text())
-    if any(r["pattern"] == rule["pattern"] for r in data["rules"]):
-        raise ValueError(f"the pattern {rule['pattern']!r} is already a rule")
-    data["rules"].append({**rule, "learned_from": cand["example"], "approved": datetime.date.today().isoformat()})
-    write_json_atomic(gpath, _grammar_text(data))
     del pending[index]
     write_json_atomic(PROJECT_ROOT / (pending_path or DECODER_CFG["pending_file"]), json.dumps(pending, indent=1) + "\n")
-    return rule
+    return {"verbs": cand["verbs"], "preps": cand["preps"], "plan": cand["plan"]}
 
 
 def reject(index, pending_path=None):

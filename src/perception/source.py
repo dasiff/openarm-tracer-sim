@@ -142,6 +142,7 @@ class PerceptionSource:
         self._diag_phase = "before_pick"   # logging only: the task phase for the rows: before_pick, held or after_release (set in _moves_tick)
         self._diag_fix = None          # logging only: the VisibleFix of the latest _sighting call (None when it did not use the visible features)
         self._diag_pred = None         # logging only: the known-occluder prediction of the latest _sighting call (None when there was none)
+        self._diag_last_true = None    # logging only: the true beaker position at the latest processed frame (set in _chain; orientation only), for the event rows
         self._kind_factory = kind_fusion_factory if kind_fusion_factory is not None else (lambda: PerceptionFusion(cfg))
         self.kind_fusions = {}         # label -> PerceptionFusion (row M921): one state per known kind other than the beaker
         self._written = set()          # ids of every extra entry this source has ever written (each world removes the ones not confirmed now)
@@ -217,6 +218,8 @@ class PerceptionSource:
         delay = float(self.cfg["delay_s"])
         while self._pending and self._pending[0].t + delay <= now:          # the same test as the detector's ready(): t_capture + delay_s <= now
             fr = self._pending.popleft()
+            if self.diag_enabled:
+                self._diag_last_true = _plain(getattr(fr, "oracle_beaker_pos", None))     # logging only: the truth at this frame, for the event rows
             frame_dets = by_frame.get(fr.t, [])
             beaker_frame = [d for d in frame_dets if d.label == BEAKER]
             diag_items = []                     # logging only (diag_enabled): (detection, sighting or None, path, fix, pred) for each beaker detection of this frame
@@ -460,6 +463,15 @@ class PerceptionSource:
             self._diag_phase = "held"
         if "release" in self.last_moves or any(str(e).startswith("drop") for e in self.last_moves):
             self._diag_phase = "after_release"
+        if self.diag_enabled and self.last_moves:       # logging only: one event row per tick with robot-move events (no "path" key: intended)
+            o = self.fusion.objects.get(name) if name is not None else None
+            self.sighting_diag_rows.append({
+                "event": [str(e) for e in self.last_moves], "sim_t": float(now), "phase_after": self._diag_phase,
+                "beaker_name": name,
+                "fused_est": None if o is None else _plain(o.estimate), "fused_sd": None if o is None else float(o.sigma_m),
+                "fused_prec": None if o is None else float(o.prec), "fused_n_viewpoints": None if o is None else len(o.viewpoints),
+                "fused_held": None if o is None else bool(o.held), "fused_unsettled": None if o is None else bool(o.unsettled),
+                "true_beaker": self._diag_last_true})
 
     def _finger_from_sensors(self, world, side):
         """PERCEPTION STAND-IN input for the finger signals (rows M946, M947): the finger joint position and the gripper actuator force of one hand,

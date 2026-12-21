@@ -107,6 +107,7 @@ class CameraFrames:
         self._depth_renderer = None                                       # made on the first frame that asks for depth (row M945)
         self.oracle_diag = False                                          # logging only: True when the sighting log is on (adds the oracle fields to each frame)
         self._oracle_depth_renderer = None                                # logging only: clean depth renderer for the oracle occlusion, made on first use
+        self._oracle_seg_renderer = None                                  # logging only: segmentation renderer without anti-aliasing for the oracle occlusion, made on first use
         self._geom_names = None                                           # logging only: {geom id: name} for all geoms, built on first use
         self._depth_rng = np.random.default_rng([int(depth_seed), zlib.crc32(b"depth")])
         self.depth_noise = depth_noise if depth_noise is not None else (lambda d: add_depth_noise(d, self._depth_rng))
@@ -176,12 +177,25 @@ class CameraFrames:
             self._oracle_depth_renderer.enable_depth_rendering()
         self._oracle_depth_renderer.update_scene(posed, camera=self.camera)
         clean_depth = np.array(self._oracle_depth_renderer.render(), dtype=float)
+        if self._oracle_seg_renderer is None:
+            # the oracle's own segmentation renderer, made with anti-aliasing off (offsamples 0) and the model's setting put back afterwards:
+            # the main renderer blends geom ids on the beaker's edge, which put stray ids into the truth occlusion counts
+            saved = int(self.model.vis.quality.offsamples)
+            self.model.vis.quality.offsamples = 0
+            try:
+                self._oracle_seg_renderer = mujoco.Renderer(self.model, self.height, self.width)
+            finally:
+                self.model.vis.quality.offsamples = saved
+            self._oracle_seg_renderer.enable_segmentation_rendering()
+        self._oracle_seg_renderer.update_scene(posed, camera=self.camera)
+        raw = self._oracle_seg_renderer.render()
+        seg_noaa = np.where(raw[:, :, 1] == int(mujoco.mjtObj.mjOBJ_GEOM), raw[:, :, 0], -1)
         if self._geom_names is None:
             self._geom_names = {g: mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, g) for g in range(self.model.ngeom)}
         beaker_geoms = {g for g, label in self.geom_to_object.items() if label == "beaker"}
         support_geoms = {self.model.geom("bench_top").id}
         try:
-            occ = sighting_diag.truth_occlusion(seg, clean_depth, beaker_geoms, support_geoms, self._geom_names, ob, true_pos, true_R,
+            occ = sighting_diag.truth_occlusion(seg_noaa, clean_depth, beaker_geoms, support_geoms, self._geom_names, ob, true_pos, true_R,
                                                 self.fovy_deg, self.width, self.height, known_height("beaker"), known_radius("beaker"))
         except Exception:
             occ = None

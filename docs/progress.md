@@ -1787,3 +1787,5 @@ RUNNING (full suite on main bfbeb68b, started 01:41 UTC 2026-12-22): tmux hk_sui
 DONE 2026-12-22 05:20 UTC: full suite on main finished (tmux hk_suite): 97 of 105 exit 0; failing: full_check_test 30/32 (NEW), vlm_checker_test, orchestrator_retry_test, mpvi_pipeline_test, nav_pipeline_follow_localizer_test, four_doors_guard_test, held_mass_ramp_test (all new vs Dec 15), nav_pipeline_follow_test timeout (red since Dec 11). Report docs/reports/20261222_0520_full_suite_on_main_bfbeb68b.md. Nothing running.
 
 - 2026-12-22 11:51 housekeeping Parts 2-3 removals done (report docs/reports/20261222_1151_housekeeping_parts2_3_removals.md): 11 Part 2 branches and 10 worktrees removed, ~/synonym_test removed, navigation-localizer branch+worktree removed, 12 Part 3 worktree folders removed (branches kept). Not done: kernel purge (sudo denied), push and delete of cheating-audit-build (11 commits not on origin).
+
+- 2026-12-22 decisions log: duplicate M435 row removed (kept the copy with the SUPERSEDED note); camera row renumbered M870 (M436 kept for the failed-check rule, which code and tests cite). M437 to M443 still duplicated (different decisions), left for David.

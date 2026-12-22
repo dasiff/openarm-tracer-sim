@@ -137,6 +137,8 @@ def main():
     base = EST0 + np.array([0.06, 0.0, 0.0])
     ev = sim.go(base + np.array([-0.04, 0.0, 0.05]), OPEN, -SQUEEZE, n=3, seen=[sighting(base)] * 3)
     check("2. a press does not count as resting", fus.objects[name].unsettled and SETTLED not in ev, f"(events {ev})")
+    start = fus.objects[name].estimate.copy()                                # the hand-based estimate, before any resting look
+    fus.clear_viewpoints(name)                                               # a drop clears the object's viewpoints (row M996), so the first look after it counts as new evidence
     ev = sim.go(np.array([0.9, 0.9, 0.95]), OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.002, 0.0])])
     ev += sim.go(np.array([0.9, 0.9, 0.95]), OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.05, 0.0])])
     ev += sim.go(np.array([0.9, 0.9, 0.95]), OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.05, 0.0])])
@@ -144,12 +146,16 @@ def main():
     ev = sim.go(np.array([0.9, 0.9, 0.95]), OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.05, 0.0])])
     o = fus.objects[name]
     check("2. the third resting sighting settles it", SETTLED in ev and not o.unsettled, f"(events {ev})")
-    # check 2 expectation changed to the Step 3 rule (row M993), approved by David, Dec 21. The resting spot is 5 cm from the hand-based estimate (sd 3 cm):
-    # inside the 3 sd match rule, so the settle step starts from the hand-based position and fuses the looks by the normal rule; it does not replace it.
-    # These looks come from the camera pose the object already used (make_object's first viewpoint), so by the same-viewpoint rule they add no evidence.
+    # check 2 expectation changed: the estimate starts at the hand-based position and is updated by the first look after the drop (row M996), approved by David, Dec 21 evening.
+    # The settle run is three looks at the same spot from the same camera pose. The first one counts (the viewpoints were cleared above); the repeats add nothing.
+    # The expected value is the inverse-variance mean of the hand-based position (sd 0.03, as make_object) and that one look (its sd read from the helper).
+    look = sighting(base + [0.0, 0.05, 0.0])
+    w_hand, w_look = 1.0 / 0.03 ** 2, 1.0 / look[0].sigma_m ** 2
+    wmean = (start * w_hand + look[0].pos * w_look) / (w_hand + w_look)
     check("2. the estimate starts from the hand-based position and is updated by fusion, not replaced by the resting sightings",
-          np.allclose(o.estimate, base, atol=1e-9) and not np.allclose(o.estimate, base + [0.0, 0.05, 0.0], atol=1e-3),
-          f"(estimate {np.round(o.estimate, 4)})")
+          np.allclose(start, base, atol=1e-9) and not np.allclose(o.estimate, base, atol=1e-9)
+          and not np.allclose(o.estimate, base + [0.0, 0.05, 0.0], atol=1e-3) and float(np.linalg.norm(o.estimate - wmean)) < 1e-3,
+          f"(start {np.round(start, 4)}, estimate {np.round(o.estimate, 4)}, weighted mean {np.round(wmean, 4)})")
 
     print("3. grasp evidence sets held; the plan step alone does not")
     fus, name = make_object()
@@ -246,13 +252,14 @@ def main():
     sim = Sim(rmv, name)
     grasp(sim, pad_g)
     o = fus.objects[name]
+    off = o.estimate - pad_g                                                 # the grasp offset: the held object's estimate right after the grasp, minus the pad (row M995)
     p_rel = pad_g + np.array([0.15, -0.05, 0.10])
     ev = sim.go(p_rel, OPEN, +1.0)                                           # the opening push is positive: not a squeeze, and the fingers are open
     check("7. release (not a drop)", ev == [RELEASE], f"(events {ev})")
-    check("7. not held; position from the hand at the release", not o.held and np.allclose(o.estimate, p_rel, atol=1e-12))
+    check("7. not held; position from the hand at the release", not o.held and np.allclose(o.estimate, p_rel + off, atol=1e-12))
     check("7. look_needed set, not unsettled, sd = slip value", o.look_needed and not o.unsettled and abs(o.sigma_m - SLIP_SD) < 1e-12)
     ev = sim.go(p_rel + np.array([0.2, 0.0, 0.0]), OPEN, 0.0, n=5)
-    check("7. after the release the hand's motion does not move it", ev == [] and np.allclose(o.estimate, p_rel, atol=1e-12))
+    check("7. after the release the hand's motion does not move it", ev == [] and np.allclose(o.estimate, p_rel + off, atol=1e-12))
 
     print("8. the source: the held decision is the finger evidence, not the world model")
     fus, name = make_object()

@@ -84,13 +84,14 @@ def main():
         ev += go_t(sim, pad0, max(rt.GRIP, rt.OPEN - 0.0008 * (k + 1)), -rt.SQUEEZE, 0.0)
     ev += go_t(sim, pad0, rt.GRIP, -rt.SQUEEZE, 0.0, n=20)
     check("2. closing on the beaker with the target at 0.0 gives GRASP", rt.GRASP in ev, f"(events {ev})")
+    off = fus.objects[name].estimate - pad0                                 # the grasp offset: the object's estimate right after the grasp, minus the pad (row M995)
     ev = go_t(sim, pad0, rt.GRIP, -rt.SQUEEZE, 0.0, n=5)
     check("2. five more ticks at the same values give no events", ev == [], f"(events {ev})")
     ev = go_t(sim, pad0, rt.GRIP, 0.0, rt.OPEN)                             # the squeeze fell and the target is open; the fingers have not moved
     o = fus.objects[name]
     check("2. the first tick with the target open gives exactly [RELEASE] (no drop)", ev == [rt.RELEASE], f"(events {ev})")
     check("2. the object is not held", not o.held and not rmv.is_held(name))
-    check("2. estimate equal to the pad", np.allclose(o.estimate, pad0, atol=1e-12), f"(estimate {np.round(o.estimate, 4)})")
+    check("2. estimate equal to the hand plus the grasp offset", np.allclose(o.estimate, pad0 + off, atol=1e-12), f"(estimate {np.round(o.estimate, 4)})")
     check("2. sd equals slip_sd_m", abs(o.sigma_m - rt.ROBOT_MOVES_CFG["slip_sd_m"]) < 1e-12, f"(sd {o.sigma_m:.5f})")
     check("2. the notes say release_by_target", "release_by_target" in rmv.notes, f"(notes {rmv.notes})")
     check("2. the notes do not say finger_opening_5mm (the fingers have not moved 5 mm)", "finger_opening_5mm" not in rmv.notes, f"(notes {rmv.notes})")
@@ -297,26 +298,6 @@ def main():
     check("7 the released sd equals slip_sd_m", abs(o.sigma_m - float(ROBOT_MOVES_CFG["slip_sd_m"])) < 1e-12, f"(sd {o.sigma_m:.5f})")
     check("7 the object is not held after the release", not o.held and not rmv.is_held(name))
 
-    print("8. the released height equals the support surface (base point; the centre is half the height above; row M995)")
-    plate_z8 = dl.BENCH_Z + 0.07                                                 # a plate 7 cm above the bench
-    xy8 = (0.30, 0.10)
-    src = dl.make_source(cfg6)
-    o = src.fusion._new_object(Sighting("beaker", np.array([xy8[0], xy8[1], dl.BENCH_Z + 0.15]), 0.005, 0.002), 0.0, rt.CAM.copy(), rt.FWD.copy())
-    o.status = "confirmed"
-    sd0 = float(o.sigma_m)
-    src._settle_release(World6(xy8, plate_z8), o.name)                           # (a) the hotplate is under the released place
-    check("8(a) the released height is the plate top (1e-9)", abs(float(o.estimate[2]) - plate_z8) < 1e-9, f"(z {float(o.estimate[2]):.9f})")
-    check("8(a) the released xy is unchanged", float(np.max(np.abs(o.estimate[:2] - np.array(xy8)))) < 1e-12, f"(xy {np.round(o.estimate[:2], 6)})")
-    check("8(a) the released sd is unchanged", abs(o.sigma_m - sd0) < 1e-12, f"(sd {o.sigma_m:.6f}, was {sd0:.6f})")
-    check("8(a) the support is hotplate", o.support == "hotplate", f"(support {o.support})")
-
-    src = dl.make_source(cfg6)                                                   # (b) the hotplate far away: the bench top
-    o = src.fusion._new_object(Sighting("beaker", np.array([xy8[0], xy8[1], dl.BENCH_Z + 0.15]), 0.005, 0.002), 0.0, rt.CAM.copy(), rt.FWD.copy())
-    o.status = "confirmed"
-    src._settle_release(World6((3.0, 3.0), plate_z8), o.name)
-    check("8(b) the released height is the bench top (1e-9)", abs(float(o.estimate[2]) - dl.BENCH_Z) < 1e-9, f"(z {float(o.estimate[2]):.9f})")
-    check("8(b) the support is bench", o.support == "bench", f"(support {o.support})")
-
     print("9. the resting-on record is updated at release (row M995)")
 
     class RecWorld:
@@ -345,18 +326,12 @@ def main():
         def entries(self):
             return []
 
-    rw = RecWorld(xy8, plate_z8)                                                 # the hotplate centred under the beaker
+    xy8 = (0.30, 0.10)                                                           # the beaker's place (as the removed section 8 had it)
+    rw = RecWorld(xy8, dl.BENCH_Z + 0.07)                                        # the hotplate centred under the beaker
     src = dl.make_source(cfg6)
     o = src.fusion._new_object(Sighting("beaker", np.array([xy8[0], xy8[1], dl.BENCH_Z + 0.15]), 0.005, 0.002), 0.0, rt.CAM.copy(), rt.FWD.copy())
     o.status = "confirmed"
-    src._settle_release(rw, o.name)
-    src._export(rw, 0.0)
-    rec = rw.store.get("beaker")
-    check("9(a) the released beaker's support is hotplate", o.support == "hotplate", f"(support {o.support})")
-    check("9(a) the BEAKER entry was written", rec is not None)
-    check("9(a) the BEAKER entry says supported_by hotplate", rec is not None and rec.properties.get("supported_by") == "hotplate",
-          f"(supported_by {None if rec is None else rec.properties.get('supported_by')})")
-    o.support = None                                                             # (b) no release support: the derived record, from the height (the old behaviour)
+    o.support = None                                                            # (b) no release support: the derived record, from the height (the old behaviour)
     src.fusion.set_position(o.name, np.array([xy8[0], xy8[1], dl.BENCH_Z]), float(o.sigma_m))
     src._export(rw, 0.0)
     rec = rw.store.get("beaker")

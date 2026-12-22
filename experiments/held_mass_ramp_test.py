@@ -43,8 +43,7 @@ import numpy as np                                    # noqa: E402
 from src import held_mass_ramp as hmr                # noqa: E402
 from src.gravity_ff import ArmGravityFeedforward  # noqa: E402
 from src.rate_limit import min_jerk                  # noqa: E402
-from src.run_record import load_recording            # noqa: E402
-from src.replay import build_model                   # noqa: E402
+from src.task_beaker_hotplate import load_task      # noqa: E402
 from src.task_config import PICK_PLACE_CFG           # noqa: E402
 from src.weight_estimate import G  # noqa: E402
 
@@ -153,11 +152,12 @@ from src.robot_helpers import arm_ids                 # noqa: E402
 from src.sag_layer import SagLayer                    # noqa: E402
 from src.task_config import SAG_LAYER_CFG, TASK_CFG   # noqa: E402
 
-FREEZE_REC = str(Path(__file__).resolve().parent.parent) + "/data/closed_loop/on_20261029_1453/recording"
 NOM_DT = 1.0 / 150.0
 RESUME_TICKS = 30                                      # ticks after the last frozen tick on which the correction must change every tick
 ERR = np.array([0.002, -0.002, 0.002, 0.0, 0.0, 0.0, 0.0])   # rad: a constant, non-zero error (target minus measured joints)
-fmodel, _fd0, _fr0 = build_model(load_recording(FREEZE_REC)["meta"])
+# The model comes from the current robot and lab files (the task scene, no cameras). It used to be rebuilt from the metadata of a recorded run (data/closed_loop/on_20261029_1453/recording,
+# deleted, 2026-12-22): only the recipe was used, never the recorded motion, and that recipe rebuilt the same current files. Cases 13, 18 and 19 step no physics (mj_forward only).
+fmodel = load_task(cameras=False).model
 
 
 def ev_ramp_to(target):

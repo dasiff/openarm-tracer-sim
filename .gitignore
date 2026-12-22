@@ -21,6 +21,9 @@ data/*
 !data/safety_filter/
 data/safety_filter/*
 !data/safety_filter/kong_single_pair_fixtures.json
+# the reach maps (24 files, about 1.1 MB, rebuilt 2026-12-22) are tracked so a fresh checkout has them; only this folder is re-included (a half-written map is a .tmp file and stays ignored)
+!data/reach_map/
+data/reach_map/*.tmp
 *.hdf5
 *.h5
 *.log

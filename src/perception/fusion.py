@@ -212,6 +212,10 @@ class PerceptionFusion:
         o.prec = 1.0 / var
         o.wsum = o.estimate / var
 
+    def clear_viewpoints(self, name):
+        """Forgets the viewpoints already counted for object `name`, so the next look counts as new evidence (row M996: called when the robot grasps, releases, pushes or drops it)."""
+        self.objects[name].viewpoints = []
+
     def reseed(self, name, items):
         """Settle step (row M946, changed by row M993, David Dec 21): object `name` has been seen resting again, from a list of
         (Sighting, cam_pos, cam_forward). The resting sightings are FUSED INTO the object's current estimate, not used to replace it: the

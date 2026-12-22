@@ -15,7 +15,7 @@ Contents and readers:
     BATTERY_SPECS: the battery pack (Anker SOLIX C800) strapped to the Tracer deck, a box with mass and collisions, added by
         src/battery.py. PLACEHOLDER: the mount is unconfirmed.
     EAGLE_BODY_SPECS, HEAD_CFG, EAGLE_FOVY_DEG, EAGLE_RESOLUTION: the eagle camera, on the left lens of a pan-tilt neck on top of the torso (HEAD_CFG, rows M456 and M466; it was fixed to the torso with no neck until M153, replaced by the neck in M456): its body and collision box (Orbbec Gemini 335 stand-in, M158),
-        the colour sensor's optics; added by src/cameras.add_eagle_body on the tilt link of the head (HEAD_CFG, row M436).
+        the colour sensor's optics; added by src/cameras.add_eagle_body on the tilt link of the head (HEAD_CFG, rows M456 to M462).
     ARM_ACTUATOR_SPECS: per-joint motor, armature, gains and torque limits of the arms, the finger actuator gains and the gravity
         compensation bodies, read by src/arm_actuators.py and legacy/controller.py. The gains are PLACEHOLDERS.
     FACE_CFG: the visual-only face on the eagle camera's body (src/face.py).
@@ -198,7 +198,7 @@ EAGLE_BODY_SPECS = {
 }
 
 # THE TORSO CAMERA ON A PAN-TILT NECK (David's geometry, 2026-12-07; built 2026-12-08, row M456). PROVISIONAL: sim only until the hardware team confirms.
-# It replaces the placeholder bracket and head of rows M436 to M455 (superseded). The neck: a fixed mounting plate on the torso top, a pan joint (vertical axis)
+# It replaces the placeholder bracket and head of rows M870 to M877 and M444 to M455 (superseded). The neck: a fixed mounting plate on the torso top, a pan joint (vertical axis)
 # on the plate, and a tilt joint (horizontal axis, 56.5 mm above the pan axis) on the pan part. The camera sits on the tilt part, so pan and tilt both move it.
 # Frames: the neck frame has its origin at the bottom of the mounting plate, x forward, y left, z up, parallel to the torso frame (openarm_body_link0).
 # David's box and lens numbers are in mm, in the neck frame with the tilt at zero, as (forward, left, up) ranges; src/head.py converts them.

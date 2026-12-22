@@ -18,8 +18,8 @@ Written for: David (owner), as the manager's report. Opus review and the full su
 **What it shows.** All three seeds succeed. Seed 3 went from 62 grasps / 61 slip drops to 5 grasps / 4 camera-declared slip drops, and ended with one beaker object (the second beaker is gone). After release, 2 looks per seed are counted as evidence (previously almost none were); the other 77–110 are discarded as same-viewpoint repeats, because the camera does not move after release.
 
 **What it does not fix (be aware).**
-- The beaker's height error at the end is +11 to +23 mm (estimate above truth). In seeds 1 and 2 it grows while the beaker is held (+17 to +22 mm by the last held tick), which means the beaker slides down in the grip while the estimate (hand + offset) says it does not. The claimed vertical sd (5 mm) is far below it.
-- The end xy error is 7.3, 10.3 and 15.1 mm (0.49, 0.65, 1.02 sd), larger than the earlier sim-truth release (7.4, 9.8, 8.8 mm), which was cheating, so this is the honest figure.
+- The beaker's height error at the end is +11 to +23 mm (estimate above truth). In seed 1 it grows while the beaker is held (+0.2 to +21.9 mm by the last held tick). In seeds 2 and 3 the held error is small (+8.0 and -0.9 mm at the last held tick) and the height error jumps at the release tick (to +29.1 mm and +15.4 mm): the beaker drops about 2 cm after the fingers open. The claimed vertical sd (5 mm) is far below these errors. (Corrected after the Opus review, which found my first wording wrong for seed 2.)
+- The end xy error is 7.3, 10.3 and 15.1 mm (0.49, 0.65, 1.02 sd), compared with the earlier release that read sim truth (7.4, 9.8, 8.8 mm; that one was cheating). Seed 1 is about equal, seeds 2 and 3 are larger.
 - Fused sd right after release (40.7 and 46.4 mm in seeds 1 and 2, 10.9 mm in seed 3) is far above the 11–13 mm claimed per direction in the release row. I did not trace why.
 
 ## Technical block
@@ -130,7 +130,7 @@ Tables below are the output of ~/scratch/postplace_fix/rel_tables2.py (copy in ~
 | single camera disagreements logged | 0 | 0 | 19 |
 | coverage 2.45 sd 2-D, all / after release | 97.9 % / 99.0 % | 96.5 % / 98.2 % | 92.9 % / 93.7 % |
 
-Reading the release rows: the release-time errors are of the estimate at release+0 s, before any look. Vertical error is large (-28 mm in seed 1, -32 mm at +1 s in seed 2) against a claimed 5 mm; this is the beaker sliding down in the grip (estimate above truth by 17 to 22 mm by the last held tick in seeds 1 and 2). The claimed along-fingers sd (11 to 13 mm) covers the observed 6 to 12 mm.
+Reading the release rows: the release-time errors are of the estimate at release+0 s, before any look. Vertical error is large (-28 mm in seed 1, -32 mm at +1 s in seed 2) against a claimed 5 mm; in seed 1 this is a slide in the grip during the hold (+21.9 mm at the last held tick); in seed 2 the held error was only +8.0 mm and the rest appears at the release tick (a drop of about 2 cm after the fingers open). The claimed along-fingers sd (11 to 13 mm) covers the observed 6 to 12 mm.
 
 Seed 3 grasp log: first grasp d_a unclipped -17.1 mm clipped to -6.2 mm (pad half length); last grasp pick_sd 0.56 m and unclipped d_t 0.109 m clipped to 0.012 m, i.e. the last grasp's camera estimate was very uncertain (a bad held-depth estimate was in the estimate at grasp). Not investigated further.
 
@@ -292,7 +292,7 @@ After release (t_release 98.50): 79 looks; claimed 79: evidence added (counted) 
 ## Needs a decision
 1. Five robot_moves assertions (4 x4, 5 x1) test the removed one-disagreement slip rule and the fixed held sd: rewrite them for M1004, or delete them?
 2. visible_features `n_fits == 16` assertion: change to the default (0) or run with the switch on?
-3. The beaker slides down in the grip (+17 to +22 mm by the end of the hold in seeds 1 and 2) while the claimed vertical sd is 5 mm. Options: widen the vertical sd, let the held depth look update the vertical estimate, or leave it. This is a design choice.
+3. Height error: seed 1 slides in the grip during the hold (+21.9 mm); seeds 2 and 3 jump +21 and +16 mm at the release tick (beaker falls after fingers open). Claimed vertical sd is 5 mm. Options: widen the vertical sd, let looks after release correct height (97 % of them are discarded as repeats), model the fall, or leave it. Design choice.
 4. `support_z` is read from the world-model beaker entry's `supported_by` (bench top or floor), not from the lab map directly.
 5. "Vertical" = pad-height axis e_t (confirmed vertical in these three grasps).
 6. One sd per object (largest of three directions).
@@ -305,3 +305,25 @@ After release (t_release 98.50): 79 looks; claimed 79: evidence added (counted) 
 - Why the fused sd right after release is 40.7 / 46.4 / 10.9 mm against the claimed 11–13 mm in the release row (seeds 1, 2, 3).
 - Why the box was contaminated by background in the seed-3 second-beaker looks (C2; that beaker no longer appears in the rerun).
 - Why seed 3's last grasp has pick_sd 0.56 m.
+
+## Opus review (fresh, read-only, model opus; it saw the brief, the diff 5a13f1ba..HEAD, this report and CLAUDE.md, not my reasoning). Nothing was fixed; all flags are for you.
+No new robot-side read of simulator truth in the release or drop path was found. Flags, with my status:
+1. HIGH, robot_moves.py:103-107, :352: a sighting passed as a bare position gets sd 0, so any distance counts as a disagreement. In robot_moves_test section 4, sightings 1 cm away cause drop:slip; this (not the removed fixed-sd rule) is why 4 and 5 fail. My earlier description of those five failures ("test the removed rule") was wrong in part. The sd-0 fallback is a number nobody chose (not in config, not in M1004).
+2. HIGH, source.py:271, :284-317 (_resurface): re-location fires on every claimed sighting, including same-viewpoint repeats not added as evidence. Seed 1 shows the estimate moving 4.94 and 4.96 mm at 83.75 s and 83.95 s with evidence False. The brief says "when the chosen surface changes". Undisclosed statistics change.
+3. MEDIUM-HIGH, fusion._sigma (fusion.py:104-107): the sd floor divides by the number of viewpoints; clearing viewpoints at release (A6) makes the first post-release sighting's floor undivided. This probably explains the 40.7 / 46.4 mm sd after release (reviewer did not check numerically). Replaces my "could not determine" for that item, as a likely cause.
+4. MEDIUM-HIGH: my seed 2 and 3 height wording was wrong (corrected above).
+5. MEDIUM: 8 checks deleted from perception_postplace_test (section 8: 5, section 9(a): 3), because they called the removed _settle_release. Disclosed in commit 5dd18133 only; not approved by you.
+6. MEDIUM, perception_robot_moves_test.py:140-141 (check 2): the test itself calls fus.clear_viewpoints, so it no longer tests the robot code clearing them; the scenario has no drop; comment cites M996 (should be M1003). Please confirm this is what you meant by B2.
+7. MEDIUM, source.py:758 (A5): the hotplate is excluded from known heights whenever any beaker of the kind is unsettled, including after a push and for a second tentative object; the brief says after a drop. M1002 writes "drop or push".
+8. MEDIUM, source.py:465 and _surface_now: "resting on" is also set on any STILL verdict while support is None (including before any pick), from the last _sighting call of the frame, which may belong to another detection.
+9. MEDIUM, A7 interpretations: a "look" is any tick with a located sighting (three looks can be 0.3 s apart); the 3 sd uses only the sighting's own sd; any same-kind sighting counts. Stated in M1004 but not raised for decision.
+10. LOW-MEDIUM, source.py _export: with no destination, supported_by is still derived from the plate height and footprint of the world model's hotplate entry (sim-truth stand-in). Seed 1 had one after-release "bench/world" look.
+11. LOW: the grasp offset's vertical part is clipped to half the pad height also when the bench height is used (brief reads as camera fallback only).
+12. LOW: B4 compares with a main output from Dec 21 14:44; main has moved on (merge-base cdb2caa0, 36 files under src/ differ). The byte-identical claim is against that older main output, not today's main.
+13. LOW: wording of seed 1 comparison (corrected above).
+14. LOW: progress.md still said RUN IN PROGRESS for the D reruns (updated now); the review and full-suite state were missing from this report (this section).
+15. LOW: stale comments/row ids: look_result.py:79 "row A5" (should be M1002), fusion.py WorldObject.support comment "row M995", the _sighting docstring first line (old plate-else-bench rule).
+16. LOW (disclosed): one sd per object, the largest of three (13.4 mm in every direction).
+
+## Full suite (step G)
+NOT RUN. It is to be run once at night on postplace-fix when you are not using the VM (an earlier full suite on main, tag hk_20261222_0145, was running in the morning and finished; I did not start another). Failures to expect from the targeted runs: robot_moves (5), visible_features (n_fits clause), fusion_test (crash, pre-existing). Whether they also fail on main is not yet checked.

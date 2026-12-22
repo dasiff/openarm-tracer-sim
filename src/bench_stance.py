@@ -46,9 +46,18 @@ def load_maps(path, sides=("left", "right")):
     Args:
         path (str or Path): The folder.
         sides (tuple of str): Which arms to load. Defaults to both.
+
+    Raises:
+        FileNotFoundError: If the folder does not exist, or holds no map file of the requested arms (before 2026-12-22 both gave an empty dict, and a search with no maps found
+            "0 candidates" without saying why).
     """
+    if not Path(path).is_dir():
+        raise FileNotFoundError(f"reach map folder {path!r} does not exist: the maps are built by experiments/reach_map_build.py (about 63 min) or restored from a copy (the folder is data/reach_map)")
+    files = sorted(p for s in sides for p in Path(path).glob(f"{s}_bin*.npz"))
+    if not files:
+        raise FileNotFoundError(f"reach map folder {path!r} has no map file for {tuple(sides)} (expected {sides[0]}_bin0.npz and so on): the maps are built by experiments/reach_map_build.py (about 63 min) or restored from a copy")
     maps = {}
-    for f in sorted(p for s in sides for p in Path(path).glob(f"{s}_bin*.npz")):
+    for f in files:
         rm = load_map(f)
         rm.stamp = str(np.load(f)["stamp"])
         maps[(rm.side, rm.bin)] = rm

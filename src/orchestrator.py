@@ -368,7 +368,10 @@ def make_orchestrator(plan, modules, cfg=None):
             else:
                 fail(err, "module")
             return None
-        if seg["type"] == "manipulation" and seg.get("primitive") in CHECK_EVENT and mod["done"]() and S.get("pending_check") != i:
+        done_now = bool(mod["done"]())
+        newly_done = done_now and S.get("done_seen") != (i, True)      # the module reports done now and did not on the step's previous tick
+        S["done_seen"] = (i, done_now)
+        if seg["type"] == "manipulation" and seg.get("primitive") in CHECK_EVENT and done_now and (S.get("pending_check") != i or newly_done):
             # the success check at the end of every pick and every place (row M860, David 2026-12-15): it decides. It is the check the gripper event would have run
             # (the pick: the beaker is held; the place: on the hotplate and the gripper open). The checker may read the sim's truth (the no-peeking rule: success checks only).
             prim = seg["primitive"]
@@ -385,8 +388,14 @@ def make_orchestrator(plan, modules, cfg=None):
                     say(f"the routine takes the failed check: {'re-attempt' if mod['error']() is None else 'gave up'}")
                     S["status"][i] = "running"
                     return cmds
-                fail(f"success check failed: {v['reason']}", "check")
-                return None
+                # no routine to take it (DECIDED, M436, restored 2026-12-22): "not done yet". The module keeps running and is not told; the end check runs again only when the
+                # module newly reports done; the step ends at a passing end check, or at its time limit (run_segment marks it failed "time limit"); a module's own error still fails it.
+                S["pending_check"] = i
+                S["status"][i] = "running"
+                say(f"end of {prim}: the success check failed, no routine to take it: the step is not done yet; the module keeps running (time limit {cfg['manip_time_limit_s']:.1f} s)")
+                return cmds
+            if S.get("pending_check") == i:                      # a passing end check after a failed one (M436): the step ends below
+                S["pending_check"] = None
         pending = S.get("pending_check") == i
         if (mod["done"]() and not pending) or late_pass:
             S["status"][i] = "done"

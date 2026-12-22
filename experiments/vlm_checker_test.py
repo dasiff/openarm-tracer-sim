@@ -237,9 +237,11 @@ def main():
           orch["state"]["finished"] and len(c._client.calls) == 1 and [(x["event"], x["decides"]) for x in v] == [("gripper_closed", False), ("end of pick", True)]
           and v[1]["details"]["vlm"]["verdict"] == "YES" and v[1]["details"]["oracle"]["passed"] and v[1]["details"]["agree"] and "vlm" not in (v[0].get("details") or {}), f"{[(x['event'], x['decides']) for x in v]}")
     orch, c, orc = run_plan("NO, the task is not complete", oracle(True))
-    # UPDATED with M436 (task aa62 harness leftovers, Part 1): the fake module has no check_failed hook, so a VLM NO means "not done yet"; the step keeps running (no stop)
+    # UPDATED with M436 (task aa62 harness leftovers, Part 1) and M860 (2026-12-22): the fake module has no check_failed hook, so a VLM NO means "not done yet"; the step keeps running (no stop).
+    # The only edit of this check (David, 2026-12-22): the disagreement is read from the end-of-step entry ("end of pick", the deciding one), not from verdicts[0], which is the logged-only gripper event.
+    end_entry = next((x for x in orch["state"]["verdicts"] if x["event"] == "end of pick"), {})
     check("a VLM NO with no routine to take it: not done yet, no stop, the step keeps running; the disagreement is in the verdict list", orch["state"]["failure"] is None and not orch["state"]["finished"]
-          and orch["state"]["status"][0] == "running" and orch["state"]["verdicts"][0]["details"]["agree"] is False and "the VLM says NO" in orch["state"]["verdicts"][0]["reason"])
+          and orch["state"]["status"][0] == "running" and end_entry.get("decides") is True and end_entry.get("details", {}).get("agree") is False and "the VLM says NO" in end_entry.get("reason", ""))
 
     # a monitor only logs: one that raises is logged and the plan still finishes
     boom = {"name": "boom", "tick": lambda o, ev, seg: (_ for _ in ()).throw(RuntimeError("monitor bug"))}
@@ -291,7 +293,7 @@ def main():
             {"labels": [{"index": 0, "primitive": "pick", "objects": [{"phrase": "the beaker", "role": "manipulated"}]},
                                             {"index": 1, "primitive": "place", "objects": [{"phrase": "the beaker", "role": "manipulated"}, {"phrase": "the hotplate", "role": "destination"}]}]}),
             say=lambda *_: None)
-        c, _ = caller([reply])
+        c, _ = caller(reply if isinstance(reply, list) else [reply])      # a list: the replies in call order (the last repeats); a string: that reply every time
         ck = make_vlm_checker(orc, c, "left", say=lambda *_: None)
         nav = Mod([])
         orch = make_orchestrator(plan, {"navigation": nav.module(), "manipulation": GroupMod(world).module(), "checker": ck, "world": world, "grounder": make_grounder(world)})
@@ -310,9 +312,11 @@ def main():
     expected = VLM_CHECK_PROMPT.replace("{description}", "Pick up the beaker; Place the beaker on the hotplate").replace("{completion_criteria}", crit2)
     check("the prompt has the concatenated descriptions of the group and the FINAL segment's criterion (not the pick's)", sent == expected and "The beaker is held" not in sent, sent[sent.find("Task:"):sent.find("Look at")][:200])
     check("a criterion with two conditions reaches the VLM whole (both the plate and the release are in the prompt)", "resting upright on top of the hotplate and the gripper is released" in sent)
-    orch, c, plan = run_group(crit2, "NO, the task is not complete", oracle(True))
-    # UPDATED with M436: the place's module has no check_failed hook, so the VLM's NO leaves the place not done yet (no failure, no stop)
+    orch, c, plan = run_group(crit2, ["YES, the task is complete", "NO, the task is not complete"], oracle(True))
+    # UPDATED with M436 and M860 (2026-12-22): the place's module has no check_failed hook, so the VLM's NO leaves the place not done yet (no failure, no stop). Under M860 the pick has its own end-of-step
+    # check, which is the first VLM call, so the replies are YES (the pick's end check) then NO (the place's end check, the one this check is about); the entry read is the last one, the place's end of step.
     check("the VLM's NO on a two-condition criterion (only one holds): the place is not done yet (keeps running), no failure, even though the oracle passes", orch["state"]["failure"] is None and orch["state"]["status"][1] == "running"
+          and orch["state"]["status"][0] == "done" and orch["state"]["verdicts"][-1]["event"] == "end of place" and orch["state"]["verdicts"][-1]["decides"] is True
           and orch["state"]["verdicts"][-1]["details"]["agree"] is False and "the VLM says NO" in orch["state"]["verdicts"][-1]["reason"])
 
 

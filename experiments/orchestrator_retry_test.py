@@ -225,9 +225,10 @@ def main():
     check("a failed check of the final place (the only checked step of the group) is handed to the routine (its check_failed, M420) once; the orchestrator starts no second attempt; the step ends with the routine's own outcome", manip.handed == ["the beaker is not held"]
           and manip.attempt == 2 and manip.recovers == 0 and attempts(orch) == [(0, 1, "done"), (1, 1, "done")] and st["finished"] and not st["failure"], f"{manip.handed} {attempts(orch)}")
     # M436 (task aa62 harness leftovers, Part 1): no check_failed hook. The place's check fails: not done yet, the module is not told and keeps running; the time limit ends it
+    # UPDATED with M860 (2026-12-22): the deciding checks are numbered from the first of the run, and the pick's end-of-step check is now number 1, so the PLACE's end check is number 2: fail_checks=[2]
     world = World()
     manip = Manip(world, with_check_failed=False)
-    ck = checker([1])
+    ck = checker([2])
     orch = make_orchestrator(make_plan([PICK, PLACE]), {"navigation": Nav().module(), "manipulation": manip.module(), "checker": ck, "world": world.w, "grounder": make_grounder(world.w)},
                              {**ORCH_CFG, "manip_time_limit_s": 0.5})
     for k in range(400):
@@ -240,14 +241,21 @@ def main():
           and manip.recovers == 0 and manip.handed == [] and manip.n > 5 and attempts(orch) == [(0, 1, "done"), (1, 1, "failed")], f"{st['failed_steps']} module steps {manip.n} status {st['status']}")
 
     # a later passing check ends the step (M436): the module emits its gripper event again at its fifth step; the check passes then
+    # UPDATED with M860 (2026-12-22): (1) the place's end check is deciding check number 2 (the pick's is number 1): fail_checks=[2]; (2) the end check repeats only when the module NEWLY reports done, so this
+    # fake module drops its done at its fourth step of the place and reports it again from the fifth (the gripper event it also emits there is logged only now and is not what triggers the second check)
     class Again(Manip):
         def events(self):
             if self.n == 5 and not self.recovering and self.prim == "place":
                 return ["gripper_opened"]
             return super().events()
+
+        def done(self):
+            if self.prim == "place" and not self.recovering and self.n == 4:
+                return False                                 # done dropped for one step, then raised again at the fifth
+            return super().done()
     world = World()
     manip = Again(world, with_check_failed=False)
-    ck = checker([1])
+    ck = checker([2])
     orch = make_orchestrator(make_plan([PICK, PLACE]), {"navigation": Nav().module(), "manipulation": manip.module(), "checker": ck, "world": world.w, "grounder": make_grounder(world.w)},
                              {**ORCH_CFG, "manip_time_limit_s": 0.5})
     for k in range(400):
@@ -256,7 +264,8 @@ def main():
             break
     st = orch["state"]
     check("a later passing check ends the step (M436): the place's second check passes, the step is done, no time limit, the plan finishes",
-          st["finished"] and not st["failure"] and st["status"] == ["done", "done"] and not st["failed_steps"] and len(ck["calls"]) == 2 and attempts(orch) == [(0, 1, "done"), (1, 1, "done")],
+          st["finished"] and not st["failure"] and st["status"] == ["done", "done"] and not st["failed_steps"] and ck["calls"] == ["Pick up the beaker", "Place the beaker on the hotplate", "Place the beaker on the hotplate"]
+          and attempts(orch) == [(0, 1, "done"), (1, 1, "done")],
           f"checks {len(ck['calls'])} status {st['status']} failed {st['failed_steps']}")
 
     print("\n4. the stops that remain: a navigation failure, and nothing else")

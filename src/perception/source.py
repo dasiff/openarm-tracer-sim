@@ -569,6 +569,12 @@ class PerceptionSource:
             self._diag_phase = "after_release"
         if self.diag_enabled and (self.last_moves or self.moves.notes):       # logging only: one event row per tick with robot-move events or notes (no "path" key: intended)
             o = self.fusion.objects.get(name) if name is not None else None
+            frame_side = held_side                                                       # logging only (row M1000): the holding hand, as before the step
+            if frame_side is None and "grasp" in self.last_moves:                        # logging only: on a grasp tick the grasping side from the grasp log
+                frame_side = (self.moves.grasp_log or {}).get("side")
+            frame_R = None                                                               # logging only: the holding hand's pad rotation as read on this tick
+            if frame_side in hands and len(hands[frame_side]) > 4 and isinstance(hands[frame_side][4], dict) and "R" in hands[frame_side][4]:
+                frame_R = np.asarray(hands[frame_side][4]["R"], float).tolist()
             self.sighting_diag_rows.append({
                 "event": [str(e) for e in self.last_moves], "notes": list(self.moves.notes),
                 "sim_t": float(now), "phase_after": self._diag_phase,
@@ -577,7 +583,8 @@ class PerceptionSource:
                 "fused_prec": None if o is None else float(o.prec), "fused_n_viewpoints": None if o is None else len(o.viewpoints),
                 "fused_held": None if o is None else bool(o.held), "fused_unsettled": None if o is None else bool(o.unsettled),
                 "true_beaker": self._diag_last_true,
-                "grasp_log": self.moves.grasp_log, "release_sd": self.moves.release_sd})     # rows M1000, M1001: plain Python values (floats, strings, lists, None)
+                "grasp_log": self.moves.grasp_log, "release_sd": self.moves.release_sd,
+                "frame_R": frame_R})     # rows M1000, M1001: plain Python values (floats, strings, lists, None)
 
     def _finger_from_sensors(self, world, side):
         """PERCEPTION STAND-IN input for the finger signals (rows M946, M947, M992): the finger joint position, the gripper actuator force and the gripper

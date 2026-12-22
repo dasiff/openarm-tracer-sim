@@ -1,0 +1,247 @@
+{
+ "runs": "/home/vboxuser/runs/layouts30",
+ "out": "/home/vboxuser/projects/ot-p5b/data/quickscore_5b/after_dec3",
+ "reach_maps": "/home/vboxuser/projects/openarm-tracer-sim/data/reach_map_ext",
+ "arm_model": "/home/vboxuser/projects/ot-p5b/data/stance_score/arm_model.json",
+ "calc_rules_included": false,
+ "scope": "score_stance with calc=None (M532 calc rules need the MuJoCo environment, not loaded); path_in from the record",
+ "calc_applied_rows": 0,
+ "calc_rejected_rows": 0,
+ "layouts_scored": 30,
+ "layouts_from_partial": 0,
+ "layouts_without_layout_xy": [],
+ "draws_without_pose": 0,
+ "probe_repeats_of_a_draw": 7,
+ "calc_env_builds": 0,
+ "stances": 5199,
+ "scored": 5199,
+ "classes": {
+  "agree-pass": 11,
+  "agree-fail": 4846,
+  "score-pass/exact-fail": 30,
+  "score-reject/exact-pass": 13,
+  "exact-not-run": 299,
+  "score-error": 0
+ },
+ "classes_by_source": {
+  "probe_rejected": {
+   "score-pass/exact-fail": 2,
+   "agree-fail": 2
+  },
+  "probe_winner": {
+   "score-pass/exact-fail": 11,
+   "agree-fail": 27,
+   "agree-pass": 8,
+   "score-reject/exact-pass": 9
+  },
+  "search": {
+   "agree-fail": 4817,
+   "exact-not-run": 299,
+   "score-pass/exact-fail": 17,
+   "agree-pass": 3,
+   "score-reject/exact-pass": 4
+  }
+ },
+ "disagreement_groups": {
+  "score-pass/exact-fail": [
+   {
+    "cause": "body: touches openarm_body_link0_collision vs bench_top at # mm (limit # mm)",
+    "count": 4,
+    "layouts": 1,
+    "sources": {
+     "search": 4
+    },
+    "examples": [
+     "layout 0 search draw 11",
+     "layout 0 search draw 19",
+     "layout 0 search draw 21"
+    ]
+   },
+   {
+    "cause": "dry_run: pick in (pick): stall, the hand has stopped for # s, # mm from its waypoint, outside the # mm stop bound",
+    "count": 4,
+    "layouts": 2,
+    "sources": {
+     "probe_winner": 4
+    },
+    "examples": [
+     "layout 3 probe_winner probe q=0.2403",
+     "layout 3 probe_winner probe q=0.2379",
+     "layout 7 probe_winner probe q=0.1940"
+    ]
+   },
+   {
+    "cause": "full_check: at pedestal # beaker_corner1 is # % from the nearest edge of the eagle image (limit # %)",
+    "count": 4,
+    "layouts": 2,
+    "sources": {
+     "search": 2,
+     "probe_winner": 2
+    },
+    "examples": [
+     "layout 7 search draw 120",
+     "layout 7 probe_winner probe q=0.0550",
+     "layout 7 probe_winner probe q=0.0500"
+    ]
+   },
+   {
+    "cause": "full_check: at pedestal # the arms at home are # mm from openarm_left_link4_collision vs bench_top (the limit is # mm)",
+    "count": 4,
+    "layouts": 2,
+    "sources": {
+     "probe_winner": 2,
+     "search": 1,
+     "probe_rejected": 1
+    },
+    "examples": [
+     "layout 0 probe_winner probe q=0.0650",
+     "layout 0 probe_winner probe q=0.0600",
+     "layout 5 search draw 34"
+    ]
+   },
+   {
+    "cause": "full_check: at pedestal # beaker_corner3 is # % from the nearest edge of the eagle image (limit # %)",
+    "count": 2,
+    "layouts": 2,
+    "sources": {
+     "search": 2
+    },
+    "examples": [
+     "layout 7 search draw 59",
+     "layout 16 search draw 25"
+    ]
+   },
+   {
+    "cause": "full_check: at pedestal # beaker_corner7 is # % from the nearest edge of the eagle image (limit # %)",
+    "count": 2,
+    "layouts": 1,
+    "sources": {
+     "search": 2
+    },
+    "examples": [
+     "layout 14 search draw 32",
+     "layout 14 search draw 36"
+    ]
+   },
+   {
+    "cause": "full_check: at pedestal # the arms at home are # mm from openarm_left_left_finger_collision vs task_beaker_wall_28 (the limit is # mm)",
+    "count": 2,
+    "layouts": 1,
+    "sources": {
+     "probe_winner": 2
+    },
+    "examples": [
+     "layout 3 probe_winner probe q=0.1100",
+     "layout 3 probe_winner probe q=0.1050"
+    ]
+   },
+   {
+    "cause": "full_check: at pedestal # the arms at home are # mm from openarm_right_right_finger_collision vs task_hotplate_base (the limit is # mm)",
+    "count": 2,
+    "layouts": 1,
+    "sources": {
+     "search": 2
+    },
+    "examples": [
+     "layout 16 search draw 197",
+     "layout 16 search draw 481"
+    ]
+   },
+   {
+    "cause": "body: touches openarm_left_right_finger_collision vs task_hotplate_top_plate at # mm (limit # mm)",
+    "count": 1,
+    "layouts": 1,
+    "sources": {
+     "search": 1
+    },
+    "examples": [
+     "layout 3 search draw 25"
+    ]
+   },
+   {
+    "cause": "dry_run: pick down (pick): stall, the hand has stopped for # s, # mm from its waypoint, outside the # mm stop bound",
+    "count": 1,
+    "layouts": 1,
+    "sources": {
+     "probe_rejected": 1
+    },
+    "examples": [
+     "layout 3 probe_rejected probe q=0.0500"
+    ]
+   },
+   {
+    "cause": "dry_run: pick over (transit): stall, the hand has stopped for # s, # mm from its waypoint, outside the # mm stop bound",
+    "count": 1,
+    "layouts": 1,
+    "sources": {
+     "search": 1
+    },
+    "examples": [
+     "layout 3 search draw 8"
+    ]
+   },
+   {
+    "cause": "full_check: at pedestal # hotplate_corner3 is # % from the nearest edge of the eagle image (limit # %)",
+    "count": 1,
+    "layouts": 1,
+    "sources": {
+     "search": 1
+    },
+    "examples": [
+     "layout 3 search draw 6"
+    ]
+   },
+   {
+    "cause": "full_check: at pedestal # the arms at home are # mm from openarm_left_left_finger_collision vs task_hotplate_base (the limit is # mm)",
+    "count": 1,
+    "layouts": 1,
+    "sources": {
+     "search": 1
+    },
+    "examples": [
+     "layout 7 search draw 126"
+    ]
+   },
+   {
+    "cause": "full_check: task # (place): no place angle window: the widest window of working hand turns is # degrees (# to #), under the # degrees minimum",
+    "count": 1,
+    "layouts": 1,
+    "sources": {
+     "probe_winner": 1
+    },
+    "examples": [
+     "layout 0 probe_winner probe q=0.1786"
+    ]
+   }
+  ],
+  "score-reject/exact-pass": [
+   {
+    "cause": "rules: voxel reach",
+    "count": 11,
+    "layouts": 3,
+    "sources": {
+     "search": 3,
+     "probe_winner": 8
+    },
+    "examples": [
+     "layout 4 search draw 41",
+     "layout 4 probe_winner probe q=0.2217",
+     "layout 4 probe_winner probe q=0.2253"
+    ]
+   },
+   {
+    "cause": "rules: approach",
+    "count": 2,
+    "layouts": 1,
+    "sources": {
+     "search": 1,
+     "probe_winner": 1
+    },
+    "examples": [
+     "layout 1 search draw 1",
+     "layout 1 probe_winner probe q=0.1955"
+    ]
+   }
+  ]
+ }
+}

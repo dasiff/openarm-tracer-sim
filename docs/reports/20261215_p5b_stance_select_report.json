@@ -1,0 +1,1371 @@
+{
+ "selection": {
+  "runs": [
+   {
+    "stance": {
+     "xy": [
+      1.0313874782036332,
+      1.1155868979813846
+     ],
+     "q": 0.06565651110430185,
+     "yaw": -2.146556260856021
+    },
+    "steps": [
+     1,
+     3
+    ],
+    "nav": [
+     0
+    ],
+    "approach_angles": {
+     "1": [
+      11
+     ],
+     "3": [
+      -45.0,
+      -40.0,
+      -35.0,
+      -30.0,
+      -25.0,
+      -20.0,
+      -15.0,
+      -10.0,
+      -5.0,
+      0.0
+     ]
+    },
+    "place_theta_deg": -20.0,
+    "surface": "bench",
+    "counts": null,
+    "score": 3.431162203280626,
+    "full_check": [
+     {
+      "xy": [
+       1.0313874782036332,
+       1.1155868979813846
+      ],
+      "q": 0.06565651110430185,
+      "full_check_ok": true,
+      "failed": [],
+      "reason": "",
+      "place": {
+       "theta_deg": -20,
+       "window_deg": [
+        -45,
+        0
+       ],
+       "window_turns": [
+        -45,
+        -40,
+        -35,
+        -30,
+        -25,
+        -20,
+        -15,
+        -10,
+        -5,
+        0
+       ],
+       "width_deg": 45,
+       "passing_deg": [
+        0,
+        -45,
+        -40,
+        -35,
+        -30,
+        -25,
+        -20,
+        -15,
+        -10,
+        -5
+       ],
+       "windows": [
+        [
+         -45,
+         0
+        ]
+       ],
+       "reason": "",
+       "failed_stop": {
+        "5": [
+         "nominal",
+         "back"
+        ],
+        "10": [
+         "nominal",
+         "carry"
+        ],
+        "15": [
+         "nominal",
+         "carry"
+        ],
+        "20": [
+         "nominal",
+         "carry"
+        ],
+        "25": [
+         "nominal",
+         "carry"
+        ],
+        "30": [
+         "nominal",
+         "carry"
+        ],
+        "35": [
+         "nominal",
+         "carry"
+        ],
+        "40": [
+         "nominal",
+         "carry"
+        ],
+        "45": [
+         "nominal",
+         "carry"
+        ],
+        "50": [
+         "nominal",
+         "carry"
+        ],
+        "55": [
+         "nominal",
+         "carry"
+        ],
+        "60": [
+         "nominal",
+         "carry"
+        ],
+        "65": [
+         "nominal",
+         "carry"
+        ],
+        "70": [
+         "nominal",
+         "carry"
+        ],
+        "75": [
+         "nominal",
+         "carry"
+        ],
+        "80": [
+         "nominal",
+         "carry"
+        ],
+        "85": [
+         "nominal",
+         "carry"
+        ],
+        "90": [
+         "nominal",
+         "carry"
+        ],
+        "95": [
+         "nominal",
+         "carry"
+        ],
+        "100": [
+         "nominal",
+         "carry"
+        ],
+        "105": [
+         "nominal",
+         "carry"
+        ],
+        "110": [
+         "nominal",
+         "carry"
+        ],
+        "115": [
+         "nominal",
+         "carry"
+        ],
+        "120": [
+         "nominal",
+         "carry"
+        ],
+        "125": [
+         "nominal",
+         "carry"
+        ],
+        "130": [
+         "nominal",
+         "carry"
+        ],
+        "135": [
+         "nominal",
+         "carry"
+        ],
+        "140": [
+         "nominal",
+         "carry"
+        ],
+        "145": [
+         "nominal",
+         "carry"
+        ],
+        "150": [
+         "nominal",
+         "carry"
+        ],
+        "155": [
+         "nominal",
+         "carry"
+        ],
+        "160": [
+         "nominal",
+         "carry"
+        ],
+        "165": [
+         "nominal",
+         "carry"
+        ],
+        "170": [
+         "nominal",
+         "carry"
+        ],
+        "175": [
+         "nominal",
+         "carry"
+        ],
+        "180": [
+         "nominal",
+         "carry"
+        ],
+        "-175": [
+         "nominal",
+         "carry"
+        ],
+        "-170": [
+         "nominal",
+         "carry"
+        ],
+        "-165": [
+         "nominal",
+         "carry"
+        ],
+        "-160": [
+         "nominal",
+         "carry"
+        ],
+        "-155": [
+         "nominal",
+         "carry"
+        ],
+        "-150": [
+         "nominal",
+         "carry"
+        ],
+        "-145": [
+         "nominal",
+         "carry"
+        ],
+        "-140": [
+         "nominal",
+         "carry"
+        ],
+        "-135": [
+         "nominal",
+         "carry"
+        ],
+        "-130": [
+         "nominal",
+         "carry"
+        ],
+        "-125": [
+         "nominal",
+         "carry"
+        ],
+        "-120": [
+         "nominal",
+         "carry"
+        ],
+        "-115": [
+         "nominal",
+         "carry"
+        ],
+        "-110": [
+         "nominal",
+         "carry"
+        ],
+        "-105": [
+         "nominal",
+         "carry"
+        ],
+        "-100": [
+         "nominal",
+         "carry"
+        ],
+        "-95": [
+         "nominal",
+         "carry"
+        ],
+        "-90": [
+         "nominal",
+         "carry"
+        ],
+        "-85": [
+         "nominal",
+         "carry"
+        ],
+        "-80": [
+         "nominal",
+         "carry"
+        ],
+        "-75": [
+         "nominal",
+         "carry"
+        ],
+        "-70": [
+         "nominal",
+         "carry"
+        ],
+        "-65": [
+         "nominal",
+         "carry"
+        ],
+        "-60": [
+         "nominal",
+         "carry"
+        ],
+        "-55": [
+         "nominal",
+         "carry"
+        ],
+        "-50": [
+         "y+1",
+         "setdown"
+        ]
+       }
+      },
+      "task_lists": [
+       {
+        "task": 1,
+        "kind": "pick",
+        "angles": [
+         11
+        ]
+       },
+       {
+        "task": 3,
+        "kind": "place",
+        "angles": [
+         -45.0,
+         -40.0,
+         -35.0,
+         -30.0,
+         -25.0,
+         -20.0,
+         -15.0,
+         -10.0,
+         -5.0,
+         0.0
+        ]
+       }
+      ],
+      "score": 3.431162203280626,
+      "weight": 11.772874065221561,
+      "sampler_draw": 1
+     }
+    ],
+    "ranked": [],
+    "overlay_run_q": [],
+    "seconds": null
+   }
+  ],
+  "null_nav": [
+   2
+  ],
+  "tried": [],
+  "notes": [
+   "edge sampler (M300): the heading is the direction from each stance to the task centroid"
+  ],
+  "sampler": {
+   "stance_search_dir": "/home/vboxuser/projects/ot-p5b/data/demo_record/stance_search/20261215_052520_2531f71f",
+   "caller": "mpvi_pipeline",
+   "path_in": {
+    "checked": 54,
+    "passed": 54
+   },
+   "path_in_params": {
+    "creep_back_m": 0.2063,
+    "margin_m": 0.01,
+    "heading_err_deg": 1.0
+   },
+   "seed": 20261204,
+   "arm": "left",
+   "candidates": 50,
+   "full_passed": 1,
+   "dryrun_passed": 1,
+   "gate_failures": 4,
+   "gate_pairs": {
+    "openarm_body_link0_collision vs bench_top": 3,
+    "openarm_left_left_finger_collision vs task_hotplate_base": 1
+   },
+   "gate_rows": [
+    {
+     "n": 1,
+     "x": 1.051951351181501,
+     "y": 0.8348620922836084,
+     "heading": -2.4278297344206954,
+     "pedestal": 0.14265787399101604,
+     "pair": "openarm_body_link0_collision vs bench_top",
+     "distance_m": -0.006629199092447302
+    },
+    {
+     "n": 2,
+     "x": 1.0309225830856144,
+     "y": 0.9078627698247154,
+     "heading": -2.4458236643574,
+     "pedestal": 0.055849868358482206,
+     "pair": "openarm_left_left_finger_collision vs task_hotplate_base",
+     "distance_m": -0.0005731497401493269
+    },
+    {
+     "n": 3,
+     "x": 1.0915605812796725,
+     "y": 0.8346926167205813,
+     "heading": -2.7841595056715693,
+     "pedestal": 0.10889744090632239,
+     "pair": "openarm_body_link0_collision vs bench_top",
+     "distance_m": -0.003332236246866627
+    },
+    {
+     "n": 4,
+     "x": 0.4892603095571578,
+     "y": 0.8390834086860286,
+     "heading": -0.6080319766140736,
+     "pedestal": 0.13007044295076758,
+     "pair": "openarm_body_link0_collision vs bench_top",
+     "distance_m": -0.0018929399447954465
+    }
+   ],
+   "draws": [
+    {
+     "draw": 1,
+     "index": 7407,
+     "x": 1.0313874782036332,
+     "y": 1.1155868979813846,
+     "heading": -2.146556260856021,
+     "pedestal": 0.06565651110430185,
+     "score": 3.431162203280626,
+     "weight": 11.772874065221561,
+     "ok": true,
+     "failed": [],
+     "reason": "",
+     "seconds": 30.752,
+     "seed": 98974738,
+     "dryrun": {
+      "ok": true,
+      "failed": null,
+      "reason": null,
+      "seconds": 17.263190635014325,
+      "subtasks": [
+       {
+        "name": "pick OVER",
+        "T_s": 4.82576596169996,
+        "ticks": 724,
+        "ok": true,
+        "class": "transit",
+        "accepted": "blend",
+        "distance_mm": 5.223,
+        "bound_mm": 15.0,
+        "max_ref_mm": 5.571495032331507,
+        "final_mm": 5.2230583955478025
+       },
+       {
+        "name": "pick DOWN",
+        "T_s": 3.6633694732018927,
+        "ticks": 550,
+        "ok": true,
+        "class": "pick",
+        "accepted": "blend",
+        "distance_mm": 1.326,
+        "bound_mm": 5.0,
+        "max_ref_mm": 3.8453744301791835,
+        "final_mm": 1.3262292572181733
+       },
+       {
+        "name": "pick IN",
+        "T_s": 2.983113257954861,
+        "ticks": 478,
+        "ok": true,
+        "class": "pick",
+        "accepted": "arrival",
+        "distance_mm": 1.372,
+        "bound_mm": 5.0,
+        "max_ref_mm": 1.3718212601280817,
+        "final_mm": 1.3717384739719602
+       },
+       {
+        "name": "pick CLOSE",
+        "T_s": 1.0,
+        "ticks": 150,
+        "ok": true,
+        "max_ref_mm": 0.0,
+        "final_mm": 0.0
+       },
+       {
+        "name": "pick UP",
+        "T_s": 2.687165430242474,
+        "ticks": 434,
+        "ok": true,
+        "class": "transit",
+        "accepted": "arrival",
+        "distance_mm": 0.94,
+        "bound_mm": 15.0,
+        "max_ref_mm": 1.3241858141705232,
+        "final_mm": 0.9403825208403566
+       },
+       {
+        "name": "place OVER",
+        "T_s": 2.8129052704939173,
+        "ticks": 422,
+        "ok": true,
+        "class": "transit",
+        "accepted": "blend",
+        "distance_mm": 1.135,
+        "bound_mm": 15.0,
+        "max_ref_mm": 1.13557114859686,
+        "final_mm": 1.1353356440004199
+       },
+       {
+        "name": "place DOWN",
+        "T_s": 1.0,
+        "ticks": 181,
+        "ok": true,
+        "class": "place_down",
+        "accepted": "arrival",
+        "distance_mm": 1.296,
+        "bound_mm": 15.0,
+        "max_ref_mm": 1.2963040619558148,
+        "final_mm": 1.2958189593141682
+       },
+       {
+        "name": "place OPEN",
+        "T_s": 0.5,
+        "ticks": 75,
+        "ok": true,
+        "max_ref_mm": 0.0,
+        "final_mm": 0.0
+       },
+       {
+        "name": "place BACK",
+        "T_s": 1.2622312997673486,
+        "ticks": 221,
+        "ok": true,
+        "class": "transit",
+        "accepted": "arrival",
+        "distance_mm": 0.801,
+        "bound_mm": 15.0,
+        "max_ref_mm": 1.274480983958775,
+        "final_mm": 0.8005970385294652
+       },
+       {
+        "name": "place HOME",
+        "T_s": 2.65697162466727,
+        "ticks": 399,
+        "ok": true,
+        "max_ref_mm": 0.0,
+        "final_mm": 0.0
+       }
+      ],
+      "pick_k": 11,
+      "place_theta_deg": -20.0
+     }
+    }
+   ],
+   "chosen": {
+    "draw": 1,
+    "index": 7407,
+    "x": 1.0313874782036332,
+    "y": 1.1155868979813846,
+    "heading": -2.146556260856021,
+    "pedestal": 0.06565651110430185,
+    "score": 3.431162203280626,
+    "weight": 11.772874065221561,
+    "ok": true,
+    "failed": [],
+    "reason": "",
+    "seconds": 30.752,
+    "seed": 98974738,
+    "dryrun": {
+     "ok": true,
+     "failed": null,
+     "reason": null,
+     "seconds": 17.263190635014325,
+     "subtasks": [
+      {
+       "name": "pick OVER",
+       "T_s": 4.82576596169996,
+       "ticks": 724,
+       "ok": true,
+       "class": "transit",
+       "accepted": "blend",
+       "distance_mm": 5.223,
+       "bound_mm": 15.0,
+       "max_ref_mm": 5.571495032331507,
+       "final_mm": 5.2230583955478025
+      },
+      {
+       "name": "pick DOWN",
+       "T_s": 3.6633694732018927,
+       "ticks": 550,
+       "ok": true,
+       "class": "pick",
+       "accepted": "blend",
+       "distance_mm": 1.326,
+       "bound_mm": 5.0,
+       "max_ref_mm": 3.8453744301791835,
+       "final_mm": 1.3262292572181733
+      },
+      {
+       "name": "pick IN",
+       "T_s": 2.983113257954861,
+       "ticks": 478,
+       "ok": true,
+       "class": "pick",
+       "accepted": "arrival",
+       "distance_mm": 1.372,
+       "bound_mm": 5.0,
+       "max_ref_mm": 1.3718212601280817,
+       "final_mm": 1.3717384739719602
+      },
+      {
+       "name": "pick CLOSE",
+       "T_s": 1.0,
+       "ticks": 150,
+       "ok": true,
+       "max_ref_mm": 0.0,
+       "final_mm": 0.0
+      },
+      {
+       "name": "pick UP",
+       "T_s": 2.687165430242474,
+       "ticks": 434,
+       "ok": true,
+       "class": "transit",
+       "accepted": "arrival",
+       "distance_mm": 0.94,
+       "bound_mm": 15.0,
+       "max_ref_mm": 1.3241858141705232,
+       "final_mm": 0.9403825208403566
+      },
+      {
+       "name": "place OVER",
+       "T_s": 2.8129052704939173,
+       "ticks": 422,
+       "ok": true,
+       "class": "transit",
+       "accepted": "blend",
+       "distance_mm": 1.135,
+       "bound_mm": 15.0,
+       "max_ref_mm": 1.13557114859686,
+       "final_mm": 1.1353356440004199
+      },
+      {
+       "name": "place DOWN",
+       "T_s": 1.0,
+       "ticks": 181,
+       "ok": true,
+       "class": "place_down",
+       "accepted": "arrival",
+       "distance_mm": 1.296,
+       "bound_mm": 15.0,
+       "max_ref_mm": 1.2963040619558148,
+       "final_mm": 1.2958189593141682
+      },
+      {
+       "name": "place OPEN",
+       "T_s": 0.5,
+       "ticks": 75,
+       "ok": true,
+       "max_ref_mm": 0.0,
+       "final_mm": 0.0
+      },
+      {
+       "name": "place BACK",
+       "T_s": 1.2622312997673486,
+       "ticks": 221,
+       "ok": true,
+       "class": "transit",
+       "accepted": "arrival",
+       "distance_mm": 0.801,
+       "bound_mm": 15.0,
+       "max_ref_mm": 1.274480983958775,
+       "final_mm": 0.8005970385294652
+      },
+      {
+       "name": "place HOME",
+       "T_s": 2.65697162466727,
+       "ticks": 399,
+       "ok": true,
+       "max_ref_mm": 0.0,
+       "final_mm": 0.0
+      }
+     ],
+     "pick_k": 11,
+     "place_theta_deg": -20.0
+    }
+   },
+   "stop": null,
+   "record_path": "/home/vboxuser/projects/ot-p5b/data/logs/sampler_records/sampler_mpvi_pipeline_20261204_20261215_052624_763505.json",
+   "pieces": [
+    {
+     "edges": [
+      {
+       "furniture": "bench_top",
+       "side": "-y",
+       "edge": 0,
+       "p0": [
+        -2.2,
+        -0.8
+       ],
+       "p1": [
+        2.2,
+        -0.8
+       ],
+       "object": "the beaker"
+      }
+     ],
+     "rect": null,
+     "area_m2": 0.0,
+     "feasible": false,
+     "feasible_points": 0
+    },
+    {
+     "edges": [
+      {
+       "furniture": "bench_top",
+       "side": "+x",
+       "edge": 1,
+       "p0": [
+        2.2,
+        -0.8
+       ],
+       "p1": [
+        2.2,
+        0.8
+       ],
+       "object": "the beaker"
+      }
+     ],
+     "rect": null,
+     "area_m2": 0.0,
+     "feasible": false,
+     "feasible_points": 0
+    },
+    {
+     "edges": [
+      {
+       "furniture": "bench_top",
+       "side": "+y",
+       "edge": 2,
+       "p0": [
+        2.2,
+        0.8
+       ],
+       "p1": [
+        0.19757590989379947,
+        0.8
+       ],
+       "object": "the beaker"
+      }
+     ],
+     "rect": [
+      0.3900000000000001,
+      1.4250000000000003,
+      0.8301000000000001,
+      1.2901000000000002
+     ],
+     "area_m2": 0.47610000000000025,
+     "feasible": true,
+     "feasible_points": 13661
+    },
+    {
+     "edges": [
+      {
+       "furniture": "bench_top",
+       "side": "+y",
+       "edge": 2,
+       "p0": [
+        -0.19628228295081174,
+        0.8
+       ],
+       "p1": [
+        -1.5099999999999998,
+        0.8
+       ],
+       "object": "the beaker"
+      }
+     ],
+     "rect": null,
+     "area_m2": 0.0,
+     "feasible": false,
+     "feasible_points": 0
+    },
+    {
+     "edges": [
+      {
+       "furniture": "bench_top",
+       "side": "+y",
+       "edge": 2,
+       "p0": [
+        -1.8882303297469027,
+        0.8
+       ],
+       "p1": [
+        -2.2,
+        0.8
+       ],
+       "object": "the beaker"
+      }
+     ],
+     "rect": null,
+     "area_m2": 0.0,
+     "feasible": false,
+     "feasible_points": 0
+    },
+    {
+     "edges": [
+      {
+       "furniture": "bench_top",
+       "side": "-x",
+       "edge": 3,
+       "p0": [
+        -2.2,
+        0.8
+       ],
+       "p1": [
+        -2.2,
+        -0.8
+       ],
+       "object": "the beaker"
+      }
+     ],
+     "rect": null,
+     "area_m2": 0.0,
+     "feasible": false,
+     "feasible_points": 0
+    }
+   ],
+   "ok": true,
+   "batch": 10000,
+   "attempts": 30178,
+   "cap_hit": false,
+   "fraction_kept": 0.3313672211544834,
+   "score": {
+    "min": 0.0,
+    "median": 2.154534924936928,
+    "max": 3.4846050266327997,
+    "zero_fraction": 0.0233
+   },
+   "seconds": 63.55222415190656
+  },
+  "usable_edges": [
+   {
+    "furniture": "back_counter_top",
+    "edge": 0,
+    "side": "-y",
+    "p0": [
+     -2.6,
+     -4.35
+    ],
+    "p1": [
+     2.6,
+     -4.35
+    ],
+    "n": [
+     0.0,
+     -1.0
+    ],
+    "length": 5.2,
+    "top_z": 0.98
+   },
+   {
+    "furniture": "back_counter_top",
+    "edge": 1,
+    "side": "+x",
+    "p0": [
+     2.6,
+     -4.35
+    ],
+    "p1": [
+     2.6,
+     -3.25
+    ],
+    "n": [
+     1.0,
+     -0.0
+    ],
+    "length": 1.0999999999999996,
+    "top_z": 0.98
+   },
+   {
+    "furniture": "back_counter_top",
+    "edge": 2,
+    "side": "+y",
+    "p0": [
+     2.6,
+     -3.25
+    ],
+    "p1": [
+     -2.6,
+     -3.25
+    ],
+    "n": [
+     0.0,
+     1.0
+    ],
+    "length": 5.2,
+    "top_z": 0.98
+   },
+   {
+    "furniture": "back_counter_top",
+    "edge": 3,
+    "side": "-x",
+    "p0": [
+     -2.6,
+     -3.25
+    ],
+    "p1": [
+     -2.6,
+     -4.35
+    ],
+    "n": [
+     -1.0,
+     -0.0
+    ],
+    "length": 1.0999999999999996,
+    "top_z": 0.98
+   },
+   {
+    "furniture": "hood_worktop",
+    "edge": 0,
+    "side": "-y",
+    "p0": [
+     2.8,
+     -2.9
+    ],
+    "p1": [
+     5.2,
+     -2.9
+    ],
+    "n": [
+     0.0,
+     -1.0
+    ],
+    "length": 2.4000000000000004,
+    "top_z": 0.9700000000000001
+   },
+   {
+    "furniture": "hood_worktop",
+    "edge": 1,
+    "side": "+x",
+    "p0": [
+     5.2,
+     -2.9
+    ],
+    "p1": [
+     5.2,
+     -1.1
+    ],
+    "n": [
+     1.0,
+     -0.0
+    ],
+    "length": 1.7999999999999998,
+    "top_z": 0.9700000000000001
+   },
+   {
+    "furniture": "hood_worktop",
+    "edge": 2,
+    "side": "+y",
+    "p0": [
+     5.2,
+     -1.1
+    ],
+    "p1": [
+     2.8,
+     -1.1
+    ],
+    "n": [
+     0.0,
+     1.0
+    ],
+    "length": 2.4000000000000004,
+    "top_z": 0.9700000000000001
+   },
+   {
+    "furniture": "hood_worktop",
+    "edge": 3,
+    "side": "-x",
+    "p0": [
+     2.8,
+     -1.1
+    ],
+    "p1": [
+     2.8,
+     -2.9
+    ],
+    "n": [
+     -1.0,
+     -0.0
+    ],
+    "length": 1.7999999999999998,
+    "top_z": 0.9700000000000001
+   },
+   {
+    "furniture": "bench_top",
+    "edge": 0,
+    "side": "-y",
+    "p0": [
+     -2.2,
+     -0.8
+    ],
+    "p1": [
+     2.2,
+     -0.8
+    ],
+    "n": [
+     0.0,
+     -1.0
+    ],
+    "length": 4.4,
+    "top_z": 0.96
+   },
+   {
+    "furniture": "bench_top",
+    "edge": 1,
+    "side": "+x",
+    "p0": [
+     2.2,
+     -0.8
+    ],
+    "p1": [
+     2.2,
+     0.8
+    ],
+    "n": [
+     1.0,
+     -0.0
+    ],
+    "length": 1.6,
+    "top_z": 0.96
+   },
+   {
+    "furniture": "bench_top",
+    "edge": 2,
+    "side": "+y",
+    "p0": [
+     2.2,
+     0.8
+    ],
+    "p1": [
+     0.19757590989379947,
+     0.8
+    ],
+    "n": [
+     0.0,
+     1.0
+    ],
+    "length": 2.0024240901062007,
+    "top_z": 0.96
+   },
+   {
+    "furniture": "bench_top",
+    "edge": 2,
+    "side": "+y",
+    "p0": [
+     -0.19628228295081174,
+     0.8
+    ],
+    "p1": [
+     -1.5099999999999998,
+     0.8
+    ],
+    "n": [
+     0.0,
+     1.0
+    ],
+    "length": 1.313717717049188,
+    "top_z": 0.96
+   },
+   {
+    "furniture": "bench_top",
+    "edge": 2,
+    "side": "+y",
+    "p0": [
+     -1.8882303297469027,
+     0.8
+    ],
+    "p1": [
+     -2.2,
+     0.8
+    ],
+    "n": [
+     0.0,
+     1.0
+    ],
+    "length": 0.31176967025309743,
+    "top_z": 0.96
+   },
+   {
+    "furniture": "bench_top",
+    "edge": 3,
+    "side": "-x",
+    "p0": [
+     -2.2,
+     0.8
+    ],
+    "p1": [
+     -2.2,
+     -0.8
+    ],
+    "n": [
+     -1.0,
+     -0.0
+    ],
+    "length": 1.6,
+    "top_z": 0.96
+   },
+   {
+    "furniture": "cart_top",
+    "edge": 0,
+    "side": "-y",
+    "p0": [
+     1.9,
+     1.6
+    ],
+    "p1": [
+     3.1,
+     1.6
+    ],
+    "n": [
+     0.0,
+     -1.0
+    ],
+    "length": 1.2000000000000002,
+    "top_z": 0.88
+   },
+   {
+    "furniture": "cart_top",
+    "edge": 1,
+    "side": "+x",
+    "p0": [
+     3.1,
+     1.6
+    ],
+    "p1": [
+     3.1,
+     2.4
+    ],
+    "n": [
+     1.0,
+     -0.0
+    ],
+    "length": 0.7999999999999998,
+    "top_z": 0.88
+   },
+   {
+    "furniture": "cart_top",
+    "edge": 2,
+    "side": "+y",
+    "p0": [
+     3.1,
+     2.4
+    ],
+    "p1": [
+     1.9,
+     2.4
+    ],
+    "n": [
+     0.0,
+     1.0
+    ],
+    "length": 1.2000000000000002,
+    "top_z": 0.88
+   },
+   {
+    "furniture": "cart_top",
+    "edge": 3,
+    "side": "-x",
+    "p0": [
+     1.9,
+     2.4
+    ],
+    "p1": [
+     1.9,
+     1.6
+    ],
+    "n": [
+     -1.0,
+     -0.0
+    ],
+    "length": 0.7999999999999998,
+    "top_z": 0.88
+   }
+  ],
+  "dryrun": {
+   "ok": true,
+   "failed": null,
+   "reason": null,
+   "seconds": 17.263190635014325,
+   "subtasks": [
+    {
+     "name": "pick OVER",
+     "T_s": 4.82576596169996,
+     "ticks": 724,
+     "ok": true,
+     "class": "transit",
+     "accepted": "blend",
+     "distance_mm": 5.223,
+     "bound_mm": 15.0,
+     "max_ref_mm": 5.571495032331507,
+     "final_mm": 5.2230583955478025
+    },
+    {
+     "name": "pick DOWN",
+     "T_s": 3.6633694732018927,
+     "ticks": 550,
+     "ok": true,
+     "class": "pick",
+     "accepted": "blend",
+     "distance_mm": 1.326,
+     "bound_mm": 5.0,
+     "max_ref_mm": 3.8453744301791835,
+     "final_mm": 1.3262292572181733
+    },
+    {
+     "name": "pick IN",
+     "T_s": 2.983113257954861,
+     "ticks": 478,
+     "ok": true,
+     "class": "pick",
+     "accepted": "arrival",
+     "distance_mm": 1.372,
+     "bound_mm": 5.0,
+     "max_ref_mm": 1.3718212601280817,
+     "final_mm": 1.3717384739719602
+    },
+    {
+     "name": "pick CLOSE",
+     "T_s": 1.0,
+     "ticks": 150,
+     "ok": true,
+     "max_ref_mm": 0.0,
+     "final_mm": 0.0
+    },
+    {
+     "name": "pick UP",
+     "T_s": 2.687165430242474,
+     "ticks": 434,
+     "ok": true,
+     "class": "transit",
+     "accepted": "arrival",
+     "distance_mm": 0.94,
+     "bound_mm": 15.0,
+     "max_ref_mm": 1.3241858141705232,
+     "final_mm": 0.9403825208403566
+    },
+    {
+     "name": "place OVER",
+     "T_s": 2.8129052704939173,
+     "ticks": 422,
+     "ok": true,
+     "class": "transit",
+     "accepted": "blend",
+     "distance_mm": 1.135,
+     "bound_mm": 15.0,
+     "max_ref_mm": 1.13557114859686,
+     "final_mm": 1.1353356440004199
+    },
+    {
+     "name": "place DOWN",
+     "T_s": 1.0,
+     "ticks": 181,
+     "ok": true,
+     "class": "place_down",
+     "accepted": "arrival",
+     "distance_mm": 1.296,
+     "bound_mm": 15.0,
+     "max_ref_mm": 1.2963040619558148,
+     "final_mm": 1.2958189593141682
+    },
+    {
+     "name": "place OPEN",
+     "T_s": 0.5,
+     "ticks": 75,
+     "ok": true,
+     "max_ref_mm": 0.0,
+     "final_mm": 0.0
+    },
+    {
+     "name": "place BACK",
+     "T_s": 1.2622312997673486,
+     "ticks": 221,
+     "ok": true,
+     "class": "transit",
+     "accepted": "arrival",
+     "distance_mm": 0.801,
+     "bound_mm": 15.0,
+     "max_ref_mm": 1.274480983958775,
+     "final_mm": 0.8005970385294652
+    },
+    {
+     "name": "place HOME",
+     "T_s": 2.65697162466727,
+     "ticks": 399,
+     "ok": true,
+     "max_ref_mm": 0.0,
+     "final_mm": 0.0
+    }
+   ],
+   "pick_k": 11,
+   "place_theta_deg": -20.0
+  },
+  "pose_ik": {
+   "limit": 150,
+   "stops_accepted": 564,
+   "batches": 688,
+   "batches_not_accepted": 124,
+   "batches_with_a_start_at_limit": 146,
+   "typical": 5.0,
+   "p90": 49.0,
+   "largest": 150,
+   "accepted_at_limit": 22
+  },
+  "chosen": {
+   "xy": [
+    1.0313874782036332,
+    1.1155868979813846
+   ],
+   "yaw": -2.146556260856021,
+   "pedestal_q": 0.06565651110430185,
+   "task_cfg_xy": [
+    0.765,
+    1.085
+   ],
+   "task_cfg_q": 0.155
+  }
+ },
+ "select_seconds": 69.4998842519708,
+ "arrival": {
+  "pos_err_mm": 2.958436655458547,
+  "yaw_err_deg": 0.1928836709310522,
+  "ok": true
+ },
+ "handoff": {
+  "pos_err_mm": 5.359110885125071,
+  "yaw_err_deg": 0.16919989157505036,
+  "along_mm": 3.7841751945786855,
+  "lateral_mm": 3.794744731309524
+ },
+ "taskcfg_stance": {
+  "xy": [
+   0.765,
+   1.085
+  ],
+  "yaw": -1.5707963267948966,
+  "pedestal_q": 0.155
+ }
+}

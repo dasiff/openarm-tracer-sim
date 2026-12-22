@@ -66,3 +66,9 @@ Note: `~/scratch/4d5f` is listed under `additionalDirectories` in `~/.claude/set
 
 1. Delete the 34 large unique files in `4d5f` with the folder (239 MB of raw tick CSVs). They are data, not reports, so they are not saved.
 2. The `oc_*` folders (2.5 GB): keep or delete. If deleted, the reports above cite folders that no longer exist.
+
+## Update 12:04: deletions done
+
+David ran the deletions in a terminal (the deny rule blocks Claude from recursive delete). Verified afterwards: gone are ~/scratch/4d5f, ~/scratch/p2b, ~/scratch/p5a_pre, ~/licenses/robot-danger-lab/.venv, and the eight oc_* folders in ~/projects. Kept: the robot-danger-lab wheel, license, INSTALL.md, BUILD.json, SHA256SUMS and verify_install.py; ~/scratch/bias_diag; ~/saved_from_worktrees/scratch (39 MB). Free disk: 28 GB free, 30 GB used (was 24 GB before the deletions).
+
+The reports above that cite the oc_* folders now point at folders that no longer exist. Their text is left as it was.

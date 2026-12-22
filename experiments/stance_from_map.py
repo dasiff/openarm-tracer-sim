@@ -57,8 +57,18 @@ save = S.save
 
 
 def load_maps(path):
+    """The reach maps of a folder: {(side, bin): ReachMap}, every `*_bin*.npz` file.
+
+    Raises:
+        FileNotFoundError: If the folder does not exist or holds no map file (before 2026-12-22 both gave an empty dict and the search ran with no maps; same rule as src/bench_stance.load_maps).
+    """
+    if not Path(path).is_dir():
+        raise FileNotFoundError(f"reach map folder {path!r} does not exist: the maps are built by experiments/reach_map_build.py (about 63 min) or restored from a copy (the folder is data/reach_map)")
+    files = sorted(Path(path).glob("*_bin*.npz"))
+    if not files:
+        raise FileNotFoundError(f"reach map folder {path!r} has no map file (expected left_bin0.npz and so on): the maps are built by experiments/reach_map_build.py (about 63 min) or restored from a copy")
     maps = {}
-    for f in sorted(Path(path).glob("*_bin*.npz")):
+    for f in files:
         rm = load_map(f)
         maps[(rm.side, rm.bin)] = rm
     return maps

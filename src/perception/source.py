@@ -155,6 +155,7 @@ class PerceptionSource:
         self.sighting_diag_rows = []   # logging only: one plain dict per beaker sighting (the sighting log, src/perception/log.py make_sighting_log)
         self._diag_phase = "before_pick"   # logging only: the task phase for the rows: before_pick, held or after_release (set in _moves_tick)
         self._diag_fix = None          # logging only: the VisibleFix of the latest _sighting call (None when it did not use the visible features)
+        self._diag_surface = None      # logging only: the support-surface choice of the latest sighting (row M994; set by _choose_support and _sighting)
         self._diag_pred = None         # logging only: the known-occluder prediction of the latest _sighting call (None when there was none)
         self._diag_last_true = None    # logging only: the true beaker position at the latest processed frame (set in _chain; orientation only), for the event rows
         self._kind_factory = kind_fusion_factory if kind_fusion_factory is not None else (lambda: PerceptionFusion(cfg))
@@ -304,7 +305,7 @@ class PerceptionSource:
             if not any(needs(e) for e in o.evidence):
                 continue
             done.add(name)
-            saved = (self._diag_surface, self._sight_path, self._diag_fix, self._diag_pred, self.last_prediction)
+            saved = (getattr(self, "_diag_surface", None), self._sight_path, self._diag_fix, self._diag_pred, self.last_prediction)
             new_list = []
             try:
                 for e in o.evidence:
@@ -417,8 +418,11 @@ class PerceptionSource:
 
     def _surface_now(self):
         """Row M1002: the surface chosen for the latest sighting (self._diag_surface["surface"]) when it is one of "hotplate", "bench" or "floor"; else None.
-        The caller checks that self._diag_surface is a dict first."""
-        surface = self._diag_surface.get("surface")
+        Returns None when self._diag_surface is missing or not a dict (it is set only by _sighting, so it may not exist yet)."""
+        choice = getattr(self, "_diag_surface", None)
+        if not isinstance(choice, dict):
+            return None
+        surface = choice.get("surface")
         return surface if surface in ("hotplate", "bench", "floor") else None
 
     def _judge_look(self, fr, sightings, claimed, before):
@@ -458,7 +462,7 @@ class PerceptionSource:
         read = lr.read_zone(pts, fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, fr.depth, fr.robot_mask)
         look, info = lr.make_look(read, lr.view_angle_deg(fr.cam_pos, o.estimate), present, nearby)
         verdict = apply_look(self.fusion, name, look)
-        if verdict.kind == STILL and o.support is None and isinstance(self._diag_surface, dict):
+        if verdict.kind == STILL and o.support is None and isinstance(getattr(self, "_diag_surface", None), dict):
             o.support = self._surface_now()             # row M1002: a look that finds the object resting sets its 'resting on' again (the latest sighting's surface)
         retry = self.looks.judged(name, verdict.kind, info["blocked_by_arm"], fr.t,
                                   {**info, "clear": look["clear"], "object_present": present, "nearby_sighting": nearby is not None})
@@ -557,7 +561,7 @@ class PerceptionSource:
             self._destination = None                                                     # row M996 (manager decision): the destination is consumed by this release
         if name is not None and any(str(e) == "grasp" or str(e) == "push" or str(e).startswith("drop") for e in self.last_moves):
             self.fusion.objects[name].support = None                                     # row M995: a grasp, a push or a drop ends the release's support (the export derives it again)
-        if "settled" in self.last_moves and name is not None and isinstance(self._diag_surface, dict):
+        if "settled" in self.last_moves and name is not None and isinstance(getattr(self, "_diag_surface", None), dict):
             self.fusion.objects[name].support = self._surface_now()                      # row M1002: resting again after a push or drop: the latest sighting's surface is the 'resting on'
         if "grasp" in self.last_moves:                                                   # logging only: the phase of the sighting log's rows
             self._diag_phase = "held"

@@ -27,6 +27,11 @@ into the calling world. The chain, once per simulator time, has these steps:
   4. the beaker entry is written when the fusion holds a CONFIRMED beaker (found "detector"); a tentative or never-seen beaker is absent (M483).
 There is no fallback to the simulator's truth for the beaker (M483).
 
+Row M996 / A9 (David, Dec 22): the support surface of each beaker sighting (hotplate, bench or floor) is chosen by _choose_support. Each sighting keeps a
+light tag (the detection, its frame's pose, and the surface). When a claimed sighting's surface differs from the surface of the older sightings already
+fused into the same object, _resurface locates those older sightings again on the new surface and recomputes the object's position from them
+(fusion.rebuild_evidence). The count is in stats["resurfaced"].
+
 Fixtures (the hotplate, the bench), the base pose and the loose furniture are written by SimGroundTruthSource(objects=False) before this source
 (src/world_model.make_sim_world_model); this module reads no object state.
 Interim choices (design plan section 18, build notes): the beaker's shape, height and catalog geometry are the catalog's; it stands upright (tilt
@@ -37,6 +42,7 @@ import dataclasses
 import math
 import weakref
 from collections import deque
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -137,7 +143,7 @@ class PerceptionSource:
         self._gripper_lengths = {}     # row M996: side -> (pad_length_m, pad_height_m) from gripper_frame, read once per side
         self._destination = None       # row M996: the plan's destination of the place step now starting (by name), set by set_place_destination
         self.last_capture = None       # the camera of the latest detection frame (for the passive log's camera columns; see _capture_record)
-        self.stats = {"frames": 0, "detections": 0, "sightings": 0, "kind_detections": 0}
+        self.stats = {"frames": 0, "detections": 0, "sightings": 0, "kind_detections": 0, "resurfaced": 0}
         self.kind_rows = []            # row M723: the other known kinds' located detections (logged; fused per kind, rows M921 to M923)
         self.last_sighting = None      # row M990: the latest beaker sighting and its classic-CV stand-in (the log's sighting columns; _disagreement_record)
         self.sighting_rows = []        # row M990: every beaker sighting's record, in order (logging only)
@@ -261,6 +267,7 @@ class PerceptionSource:
             before = set(self.fusion.objects)
             vp_before = {k: len(o.viewpoints) for k, o in self.fusion.objects.items()} if self.diag_enabled else None     # logging only: evidence counts before the update
             claimed = self.fusion.update(sightings, fr.t, fr.cam_pos, _forward(fr.cam_R), fr.visible_spots_fn)
+            self._resurface(world, sightings, claimed)
             made = self._diag_made(sightings, claimed, before) if self.diag_enabled else None     # logging only: new objects matched to sightings as _judge_look matches them
             if getattr(fr, "look", None) is not None:
                 self._judge_look(fr, sightings, claimed, before)
@@ -272,6 +279,45 @@ class PerceptionSource:
         self._moves_tick(world, now, name, seen, slip_seen)
 
     # ---- the sighting log (logging only; written only when diag_enabled) -------------------------------
+
+    def _resurface(self, world, sightings, claimed):
+        """Row A9 (David, Dec 22): when the support surface of a claimed sighting differs from the surface of sightings already fused into the same
+        object, the older sightings are located again on the NEW surface (_sighting with forced_surface), and the object's position is recomputed from
+        them (fusion.rebuild_evidence). The sightings of this tick are left out (they already have the new surface). A sighting with no tag (the depth
+        path) is never re-located, and an entry whose re-location gives no answer keeps its old sighting. At most once per object per tick. The
+        logging fields the re-location would touch are saved and restored; the count goes to stats["resurfaced"]."""
+        tick_ids = {id(s) for s in sightings}
+        done = set()
+        for i, name in claimed.items():
+            new = sightings[i]
+            if new.tag is None or name in done:
+                continue
+            o = self.fusion.objects[name]
+            if o.held:
+                continue
+            new_surface = new.tag["surface"]
+
+            def needs(e):
+                tag = e["s"].tag
+                return id(e["s"]) not in tick_ids and tag is not None and tag["surface"] is not None and tag["surface"] != new_surface
+
+            if not any(needs(e) for e in o.evidence):
+                continue
+            done.add(name)
+            saved = (self._diag_surface, self._sight_path, self._diag_fix, self._diag_pred, self.last_prediction)
+            new_list = []
+            try:
+                for e in o.evidence:
+                    old = e["s"]
+                    if needs(e):
+                        s2 = self._sighting(world, old.tag["det"], old.tag["frame"], forced_surface=new_surface)
+                        new_list.append(s2 if s2 is not None else old)
+                    else:
+                        new_list.append(old)
+            finally:
+                self._diag_surface, self._sight_path, self._diag_fix, self._diag_pred, self.last_prediction = saved
+            self.fusion.rebuild_evidence(name, new_list)
+            self.stats["resurfaced"] += 1
 
     def _diag_made(self, sightings, claimed, before):
         """Logging only: which unclaimed sighting made which new object: the unclaimed sightings in order, matched in order to the new objects (as
@@ -584,10 +630,13 @@ class PerceptionSource:
         pos = np.asarray(est.pos3, float) - np.array([0.0, 0.0, 0.5 * h])
         return Sighting(det.label, pos, float(est.sigma_m), float(floor.sigma_catalogue_m))
 
-    def _sighting(self, world, det, fr):
+    def _sighting(self, world, det, fr, forced_surface=None):
         """Locates one beaker detection: on the hotplate top when its ray hits inside the hotplate's footprint, else on the bench top. None if the ray misses.
         Row M945: a detection of an unsettled object is located from the frame's depth image instead (_depth_sighting); when the frame has no depth
-        or the box has none, it falls through to the bench plane below, as before."""
+        or the box has none, it falls through to the bench plane below, as before.
+        Row A9: forced_surface ("hotplate", "bench" or "floor") gives the support surface instead of the choice (_choose_support); None when that surface
+        is not valid for this detection. The returned sighting carries a light tag (_sighting_tag) so that it can be located again later; the depth-path
+        sighting has none."""
         self._diag_fix = None                  # logging only (the sighting log's extras)
         self._diag_pred = None
         self._diag_surface = None              # logging only: the support-surface choice of this sighting (row M994; set by _choose_support)
@@ -608,7 +657,7 @@ class PerceptionSource:
         r = known_radius(det.label)
         coef = float(self.cfg["box_bias_coef"])
         # Row M994 (David, Dec 21): the support surface (hotplate, bench or floor) is chosen by _choose_support, for every sighting
-        chosen = self._choose_support(world, det, fr, plate, plate_z, bench_z, h, r, coef)
+        chosen = self._choose_support(world, det, fr, plate, plate_z, bench_z, h, r, coef, forced=forced_surface)
         if chosen is None:
             return None
         surface_name, surface_z, hit = chosen
@@ -632,7 +681,9 @@ class PerceptionSource:
             if fix is not None:
                 self._sight_path = "visible_features"
                 self._diag_fix = fix                # logging only (the sighting log's extras)
-                return Sighting(BEAKER, np.asarray(fix.pos, float), float(fix.sigma_m), float(fix.floor_m), cov_xy=fix.cov)
+                s = Sighting(BEAKER, np.asarray(fix.pos, float), float(fix.sigma_m), float(fix.floor_m), cov_xy=fix.cov)
+                s.tag = _sighting_tag(det, fr, surface_name)
+                return s
         occ = 0.0
         if h > 0.0 and r > 0.0 and float(self.cfg.get("occlusion_coef", 0.0)) > 0.0:
             cut_px = occlusion_px(det.box, expected_box_px(hit[0], *cam[:2], *cam[2:], h, r))
@@ -649,9 +700,11 @@ class PerceptionSource:
         floor = locate(det.center_uv, det.offset_sigma_px, *cam, float(pos[2]), h, r, coef, occ)
         floor_m = floor[1] if floor is not None else 0.0
         self._sight_path = "box_centre_plate" if surface_name == "hotplate" else "box_centre_bench"
-        return Sighting(BEAKER, np.asarray(pos, float), float(sigma_m), float(floor_m))
+        s = Sighting(BEAKER, np.asarray(pos, float), float(sigma_m), float(floor_m))
+        s.tag = _sighting_tag(det, fr, surface_name)
+        return s
 
-    def _choose_support(self, world, det, fr, plate, plate_z, bench_z, h, r, coef):
+    def _choose_support(self, world, det, fr, plate, plate_z, bench_z, h, r, coef, forced=None):
         """Row M994 (David, Dec 21): the support surface of one beaker sighting, chosen from three candidates: the hotplate top, the bench top and the
         floor (PERCEPTION_CFG floor_z_m). The ray to each surface is located as in locate(). A candidate is valid when its hit exists and:
         the hotplate's hit lies in the plate's footprint; the bench's hit only has to exist; the floor's hit exists. The choice follows these rules
@@ -683,6 +736,11 @@ class PerceptionSource:
         if not valid:
             self._diag_surface = {"surface": None, "rule": "none", "scores": scores, "old_rule_surface": old_rule}
             return None
+        if forced is not None:
+            # Row A9 (David, Dec 22): the surface is given (a sighting located again on the surface its object now rests on); no rule below runs
+            ok = forced in valid
+            self._diag_surface = {"surface": forced if ok else None, "rule": "forced", "scores": scores, "old_rule_surface": old_rule}
+            return (forced, levels[forced], valid[forced]) if ok else None
         choice, rule = None, None
         # row A5 (David): while a beaker of this kind is unsettled (just pushed or dropped, not yet seen resting), the hotplate is not a known height;
         # rules (2) to (4) then use only the bench and the floor
@@ -988,6 +1046,13 @@ class PerceptionSource:
         props = {"height": known_height(label), "held_by": None, "location": "bench", "supported_by": "bench", "shape": shape, "sigma_m": float(o.sigma_m)}
         return Entry(o.name, label, (label,), "object", pos, UP.copy(), props, "detector",
                      float(o.last_seen if o.last_seen is not None else now), position_sd_m=float(o.sigma_m))   # M941: the fused position sd
+
+
+def _sighting_tag(det, fr, surface_name):
+    """Row A9: the light record a beaker sighting keeps so that it can be located again on another support surface (_resurface): the detection, the
+    camera pose and size of its frame (no images: depth None, no robot mask), the frame time, and the surface it was located on."""
+    frame = SimpleNamespace(cam_pos=fr.cam_pos, cam_R=fr.cam_R, fovy_deg=fr.fovy_deg, width=fr.width, height=fr.height, depth=None, t=fr.t, robot_mask=None)
+    return {"det": det, "frame": frame, "surface": surface_name}
 
 
 def _plain(x):

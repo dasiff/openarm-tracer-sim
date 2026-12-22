@@ -44,6 +44,7 @@ class Sighting:
     sigma_m: float      # total position sd along the surface, metres (from locate, total pixel sd)
     floor_m: float      # the steady-offset part of that sd, metres (from locate with the offset sd only)
     cov_xy: object = None   # (2, 2) m^2 or None: the full position covariance of the sighting (visible-feature fit, M987). NOT used downstream: the fusion weights, the 3 sd match rule and WorldObject.sigma_m take the one number sigma_m (the larger axis of this ellipse); PROVISIONAL
+    tag: object = None      # the source's light record of how the sighting was located (row A9: the detection, a light frame and the support surface name); the fusion only stores it
 
 
 @dataclass
@@ -67,6 +68,8 @@ class WorldObject:
     wsum: np.ndarray = field(default_factory=lambda: np.zeros(3))   # sum of position/sigma^2 over the evidence used
     floor_m: float = 0.0                        # steady-offset part of the newest evidence, metres
     support: object = None                      # the name of the surface the object rests on: "hotplate", "bench" or "floor", set by the source at a release (row M995); None = not known, the export derives it from the height
+    prior: object = None                        # None, or (pos (3,), var float): the Gaussian the precision was restarted from by set_position (row A9)
+    evidence: list = field(default_factory=list)   # one dict per piece of evidence used: {"s": Sighting, "cam": camera position (3,), "fwd": forward (3,)} (row A9)
 
 
 def _unit(v):
@@ -112,6 +115,7 @@ class PerceptionFusion:
         obj.viewpoints.append((cam.copy(), fwd.copy()))
         obj.floor_m = float(s.floor_m)
         obj.sigma_m = PerceptionFusion._sigma(obj)
+        obj.evidence.append({"s": s, "cam": cam.copy(), "fwd": fwd.copy()})
 
     def _new_object(self, s, t, cam, fwd):
         k = self._count.get(s.label, 0)
@@ -211,6 +215,36 @@ class PerceptionFusion:
         var = max(o.sigma_m ** 2, _EPS_VAR)
         o.prec = 1.0 / var
         o.wsum = o.estimate / var
+        o.prior = (o.estimate.copy(), var)      # row A9: the restart point, kept so rebuild_evidence can recompute the later evidence
+        o.evidence = []
+
+    def rebuild_evidence(self, name, new_sightings):
+        """Row A9 (David, Dec 22): recomputes object `name` from its prior and its evidence with NEW sightings (one per entry of obj.evidence, in the same
+        order), after the support surface of the evidence has changed. The prior (set by set_position) is the starting precision and sum, as there;
+        each new sighting is then added the way _add_evidence adds it (prec, wsum, estimate, floor from the newest sighting, sd by _sigma).
+        The viewpoints are not touched. The entries keep their cam and fwd; their sightings are replaced. A held object is left as it is, and so is
+        an object with no evidence (its sd is then the value set by set_position)."""
+        o = self.objects[name]
+        if o.held or not o.evidence:
+            return
+        if len(new_sightings) != len(o.evidence):
+            raise ValueError(f"rebuild_evidence({name}): {len(new_sightings)} sightings for {len(o.evidence)} evidence entries")
+        if o.prior is not None:
+            pos, var = o.prior
+            var = max(float(var), _EPS_VAR)
+            o.prec = 1.0 / var
+            o.wsum = np.asarray(pos, dtype=float) / var
+        else:
+            o.prec = 0.0
+            o.wsum = np.zeros(3)
+        for e, s in zip(o.evidence, new_sightings):
+            var = max(float(s.sigma_m) ** 2, _EPS_VAR)
+            o.prec += 1.0 / var
+            o.wsum = o.wsum + np.asarray(s.pos, dtype=float) / var
+            o.floor_m = float(s.floor_m)
+            e["s"] = s
+        o.estimate = o.wsum / o.prec
+        o.sigma_m = PerceptionFusion._sigma(o)
 
     def clear_viewpoints(self, name):
         """Forgets the viewpoints already counted for object `name`, so the next look counts as new evidence (row M996: called when the robot grasps, releases, pushes or drops it)."""

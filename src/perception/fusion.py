@@ -283,4 +283,5 @@ class PerceptionFusion:
         Its position and status are kept until that look decides."""
         o = self.objects[name]
         o.moved_flag = "moved"
+        o.support = None                    # row A5: a moved object is not known to rest on any surface until it is seen resting again
         self.request_look(name, "no_surface")

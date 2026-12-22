@@ -46,7 +46,7 @@ from src.perception.detector import StandInDetector
 from src.end_of_run_report import status_of_object
 from src.perception import look_routine as lr
 from src.perception.fusion import PerceptionFusion, Sighting
-from src.perception.look_result import apply_look
+from src.perception.look_result import STILL, apply_look
 from src.perception.locator import expected_box_px, known_height, known_radius, locate, occlusion_px
 from src.perception.robot_moves import RobotMoves, footprint
 from src.perception import known_occluders as ko
@@ -369,6 +369,12 @@ class PerceptionSource:
         self.looks.started(name, reason)
         return name, readings
 
+    def _surface_now(self):
+        """Row A5: the surface chosen for the latest sighting (self._diag_surface["surface"]) when it is one of "hotplate", "bench" or "floor"; else None.
+        The caller checks that self._diag_surface is a dict first."""
+        surface = self._diag_surface.get("surface")
+        return surface if surface in ("hotplate", "bench", "floor") else None
+
     def _judge_look(self, fr, sightings, claimed, before):
         """Judges the look frame fr at its object (row M950, rules in src/perception/look_result.py): the zone is read from the frame's depth and
         robot mask, the detector's sightings say whether the object is on its spot and whether an unknown same-kind sighting is near it (its object
@@ -406,6 +412,8 @@ class PerceptionSource:
         read = lr.read_zone(pts, fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, fr.depth, fr.robot_mask)
         look, info = lr.make_look(read, lr.view_angle_deg(fr.cam_pos, o.estimate), present, nearby)
         verdict = apply_look(self.fusion, name, look)
+        if verdict.kind == STILL and o.support is None and isinstance(self._diag_surface, dict):
+            o.support = self._surface_now()             # row A5: a look that finds the object resting sets its 'resting on' again (the latest sighting's surface)
         retry = self.looks.judged(name, verdict.kind, info["blocked_by_arm"], fr.t,
                                   {**info, "clear": look["clear"], "object_present": present, "nearby_sighting": nearby is not None})
         if verdict.merged_name is not None:
@@ -500,8 +508,11 @@ class PerceptionSource:
         self.last_moves = self.moves.step(now, name, hands, seen, slip_seen, support_z=support_z)
         if "release" in self.last_moves and name is not None:
             self.fusion.objects[name].support = self._destination                        # row M996: the plan's destination, by name only, is the 'resting on' (None when unset)
+            self._destination = None                                                     # row A5 (manager decision): the destination is consumed by this release
         if name is not None and any(str(e) == "grasp" or str(e) == "push" or str(e).startswith("drop") for e in self.last_moves):
             self.fusion.objects[name].support = None                                     # row M995: a grasp, a push or a drop ends the release's support (the export derives it again)
+        if "settled" in self.last_moves and name is not None and isinstance(self._diag_surface, dict):
+            self.fusion.objects[name].support = self._surface_now()                      # row A5: resting again after a push or drop: the latest sighting's surface is the 'resting on'
         if "grasp" in self.last_moves:                                                   # logging only: the phase of the sighting log's rows
             self._diag_phase = "held"
         if "release" in self.last_moves or any(str(e).startswith("drop") for e in self.last_moves):
@@ -643,16 +654,19 @@ class PerceptionSource:
     def _choose_support(self, world, det, fr, plate, plate_z, bench_z, h, r, coef):
         """Row M994 (David, Dec 21): the support surface of one beaker sighting, chosen from three candidates: the hotplate top, the bench top and the
         floor (PERCEPTION_CFG floor_z_m). The ray to each surface is located as in locate(). A candidate is valid when its hit exists and:
-        the hotplate's hit lies in the plate's footprint; the bench's hit does NOT (a beaker on the bench behind the plate is not put on the plate);
-        the floor's hit exists. The choice follows these rules in order; a rule that gives no answer falls to the next:
+        the hotplate's hit lies in the plate's footprint; the bench's hit only has to exist; the floor's hit exists. The choice follows these rules
+        in order; a rule that gives no answer falls to the next:
           (1) depth (only when the frame has depth and known_occluders is on): each valid candidate gets a depth score from the box's clear pixels
               (_depth_support_score). The candidate with the smallest score is chosen when the score is within gate_sigma. When no candidate passes,
               and every valid candidate other than the floor could be scored, the depth matches no known surface: the fused beaker is marked moved
               (fusion.mark_moved_by_surface) and the sighting is not made (None). Otherwise the rule gives no answer.
-          (2) world model: the beaker entry's supported_by, when that candidate is valid.
-          (3) agreement: the first beaker object that is not lost and not held (fusion order by name) has an estimate; the valid candidate whose base
-              point is nearest to it is chosen (the floor only when it is the only valid candidate or nearer than the nearest other one).
-          (4) old rule: the hotplate when valid, else the bench when valid; neither: no sighting (None).
+          (2) world model: the beaker entry's supported_by, when that candidate is known.
+          (3) agreement: the first beaker object that is not lost and not held (fusion order by name) has an estimate; the known candidate whose base
+              point is nearest to it is chosen (the floor only when it is the only known candidate or nearer than the nearest other one).
+          (4) old rule: the hotplate when known, else the bench when known; neither: no sighting (None).
+        "Known" candidates are the valid ones, except that when any beaker object of this kind in the fusion is unsettled (just pushed or dropped and
+        not yet seen resting, row A5), the hotplate is not a known height: rules (2) to (4) then use only the bench and the floor (the map surfaces).
+        Rule (1), the depth, may still choose the hotplate.
         Returns (name, surface_z, hit) of the chosen candidate, or None. self._diag_surface records the choice (logging only)."""
         levels = {"hotplate": plate_z, "bench": bench_z, "floor": float(self.cfg["floor_z_m"])}
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
@@ -660,7 +674,7 @@ class PerceptionSource:
         valid = {}
         if hits["hotplate"] is not None and _in_plate_footprint(hits["hotplate"][0], plate.position):
             valid["hotplate"] = hits["hotplate"]
-        if hits["bench"] is not None and not _in_plate_footprint(hits["bench"][0], plate.position):
+        if hits["bench"] is not None:
             valid["bench"] = hits["bench"]
         if hits["floor"] is not None:
             valid["floor"] = hits["floor"]
@@ -670,6 +684,10 @@ class PerceptionSource:
             self._diag_surface = {"surface": None, "rule": "none", "scores": scores, "old_rule_surface": old_rule}
             return None
         choice, rule = None, None
+        # row A5 (David): while a beaker of this kind is unsettled (just pushed or dropped, not yet seen resting), the hotplate is not a known height;
+        # rules (2) to (4) then use only the bench and the floor
+        unsettled = any(o.unsettled for o in self.fusion.objects.values() if o.label == det.label)
+        known = {n: v for n, v in valid.items() if n != "hotplate"} if unsettled else valid
         # (1) depth, from clear pixels only (row M993 switch)
         if getattr(fr, "depth", None) is not None and bool(self.cfg.get("known_occluders", False)):
             shapes = self._known_shapes(world, fr)
@@ -694,24 +712,24 @@ class PerceptionSource:
                 sup = world.get(BEAKER).properties.get("supported_by")
             except (KeyError, AttributeError):
                 sup = None
-            if sup in valid:
+            if sup in known:
                 choice, rule = sup, "world"
         # (3) agreement with the current estimate of the first beaker object that is not lost and not held
-        if rule is None:
+        if rule is None and known:
             obj = next((o for o in sorted(self.fusion.objects.values(), key=lambda o: o.name)
                         if o.label == det.label and o.status != "lost" and not o.held), None)
             if obj is not None:
-                dist = {n: float(np.linalg.norm(np.asarray(hit[0], float) - np.asarray(obj.estimate, float))) for n, hit in valid.items()}
-                others = [n for n in valid if n != "floor"]
+                dist = {n: float(np.linalg.norm(np.asarray(hit[0], float) - np.asarray(obj.estimate, float))) for n, hit in known.items()}
+                others = [n for n in known if n != "floor"]
                 choice = min(others, key=dist.get) if others else None
-                if "floor" in valid and (choice is None or dist["floor"] < dist[choice]):
+                if "floor" in known and (choice is None or dist["floor"] < dist[choice]):
                     choice = "floor"
                 rule = "estimate"
         # (4) the old rule
         if rule is None:
-            if "hotplate" in valid:
+            if "hotplate" in known:
                 choice = "hotplate"
-            elif "bench" in valid:
+            elif "bench" in known:
                 choice = "bench"
             else:
                 self._diag_surface = {"surface": None, "rule": "none", "scores": scores, "old_rule_surface": old_rule}

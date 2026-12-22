@@ -76,6 +76,7 @@ def apply_look(fusion, name, look):
     if verdict.kind == MOVED:
         fusion.set_position(name, verdict.estimate, verdict.sigma_m)
         obj.moved_flag = "moved"
+        obj.support = None                  # row A5: a moved object is not known to rest on any surface until it is seen resting again
         merged = verdict.merged_name
         if merged is not None and merged != name and merged in fusion.objects:
             del fusion.objects[merged]

@@ -267,8 +267,11 @@ def main():
     print("\n5. the final manipulation group is checked")
     orch, manip, world, ck, _ = run([PICK, PLACE], {"fail_on": []}, world_kw={}, operator=None)
     plan = orch["state"]["steps"]
-    check("a plan that ends with a pick and a place: the place carries the tag, the pick does not; one deciding check, at the place", [s["check"] for s in plan] == [False, True] and ck["calls"] == ["Place the beaker on the hotplate"]
-          and orch["state"]["finished"], f"{[s['check'] for s in plan]} {ck['calls']}")
+    # UPDATED with M860 (2026-12-22): the tags are as before (the place carries it, the pick does not), but every pick and every place has its end-of-step check, which decides; the gripper events are logged only
+    vs = orch["state"]["verdicts"]
+    check("a plan that ends with a pick and a place: the place carries the tag, the pick does not; the end-of-step checks (pick, then place) decide, the gripper events are logged only", [s["check"] for s in plan] == [False, True]
+          and ck["calls"] == ["Pick up the beaker", "Place the beaker on the hotplate"] and [(v["event"], v["decides"]) for v in vs] == [("gripper_closed", False), ("end of pick", True), ("gripper_opened", False), ("end of place", True)]
+          and orch["state"]["finished"], f"{[s['check'] for s in plan]} {ck['calls']} {[(v['event'], v['decides']) for v in vs]}")
     world = World()
     manip = Manip(world)
     orch = make_orchestrator(make_plan([NAV, PICK, NAV, PLACE]), {"navigation": Nav().module(), "manipulation": manip.module(), "checker": (ck2 := checker()), "world": world.w, "grounder": make_grounder(world.w)})

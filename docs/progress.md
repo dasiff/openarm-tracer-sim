@@ -1,7 +1,8 @@
 TASK 2026-12-22 (fix the 8 failing tests on main, David's Dec 22 decisions; branch main-test-fixes, worktree ~/projects/ot-test-fixes; not merged, not pushed; diagnosis ~/scratch/main_failures/report.md)
 PLAN: 1 M436 restore in src/orchestrator.py (undo if the 4 M436 checks cannot pass unchanged), 2 update the checks outdated by M860, 3 rebuild and track reach maps, 4 held_mass_ramp_test model setup, 5 four_doors_guard_test, 6 time limit seed. One commit per part. The task text was cut off after "TESTS TO RUN AT THE END ... nav_pipeline_follow_localizer_test,".
 PART 1 DONE (undone): the M436 change was built (new end check only on a module's rising edge of done) and run: it does NOT let the 4 checks pass unchanged, so src/orchestrator.py is back to main. Attempt kept as docs/reports/20261222_part1_m436_attempt.diff. Logs data/logs/orchestrator_retry_test_*_p1.log, vlm_checker_test_*_p1.log.
-CURRENT: part 2.
+PART 2 DONE (code; pipeline runs pending): outdated checks (M860) updated: experiments/vlm_checker_test.py (the one-verdict check ~:235; the group check ~:304 with its prompt checks ~:307-308 now reading the last VLM call), experiments/orchestrator_retry_test.py (~:270 one deciding check), experiments/mpvi_pipeline_test.py (~:75; nav_pipeline_follow_test and nav_pipeline_follow_localizer_test import it, so it covers 3 tests). vlm_checker_test 46/48, orchestrator_retry_test 11/13 (the 2 left each are the M436 checks). Not yet run: the 3 pipeline tests (to run at the end, one at a time).
+CURRENT: part 3.
 
 TASK 2026-12-21 (not_implemented plan shape for pour; M867 updated) DONE on decoder-patterns-config, not pushed. Decoder test 74/74 (log data/logs/instruction_decoder_test_*_notimpl2.log). Not run: llm_calls, postprocess (brief: decoder test only).
 

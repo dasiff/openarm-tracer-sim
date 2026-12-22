@@ -21,7 +21,9 @@ into the calling world. The chain, once per simulator time, has these steps:
      (the estimate moves, the beaker is unsettled and located by depth until seen resting); a beaker is HELD only on grasp evidence from the
      robot's own finger signals (travel and squeeze, read through the sensors door; the pad from the kinematics), never from the world model's
      held_by or the plan. A held beaker follows the hand plus the grasp offset with a fixed slip sd; the camera only checks it for slip (depth
-     located while held); a drop or a release is judged from the fingers. The pad is read only when a finger presses or the beaker is held;
+     located while held); a drop or a release is judged from the fingers. A release puts the beaker at the hand's position plus the grasp offset
+     (height included, no surface lookup at the release) and records the plan's destination, by name only, as its 'resting on' (row M996; the plan's
+     destination is set by set_place_destination). The pad is read only when a finger presses or the beaker is held;
   4. the beaker entry is written when the fusion holds a CONFIRMED beaker (found "detector"); a tentative or never-seen beaker is absent (M483).
 There is no fallback to the simulator's truth for the beaker (M483).
 
@@ -51,6 +53,7 @@ from src.perception import known_occluders as ko
 from src.perception import clear_pixels as cp
 from src.perception.visible_features import image_cut_px, visible_fix
 from src.scratch_state import SensedKinematics, _box, _frame_from_up, robot_occluders
+from src.gripper_geometry import gripper_frame
 from src.safety_filter.config import OBJECT_CATALOG
 from src.sag_layer import _PadGeometry
 from src.task_config import BEAKER_CFG, DEPTH_LOCATOR_CFG, LOOK_CFG, LOOK_ROUTINE_CFG, PERCEPTION_CFG
@@ -120,6 +123,7 @@ class PerceptionSource:
         self.model, self.data = model, data
         self.enabled = bool(enabled)   # row M942: the camera does nothing before enable() (the runner calls it right after the robot's spawn)
         self.pad_fn = pad_fn if pad_fn is not None else self._pad_from_kinematics
+        self._pad_is_kinematic = pad_fn is None     # row M996: the pad frame (grasp offset, release sd) is read from the kinematics only with the default pad_fn
         self.finger_fn = finger_fn if finger_fn is not None else self._finger_from_sensors
         self.moves = RobotMoves(fusion)  # rows M946, M947: the push, hold, drop and release rules for the beaker (src/perception/robot_moves.py)
         self.last_moves = []           # the events of the latest tick (push, grasp, drop:<reason>, release, settled), for the logs and tests
@@ -130,6 +134,8 @@ class PerceptionSource:
         self._tick_t = None            # the simulator time the chain last ran at (None before the first call): the chain runs once per time
         self._kin = {}                 # id(world) -> (weak reference to the world, SensedKinematics): one scratch kinematics per world
         self._pads = {}
+        self._gripper_lengths = {}     # row M996: side -> (pad_length_m, pad_height_m) from gripper_frame, read once per side
+        self._destination = None       # row M996: the plan's destination of the place step now starting (by name), set by set_place_destination
         self.last_capture = None       # the camera of the latest detection frame (for the passive log's camera columns; see _capture_record)
         self.stats = {"frames": 0, "detections": 0, "sightings": 0, "kind_detections": 0}
         self.kind_rows = []            # row M723: the other known kinds' located detections (logged; fused per kind, rows M921 to M923)
@@ -234,7 +240,7 @@ class PerceptionSource:
                     s = self._depth_sighting(world, d, fr)
                     if s is None:
                         continue
-                    slip_seen.append(s.pos)
+                    slip_seen.append((s.pos, float(s.sigma_m)))
                     if self.diag_enabled:
                         diag_items.append((d, s, "held_depth", None, None, None))
             else:
@@ -452,11 +458,17 @@ class PerceptionSource:
         objs = sorted((o for o in self.fusion.objects.values() if o.label == BEAKER), key=lambda o: (o.status != "confirmed", o.name))
         return {"beaker": status_of_object(objs[0])} if objs else {}
 
+    def set_place_destination(self, entry_id):
+        """The plan's destination of the place step now starting, by name only (row M996): the release records it as the object's 'resting on'. None clears it."""
+        self._destination = None if entry_id is None else str(entry_id)
+
     def _moves_tick(self, world, now, name, seen, slip_seen):
         """The robot's own signals for this tick (rows M946, M947): each hand's finger travel and squeeze (the sensors door) and, only when a finger
-        presses or the beaker is held, the pad position (kinematics). The rules of src/perception/robot_moves.py then decide the push, the grasp,
-        the drop and the release. A release then sets the beaker's height from its support surface (_settle_release, row M995). world is the calling
-        world (the pad is read through it); None when no world is given."""
+        presses or the beaker is held, the pad position (kinematics) and its pad frame (row M996). The rules of src/perception/robot_moves.py then
+        decide the push, the grasp, the drop and the release. A release puts the beaker at the hand's position plus the grasp offset (height included,
+        no surface lookup at the release) and records the plan's destination, by name only, as its 'resting on' (row M996). The support height passed
+        to the grasp comes from the beaker's world-model entry (supported_by), only for "bench" and "floor". world is the calling world (the pad is
+        read through it); None when no world is given."""
         held_side = None if name is None else self.moves.held_side(name)
         hands = {}
         for side in ("left", "right"):
@@ -465,11 +477,29 @@ class PerceptionSource:
                 continue
             travel, force = float(sig[0]), float(sig[1])
             target = float(sig[2]) if len(sig) > 2 else None                          # row M992: the gripper target (the commanded finger travel)
-            pad = np.asarray(self.pad_fn(world, side), float) if self.moves.needs_pad(force, held_side == side) else None
-            hands[side] = (pad, travel, force) if target is None else (pad, travel, force, target)
-        self.last_moves = self.moves.step(now, name, hands, seen, slip_seen)
+            needs = self.moves.needs_pad(force, held_side == side)
+            pad = np.asarray(self.pad_fn(world, side), float) if needs else None
+            frame = self._pad_frame(world, side) if needs else None                    # row M996: the pad frame, or None (no kinematics pad)
+            if frame is None:
+                hands[side] = (pad, travel, force) if target is None else (pad, travel, force, target)
+            else:
+                hands[side] = (pad, travel, force, target, frame)
+        sup = None
+        try:
+            sup = world.get(BEAKER).properties.get("supported_by")
+        except (KeyError, AttributeError):
+            sup = None
+        support_z = None                                                              # row M996: the height of the surface the beaker stood on
+        try:
+            if sup == "bench":
+                support_z = float(world.get("bench").properties["top_z"])
+            elif sup == "floor":
+                support_z = float(self.cfg["floor_z_m"])
+        except (KeyError, AttributeError):
+            support_z = None
+        self.last_moves = self.moves.step(now, name, hands, seen, slip_seen, support_z=support_z)
         if "release" in self.last_moves and name is not None:
-            self._settle_release(world, name)                                            # row M995: the released beaker's height is its support surface's
+            self.fusion.objects[name].support = self._destination                        # row M996: the plan's destination, by name only, is the 'resting on' (None when unset)
         if name is not None and any(str(e) == "grasp" or str(e) == "push" or str(e).startswith("drop") for e in self.last_moves):
             self.fusion.objects[name].support = None                                     # row M995: a grasp, a push or a drop ends the release's support (the export derives it again)
         if "grasp" in self.last_moves:                                                   # logging only: the phase of the sighting log's rows
@@ -485,28 +515,8 @@ class PerceptionSource:
                 "fused_est": None if o is None else _plain(o.estimate), "fused_sd": None if o is None else float(o.sigma_m),
                 "fused_prec": None if o is None else float(o.prec), "fused_n_viewpoints": None if o is None else len(o.viewpoints),
                 "fused_held": None if o is None else bool(o.held), "fused_unsettled": None if o is None else bool(o.unsettled),
-                "true_beaker": self._diag_last_true})
-
-    def _settle_release(self, world, name):
-        """Row M995 (David, Dec 21): the beaker's place after a release. The release (robot_moves.py) puts the estimate at the hand's position plus the
-        grasp offset, which is the beaker's place, not the finger pad. Its height is set here from the support surface under that position: the hotplate
-        top when the position lies in the plate's footprint, else the bench top. Depth is not used at the release tick, because no camera frame exists
-        at that moment; the world model's known surface under the position decides, and the current estimate's height is not used to pick it. The
-        estimate is the object's base point (as locate() returns it), so its z is the surface height; the centre is half the catalogue height above.
-        The horizontal position and the sd are kept as the release set them. A world without the hotplate or bench entries leaves the position as it is
-        and sets no support."""
-        o = self.fusion.objects[name]
-        xy = o.estimate[:2]
-        try:
-            plate = world.get("hotplate")
-            if _in_plate_footprint(o.estimate, plate.position):
-                surface, z = "hotplate", float(world.plate_top_z())
-            else:
-                surface, z = "bench", float(world.get("bench").properties["top_z"])
-        except (KeyError, AttributeError):
-            return
-        self.fusion.set_position(name, np.array([xy[0], xy[1], z]), float(o.sigma_m))
-        o.support = surface
+                "true_beaker": self._diag_last_true,
+                "grasp_log": self.moves.grasp_log, "release_sd": self.moves.release_sd})     # row M996: plain Python values (floats, strings, lists, None)
 
     def _finger_from_sensors(self, world, side):
         """PERCEPTION STAND-IN input for the finger signals (rows M946, M947, M992): the finger joint position, the gripper actuator force and the gripper
@@ -850,9 +860,10 @@ class PerceptionSource:
 
     # ---- held objects -----------------------------------------------------------------------------------
 
-    def _pad_from_kinematics(self, world, side):
-        """The pad centre of one arm from the sensed joints and the world's base pose, on the robot's scratch kinematics (the sensors door).
-        One scratch kinematics per world (its base pose differs between worlds); it is made again only when the entry is missing or its world is gone."""
+    def _pad_pose(self, world, side):
+        """The pad frame of one arm from the sensed joints and the world's base pose, on the robot's scratch kinematics (the sensors door): (p, R),
+        the position (3,) and the rotation (3, 3) of _PadGeometry.pad_pose. One scratch kinematics per world (its base pose differs between worlds);
+        it is made again only when the entry is missing or its world is gone."""
         entry = self._kin.get(id(world))
         if entry is None or entry[0]() is not world:
             entry = (weakref.ref(world), SensedKinematics(self.model, world))
@@ -861,8 +872,25 @@ class PerceptionSource:
             self._pads[side] = _PadGeometry(self.model, side)
         kin = entry[1]
         sensed = {int(a): float(v) for a, v in zip(kin.robot_qadr, rs.joint_angles(self.data, kin.robot_qadr))}
-        p, _ = self._pads[side].pad_pose(kin.refresh(sensed))
+        return self._pads[side].pad_pose(kin.refresh(sensed))
+
+    def _pad_from_kinematics(self, world, side):
+        """The pad centre of one arm from the sensed joints and the world's base pose (see _pad_pose): the position only."""
+        p, _ = self._pad_pose(world, side)
         return p
+
+    def _pad_frame(self, world, side):
+        """The pad frame of one hand for the grasp offset and the release sd (row M996): {"R": (3, 3) pad rotation (columns: the squeeze axis, the
+        pad-height axis, the along-the-fingers axis), "pad_length_m", "pad_height_m"} (gripper_frame). None when the pad is not read from the
+        kinematics (a test's pad_fn) or there is no model."""
+        if not self._pad_is_kinematic or self.model is None:
+            return None
+        _, R = self._pad_pose(world, side)
+        if side not in self._gripper_lengths:
+            g = gripper_frame(self.model, side)
+            self._gripper_lengths[side] = (float(g["pad_length_m"]), float(g["pad_height_m"]))
+        pad_length_m, pad_height_m = self._gripper_lengths[side]
+        return {"R": R, "pad_length_m": pad_length_m, "pad_height_m": pad_height_m}
 
     # ---- the entry --------------------------------------------------------------------------------------
 

@@ -482,6 +482,8 @@ def make_orchestrator(plan, modules, cfg=None):
             fail(f"instruction cannot be grounded: {r['phrase']}" if r.get("not_found") else r["reason"], "grounding")      # a phrase that names nothing the world model knows (David, 2026-10-23, M169)
             return None
         ids = {role: e.id for role, e in r["resolved"].items()}
+        if perception is not None and seg.get("primitive") == "place":
+            perception.set_place_destination(ids.get("destination"))                 # row M996: the plan's destination, by name only
         S["grounded"].append({"segment": S["index"], **ids})
         say(f"grounded: {ids}")
         try:

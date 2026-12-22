@@ -32,8 +32,7 @@ A press of an object the robot does not hold also asks for a look at it (look_ne
     Release: with a gripper target (row M992) the target is more open than the fingers by more than target_margin_m (t > travel + m), tested first,
     whatever the squeeze says. Without a target, the fingers open past the grasp travel by release_open_m (the old rule). Either way the estimate
     is the hand's position at the release plus the grasp offset (row M995: the beaker stays where the fingers held it, not at the finger pad),
-    and look_needed is set (so the place check looks); not unsettled. The height of that estimate is then set by the source from
-    the support surface under it (the hotplate top or the bench top; PerceptionSource._settle_release, row M995). No surface or height is
+    and look_needed is set (so the place check looks); not unsettled. The source then records the plan's destination, by name only, as the object's 'resting on' (row M996). No surface or height is
     looked up at the release in this file.
     The release's sd (row M996), per direction of the pad frame: squeeze and vertical sqrt(grasp_centred_sd_m^2 + slip_sd^2); along the fingers
     sqrt(min(pick-up sd, pad length)^2 + slip_sd^2). Fusion keeps one sd per object, so the object's sd is the largest of the three; the three are

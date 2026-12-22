@@ -1,3 +1,7 @@
+TASK 2026-12-22 b (finish main-test-fixes: re-apply M436 + edit its 4 checks; stance_from_map.load_maps error; known_failing restamp; read-only guard-read audit) IN PROGRESS on main-test-fixes (worktree ~/projects/ot-test-fixes), not merged/pushed.
+PLAN: 1 re-apply docs/reports/20261222_part1_m436_attempt.diff + edit the 4 M436 checks (prove: fail without the diff, pass with it); 2 stance_from_map.load_maps error + callers; 3 run reach_map_restamp as listed in known_failing.txt, remove the line only if it passes; 4 read-only audit report (24 reads, 12 carried approvals, 3 closed_loop scripts); 5 docs (decisions log M436/M860, design_plan, progress); 6 final tests vlm_checker, orchestrator_retry, mpvi_pipeline, full_check, four_doors_guard. One commit per part.
+CURRENT STEP: 1 (editing the 4 checks).
+
 TASK 2026-12-22 (fix the 8 failing tests on main, David's Dec 22 decisions) DONE on branch main-test-fixes (worktree ~/projects/ot-test-fixes), not merged, not pushed: Part 1 (M436 restore) built and UNDONE (the 4 checks cannot pass unchanged); Parts 2-4 and 6 done; Part 5 done, guard still red on 24 newly visible oracle-door reads. Full_check_test 32/32, pipeline tests 14/14, held_mass_ramp_test pass. Report docs/reports/20261222_2200_main_test_fixes.md (decisions needed there, section 10).
 
 TASK 2026-12-21 (not_implemented plan shape for pour; M867 updated) DONE on decoder-patterns-config, not pushed. Decoder test 74/74 (log data/logs/instruction_decoder_test_*_notimpl2.log). Not run: llm_calls, postprocess (brief: decoder test only).

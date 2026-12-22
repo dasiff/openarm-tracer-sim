@@ -1,3 +1,8 @@
+TASK 2026-12-22 (fix the 8 failing tests on main, David's Dec 22 decisions; branch main-test-fixes, worktree ~/projects/ot-test-fixes; not merged, not pushed; diagnosis ~/scratch/main_failures/report.md)
+PLAN: 1 M436 restore in src/orchestrator.py (undo if the 4 M436 checks cannot pass unchanged), 2 update the checks outdated by M860, 3 rebuild and track reach maps, 4 held_mass_ramp_test model setup, 5 four_doors_guard_test, 6 time limit seed. One commit per part. The task text was cut off after "TESTS TO RUN AT THE END ... nav_pipeline_follow_localizer_test,".
+PART 1 DONE (undone): the M436 change was built (new end check only on a module's rising edge of done) and run: it does NOT let the 4 checks pass unchanged, so src/orchestrator.py is back to main. Attempt kept as docs/reports/20261222_part1_m436_attempt.diff. Logs data/logs/orchestrator_retry_test_*_p1.log, vlm_checker_test_*_p1.log.
+CURRENT: part 2.
+
 TASK 2026-12-21 (not_implemented plan shape for pour; M867 updated) DONE on decoder-patterns-config, not pushed. Decoder test 74/74 (log data/logs/instruction_decoder_test_*_notimpl2.log). Not run: llm_calls, postprocess (brief: decoder test only).
 
 TASK 2026-12-21 (move decoder grammar into config DECODER_PATTERNS + pour entry; amends M867) DONE on branch decoder-patterns-config, not pushed/merged. JSON file deleted; decode(instruction, patterns); learning now stores table entries, approve prints the dict. Tests: instruction_decoder 72/72, llm_calls 35/35, mpvi_postprocess 54/54 (logs data/logs/*_m867cfg.log). Pour plan is pick_and_place, so the orchestrator would try to pick the water (not 'no primitive'): open question.

@@ -18,14 +18,14 @@ A press of an object the robot does not hold also asks for a look at it (look_ne
 (B) Held object: "held" is set only on grasp evidence: the travel is in held_travel_range_m (PICK_PLACE_CFG), the squeeze is at least
     hold_squeeze_N, the pad is on the object, and the fingers have stopped (hand-stall speed, PICK_PLACE_CFG stall_speed_m_s), for grasp_confirm_s. With a gripper
     target (row M992) the target must also be tighter than the fingers by more than target_margin_m (t < travel - m).
-    The grasp offset is stored at that moment (row M996). With no pad frame it is the object estimate minus the pad, as before. With a pad frame
+    The grasp offset is stored at that moment (row M1000). With no pad frame it is the object estimate minus the pad, as before. With a pad frame
     (the pad's squeeze, pad-height and along-the-fingers axes, from gripper_frame) the object's centre is placed between the finger pads: the centre
     is the estimate raised by half the catalogue height (or, when the source gives the support surface's height, that height plus half the object
     height); its offset from the pad is taken along the pad-height and along-the-fingers axes, each clipped to half the pad's size in that
     direction, and the squeeze-direction offset is 0 (centred between the pads). The stored offset is then the base point minus the pad, a world
     vector kept fixed while held. While held: estimate = pad + offset, sd = slip_sd_m (fixed). The grasp also clears the object's viewpoints.
     Drop: the squeeze falls below hold_squeeze_N, OR the fingers close past the travel of the grasp by past_width_m, OR the camera slip rule
-    (row M996): a look is a disagreement when it places the object further than slip_gate_sigma of its own sd from the hand-predicted position.
+    (row M1004): a look is a disagreement when it places the object further than slip_gate_sigma of its own sd from the hand-predicted position.
     One disagreeing look is only logged ("camera_disagrees"); slip_looks_n disagreeing looks in a row are a slip. slip_check_m is no longer read.
     Then the object is not held, its estimate is pad + offset (the place the fingers held it, as at a release), its sd is widened to
     height_above_floor / reach_sd_n, and it is UNSETTLED and look_needed. The viewpoints are cleared.
@@ -34,9 +34,9 @@ A press of an object the robot does not hold also asks for a look at it (look_ne
     is the hand's position at the release plus the grasp offset (row M995: the beaker stays where the fingers held it, not at the finger pad),
     and look_needed is set (so the place check looks); not unsettled. The source then records the plan's destination, by name only, as the object's 'resting on' (row M996). No surface or height is
     looked up at the release in this file.
-    The release's sd (row M996), per direction of the pad frame: squeeze and vertical sqrt(grasp_centred_sd_m^2 + slip_sd^2); along the fingers
+    The release's sd (row M1001), per direction of the pad frame: squeeze and vertical sqrt(grasp_centred_sd_m^2 + slip_sd^2); along the fingers
     sqrt(min(pick-up sd, pad length)^2 + slip_sd^2). Fusion keeps one sd per object, so the object's sd is the largest of the three; the three are
-    kept in release_sd for the log. Without a pad frame the sd is slip_sd_m as before. The viewpoints are cleared at a release (row M996).
+    kept in release_sd for the log. Without a pad frame the sd is slip_sd_m as before. The viewpoints are cleared at a release (row M1003).
     With a target the 5 mm finger-opening test decides nothing: it is only logged in notes ("finger_opening_5mm"; "release_by_target" on a release by target).
 The camera sightings of a held object never move its estimate (they are used only for the slip rule).
 """
@@ -96,19 +96,19 @@ def _target_of(hand):
 
 
 def _frame_of(hand):
-    """The pad frame of a hand tuple (row M996): the 5th element, a dict {"R", "pad_length_m", "pad_height_m"}; None when the tuple has no 5th element."""
+    """The pad frame of a hand tuple (row M1000): the 5th element, a dict {"R", "pad_length_m", "pad_height_m"}; None when the tuple has no 5th element."""
     return hand[4] if len(hand) > 4 else None
 
 
 def _look_of(item):
-    """(pos (3,), sigma_m) of one slip look: a (pos, sigma_m) tuple (row M996), or a bare (3,) position read as sigma 0.0 (the old form)."""
+    """(pos (3,), sigma_m) of one slip look: a (pos, sigma_m) tuple (row M1004), or a bare (3,) position read as sigma 0.0 (the old form)."""
     if isinstance(item, tuple) and len(item) == 2:
         return np.asarray(item[0], float), float(item[1])
     return np.asarray(item, float), 0.0
 
 
 def _grasp_offset(o, pad, frame, support_z):
-    """The grasp offset with a pad frame (row M996): the object's centre placed between the finger pads. pad is the (3,) pad position (world).
+    """The grasp offset with a pad frame (row M1000): the object's centre placed between the finger pads. pad is the (3,) pad position (world).
     Returns (offset (3,), log): the offset is the base point minus the pad (the base point is o.estimate, the bottom of the object); log holds the
     parts of the calculation for the grasp log."""
     R = np.asarray(frame["R"], float)
@@ -141,9 +141,9 @@ class _State:
         self.travel0 = None       # finger travel (m) at the grasp
         self.grasp_t0 = {}        # side -> sim time the grasp evidence began (None or absent: not begun)
         self.run = []             # resting sightings in a row: list of (Sighting, cam, forward)
-        self.pick_sd = None       # sd (m) of the camera's estimate at the grasp, before the hold changed it (row M996)
-        self.frame = None         # the pad frame dict of the grasping hand, or None (row M996)
-        self.slip_run = 0         # disagreeing camera looks in a row while held (row M996)
+        self.pick_sd = None       # sd (m) of the camera's estimate at the grasp, before the hold changed it (row M1001)
+        self.frame = None         # the pad frame dict of the grasping hand, or None (row M1000)
+        self.slip_run = 0         # disagreeing camera looks in a row while held (row M1004)
 
 
 class RobotMoves:
@@ -160,8 +160,8 @@ class RobotMoves:
         self._st = {}             # object name -> _State
         self._travel = {}         # side -> (t, travel) at the previous step, for the finger speed
         self.notes = []           # logging only: the notes of the latest step ("finger_opening_5mm", "release_by_target"); reset at each step
-        self.grasp_log = None     # logging only (row M996): the grasp's offset parts, set at a grasp of this step; reset at each step
-        self.release_sd = None    # logging only (row M996): the release's sd per direction {"squeeze", "vertical", "along_fingers"}; None when no pad frame; reset at each step
+        self.grasp_log = None     # logging only (row M1000): the grasp's offset parts, set at a grasp of this step; reset at each step
+        self.release_sd = None    # logging only (row M1001): the release's sd per direction {"squeeze", "vertical", "along_fingers"}; None when no pad frame; reset at each step
 
     # ---- queries ------------------------------------------------------------------------------------------
 
@@ -184,12 +184,12 @@ class RobotMoves:
         """One tick at sim time t for object `name` (None: no object yet; only the finger speeds are kept).
 
         hands: {side: (pad, travel_m, force_N[, target_m[, frame]])} (row M992: target_m is the gripper target, the finger travel the robot
-        commanded, or None; row M996: frame is None or the pad frame {"R": (3,3) columns squeeze, pad height, along the fingers; "pad_length_m";
+        commanded, or None; row M1000: frame is None or the pad frame {"R": (3,3) columns squeeze, pad height, along the fingers; "pad_length_m";
         "pad_height_m"}). pad is the (3,) pad position, or None when it was not read (not needed: see needs_pad).
         seen: [(Sighting, cam_pos, cam_forward)] the fusion claimed for this object this tick (used for the resting check).
-        slip_seen: [(pos (3,), sigma_m)] located sightings of this object's kind this tick (row M996: the camera slip rule while held); a bare
+        slip_seen: [(pos (3,), sigma_m)] located sightings of this object's kind this tick (row M1004: the camera slip rule while held); a bare
         (3,) position is read as sigma 0.0.
-        support_z: the known height (m) of the surface the object stood on at pick-up, or None (the source supplies it; row M996).
+        support_z: the known height (m) of the surface the object stood on at pick-up, or None (the source supplies it; row M1000).
         Returns the list of events of this tick: "push", "grasp", "drop:<reason>", "release", "settled" (empty when nothing changed).
         self.notes, self.grasp_log and self.release_sd are reset here and then hold this tick's logging values.
         """
@@ -250,17 +250,17 @@ class RobotMoves:
             t0 = st.grasp_t0.setdefault(side, t)
             if t - t0 >= float(self.cfg["grasp_confirm_s"]) - 1e-12:
                 pad_arr, frame = np.asarray(pad, float), _frame_of(hand)
-                st.pick_sd = float(o.sigma_m)                                    # the camera's pick-up sd, read before set_held changes it (row M996)
+                st.pick_sd = float(o.sigma_m)                                    # the camera's pick-up sd, read before set_held changes it (row M1001)
                 if frame is None:
                     st.offset = np.asarray(o.estimate, float) - pad_arr          # the old offset: object estimate minus pad
                     self.grasp_log = {"side": side, "pick_sd_m": st.pick_sd, "offset": st.offset.tolist()}
                 else:
-                    st.offset, log = _grasp_offset(o, pad_arr, frame, support_z)  # row M996: the object's centre between the pads
+                    st.offset, log = _grasp_offset(o, pad_arr, frame, support_z)  # row M1000: the object's centre between the pads
                     self.grasp_log = {"side": side, "pick_sd_m": st.pick_sd, **log}
                 st.held_side, st.travel0, st.frame, st.slip_run = side, float(travel), frame, 0
                 st.push, st.grasp_t0, st.run = None, {}, []
                 self.fusion.set_held(name, pad_arr + st.offset, sigma_m=float(self.cfg["slip_sd_m"]))
-                self.fusion.clear_viewpoints(name)                               # row M996: the next look counts as new evidence
+                self.fusion.clear_viewpoints(name)                               # row M1003: the next look counts as new evidence
                 return events + [GRASP]
         # (A) accidental push: a press moves the object with the pad
         press_side = next((s for s in hands if pressing.get(s) and self._push_may_start(hands[s])), None)
@@ -279,7 +279,7 @@ class RobotMoves:
                     self.fusion.set_position(name, est, sd)
                 if dist >= float(self.cfg["push_min_m"]) and not o.unsettled:
                     self.fusion.set_unsettled(name, True)              # the object has really moved: unsettled until seen resting
-                    self.fusion.clear_viewpoints(name)                 # row M996: a push is new evidence, so the next look counts
+                    self.fusion.clear_viewpoints(name)                 # row M1003: a push is new evidence, so the next look counts
                     events.append(PUSH)
             else:
                 st.push = None                      # the press has ended: the object stays where the press left it
@@ -327,7 +327,7 @@ class RobotMoves:
             self.fusion.release(name, place)
             if st.frame is None:
                 sd = slip_sd                                                               # no pad frame: the old sd
-            else:                                                                          # row M996: the sd per direction of the pad frame
+            else:                                                                          # row M1001: the sd per direction of the pad frame
                 gc = float(self.cfg["grasp_centred_sd_m"])
                 squeeze = math.sqrt(gc ** 2 + slip_sd ** 2)
                 vertical = math.sqrt(gc ** 2 + slip_sd ** 2)
@@ -335,7 +335,7 @@ class RobotMoves:
                 self.release_sd = {"squeeze": squeeze, "vertical": vertical, "along_fingers": along}
                 sd = max(squeeze, vertical, along)                                         # fusion keeps one sd: the largest of the three
             self.fusion.set_position(name, place, sd)
-            self.fusion.clear_viewpoints(name)                                             # row M996
+            self.fusion.clear_viewpoints(name)                                             # row M1003
             self.fusion.set_look_needed(name, True, "release")
             st.held_side, st.offset, st.travel0, st.frame, st.pick_sd = None, None, None, None, None
             return [RELEASE]
@@ -345,7 +345,7 @@ class RobotMoves:
         elif travel < st.travel0 - float(self.cfg["past_width_m"]):
             reason = "past_width"
         elif slip_seen:
-            # row M996 camera slip rule: this tick is ONE look; it disagrees when any of its items lies further than slip_gate_sigma of its own sd
+            # row M1004 camera slip rule: this tick is ONE look; it disagrees when any of its items lies further than slip_gate_sigma of its own sd
             # from the hand-predicted position. Disagreeing looks in a row (slip_looks_n) are a slip; one disagreeing look is only logged.
             predicted = pad + st.offset
             gate = float(self.cfg["slip_gate_sigma"])
@@ -357,12 +357,12 @@ class RobotMoves:
                     reason = "slip"
             else:
                 st.slip_run = 0
-        if reason is not None:                                                             # a drop: the object goes where the fingers held it (row M996)
+        if reason is not None:                                                             # a drop: the object goes where the fingers held it (row M1002)
             place = pad + st.offset
             self.fusion.release(name, place)
             sd = max(slip_sd, float(pad[2]) / float(self.cfg["reach_sd_n"]))              # 2 sd reaches down to the floor (height above floor = pad z)
             self.fusion.set_position(name, place, sd)
-            self.fusion.clear_viewpoints(name)                                             # row M996
+            self.fusion.clear_viewpoints(name)                                             # row M1003
             self.fusion.set_unsettled(name, True)
             self.fusion.set_look_needed(name, True, f"drop:{reason}")
             st.held_side, st.offset, st.travel0, st.frame, st.pick_sd = None, None, None, None, None

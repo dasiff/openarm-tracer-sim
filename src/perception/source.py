@@ -27,7 +27,7 @@ into the calling world. The chain, once per simulator time, has these steps:
   4. the beaker entry is written when the fusion holds a CONFIRMED beaker (found "detector"); a tentative or never-seen beaker is absent (M483).
 There is no fallback to the simulator's truth for the beaker (M483).
 
-Row M996 / A9 (David, Dec 22): the support surface of each beaker sighting (hotplate, bench or floor) is chosen by _choose_support. Each sighting keeps a
+Row M998 (A9) (David, Dec 22): the support surface of each beaker sighting (hotplate, bench or floor) is chosen by _choose_support. Each sighting keeps a
 light tag (the detection, its frame's pose, and the surface). When a claimed sighting's surface differs from the surface of the older sightings already
 fused into the same object, _resurface locates those older sightings again on the new surface and recomputes the object's position from them
 (fusion.rebuild_evidence). The count is in stats["resurfaced"].
@@ -129,7 +129,7 @@ class PerceptionSource:
         self.model, self.data = model, data
         self.enabled = bool(enabled)   # row M942: the camera does nothing before enable() (the runner calls it right after the robot's spawn)
         self.pad_fn = pad_fn if pad_fn is not None else self._pad_from_kinematics
-        self._pad_is_kinematic = pad_fn is None     # row M996: the pad frame (grasp offset, release sd) is read from the kinematics only with the default pad_fn
+        self._pad_is_kinematic = pad_fn is None     # rows M1000, M1001: the pad frame (grasp offset, release sd) is read from the kinematics only with the default pad_fn
         self.finger_fn = finger_fn if finger_fn is not None else self._finger_from_sensors
         self.moves = RobotMoves(fusion)  # rows M946, M947: the push, hold, drop and release rules for the beaker (src/perception/robot_moves.py)
         self.last_moves = []           # the events of the latest tick (push, grasp, drop:<reason>, release, settled), for the logs and tests
@@ -140,7 +140,7 @@ class PerceptionSource:
         self._tick_t = None            # the simulator time the chain last ran at (None before the first call): the chain runs once per time
         self._kin = {}                 # id(world) -> (weak reference to the world, SensedKinematics): one scratch kinematics per world
         self._pads = {}
-        self._gripper_lengths = {}     # row M996: side -> (pad_length_m, pad_height_m) from gripper_frame, read once per side
+        self._gripper_lengths = {}     # row M1000: side -> (pad_length_m, pad_height_m) from gripper_frame, read once per side
         self._destination = None       # row M996: the plan's destination of the place step now starting (by name), set by set_place_destination
         self.last_capture = None       # the camera of the latest detection frame (for the passive log's camera columns; see _capture_record)
         self.stats = {"frames": 0, "detections": 0, "sightings": 0, "kind_detections": 0, "resurfaced": 0}
@@ -281,7 +281,7 @@ class PerceptionSource:
     # ---- the sighting log (logging only; written only when diag_enabled) -------------------------------
 
     def _resurface(self, world, sightings, claimed):
-        """Row A9 (David, Dec 22): when the support surface of a claimed sighting differs from the surface of sightings already fused into the same
+        """Row M998 (A9) (David, Dec 22): when the support surface of a claimed sighting differs from the surface of sightings already fused into the same
         object, the older sightings are located again on the NEW surface (_sighting with forced_surface), and the object's position is recomputed from
         them (fusion.rebuild_evidence). The sightings of this tick are left out (they already have the new surface). A sighting with no tag (the depth
         path) is never re-located, and an entry whose re-location gives no answer keeps its old sighting. At most once per object per tick. The
@@ -416,7 +416,7 @@ class PerceptionSource:
         return name, readings
 
     def _surface_now(self):
-        """Row A5: the surface chosen for the latest sighting (self._diag_surface["surface"]) when it is one of "hotplate", "bench" or "floor"; else None.
+        """Row M1002: the surface chosen for the latest sighting (self._diag_surface["surface"]) when it is one of "hotplate", "bench" or "floor"; else None.
         The caller checks that self._diag_surface is a dict first."""
         surface = self._diag_surface.get("surface")
         return surface if surface in ("hotplate", "bench", "floor") else None
@@ -459,7 +459,7 @@ class PerceptionSource:
         look, info = lr.make_look(read, lr.view_angle_deg(fr.cam_pos, o.estimate), present, nearby)
         verdict = apply_look(self.fusion, name, look)
         if verdict.kind == STILL and o.support is None and isinstance(self._diag_surface, dict):
-            o.support = self._surface_now()             # row A5: a look that finds the object resting sets its 'resting on' again (the latest sighting's surface)
+            o.support = self._surface_now()             # row M1002: a look that finds the object resting sets its 'resting on' again (the latest sighting's surface)
         retry = self.looks.judged(name, verdict.kind, info["blocked_by_arm"], fr.t,
                                   {**info, "clear": look["clear"], "object_present": present, "nearby_sighting": nearby is not None})
         if verdict.merged_name is not None:
@@ -518,7 +518,7 @@ class PerceptionSource:
 
     def _moves_tick(self, world, now, name, seen, slip_seen):
         """The robot's own signals for this tick (rows M946, M947): each hand's finger travel and squeeze (the sensors door) and, only when a finger
-        presses or the beaker is held, the pad position (kinematics) and its pad frame (row M996). The rules of src/perception/robot_moves.py then
+        presses or the beaker is held, the pad position (kinematics) and its pad frame (row M1000). The rules of src/perception/robot_moves.py then
         decide the push, the grasp, the drop and the release. A release puts the beaker at the hand's position plus the grasp offset (height included,
         no surface lookup at the release) and records the plan's destination, by name only, as its 'resting on' (row M996). The support height passed
         to the grasp comes from the beaker's world-model entry (supported_by), only for "bench" and "floor". world is the calling world (the pad is
@@ -533,7 +533,7 @@ class PerceptionSource:
             target = float(sig[2]) if len(sig) > 2 else None                          # row M992: the gripper target (the commanded finger travel)
             needs = self.moves.needs_pad(force, held_side == side)
             pad = np.asarray(self.pad_fn(world, side), float) if needs else None
-            frame = self._pad_frame(world, side) if needs else None                    # row M996: the pad frame, or None (no kinematics pad)
+            frame = self._pad_frame(world, side) if needs else None                    # row M1000: the pad frame, or None (no kinematics pad)
             if frame is None:
                 hands[side] = (pad, travel, force) if target is None else (pad, travel, force, target)
             else:
@@ -543,7 +543,7 @@ class PerceptionSource:
             sup = world.get(BEAKER).properties.get("supported_by")
         except (KeyError, AttributeError):
             sup = None
-        support_z = None                                                              # row M996: the height of the surface the beaker stood on
+        support_z = None                                                              # row M1000: the height of the surface the beaker stood on
         try:
             if sup == "bench":
                 support_z = float(world.get("bench").properties["top_z"])
@@ -554,11 +554,11 @@ class PerceptionSource:
         self.last_moves = self.moves.step(now, name, hands, seen, slip_seen, support_z=support_z)
         if "release" in self.last_moves and name is not None:
             self.fusion.objects[name].support = self._destination                        # row M996: the plan's destination, by name only, is the 'resting on' (None when unset)
-            self._destination = None                                                     # row A5 (manager decision): the destination is consumed by this release
+            self._destination = None                                                     # row M996 (manager decision): the destination is consumed by this release
         if name is not None and any(str(e) == "grasp" or str(e) == "push" or str(e).startswith("drop") for e in self.last_moves):
             self.fusion.objects[name].support = None                                     # row M995: a grasp, a push or a drop ends the release's support (the export derives it again)
         if "settled" in self.last_moves and name is not None and isinstance(self._diag_surface, dict):
-            self.fusion.objects[name].support = self._surface_now()                      # row A5: resting again after a push or drop: the latest sighting's surface is the 'resting on'
+            self.fusion.objects[name].support = self._surface_now()                      # row M1002: resting again after a push or drop: the latest sighting's surface is the 'resting on'
         if "grasp" in self.last_moves:                                                   # logging only: the phase of the sighting log's rows
             self._diag_phase = "held"
         if "release" in self.last_moves or any(str(e).startswith("drop") for e in self.last_moves):
@@ -573,7 +573,7 @@ class PerceptionSource:
                 "fused_prec": None if o is None else float(o.prec), "fused_n_viewpoints": None if o is None else len(o.viewpoints),
                 "fused_held": None if o is None else bool(o.held), "fused_unsettled": None if o is None else bool(o.unsettled),
                 "true_beaker": self._diag_last_true,
-                "grasp_log": self.moves.grasp_log, "release_sd": self.moves.release_sd})     # row M996: plain Python values (floats, strings, lists, None)
+                "grasp_log": self.moves.grasp_log, "release_sd": self.moves.release_sd})     # rows M1000, M1001: plain Python values (floats, strings, lists, None)
 
     def _finger_from_sensors(self, world, side):
         """PERCEPTION STAND-IN input for the finger signals (rows M946, M947, M992): the finger joint position, the gripper actuator force and the gripper
@@ -634,7 +634,7 @@ class PerceptionSource:
         """Locates one beaker detection: on the hotplate top when its ray hits inside the hotplate's footprint, else on the bench top. None if the ray misses.
         Row M945: a detection of an unsettled object is located from the frame's depth image instead (_depth_sighting); when the frame has no depth
         or the box has none, it falls through to the bench plane below, as before.
-        Row A9: forced_surface ("hotplate", "bench" or "floor") gives the support surface instead of the choice (_choose_support); None when that surface
+        Row M998 (A9): forced_surface ("hotplate", "bench" or "floor") gives the support surface instead of the choice (_choose_support); None when that surface
         is not valid for this detection. The returned sighting carries a light tag (_sighting_tag) so that it can be located again later; the depth-path
         sighting has none."""
         self._diag_fix = None                  # logging only (the sighting log's extras)
@@ -707,7 +707,7 @@ class PerceptionSource:
     def _choose_support(self, world, det, fr, plate, plate_z, bench_z, h, r, coef, forced=None):
         """Row M994 (David, Dec 21): the support surface of one beaker sighting, chosen from three candidates: the hotplate top, the bench top and the
         floor (PERCEPTION_CFG floor_z_m). The ray to each surface is located as in locate(). A candidate is valid when its hit exists and:
-        the hotplate's hit lies in the plate's footprint; the bench's hit only has to exist; the floor's hit exists. The choice follows these rules
+        the hotplate's hit lies in the plate's footprint; the bench's hit only has to exist (row M999); the floor's hit exists. The choice follows these rules
         in order; a rule that gives no answer falls to the next:
           (1) depth (only when the frame has depth and known_occluders is on): each valid candidate gets a depth score from the box's clear pixels
               (_depth_support_score). The candidate with the smallest score is chosen when the score is within gate_sigma. When no candidate passes,
@@ -718,7 +718,7 @@ class PerceptionSource:
               point is nearest to it is chosen (the floor only when it is the only known candidate or nearer than the nearest other one).
           (4) old rule: the hotplate when known, else the bench when known; neither: no sighting (None).
         "Known" candidates are the valid ones, except that when any beaker object of this kind in the fusion is unsettled (just pushed or dropped and
-        not yet seen resting, row A5), the hotplate is not a known height: rules (2) to (4) then use only the bench and the floor (the map surfaces).
+        not yet seen resting, row M1002), the hotplate is not a known height: rules (2) to (4) then use only the bench and the floor (the map surfaces).
         Rule (1), the depth, may still choose the hotplate.
         Returns (name, surface_z, hit) of the chosen candidate, or None. self._diag_surface records the choice (logging only)."""
         levels = {"hotplate": plate_z, "bench": bench_z, "floor": float(self.cfg["floor_z_m"])}
@@ -737,12 +737,12 @@ class PerceptionSource:
             self._diag_surface = {"surface": None, "rule": "none", "scores": scores, "old_rule_surface": old_rule}
             return None
         if forced is not None:
-            # Row A9 (David, Dec 22): the surface is given (a sighting located again on the surface its object now rests on); no rule below runs
+            # Row M998 (A9) (David, Dec 22): the surface is given (a sighting located again on the surface its object now rests on); no rule below runs
             ok = forced in valid
             self._diag_surface = {"surface": forced if ok else None, "rule": "forced", "scores": scores, "old_rule_surface": old_rule}
             return (forced, levels[forced], valid[forced]) if ok else None
         choice, rule = None, None
-        # row A5 (David): while a beaker of this kind is unsettled (just pushed or dropped, not yet seen resting), the hotplate is not a known height;
+        # row M1002 (David): while a beaker of this kind is unsettled (just pushed or dropped, not yet seen resting), the hotplate is not a known height;
         # rules (2) to (4) then use only the bench and the floor
         unsettled = any(o.unsettled for o in self.fusion.objects.values() if o.label == det.label)
         known = {n: v for n, v in valid.items() if n != "hotplate"} if unsettled else valid
@@ -956,7 +956,7 @@ class PerceptionSource:
         return p
 
     def _pad_frame(self, world, side):
-        """The pad frame of one hand for the grasp offset and the release sd (row M996): {"R": (3, 3) pad rotation (columns: the squeeze axis, the
+        """The pad frame of one hand for the grasp offset and the release sd (rows M1000, M1001): {"R": (3, 3) pad rotation (columns: the squeeze axis, the
         pad-height axis, the along-the-fingers axis), "pad_length_m", "pad_height_m"} (gripper_frame). None when the pad is not read from the
         kinematics (a test's pad_fn) or there is no model."""
         if not self._pad_is_kinematic or self.model is None:
@@ -1049,9 +1049,9 @@ class PerceptionSource:
 
 
 def _sighting_tag(det, fr, surface_name):
-    """Row A9: the light record a beaker sighting keeps so that it can be located again on another support surface (_resurface): the detection, the
+    """Row M998 (A9): the light record a beaker sighting keeps so that it can be located again on another support surface (_resurface): the detection, the
     camera pose and size of its frame (no images: depth None, no robot mask), the frame time, and the surface it was located on."""
-    frame = SimpleNamespace(cam_pos=fr.cam_pos, cam_R=fr.cam_R, fovy_deg=fr.fovy_deg, width=fr.width, height=fr.height, depth=None, t=fr.t, robot_mask=None)
+    frame = SimpleNamespace(cam_pos=fr.cam_pos, cam_R=fr.cam_R, fovy_deg=fr.fovy_deg, width=fr.width, height=fr.height, depth=None, t=getattr(fr, "t", None), robot_mask=None)
     return {"det": det, "frame": frame, "surface": surface_name}
 
 

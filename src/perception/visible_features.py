@@ -20,6 +20,8 @@ Levenberg-Marquardt on the base (x, y) from the centre estimate, numeric Jacobia
 
 Sigma: the detection's pixel sd (sigma_px for the position, offset_sigma_px for the floor) through locate() at the fitted point, with the box-centre bias
 term of the old path (row M710). Simplification (PROVISIONAL): the same sigma as an uncut box, whatever number of edges was used.
+With cfg (M997): the live covariance is the straight-line (linear) covariance of the fit (edge_covariance). The shifted-box covariance (M988) is used only when
+PERCEPTION_CFG shifted_box_covariance is True (offline studies only).
 
 No world truth: only the camera pose the source already reads (fr.cam_pos, fr.cam_R), the box, the catalogue height and radius, and the start estimate.
 """
@@ -48,11 +50,11 @@ class VisibleFix:
     floor_m: float              # m: the steady-offset part (the fusion's floor), same formula with offset_sigma_px
     edges: tuple                # the edges the fit used, of ("left", "top", "right", "bottom")
     shift_m: float              # m: how far the fit moved the base from the centre estimate
-    cov: object = None          # (2, 2) m^2: the position covariance from the edges used (M987, M988: spread of the shifted-box fits, plus the M710 term along the line of sight); None when visible_fix was called without cfg
+    cov: object = None          # (2, 2) m^2: the position covariance from the edges used (M987, M997: the straight-line covariance of the fit by default; the shifted-box spread of M988 only when shifted_box_covariance is on; plus the M710 term along the line of sight); None when visible_fix was called without cfg
     bias_m: float = 0.0         # m: the box-centre bias term (M710) that is inside cov, along los (0 without cfg)
     los: object = None          # (2,) unit vector, camera to base, horizontal: the line of sight
-    mean_shift: object = None   # (2,) m: the mean of the shifted-box fits minus the fit itself (M988; offline use: "position moved by the sigma-point mean")
-    n_fits: int = 0             # count: extra fits the covariance took (M988); 0 when the linear covariance was used
+    mean_shift: object = None   # (2,) m: the mean of the shifted-box fits minus the fit itself (M988; offline use only, M997: zeros when the linear covariance was used)
+    n_fits: int = 0             # count: extra fits the covariance took (M988); 0 when the linear covariance was used (the default, M997)
 
 
 def model_edges(base_xy, surface_z, cam_pos, cam_R, fovy_deg, width, height, h, r, n_rim=48):
@@ -292,9 +294,10 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
     cfg (PERCEPTION_CFG, M987): when given, (D1) an edge agrees when its residual is within the larger of tol_px and visible_feature_edge_tol_frac x the
     model box's longer side (per edge: the measured post-fit jitter of that edge scales with the box), and an edge counts as cut off by the image border
     when the seen edge is within visible_feature_border_sigmas x the detection's per-look sd of the border; (D2) the sd and the floor come from the
-    covariance of the edges used (shifted_box_covariance, M988; plus the box-centre bias term of M710 along the line of sight), sigma_m = the larger axis of
-    its ellipse, and the covariance is returned in VisibleFix.cov; an edge counts as cut off by the image border only when the seen edge is within
-    visible_feature_border_tol_px of the border (M988). edge_cov, edge_cov_floor: the detection's per-look and steady 4 x 4 edge covariances (px^2; None:
+    covariance of the edges used (plus the box-centre bias term of M710 along the line of sight), sigma_m = the larger axis of its ellipse, and the
+    covariance is returned in VisibleFix.cov. The covariance is the straight-line (linear) one of edge_covariance by default (M997); the shifted-box
+    covariance (shifted_box_covariance, M988) is used only when cfg["shifted_box_covariance"] is True (offline studies only). An edge counts as cut off
+    by the image border only when the seen edge is within visible_feature_border_tol_px of the border (M988). edge_cov, edge_cov_floor: the detection's per-look and steady 4 x 4 edge covariances (px^2; None:
     sigma_px^2 and offset_sigma_px^2 times visible_feature_edge_corr). hidden_extra: [left, top, right, bottom] edges a known occluder overlaps (M989; they count
     as hidden like the border's); occ_px: the pixel sd the predicted occlusion adds (occlusion_coef x cut_px, the M901 rule), widening the covariance along the
     line of sight and across it as locate() does. Without cfg: the single tolerance tol_px, and the old path's sigma at the fitted point.
@@ -343,8 +346,9 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
         bias_m = 0.0 if bias_hit is None else float(bias_hit[1])
         los = np.asarray(base, float) - cam[0][:2]
         los = los / max(float(np.linalg.norm(los)), 1e-12)
-        ut = shifted_box_covariance(base, used, seen, surface_z, cam, h, r, ec, raster)
-        ut_floor = shifted_box_covariance(base, used, seen, surface_z, cam, h, r, ef, raster)
+        use_shifted = bool(cfg.get("shifted_box_covariance", False))         # M997: the shifted-box covariance only when the switch is on (default off)
+        ut = shifted_box_covariance(base, used, seen, surface_z, cam, h, r, ec, raster) if use_shifted else None
+        ut_floor = shifted_box_covariance(base, used, seen, surface_z, cam, h, r, ef, raster) if use_shifted else None
         n_fits = 0 if ut is None or ut_floor is None else ut[2] + ut_floor[2]
         if ut is not None and ut_floor is not None:
             cov, mean_shift, cov_floor = ut[0], ut[1], ut_floor[0]

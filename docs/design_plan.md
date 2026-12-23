@@ -761,6 +761,8 @@ Work order: (1) read-only verification (check code against rows); (2) bounce fix
 
 **Status 2026-11-03 (M244, bounce close-out): built, with known limits.** Lift rise above the 3 mm line at 150 g (+4.1 mm) and 200 g (+4.0 mm); place DOWN swing above it at all three masses (9.0, 9.4 and 9.1 mm). Stopped by David's rule (no further diagnostic rounds). The open decisions are listed in M244 and are not decided. The item markers below are unchanged.
 
+**Status 2026-12-23 (M1005, place-drop fix; PROVISIONAL until David confirms; commit eef78c2f): the held-mass ramp (items q to s) was read at clock 0 in the control loop's gravity feedforward from commit e0f4e3b3 (2026-12-04) on.** The feedforward is handed the kinematic scratch state, whose clock stayed 0, so the ramp read its start value: no weight support in the carry, and full support switched on at landing and never faded; the hand rose 5 to 24 mm with the fingers closed and the beaker fell back when they opened. `sense_kin()` in src/control_loop.py now sets the scratch's clock to the robot's clock (one assignment; nothing else changed). Measured on seeds 1 to 3 (same harness, forced stances): ramp fades over 0.3 s at landing, beaker lift 0.02 to 0.15 mm (was 5.0, 24.6, 21.3 mm), fall after release -0.04 to 0.30 mm (was 5.6, 25.3, 21.4 mm). Report docs/reports/20261223_bisect_weight_clock.md. Every run since 2026-12-04 carried the bug: baselines and learned sag values from that time are not the ones a correct carry gives.
+
 | Item | Decisions-log row | Description |
 |---|---|---|
 | o. Sag correction off (SUPERSEDED) | M215 | Superseded by y (M225): sag back on at gain 3.0. Was: sag correction off everywhere, gain 0 through config. |

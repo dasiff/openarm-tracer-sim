@@ -1313,7 +1313,7 @@ An index. The text is in the section named and in docs/mpvi_decisions.md. "On ma
 - **Full-check test points (M540):** only the test points moved; eagle_cam_body_box unchanged; full_check_test 32 of 32. David confirmed.
 - **Safety-filter tests with the neck on (M546, M547):** on main (commit 7bda790). The new test is safety_filter_neck_margin_test (in run_tests.sh). sequential_push: two frozen cases open for David (14.5, section 16).
 - **Fixed seeds (M545, M548):** on main (2481c4c, d6be8bb). The full check's random IK starts use FULLCHECK_CFG check_seed 20261211 when the caller gives no seed. The stance samplers' no-seed fallback uses the same constant. Pipeline runs pass their own seed and do not change. reach_map (seed 0) and home_clearance_map (seed 0) were already fixed.
-- **reach_map_restamp (M539):** known failing, not restamped. data/reach_map is kept for the existing stance search. Listed in experiments/known_failing.txt.
+- **reach_map_restamp (M539):** was known failing; the reach maps were rebuilt on 2026-12-22, the check passes (24 maps current) and it is no longer in experiments/known_failing.txt (corrected 2026-12-23).
 - **NAV-12 (13.1, stage 6):** on main (merge 3b3bf20; origin/main contains it). Overnight full suite: 80 tests, no new failures (report docs/reports/20261211_1025_overnight_final.md).
 - **Navigation N1 to N8 (NAV-13, 13.1):** decided 2026-12-11. Built on branch nav-nopeeking, NOT on main. NAV-17 (route follower corner stop) is on nav-nopeeking too.
 - **Stance commit rule (17.7):** decided 2026-12-11. Not built. Measured on branch commit-rule-measure, NOT on main.

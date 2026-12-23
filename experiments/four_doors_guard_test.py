@@ -192,6 +192,11 @@ APPROVED_READS = {
         ('make_elbow_clearance_monitor', 'geoms[name] = [g for g in range(model.ngeom) if model.geom_bodyid[g] == body and (model.geom_contype[g] or model.geom_conaffinity[g])]', 'model.geom_bodyid', 'ROBOT MODEL', "the arm links' geoms (openarm_<side>_<link>), the robot's own parts", 1),
         ('make_elbow_clearance_monitor', 'geoms[name] = [g for g in range(model.ngeom) if model.geom_bodyid[g] == body and (model.geom_contype[g] or model.geom_conaffinity[g])]', 'model.geom_conaffinity', 'ROBOT MODEL', "the arm links' geoms (openarm_<side>_<link>), the robot's own parts", 1),
         ('make_elbow_clearance_monitor', 'geoms[name] = [g for g in range(model.ngeom) if model.geom_bodyid[g] == body and (model.geom_contype[g] or model.geom_conaffinity[g])]', 'model.geom_contype', 'ROBOT MODEL', "the arm links' geoms (openarm_<side>_<link>), the robot's own parts", 1),
+        ('make_elbow_clearance_monitor.step', 'z = float(oracle.joint_anchor(data, A["joint4"])[2])', 'oracle door: joint_anchor(...)', 'ORACLE', "Log only: the true height of each elbow joint goes into the lowest-elbow record written to the clearance JSON; no robot decision reads it. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_elbow_clearance_monitor.step', 'for i in range(oracle.contact_count(data)):', 'oracle door: contact_count(...)', 'ORACLE', "Log only: the number of live contacts is a loop bound for the logged contact record. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_elbow_clearance_monitor.step', 'c = oracle.contact_at(data, i)', 'oracle door: contact_at(...)', 'ORACLE', "Log only: each live contact is compared with the arm-part and bench geom sets to set 'touched' in the logged JSON. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_elbow_clearance_monitor.step', 'oracle.contact_force(model, data, i, f6)', 'oracle door: contact_force(...)', 'ORACLE', "Log only: the contact force goes into the largest-bench-force-per-part entry of the logged JSON. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_elbow_clearance_monitor.step', 'dist = oracle.geom_gap(model, data, g, b, GAP_LIMIT_M, gap_fromto)', 'oracle door: geom_gap(...)', 'ORACLE', "Log only: the true gap from an arm part to the bench goes into the smallest-gap-per-part entry of the logged JSON. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
     ],
     'src/elbow_guard.py': [
         ('ElbowGuard.__init__', 'self.scratch = mujoco.MjData(model)', 'MjData(...)', 'SCRATCH', 'The guard’s own scratch, fed the sense_kin() qpos by control_loop.py:518, not the live state.', 1),
@@ -306,6 +311,10 @@ APPROVED_READS = {
     'src/keyboard_source.py': [
         ('build_jog_tables.jrange', 'return tuple(model.jnt_range[model.actuator_trnid[a, 0]])', 'model.jnt_range', 'ROBOT MODEL', "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 1),
     ],
+    'src/localizer_log.py': [
+        ('make_localizer_monitor.step', 'tx, ty, th = oracle.base_pose(model, data)', 'oracle door: base_pose(...)', 'ORACLE', "Log only: the true pose every tick fills the true columns of the localizer log and the summary error numbers; the filter never sees it here. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_localizer_monitor.step', 'state["loose"] = oracle.loose_furniture_geom_mask(model)', 'oracle door: loose_furniture_geom_mask(...)', 'ORACLE', "Log only: marks which geoms are loose furniture, to label the logged loose_share column. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+    ],
     'src/mink_arm.py': [
         ('MinkArm.__init__', 'q_post = data.qpos.copy()', 'data.qpos', 'SCRATCH', 'The posture target is copied from the same sensed-joint scratch; only the arm’s own joints carry cost.', 1),
         ('MinkArm.__init__', 'rng = model.jnt_range[ids["jnt"]]', 'model.jnt_range', 'ROBOT MODEL', "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 1),
@@ -331,6 +340,12 @@ APPROVED_READS = {
         ('make_carry_slice_monitor.emit', 'moved = float(np.hypot(*(data.xanchor[jan[0]][:2] - S["apex"])))', 'data.xanchor', 'ORACLE', 'The carry-slice monitor only logs; the orchestrator fails a step only for a dropped entry with decides set (orchestrator.py:226).', 1),
         ('make_carry_slice_monitor.tick', 'S.update(on=True, rows=[], p0=bxy, apex=data.xanchor[jan[0]][:2].copy(), off=pad[:2] - bxy)', 'data.xanchor', 'ORACLE', 'Records the true shoulder anchor for the logged carry slice only; the entry carries no decides flag.', 1),
         ('make_carry_slice_monitor.tick', 'S["rows"].append((pad[:2].copy(), beaker_qpos(data, bj, 2), data.xanchor[jan[1]][:2].copy(), data.xanchor[jan[2]][:2].copy()))', 'data.xanchor', 'ORACLE', 'Logs the true elbow and wrist anchors in the carry rows; the monitor output is never a robot input.', 2),
+        ('make_carry_slice_monitor', 'bj = beaker_free_qadr(model)', 'oracle door: beaker_free_qadr(...)', 'ORACLE', "Log only: where the beaker's free joint sits in qpos is a number fixed by the model; it is the address for the carry-slice log reads. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_carry_slice_monitor.tick', 'bxy = beaker_qpos(data, bj, 2)', 'oracle door: beaker_qpos(...)', 'ORACLE', "Log only: the true beaker xy at the grasp starts the carry-slice reference line and the hand-to-beaker offset of the logged carry_slice entry. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_carry_slice_monitor.tick', 'S["rows"].append((pad[:2].copy(), beaker_qpos(data, bj, 2), data.xanchor[jan[1]][:2].copy(), data.xanchor[jan[2]][:2].copy()))', 'oracle door: beaker_qpos(...)', 'ORACLE', "Log only: the true beaker xy every carry tick gives the logged distances of the beaker rim to the slice. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+    ],
+    'src/mpvi_pipeline.py': [
+        ('make_pipeline_task.make_policy', 'oracle = make_oracle_checker(model, data, world, manip["pad_pose"], arm, task_cfg, success_cfg)', 'oracle door: make_oracle_checker(...)', 'ORACLE', "SUCCESS CHECK, the one allowed exception to the no-peeking rule: the simulator's truth stands in for the VLM judge, which will make this call later. It builds the oracle checker whose verdict is the end-of-step check of every pick and place (M860, M861). [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
     ],
     'src/nav_footprint.py': [
         ('obstacles_from_model', 'root = model.body("base_link").id', "model.body('base_link')", 'ROBOT MODEL', "base_link, the robot's root body", 1),
@@ -339,9 +354,16 @@ APPROVED_READS = {
         ('robot_footprint', 'if (model.geom_contype[g] or model.geom_conaffinity[g]) and under(int(model.geom_bodyid[g]))]', 'model.geom_contype', 'ROBOT MODEL', 'Collision flags of the robot’s own geoms under base_link define the robot outline.', 1),
         ('robot_footprint', 'root = model.body("base_link").id', "model.body('base_link')", 'ROBOT MODEL', "base_link, the robot's root body", 1),
     ],
+    'src/odometry_log.py': [
+        ('make_odometry_monitor.step', 'true_x, true_y, true_heading = oracle.base_pose(model, data)', 'oracle door: base_pose(...)', 'ORACLE', "Log only: the true pose every tick fills the true columns of the odometry log; the sensor is passive and commands nothing. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+    ],
     'src/pedestal.py': [
         ('pedestal_load', 'carried += float(model.body_mass[b]) * (1.0 - float(model.body_gravcomp[b]))', 'model.body_mass', 'ROBOT MODEL', "the masses of the robot's pedestal and arm bodies (carried mass)", 1),
         ('pedestal_load', 'm = float(model.body_subtreemass[root])', 'model.body_subtreemass', 'ROBOT MODEL', "the pedestal joint's body (the robot's pedestal)", 1),
+    ],
+    'src/perception/log.py': [
+        ('make_kinds_log.step', 'p = oracle.body_position(model, data, bodies[rec["kind"]])', 'oracle door: body_position(...)', 'ORACLE', "Log only: the true position of a detected object's body goes into the CSV columns and the error beside the detector's estimate (chart only). [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_perception_log.step', 'ox, oy, oz = (float(v) for v in oracle.beaker_position(model, data))', 'oracle door: beaker_position(...)', 'ORACLE', "Log only: the true beaker position goes into the CSV columns and the estimate error of the perception log. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
     ],
     'src/pour_scene.py': [
         ('_beaker_pos', 'return data.xpos[model.body(body).id].copy()', 'data.xpos', 'ORACLE', '_beaker_pos has no caller in src or experiments, so it feeds no decision.', 1),
@@ -357,6 +379,7 @@ APPROVED_READS = {
         ('make_contact_monitor', 'is_finger = np.array([finger_marker in model.body(int(model.geom_bodyid[g])).name for g in range(model.ngeom)])', 'model.geom_bodyid', 'ROBOT MODEL', 'the finger body names (openarm fingers)', 1),
         ('make_contact_monitor.contacts_now', 'model.geom(int(b)).name or model.body(int(model.geom_bodyid[b])).name) for a, b in zip(g1[mask], g2[mask])]', 'model.geom_bodyid', 'ORACLE', 'gives the body name of a contact geom in the contact monitor’s name pairs; the monitor’s pairs go only into the episode summary contacts_by_phase (epi', 1),
         ('make_contact_monitor.contacts_now', 'return [(model.geom(int(a)).name or model.body(int(model.geom_bodyid[a])).name,', 'model.geom_bodyid', 'ORACLE', 'gives the body name of a contact geom in the contact monitor’s name pairs; the monitor’s pairs go only into the episode summary contacts_by_phase (epi', 1),
+        ('make_contact_monitor.contacts_now', 'g1, g2, dist = oracle.contact_geoms(data)', 'oracle door: contact_geoms(...)', 'ORACLE', "Log only: the live contacts' geoms and depths give names of unexpected contacts, counted per phase into the episode summary (episode_runner.py:231, :318). [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
     ],
     'src/safety_filter/arm_conversion.py': [
         ('ArmKinematics.__init__', 'bid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n)', 'mj_name2id(...)', 'ROBOT MODEL', "the robot's body ids (openarm_<side>_link7 and openarm_body_link0)", 1),
@@ -454,6 +477,10 @@ APPROVED_READS = {
         ('make_staging_source', 'bench_geoms = [g for g in range(model.ngeom) if int(model.geom_bodyid[g]) == model.body(BENCH_BODY).id]', 'model.body(BENCH_BODY)', 'ORACLE', 'bench_geoms only feeds M min_clearance, which goes to the report (src/staging_source.py:980) and is read by no decision. [carried over 2026-12-22 (M869): the same lookup, its literal body name is now the config constant; the read is unchanged]', 1),
         ('make_staging_source', 'bench_geoms = [g for g in range(model.ngeom) if int(model.geom_bodyid[g]) == model.body(BENCH_BODY).id]', 'model.geom_bodyid', 'ORACLE', 'bench_geoms only feeds M min_clearance, which goes to the report (src/staging_source.py:980) and is read by no decision. [carried over 2026-12-22 (M869): the same lookup, its literal body name is now the config constant; the read is unchanged]', 1),
         ('make_staging_source', 'root_id = model.body("base_link").id', "model.body('base_link')", 'ROBOT MODEL', "base_link, the robot's root body", 1),
+        ('make_staging_source.drive', 'xt, yt, yawt = oracle.base_pose(model, data)', 'oracle door: base_pose(...)', 'ORACLE', "Log only: the true pose when the drive fails is kept in state['arrival_true'] for the report. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_staging_source.observe', 'M["handoff_true"] = oracle.base_pose(model, data)', 'oracle door: base_pose(...)', 'ORACLE', "Log only: the true pose at the handoff goes into M['handoff_true'], then the base_pose_error_at_handoff_ORACLE_true entry of the report. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_staging_source.drive', 'e_t = pose_err({"base_pose": oracle.base_pose(model, data)})', 'oracle door: base_pose(...)', 'ORACLE', "Log only: the true pose on arrival is kept in state['arrival_true'] for the report. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_staging_source.observe', 'ct = min(oracle.geom_gap(model, data, a, b, 2.0, ft) for a in base_geoms for b in bench_geoms)', 'oracle door: geom_gap(...)', 'ORACLE', "Log only: the true base-to-bench clearance each drive tick goes into M['min_clearance_true'], then the ..._ORACLE_true_mm entry of the report. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
     ],
     'src/stance_checks.py': [
         ('OcclusionMeter.__init__', 'bname = lambda g: model.body(int(model.geom_bodyid[g])).name', 'model.geom_bodyid', 'ROBOT MODEL', 'Names the robot’s own arm geoms by their body names; their pixel share is only written to the row log.', 1),
@@ -505,6 +532,9 @@ APPROVED_READS = {
     'src/task_beaker_hotplate.py': [
         ('home_targets', 'lim = model.jnt_range[arm_ids(model, side)["jnt"]]', 'model.jnt_range', 'ROBOT MODEL', "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 1),
         ('view_points', 'bpos = data.body(BEAKER_BODY).xpos', 'data.body(BEAKER_BODY)', 'SCRATCH', 'The full check passes its world-model scratch (full_check.py:292, sync at 355-361), so the beaker pose is the world model’s; a live MjData passed here [carried over 2026-12-22 (M869): the same lookup, its literal body name is now the config constant; the read is unchanged]', 1),
+        ('make_task.log_extras', 'adr = oracle_door.beaker_free_qadr(model)', 'oracle door: beaker_free_qadr(...)', 'ORACLE', "Log only: the beaker's free-joint address in qpos (a number fixed by the model) for the extra log columns of the next read. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_task', '"check_success": lambda model, data: check_success(model, data, success_cfg),', 'oracle door: check_success(...)', 'ORACLE', "SUCCESS CHECK, the one allowed exception to the no-peeking rule: the simulator's truth stands in for the VLM judge, which will make this call later. Its exact check is run every tick after the handoff (episode_runner.py:257); a success ends the episode and sets its outcome; it scores the episode and does not change the robot's motion. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
+        ('make_task.log_extras', 'return ["beaker_x", "beaker_y", "beaker_z"], lambda data: [f"{v:.9f}" for v in oracle_door.beaker_qpos(data, adr, 3)]', 'oracle door: beaker_qpos(...)', 'ORACLE', "Log only: the true beaker position becomes the three extra columns beaker_x/y/z of the episode CSV; nothing in src/ reads them. [Added 2026-12-23 (David's close-out of main-test-fixes, report 20261222_2355 section 5a)]", 1),
     ],
     'src/teleop_source.py': [
         ('make_teleop_source.start', 'arm_hi[side] = np.array([model.jnt_range[j, 1] for j in jids])', 'model.jnt_range', 'ROBOT MODEL', "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 1),

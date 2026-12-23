@@ -72,8 +72,11 @@ def main(args):
     check("the episode outcome is SUCCESS", s["outcome"] == "SUCCESS", s["outcome"])
     check("the plan finished and every segment is done", state["finished"] and all(x == "done" for x in state["status"]), str(state["status"]))
     v = state["verdicts"]
-    check("the pick's close event was logged and the place's open event decided and passed",
-          any(x["event"] == "gripper_closed" and not x["decides"] and x["passed"] for x in v) and any(x["event"] == "gripper_opened" and x["decides"] and x["passed"] for x in v),
+    # UPDATED with M860 (2026-12-22): both entries are there for the pick and the place, the gripper event (logged only) and the end-of-step check (the only one that decides)
+    ok_entry = lambda event, decides: any(x["event"] == event and x["decides"] is decides and x["passed"] for x in v)
+    check("the pick's close and the place's open events were logged only, and the end-of-step checks of the pick and of the place decided and passed; nothing else decided",
+          ok_entry("gripper_closed", False) and ok_entry("gripper_opened", False) and ok_entry("end of pick", True) and ok_entry("end of place", True)
+          and {x["event"] for x in v if x["decides"]} == {"end of pick", "end of place"},
           f"{[(x['event'], x['decides'], x['passed']) for x in v]}")
     m = sim.model
     q = sim.data.qpos[arm_ids(m, "left")["qadr"]]

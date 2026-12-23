@@ -36,7 +36,7 @@ mpvi_postprocess_test,0.2,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2
 nav_core_test,8.8,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2
 nav_follow_sim_test,227.8,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2
 nav_follow_test,8.6,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2
-nav_pipeline_follow_test,299.9,3,lanes_speedup ovn_main3b3bf20_rerun6 shabbat_lanes
+nav_pipeline_follow_test,1259.7,1,PROVISIONAL one full run at bfbeb68b on 2026-12-22 (20 min 59.7 s; was 299.9 from runs that stopped early at the old DRIVE failure); replace with a median when it has history
 orchestrator_retry_test,0.8,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2
 path_in_test,148.3,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2
 pedestal_lift_test,82.4,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2

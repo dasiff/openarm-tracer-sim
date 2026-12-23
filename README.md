@@ -368,8 +368,7 @@ Tests in `known_failing.txt` are reported as `KNOWN FAILING` and are not hidden.
 (worktree `../openarm-tracer-sim-speedup`). It is not on `main` yet. It plans from a finished suite run:
 `bash experiments/run_tests_lanes.sh <REFTAG> [TAG]`, where `REFTAG` names a finished suite run (its summary is `data/logs/suite_<REFTAG>_summary.txt`).
 
-**Known failures.** `reach_map_restamp` is listed as a known failure. It checks the reach map that the older code built, which is kept in `data/reach_map`
-for the current stance search. The map will be replaced when the new stance optimizer is wired in (decision M539, David, 2026-12-11).
+**Known failures.** The list is `experiments/known_failing.txt` (empty since 2026-12-22). `reach_map_restamp` was on it (decision M539, David, 2026-12-11) and came off when the reach maps were rebuilt on 2026-12-22 (24 maps current).
 
 ## Claude Code settings
 

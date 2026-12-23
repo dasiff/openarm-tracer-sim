@@ -1854,3 +1854,5 @@ TASK 2026-12-22 STATE: A1-A9 built (commits e4100059, 700271c4, 9a6a0a86, 87680e
 
 2026-12-22 place-drop diagnosis (read-only, ~/scratch/place_drop/). RUN IN PROGRESS: traced reruns of seeds 1-3, tmux placedrop, driver ~/scratch/place_drop/driver.sh, logs ~/scratch/place_drop/logs/, traces trace_s*.jsonl (wrapper only, no repo change); queued behind the main-failure job. Next: analysis, Opus verification workflow, report docs/reports/.
 2026-12-22 place-drop: trace-2 (per simulator step around OPEN) queued: tmux placedrop2, driver ~/scratch/place_drop/driver2.sh, status driver2_status.txt. Finding so far: seeds 2/3 the beaker is lifted ~23 mm by the hand during the open-catch ramp-out, then falls when the fingers open.
+
+- 2026-12-23: David accepted fix eef78c2f (M1005 ACCEPTED). Seed 1 offset investigated from existing traces, report docs/reports/20261223_seed1_place_offset.md. Nothing running.

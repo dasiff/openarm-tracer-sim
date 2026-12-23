@@ -160,4 +160,13 @@ All three are analysis scripts for work of 2026-11-02 and 11-03 (the sag, held-m
 
 ## 7. Tests run at the end (each alone, through `run_capped.sh`, real exit codes from each log's `=== exit` line)
 
-RESULTS_PLACEHOLDER
+| Test | Result | Wall time | Peak RSS | Log (in `data/logs/mtf2/`) |
+|---|---|---|---|---|
+| `vlm_checker_test` | exit 0, **48/48** | 2 s | 0.2 GB | `vlm_checker_test_final.log` |
+| `orchestrator_retry_test` | exit 0, **13/13** | 2 s | 0.2 GB | `orchestrator_retry_test_final.log` |
+| `mpvi_pipeline_test` | exit 0, **14/14** (second run: 00:27 to 00:39) | 11 min 31 s | 4.45 GB | `mpvi_pipeline_test.log` |
+| `full_check_test` | exit 0, **32/32**, "24 reach maps" | 1 min 43 s | 4.73 GB | `full_check_test.log` |
+| `four_doors_guard_test` | exit 1, as expected: 2 checks red, only on the 24 reads of section 5a (17 reads in 7 unlisted modules; `staging_source` listed 12 found 16; `task_beaker_hotplate` listed 10 found 13) | 5 s | small | `four_doors_guard_test_final.log` |
+| `reach_map_restamp --check` (Part 3) | exit 0, 24 maps current | 8 s | 2.3 GB | `reach_map_restamp.log` |
+
+Notes. (1) The first `mpvi_pipeline_test` run was killed at about 00:03 when the tmux server on this machine died (no test failure: the log stops mid-run; kept as `mpvi_pipeline_test_killed_0003.log`); the test was started again detached with `setsid` and passed. (2) `vlm_checker_test`, `orchestrator_retry_test` and `four_doors_guard_test` load no simulator; they were run through `run_capped.sh` with `SIM_OLD_JOB_GB=0` (section 2). The two simulator tests ran one at a time behind `/tmp/overnight_sim.lock`. (3) No full suite and no baseline byte-comparison were run.

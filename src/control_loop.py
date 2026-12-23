@@ -443,7 +443,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         base_world.refresh(rs.clock(data))
         kin.refresh({a: v for a, v in zip(kin.robot_qadr, rs.joint_angles(data, kin.robot_qadr))})
         command_channel.set_targets(kin.data, rs.commanded(data))     # the scratch copy of the commands (the channel writes it too)
-        kin.data.qvel[kin_dadr] = rs.joint_velocities(data, kin_dadr)
+        kin.data.qvel[kin_dadr] = rs.joint_velocities(data, kin_dadr); kin.data.time = rs.clock(data)   # FIX of the place-drop bug of commit e0f4e3b3 (2026-12-04): gff.torques reads the held-mass ramp at data.time; the scratch's clock stayed 0, so the ramp read its start value (0 in the carry, full weight from landing on, never fading). The scratch now carries the robot's clock. Nothing else reads it.
         return kin.data
     clear_held_mass(model)                                                # M196: no held-object compensation left over from an earlier run
     ped_aid = aid(robot_specs.PEDESTAL_SPECS["actuator_name"])

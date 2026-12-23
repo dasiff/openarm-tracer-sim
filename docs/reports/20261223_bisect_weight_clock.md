@@ -214,7 +214,6 @@ Not done:
 * Counterfactual (live clock at the harness) not run for 6739fa73 seed 1 (started, killed when I changed the queue), nor for head seeds 1 and 3. The real fix was run on all three head seeds in the harness and in the report's pipeline.
 * e0f4e3b3 seed 3 and the old copy seed 3 on the report's stance: the older code rejects that stance; the seed-3 old/6739fa73 columns use a different stance (section 3).
 * The sag layer's learned trim was not measured before and after.
-* Memory use of the offline check and the unmeasured peak RSS for the tests: run_capped.sh logs hold them.
 * No test was added for the fix (build only what was asked). Suggestion: a pure test that `sense_kin()`'s state carries the loop's clock while a held-mass ramp is running (the same state read by `gff.torques` must return the ramp's live value).
 
 Noticed, not changed:

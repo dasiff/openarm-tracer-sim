@@ -53,22 +53,26 @@ Read and follow this file at the start of every session. It applies to every tas
 - Do not install packages or download anything.
 
 ## Roles
-
-**Manager (the Claude Code session David starts; Sonnet since Dec 20):**
+**Manager (the Claude Code session David starts):**
+- Model: Sonnet for the night's loop. The overnight review pass is a separate Opus subagent (see below).
 - Reads the task and the design-plan section it names.
-- Splits the work into coding steps, one subagent brief per step.
-- Reads every diff a subagent produces, runs the targeted tests itself, and sends back any work that fails.
-- Makes the commits.
-- Writes the docs-check, the decisions-log rows and the final report.
+- Splits the work into steps, one subagent brief per step. Each brief names the exact files, the exact change, and this rules file.
+- Applies the guards below to every step, reads every full diff, and reruns any test a subagent ran before committing.
+- Makes the commits. Only the manager commits.
+- Writes the docs check, the decisions-log rows, and the final message.
 - Makes no algorithm or number choices. Those are David's.
+- Writes the final message alone. It includes every subagent's "Not built," "Needs a decision," and "Noticed, not changed" lists.
 
 **Subagent (model: haiku, always):**
-- Does only the coding step in its brief: the named files and the named change.
-- Does not decide anything. If the brief does not cover a case, it leaves that part unbuilt and lists it in its reply under "Not built."
-- Does not change any test, expected value, config number or doc unless the brief names that exact item.
-- Returns: files changed, a short summary of each change, and the "Not built" list.
+- Does only the step in its brief: the named files and the named change, in its own worktree.
+- May write code within the scope below, and may update docs only in the sections the brief names.
+- May run one named targeted test and paste its raw output in full. It does not judge the result.
+- Does not commit, push, merge, or create branches.
+- Does not decide anything. If the brief does not cover a case, it lists the case under "Not built" and leaves it alone.
+- Does not change any test, expected value, config number, or doc unless the brief names that exact item.
+- Returns: files changed, a short summary of each change, the raw test output if a test was run, and its three lists: "Not built," "Needs a decision," and "Noticed, not changed."
 
-Subagents do not commit. A subagent may run one named targeted test and paste its raw output, but never judges it. The manager reruns the same test itself before any commit.
+**Overnight review pass (Opus, read-only):** after the loop, the manager starts one fresh Opus subagent with the brief, the diffs, the final report, and this rules file. It does not get the manager's reasoning. It reads files and runs `git diff` only, changes nothing, commits nothing, and reports what it flags under "Needs a decision."
 
 ## Guards against unauthorized changes
 
@@ -78,21 +82,19 @@ A subagent's own report is never trusted on what it changed. The manager checks 
 - Tests and expected-value files are protected. Before the subagent starts, the manager makes the test folders and expected-value files read-only (`chmod -R a-w`). After the step, the manager restores them and confirms `git diff --stat` shows no change in them. Any change there means the step fails.
 - Config changes are checked by value: the manager compares each changed number with the value the brief gives. Any other number is reverted.
 - The subagent works in its own worktree. Nothing it writes reaches the job branch until the manager has read the diff.
-- Test results are only accepted from raw output pasted in full. A summary such as "all passed" does not count. The manager reruns the test before commit.
-- One step per subagent. A subagent that finds a problem outside its brief lists it under "Not built" and changes nothing else.
-- If a guard fails, the step is not committed and the failure goes into the final message's technical block.
+- Test results are accepted only from raw output pasted in full. A summary such as "all passed" does not count. The manager reruns the test before commit.
+- One step per subagent. A subagent that finds a problem outside its brief lists it and changes nothing else.
+- If a guard fails, the step is not committed, and the failure goes into the final message's technical block.
 
 ## What subagents may write code for
 
-Subagents write code. The scope is kept narrow:
-
 - Yes: one clearly specified change at a time, in named files. Examples: add a named function with a given signature, set a config value the brief gives, wire a given module into a named place.
 - Yes: a mechanical follow-on change the brief spells out in full, such as renaming a function everywhere it is listed.
-- No: choosing an algorithm, a threshold, a number or a design. If the brief leaves a choice open, the subagent lists it under "Needs a decision" and writes nothing for it.
-- No: changes across several modules at once, or refactors not named in the brief.
-- No: touching tests, expected values or the decisions log, except the exact lines the brief names.
-- Noticed, not changed: if a subagent sees a bug or a questionable algorithm outside its brief, it writes it under "Noticed, not changed" with file and line, and changes nothing. Any algorithm change, however small, needs the manager's approval and David's decision first.
-- Algorithm guard: the manager's diff check rejects any change to a threshold, number, formula or function body that the brief does not name, even if the change looks like a fix.
+- No: choosing an algorithm, threshold, number, or design. If the brief leaves a choice open, the subagent lists it under "Needs a decision" and writes nothing for it.
+- No: changes across several modules at once, or refactors the brief does not name.
+- No: touching tests, expected values, or the decisions log, except the exact lines the brief names.
+- Algorithm guard: the manager's diff check rejects any change to a threshold, number, formula, or function body the brief does not name, even if the change looks like a fix.
+- Noticed, not changed: a bug or questionable algorithm outside the brief is written under "Noticed, not changed" with file and line. Nothing is changed. Any algorithm change, however small, needs the manager's approval and David's decision first.
 
 ## Working rules
 

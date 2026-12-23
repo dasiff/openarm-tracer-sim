@@ -150,6 +150,27 @@ def main():
     fus.release("beaker_0", (0.6, 0.0, 0.0))
     check("release: placed at the release position, no longer held", np.allclose(o.estimate, [0.6, 0.0, 0.0]) and not o.held)
 
+    print("(f) one fusion state per kind (rows M921, M922): the other known kinds do not touch the beaker's state; a fixed kind has no 'moved' rule")
+    one, beaker_only = PerceptionFusion(CFG), PerceptionFusion(CFG)
+    kinds = {"hotplate": PerceptionFusion(CFG), "stool": PerceptionFusion(CFG)}
+    for k in range(6):
+        vp = np.array([0.4 * k, 0.0, 1.0])
+        bs = [S("beaker", 0.5 + 0.001 * k, sigma=0.01, floor=0.004)]
+        one.update(bs, float(k), vp, DOWN, ALL_VISIBLE)
+        beaker_only.update(bs, float(k), vp, DOWN, ALL_VISIBLE)
+        kinds["hotplate"].update([S("hotplate", 0.3, 0.2, sigma=0.02, floor=0.01)], float(k), vp, DOWN, None)
+        kinds["stool"].update([S("stool", 1.0, -0.4, sigma=0.03, floor=0.01)], float(k), vp, DOWN, ALL_VISIBLE)
+    b1, b2 = one.objects["beaker_0"], beaker_only.objects["beaker_0"]
+    check("the beaker's state is identical whatever the other kinds do", np.array_equal(b1.estimate, b2.estimate) and b1.sigma_m == b2.sigma_m and b1.n_sightings == b2.n_sightings)
+    h, st = kinds["hotplate"].objects["hotplate_0"], kinds["stool"].objects["stool_0"]
+    check("names are '<label>_<k>' and each kind confirms after confirm_sightings sightings", h.status == "confirmed" and st.status == "confirmed" and h.n_sightings == 6)
+    check("each new viewpoint shrinks the sigma (6 viewpoints: fused sigma below one sighting's)", h.sigma_m < 0.02 and st.sigma_m < 0.03, f"{h.sigma_m:.4f} {st.sigma_m:.4f}")
+    fixed = PerceptionFusion(CFG)
+    fixed.update([S("hotplate", 0.3, 0.2)], 0.0, VP0, DOWN, None)
+    for k in range(1, 12):
+        fixed.update([], float(k), VP0, DOWN, None)
+    check("with no spot test (a fixed kind) an object missed 11 frames is never counted empty or moved", fixed.objects["hotplate_0"].empty_count == 0 and fixed.objects["hotplate_0"].moved_flag is None)
+
     print("PASS" if not FAILS else f"FAIL: {FAILS}")
     return 1 if FAILS else 0
 

@@ -13,8 +13,10 @@ counts the reads that the localizer answered (stand-in reads: none is possible o
 ORACLE (this script only, for the report): the true base pose at the handoff against the chosen stance (the parking error), and the beaker's
 position against the hotplate's at the end (the place offset). Neither is read by the robot's software.
 
-Writes in the run folder: the episode files of run_episode, summary.json (outcome, handoff, parking error, place offset, localizer reads,
-the stance report's seed and chosen stance, and "fallback_warning": false, which is the NAV-12 check).
+Writes in the run folder: the episode files of run_episode, summary.json (outcome, result and its reason, skipped steps, the episode end time, handoff,
+parking error, place offset, localizer reads, the stance report's seed and chosen stance, and "fallback_warning": false, which is the NAV-12 check),
+and end_of_run_report.json and end_of_run_report.txt (src/end_of_run_report.py: the world model's belief about each task object at the end, next to
+the ORACLE truth for scoring).
 """
 
 import argparse
@@ -30,12 +32,32 @@ if not os.environ.get("DISPLAY"):
     os.environ.setdefault("MUJOCO_GL", "egl")
 
 from src import base_pose_source, oracle, perception_source, robot_specs  # noqa: E402
+from src.end_of_run_report import build as build_end_report, object_ids as task_object_ids, write as write_end_report  # noqa: E402
 from src.episode_runner import run_episode  # noqa: E402
-from src.perception.log import make_kinds_log, make_perception_log  # noqa: E402
+from src.perception.log import make_kinds_log, make_perception_log, make_pick_gap_log, make_sighting_log  # noqa: E402
 from src.mpvi_pipeline import make_pipeline_task  # noqa: E402
 from src.stance_select import StanceSelectionError  # noqa: E402
 from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import NAV_CFG, TASK_CFG  # noqa: E402
+
+
+def _pick_gap_records(task):
+    """The pick gap rows the scripted manipulation has recorded so far (row M930); none before the pipeline's policy is built."""
+    manip = (task.get("pipeline") or {}).get("manipulation") or {}
+    return manip.get("state", {}).get("pick_gaps", [])
+
+
+def oracle_positions(sim, ids):
+    """ORACLE: the simulator's true position of each object (scoring only). beaker: its base site; hotplate: its top site; any other entry: None (no truth here)."""
+    out = {}
+    for oid in ids:
+        if oid == "beaker":
+            out[oid] = oracle.beaker_position(sim.model, sim.data)
+        elif oid == "hotplate":
+            out[oid] = sim.data.site("hotplate_top").xpos
+        else:
+            out[oid] = None
+    return out
 
 
 def write_json(path, obj):
@@ -59,6 +81,8 @@ def main():
     ap.add_argument("--perception", action="store_true",
                     help="the beaker comes from the PERCEPTION STAND-IN chain (PERCEPTION_CFG source 'perception', design plan section 18) instead of the "
                          "simulator's truth; writes perception_log.csv in the run folder (the truth column there is ORACLE, for the chart only)")
+    ap.add_argument("--sighting-log", action="store_true",
+                    help="logging only: writes sighting_log.jsonl (one JSON object per beaker sighting) in the run folder; needs --perception")
     ap.add_argument("--record-run", default=None,
                     help="record the run's physics inputs in this folder for an exact offline replay and video (src/run_record.py, experiments/replay_run.py); "
                          "logging only, the run is unchanged (default: no recording)")
@@ -107,10 +131,36 @@ def main():
         if args.perception:                                             # the chart's log of the stand-in (its truth column is ORACLE)
             sources["perception log"] = make_perception_log(model, data, out / "perception_log.csv")
             sources["perception kinds log"] = make_kinds_log(model, data, out / "perception_kinds_log.csv")   # row M723: the other known kinds (located, not fused)
+            if args.sighting_log:
+                sources["sighting log"] = make_sighting_log(out / "sighting_log.jsonl")
+        if perception_source.setting() == perception_source.PERCEPTION:                 # row M930: estimate against the true beaker at each pick plan (logging only; no file with the switch OFF)
+            sources["pick gap log"] = make_pick_gap_log(out / "pick_gap_log.csv", lambda: _pick_gap_records(task))
         return sources
 
+    # END-OF-RUN REPORT (row M943): the world model's belief at the episode end against the ORACLE truth (scoring only).
+    # It is built inside the episode (on_end, before the episode's localizer is unregistered: NAV-12), because the base pose
+    # read of the world refresh needs the localizer; after run_episode returns there is none registered.
+    def _report_statuses():
+        """The perception source's statuses for the report (row M953), or None when the beaker is not from the perception chain (the switch OFF)."""
+        cam = perception_source.active() if perception_source.setting() == perception_source.PERCEPTION else None
+        return None if cam is None else cam.report_statuses()
+
+    def end_of_run(summary):
+        """Writes end_of_run_report.json and .txt for the episode that has just ended (called by run_episode before the localizer is unregistered)."""
+        built = task.get("pipeline") or {}
+        if built.get("world") is None:
+            return
+        end_world = built["world"]
+        end_world.refresh(float(sim.data.time))
+        grounded = built["orchestrator"]["state"]["grounded"]
+        ids = task_object_ids(grounded)
+        end_report = build_end_report(end_world, ids, oracle_positions(sim, ids), summary.get("result"), summary.get("result_reason", ""), summary.get("sim_time_end"),
+                                      skipped_steps=summary.get("skipped_steps", []), home_move=summary.get("home_move"),     # M944: the skipped steps and the home move
+                                      statuses=_report_statuses())                                                              # M953 / Step 2e-2: found, moved or lost from the perception source (none with the switch OFF)
+        write_end_report(out, end_report)
+
     summary = run_episode(task, sim.model, sim.data, out_dir=out, extra_sources=extra, stop_after_handoff_s=None,
-                          record_dir=args.record_run)
+                          record_dir=args.record_run, on_end=end_of_run)
 
     # parking error: the true base at the handoff against the chosen stance (ORACLE)
     chosen = (task.get("stance_selection") or {}).get("chosen")
@@ -136,7 +186,9 @@ def main():
 
     report = {
         "seed": args.seed, "level": args.level or robot_specs.ODOMETRY_SPECS["odometry_error_level"],
-        "outcome": summary.get("outcome"), "handoff_time_s": handoff, "parking_truth": parking,
+        "outcome": summary.get("outcome"), "result": summary.get("result"), "result_reason": summary.get("result_reason"),
+        "skipped_steps": summary.get("skipped_steps", []), "episode_end_time_s": summary.get("sim_time_end"),
+        "handoff_time_s": handoff, "parking_truth": parking,
         "place_offset_mm": place_offset_mm,
         "localizer_reads": reads["localizer"], "stand_in_or_error_reads": reads["errors"],
         "fallback_warning": reads["errors"] > 0,

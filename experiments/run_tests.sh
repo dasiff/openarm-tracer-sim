@@ -46,12 +46,15 @@ run safety_filter_model_check python experiments/safety_filter_roundtrip.py --mo
 run safety_filter_distance_test python experiments/safety_filter_distance_test.py
 run safety_filter_shapes_test python experiments/safety_filter_shapes_test.py
 run safety_filter_plugin_test python experiments/safety_filter_plugin_test.py
+run safety_filter_step_limit_test python experiments/safety_filter_step_limit_test.py
 run safety_filter_sleep_mask_test python experiments/safety_filter_sleep_mask_test.py
 run safety_filter_braking_test python experiments/safety_filter_braking_test.py
 run safety_filter_braking_b_test python experiments/safety_filter_braking_b_test.py
 run safety_filter_braking_c_test python experiments/safety_filter_braking_c_test.py
 run safety_filter_braking_d_test python experiments/safety_filter_braking_d_test.py
 run safety_filter_braking_e_test python experiments/safety_filter_braking_e_test.py
+run safety_filter_braking_rest_latch_test python experiments/safety_filter_braking_rest_latch_test.py
+run safety_filter_guard_landing_test python experiments/safety_filter_guard_landing_test.py     # row M955 (PROVISIONAL): jump-through guard landing push; pure
 run safety_filter_never_touch_test python experiments/safety_filter_never_touch_test.py
 run safety_filter_touch_test python experiments/safety_filter_touch_test.py
 run safety_filter_structure_test python experiments/safety_filter_structure_test.py
@@ -62,6 +65,7 @@ run safety_filter_spec_test python experiments/safety_filter_spec_test.py
 run safety_filter_kong_style_test python experiments/safety_filter_kong_style_test.py
 run safety_filter_sequential_push_test python experiments/safety_filter_sequential_push_test.py
 run safety_filter_neck_margin_test python experiments/safety_filter_neck_margin_test.py
+run safety_filter_estimated_margin_test python experiments/safety_filter_estimated_margin_test.py
 run perception_detector_test python experiments/perception_detector_test.py
 run perception_locator_test python experiments/perception_locator_test.py
 run scene_builder_same_test python experiments/scene_builder_same_test.py
@@ -71,6 +75,31 @@ run perception_no_peek_test python experiments/perception_no_peek_test.py
 run perception_shared_source_test python experiments/perception_shared_source_test.py
 run perception_camera_log_test python experiments/perception_camera_log_test.py
 run perception_kinds_test python experiments/perception_kinds_test.py     # item 2c (M720-M723): known kinds reported, unknown not, per-kind sd and misses; pure
+run perception_spawn_wait_test python experiments/perception_spawn_wait_test.py     # rows M942, M943 (Step 2b): the camera waits for the spawn; the old checkpoint key is gone; pure
+run end_of_run_report_test python experiments/end_of_run_report_test.py     # row M943 (Step 2c-i): plan result, end-of-run report files; pure
+run plan_failed_pick_test python experiments/plan_failed_pick_test.py     # row M944 (Step 2a): a failed pick skips the steps on its object, arm home, plan goes on; pure
+run perception_frame_gate_test python experiments/perception_frame_gate_test.py     # rows M900: frames rendered from a camera far from the believed one are dropped (ghost fix); pure
+run perception_depth_locator_test python experiments/perception_depth_locator_test.py     # item 2f (M910-M915): depth locator for unknown objects; pure numpy
+run perception_unsettled_depth_test python experiments/perception_unsettled_depth_test.py     # item 2d-0 (M945): unsettled objects located by depth; settled path unchanged; pure, no scene
+run perception_robot_moves_test python experiments/perception_robot_moves_test.py     # item 2d-1 (M946, M947): accidental push, grasp evidence for held, drop, release; pure, scripted signals
+run perception_look_result_test python experiments/perception_look_result_test.py     # item 2e-1 (M948-M953): moved and lost by a clear look; look triggers; the 5-empty-looks rule is gone; pure
+run perception_look_routine_test python experiments/perception_look_routine_test.py     # item 2e-2 (M960-M969): look routine at run time (aim, zone, clear look, arm to safe pose, final looks, lost skip); pure, stub camera
+run perception_catalogue_furniture_test python experiments/perception_catalogue_furniture_test.py     # step 3a (M980-M982): stool and cart catalogue entries, sizes read from the scene file
+run perception_visible_features_test python experiments/perception_visible_features_test.py     # step 3b (M983-M985): visible-feature positioning, vertical cut fit, sideways and no-feature cases, switch ON/OFF, no world truth
+run perception_known_occluders_test python experiments/perception_known_occluders_test.py     # step 3b (M989): partial occlusion predicted from the robot's own links, the lab map and the world model's objects
+run perception_postplace_test python experiments/perception_postplace_test.py     # post-placement fixes (M989 amended, M992, M993, M994): camera housing, gripper-target rules, settle step, clear depth, support surface; pure
+run perception_release_slip_test python experiments/perception_release_slip_test.py     # release, slip and support rules (M996, A5, A9): release at hand plus offset, pad-frame offset and release sd, drop, viewpoint clears, slip run, visible-fix covariance switch, resurface; pure (needs deps/ meshes for the gripper check)
+run perception_disagreement_log_test python experiments/perception_disagreement_log_test.py     # step 3c (M990): disagreement of each beaker sighting with the classic-CV stand-in, in perception_log.csv columns; logging only; pure
+run perception_image_check_test python experiments/perception_image_check_test.py     # step 3d (M991): bands, 24 strata, 2.45 / 2.80 sd gates, summary, resume, seeds; pure, no rendering (the harness itself is run by hand, not in the suite)
+run forced_failed_pick_rule_test python experiments/forced_failed_pick_rule_test.py     # task 2f scenario 1 (M944): a pick that fails after its retry skips its dependent steps, arm home, plan goes on; orchestrator, stub modules
+run forced_finger_push_test python experiments/forced_finger_push_test.py     # task 2f scenario 2 (M945-M947): closed-finger press moves the beaker 4 cm; depth locator while unsettled; settle when seen resting; pure, stub camera
+run forced_moved_hidden_test python experiments/forced_moved_hidden_test.py     # task 2f scenario 3 (M948-M953, M965): moved while the arm hides its spot; clear look after the retreat should give MOVED and merge; pure, stub camera
+run forced_removed_beaker_test python experiments/forced_removed_beaker_test.py     # task 2f scenario 4 (M949-M953, M968): removed beaker, partial looks do nothing, clear look makes it lost, lost feeds skip and report; pure, stub camera
+run forced_hidden_not_moved_test python experiments/forced_hidden_not_moved_test.py     # task 2f scenario 5 (M948-M951, M964): hidden but not moved is never lost, however many partial looks; pure, stub camera
+run forced_drop_held_test python experiments/forced_drop_held_test.py     # task 2f scenario 6 (M946, M947, M949): drop while held (pressure, past width, slip): not held, estimate at the hand, sd to the floor, look requested; pure, scripted hand
+run forced_end_of_run_test python experiments/forced_end_of_run_test.py     # task 2f scenario 7 (M943, M953, M967): final look at every touched object, end-of-run report statuses next to the ORACLE truth; pure, stub camera
+run pick_gap_log_test python experiments/pick_gap_log_test.py     # row M930: estimate-against-truth row at each pick plan (logging only); pure
+run stance_source_switch_test python experiments/stance_source_switch_test.py     # rows M931, M932: STANCE_SEARCH_CFG oracle or world_model; switch OFF equal worlds; knowledge-base stop with the switch ON
 run fastcheck_trigger_test python experiments/fastcheck_trigger_test.py     # item 2e (M750-M752): fast-check trigger on the beaker estimate, shrink and move rules, same viewpoint never triggers; pure numpy
 run runner_limits_selftest python experiments/runner_limits_selftest.py      # the runner's own time limits (M630); pure, no MuJoCo
 if [ -z "$LIST_ONLY" ]; then

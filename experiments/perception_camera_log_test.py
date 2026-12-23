@@ -2,12 +2,12 @@
 
 The passive log (src/perception/log.py) writes the camera pose of the latest detection frame: the believed position and forward direction (the
 main columns, camera_*), the capture time, and the ORACLE true pose of that frame (oracle_camera_*). Checks:
-  1. the header: the first 15 columns are the old ones, in the old order; the camera columns come last; the names are unique (28 in all);
+  1. the header: the first 15 columns are the old ones, in the old order; the camera columns come next; the sighting columns (row M990) come last; the names are unique (41 in all);
   2. before the first detection frame the camera cells are blank (the first row, written before any capture);
   3. after the first frame every row has the camera cells: the believed position and the oracle position are the stub's (they differ on purpose),
      the forward vector is the camera's -z axis and has unit length (to 1e-9), and camera_capture_t_s is the frame's time, never later than sim_time_s;
   4. the capture times follow the detector's rate (at least 1 / rate_hz apart);
-  5. with no perception source registered every row's camera cells are blank and the rows still have 28 cells.
+  5. with no perception source registered every row's camera and sighting cells are blank and the rows still have 41 cells.
 
 Run: python experiments/perception_camera_log_test.py   (exit 0 = pass).
 """
@@ -103,9 +103,10 @@ def run_log(src, clock, path, t_end=1.0, dt=0.01):
 def main():
     print("1. the header")
     check("the first 15 columns are the old ones, in order", tuple(log.COLUMNS[:15]) == OLD_COLUMNS)
-    check("the camera columns come last", tuple(log.COLUMNS[15:]) == CAMERA_NAMES, f"({len(log.COLUMNS)} columns)")
+    check("the camera columns come after the beaker columns", tuple(log.COLUMNS[15:28]) == CAMERA_NAMES, f"({len(log.COLUMNS)} columns)")
+    check("the sighting columns come last (row M990)", tuple(log.COLUMNS[28:]) == log.SIGHTING_COLUMNS)
     check("the names are unique", len(set(log.COLUMNS)) == len(log.COLUMNS))
-    check("28 columns in all", len(log.COLUMNS) == 28)
+    check("41 columns in all (28 + 13 sighting columns)", len(log.COLUMNS) == 41)
 
     print("2. blank before the first detection frame")
     with tempfile.TemporaryDirectory() as tmp:
@@ -125,7 +126,7 @@ def main():
         path = Path(tmp) / "run.csv"
         run_log(src2, clock2, path, t_end=1.0)
         header, rows = read_rows(path)
-        check("every row has 28 cells", all(len(r) == len(header) == 28 for r in rows), f"({len(rows)} rows)")
+        check("every row has 41 cells", all(len(r) == len(header) == 41 for r in rows), f"({len(rows)} rows)")
         filled = [dict(zip(header, r)) for r in rows if r[header.index("camera_capture_t_s")] != ""]
         check("rows after the first frame carry the camera cells", len(filled) >= 1 and len(filled) >= len(rows) - 1,
               f"({len(filled)} of {len(rows)})")
@@ -156,7 +157,7 @@ def main():
         lg3 = log.make_perception_log(None, None, path3)
         lg3["step"]({"time": 0.0})
         header3, rows3 = read_rows(path3)
-        check("the row has 28 cells", len(rows3[0]) == 28)
+        check("the row has 41 cells", len(rows3[0]) == 41)
         check("the status is absent and the camera cells are blank",
               rows3[0][header3.index("status")] == "absent" and all(rows3[0][header3.index(c)] == "" for c in CAMERA_NAMES))
     perception_source.clear()

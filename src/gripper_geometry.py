@@ -85,7 +85,8 @@ def gripper_frame(model, side, patch_tol=0.001):
     centre_w = 0.5 * (c_face[0] + c_face[1]) * e_c + ca.mean() * e_a + ct.mean() * e_t
     to_tool = lambda x: Rt.T @ x
     return {"approach_axis": to_tool(e_a), "closing_axis": to_tool(e_c), "pad_center_in_tcp": to_tool(centre_w - pt),
-            "finger_open_max": float(max(model.jnt_range[j, 1] for j in joints))}
+            "finger_open_max": float(max(model.jnt_range[j, 1] for j in joints)),
+            "pad_length_m": float(ca[1] - ca[0]), "pad_height_m": float(ct[1] - ct[0])}
 
 
 def grasp_cfg(model, side, base=GRASP_MAP_CFG):

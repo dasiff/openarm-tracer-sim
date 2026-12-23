@@ -1080,6 +1080,8 @@ SAFETY_FILTER_PLUGIN_CFG = {
     "max_minutes": None,            # wall-clock minutes [SF-64]: stop the run cleanly after this long (the recording is saved); None = no limit
     "hold_stop_s": None,            # simulated seconds [SF-64]: stop the run cleanly when the filter has held the arm (status not PASS and the command sent unchanged) this long in a row; None = never (the cat demo uses 5)
     "max_ticks": None,              # filter calls [SF-64]: stop the run cleanly after this many filter calls (the recording is saved); None = no limit
+    "presend_step_limit": False,     # text switch [M940, David 2026-12-20]: True = the filter checks the step the arm can take (the source's command clipped, per joint, to the command bridge's speed limit per tick, max_joint_velocity_rad_s / source_hz = 3.33 mrad at 0.5 rad/s and 150 Hz; in mode "on" with the bridge on); False = the filter checks the whole gap between the last sent and the source's command in one tick (the old behaviour)
+    # default False since 2026-12-20: checkpoint 1 closed-loop runs failed with it on (seeds 2 and 3); kept for David's decision
 }
 
 
@@ -1193,6 +1195,7 @@ PERCEPTION_CFG = {
     "source": "sim_truth",           # which world model feeds the stance score: "sim_truth" = the simulator's true object positions (today, default); "perception" = the stand-in chain. [M549 PROVISIONAL, David to review]
     "offset_px": 3,                  # px: steady error per object (a 2-D random offset, sd of this value), redrawn only after a big viewpoint change. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M475]
     "wobble_px": 2,                  # px: random error drawn again every frame (sd). Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M475]
+    "detector_edge_independent_frac": 0.5,   # fraction [M988, PROVISIONAL, to be replaced by the GroundingDINO calibration]: the share of the per-look wobble variance (wobble_px) that is drawn separately for each of the four box edges; the rest (1 minus this) moves the whole box, with the steady offset and the blur. The total sd per edge stays wobble_px x scale. Why: David's Dec 21 brief: a real detector's edges do not move rigidly; half and half is a first guess.
     "glass_factor": 1.5,             # count: the error is multiplied by this for clear glass (the beaker). Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M475]
     "blur_px_per_mps": 10.0,         # px per (m/s): motion-blur error sd = this times the camera speed (1 px per 0.1 m/s). Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M475]
     "redraw_angle_deg": 10.0,        # deg: the steady offset is drawn again when the viewing direction has turned more than this since it was drawn. Also the "same viewpoint" test in fusion. [PROVISIONAL (Dec 8 design, section 18), row M475; fusion row M479]
@@ -1206,9 +1209,22 @@ PERCEPTION_CFG = {
     "ref_box_px": 60,                # px: the box width (the longer side) of the reference object the pixel values above are for. Errors scale with box size / ref_box_px. Why: a guess for a beaker seen at mid range; open. [M549 PROVISIONAL, David to review]
     "gate_sigma": 3,                 # count of standard deviations: an object claims the sightings inside this many sigmas of its own uncertainty. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M480]
     "confirm_sightings": 3,          # count: a maybe-new object is confirmed after this many sightings. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M480]
-    "moved_empty_sightings": 5,      # count: the old spot counts as seen empty after this many expected sightings in a row with nothing there. Why: David's Dec 8 value. [PROVISIONAL (Dec 8 design, section 18), row M481]
     "seed_offset": 7001,             # count: the detector's random seed is the run seed plus this, so its numbers differ from other random streams in a run. Why: a fixed number; any value works. [M549 PROVISIONAL, David to review]
     "box_bias_coef": 0.25,           # count (times the object's radius, over the range): the box centre of a round object is pulled along the line of sight by about this x radius / range (the silhouette's top and bottom rims differ in perspective). It is added to the sigma of a known kind, in quadrature with the pixel part. Why: the largest value in a cylinder model at 10 deg grazing (0.23 x r / R at R 0.3 to 1.8 m; docs/reports/20261214_locator_uncertainty.md). PROVISIONAL. [row M710]
+    "occlusion_coef": 0.577,         # count: the box centre's extra pixel sd (the occlusion term) is this x half the larger shortfall (px) of the seen box against the box an unobstructed object of this kind would have there (arms in front cut the box short; a hidden strip of d px moves the centre by at most d / 2). 0 = off. Why: 1 / sqrt(3), the sd of a centre that is anywhere within the +-d/2 bound (uniform); on the study's sightings 0.5 to 1.0 give the same coverage (98 to 99 percent, every cell at least 96.7 percent) and it changes the median sigma by 0.3 percent (docs/reports/20261220_0400_ghost_calibration.md). PROVISIONAL. [row M901]
+    # ---- Step 3b (Dec 20, David's brief; visible-feature positioning, rows M983 to M985; PROVISIONAL, sim not run) ----
+    "visible_features": True,       # on/off [M983, rule replaced by M986, PROVISIONAL]: True (default): the beaker's position is fitted to the box edges that are clearly visible (the catalogue cylinder's projected rim circles must match them), instead of the box centre. An edge cut off by the image border counts as hidden, like one hidden by an arm; a cut on any side is used. The sd is the old path's sigma at the fitted point. With fewer than visible_feature_min_edges edges left the box-centre position is kept and its sd widened (occlusion_coef, M901, now also for the part the image border cuts off). False: the old centre path with the occlusion term (M901), as before. Why: David's Dec 20 decision (visible-feature positioning); on the 300 noise-free study positions the median error is 5.8 mm (cut by the image edge) and 1.1 mm (not cut), against 60 mm and 4.6 mm for the box centre.
+    "visible_feature_tol_px": 1.84,  # px [M984, rule replaced by M986, PROVISIONAL, David to review]: an edge agrees with the catalogue model when it is within this many pixels after the fit, and an edge within this many pixels of the image border counts as cut off by it. Why: the 99th percentile (0.844 px) of the largest edge residual after the fit, over the 242 noise-free study positions that no image border and no hotplate hides, plus 1 px. The gap is pixel rounding (+-0.5 px a side), not a convention mismatch (docs/mpvi_decisions.md M986).
+    "visible_feature_min_edges": 3,  # count [M986, PROVISIONAL, David to review]: the fewest box edges a fit may use. Why: two unknowns (x, y), and a third edge is the only way to see that one edge is hidden (the fit then disagrees); with fewer the box-centre position is kept and its sd widened.
+    "visible_feature_edge_tol_frac": (0.080, 0.088, 0.085, 0.071),  # fraction of the box's longer side, per edge (left, top, right, bottom) [M987, PROVISIONAL, David to review]: an edge agrees with the catalogue model when its residual after the fit is within the larger of visible_feature_tol_px and this x the model box's longer side. Why: David's Dec 20 D1: 3 x the measured per-look jitter of the edge. Measured on 242 clear, uncut study positions with the stand-in's noise on (200 looks each): the raw per-look edge jitter is 0.050 x the longer side for every edge, but the whole box moves together, so the fit absorbs most of it; what is left after the 4-edge fit is 0.0266, 0.0293, 0.0282, 0.0237 x the longer side (sd, left, top, right, bottom; re-measured Dec 21 under the M988 noise, half of the wobble variance independent per edge; was 0.0123, 0.0126, 0.0129, 0.0076 with the whole-box shift only), and 3 x that is entered here. (docs/mpvi_decisions.md M987, M988.) The steady offset is not in these numbers.
+    "visible_feature_border_tol_px": 0.5,  # px [M988, PROVISIONAL]: an edge counts as cut off by the image border only when the seen edge lies on the border within this many pixels (the stand-in cuts its box to the image after the noise). Why: David's Dec 21 brief; replaces the 3-sd border margin of M987.
+    "shifted_box_covariance": False,  # on/off [M997, PROVISIONAL]: False (default): the live per-look position covariance is the straight-line (linear) covariance of the fit (edge_covariance), as before M988. True: the shifted-box (unscented transform) covariance of M988 is used instead; kept for offline studies only. Why: David's Dec 21 evening decision (A8): the live covariance goes back to the linear one.
+    "visible_feature_edge_corr": ((1.0, 0.0, 1.0, 0.0), (0.0, 1.0, 0.0, 1.0), (1.0, 0.0, 1.0, 0.0), (0.0, 1.0, 0.0, 1.0)),  # 4 x 4, order left, top, right, bottom [M987, PROVISIONAL]: the correlation of the edges' per-look errors. Why: measured (stand-in, 242 positions x 200 looks): left-right 1.000, top-bottom 1.000, left-top -0.003 (taken as 0): the detector moves the whole box.
+    "visible_feature_raster_px": 0.29,  # px [M987, PROVISIONAL]: sd of the rounding of a box edge to the pixel grid, added to every used edge, independent between edges, in the position covariance. Why: 1 / sqrt(12) = 0.289 px (an edge uniformly within +-0.5 px); it also keeps the covariance finite, because the measured edge errors are fully correlated in pairs.
+    "camera_housing_geoms": ("eagle_cam_body_box",),  # geom names (MuJoCo geom names, a tuple of strings) [M989 amended, David Dec 21]: the robot geoms that are the camera's own housing; they are never known occluders, whatever their position. What it does: the source drops these shapes, and any robot shape whose volume contains the camera's optical centre, from the known occluders (src/perception/known_occluders.py drop_camera_shapes). Why: the housing sits at the camera, so its box would cover the whole image and predict every edge hidden.
+    "depth_min_clear_px": 50,       # count of pixels [M993, PROVISIONAL, David Dec 21]: the depth of an unsettled object is used only when at least this many central-box depth pixels are free of known occluders; a reading with fewer is skipped (the bench-plane path is used instead). Why: a guess, a few percent of the central part of the beaker's box at working range, enough that the median is not decided by a few edge pixels; to be tuned on the rendered images.
+    "known_occluders": True,        # on/off [M989, PROVISIONAL, David Dec 21]: True: the occlusion of the beaker is predicted from what the robot knows (its own arm and hand links at the sensed joints, the lab map's fixtures, the world model's objects with catalogue shapes; src/perception/known_occluders.py): an edge of the expected outline a known occluder overlaps counts as hidden whatever the overlap, and the sd is widened by the covered strip with the occlusion rule (occlusion_coef, row M901). False: only the edge-cut tolerance and the border decide. Why: David's Dec 21 decision.
+    "visible_feature_max_shift_m": 0.2,  # m [M984, PROVISIONAL]: the feature fit may move the base at most this far from the centre estimate; a bigger move is refused and the old path is used. Why: a guess; the centre error on the synthetic cut cases is 2 to 4 cm, so 20 cm is far outside it.
     # ---- Item 2e (Dec 14 run, David): fast-check trigger on the beaker estimate. Not wired: the fast check (design plan 17.7 tier (b)) is not built. PROVISIONAL. ----
     "fastcheck_shrink_frac": 0.20,   # fraction (20 %): the fast check re-runs when the beaker's sigma falls to 80 % or less of its value at the last fast check. Why: David's Dec 14 brief, a guess of the threshold. PROVISIONAL [row M750]
     "fastcheck_move_m": 0.010,       # m (10 mm): the fast check re-runs when the beaker's estimate has moved more than this since the last fast check. Why: David's Dec 14 brief. PROVISIONAL [row M751]
@@ -1216,8 +1232,12 @@ PERCEPTION_CFG = {
     # ---- Item 2c (Dec 14 run, David): the detector reports every object of a KNOWN kind in view, like an open-vocabulary detector (GroundingDINO-like), with per-kind errors. PROVISIONAL. ----
     "known_kinds": (BEAKER_ID, HOTPLATE_ID),   # the kinds the stand-in detector reports (its open-vocabulary prompt set): every object of these kinds in view is reported; unknown things are not. The kinds are the scene's labelled objects that map to OBJECT_CATALOG kinds (bench_top is a surface, not an object, so it is not one). Why: the scene bodies that have a kind (src/perception/camera_frames.py). PROVISIONAL, for David to decide (the prompt set is open). [row M720]
     "kind_bodies": {HOTPLATE_ID: HOTPLATE_BODY},   # the scene body of each known kind other than the beaker (the beaker's body is BEAKER_CFG["body"]). Why: the hotplate's body name in models/objects/hotplate.xml. [row M720]
+    # ---- Fusion of the other known kinds (rows M921 to M923, 2026-12-20; PROVISIONAL) ----
+    "fixed_kinds": ("hotplate",),    # the known kinds that never move (fixtures): their fusion never uses the "old spot seen empty" rule, because a fixture is not a free body, so the spot test would read the pixel on it as empty whenever a detection is missed. Why: the hotplate is a fixture. PROVISIONAL [row M922]
+    "floor_z_m": 0.0,                # m: the floor's height in the room frame (the lab map's floor is z = 0). Used as the third candidate support surface of a beaker sighting (src/perception/source.py _sighting). Why: the floor is a possible support when the beaker is not on the bench or the plate [M994, David Dec 21]. Not a tuned number.
+    "hotplate_from_perception": False,   # on/off: False (default) = the world model's 'hotplate' entry stays the simulator's truth fixture (the stance search, the place height and the grounding use it) and the fused hotplate estimate is only logged (perception_kinds_log.csv); True = once the fused hotplate estimate is confirmed, it overwrites the entry's position x and y (the height stays the entry's, a fixture's top centre; the entry's properties and phrases are kept, its catalog geometry is rebuilt at the new position, found becomes "detector"). Why: David's brief, 2026-12-20; the switch is off until the estimate is trusted. PROVISIONAL [row M923]
     # Per-kind errors (row M721): the same keys as the top-level values above (offset_px, wobble_px, miss_full_px, miss_none_px). A kind not listed uses the top-level values.
-    # The beaker's entries equal the top-level values (checked by experiments/perception_kinds_test.py); the hotplate's are PROVISIONAL guesses.
+    # The beaker's entries equal the top-level values (checked by experiments/perception_kinds_test.py); the hotplate's equal them too (row M920, PROVISIONAL: the beaker without the glass factor).
     "per_kind": {
         "beaker": {
             "offset_px": 3,          # px: steady error (sd), the same as the top-level offset_px (David's Dec 8 value; clear glass). [row M721]
@@ -1226,12 +1246,151 @@ PERCEPTION_CFG = {
             "miss_none_px": 50,      # px: never seen below this many pixels, the same as the top-level miss_none_px. [row M721]
         },
         "hotplate": {
-            "offset_px": 2,          # px: steady error (sd) for the hotplate. Why (PROVISIONAL guess): the hotplate is an opaque box (alpha 1, no see-through) with straight edges, so its edges are sharper than the glass beaker's; two thirds of the beaker's 3 px. To be measured on the real network. [row M721]
-            "wobble_px": 1,          # px: error drawn each frame (sd) for the hotplate. Why (PROVISIONAL guess): half the beaker's 2 px, the frame-to-frame jitter of a crisp edge. [row M721]
-            "miss_full_px": 200,     # px: always seen at this many pixels for the hotplate. Why (PROVISIONAL guess): an opaque plate is easier to see, so the rise is half the beaker's 400 px. [row M721]
-            "miss_none_px": 25,      # px: never seen below this many pixels for the hotplate. Why (PROVISIONAL guess): half the beaker's 50 px. [row M721]
+            # Row M920 (David's brief, 2026-12-20; PROVISIONAL; supersedes the hotplate guesses of row M721 of 2, 1, 200 and 25): the hotplate's noise equals the beaker's
+            # values WITHOUT the glass term. The beaker's own errors are these four values times glass_factor 1.5 (the detector applies glass_factor to the glass kinds only), so the hotplate gets the same four
+            # numbers and no factor. To be measured on the real network.
+            "offset_px": 3,          # px: steady error (sd) for the hotplate; the beaker's value, no glass factor. [row M920]
+            "wobble_px": 2,          # px: error drawn each frame (sd) for the hotplate; the beaker's value, no glass factor. [row M920]
+            "miss_full_px": 400,     # px: always seen at this many pixels for the hotplate; the beaker's value. [row M920]
+            "miss_none_px": 50,      # px: never seen below this many pixels for the hotplate; the beaker's value. [row M920]
         },
     },
+}
+
+# Perception-side catalogue of furniture (Step 3a, David, Dec 20; rows M980 to M982; PROVISIONAL). The shape and tags of OBJECT_CATALOG
+# (src/safety_filter/config.py) are the safety filter's and are not changed here. The locator (src/perception/locator.py known_height,
+# known_radius) reads these entries when a kind is not in OBJECT_CATALOG, with the same keys. The sizes are read from the scene file
+# models/scenes/chemistry_lab.xml (the body's geoms; checked by experiments/perception_catalogue_furniture_test.py). Heights are from the floor:
+# the lowest geom's bottom to the highest geom's top. Nothing else reads these entries yet: neither kind is in PERCEPTION_CFG known_kinds,
+# so the detector does not report them and the world model gets no entry (the known-kinds list is David's decision, row M924).
+PERCEPTION_KIND_CATALOG = {
+    "lab_stool": {
+        # Row M980. The seat is the widest part above the floor (radius 0.22 m, the seat's top at 0.49 m); the feet reach 0.27 m but sit low.
+        # The post's bottom is the lowest geom (z 0.00 from the body origin), so the stool stands on the post: height 0.49 m.
+        "shape": "cylinder", "radius_m": 0.22, "half_height_m": 0.245, "centre_above_bottom_m": 0.245,
+        "body": "lab_stool", "graspable": False, "round": True, "allowed_contact": False,
+        "source": "models/scenes/chemistry_lab.xml body lab_stool: seat cylinder size 0.22 0.04 at z 0.45 (top 0.49); post z 0.00 to 0.46; feet capsules to 0.27 m radius at z 0.03 to 0.07",
+    },
+    "rolling_cart": {
+        # Row M981. Box of the cart's footprint including the wheels (wheel radius 0.06 m at x 0.55, y 0.35 gives 0.61 by 0.41 m). The lowest
+        # geom is the leg bottoms at z 0.00 m from the body origin (the wheels' bottoms are at 0.03 m, higher), and the top is at 0.88 m, so the
+        # height is 0.88 m; the box is centred at mid-height (0.44 m).
+        "shape": "box", "half_m": (0.61, 0.41, 0.44), "graspable": False, "round": False, "allowed_contact": False,
+        "body": "rolling_cart",
+        "source": "models/scenes/chemistry_lab.xml body rolling_cart: top box 0.6 by 0.4 at z 0.85 (top 0.88); leg cylinders size 0.02 0.42 at z 0.42 (bottom 0.00); wheels cylinder radius 0.06 at x +-0.55, y +-0.35, z 0.03 to 0.07",
+    },
+}
+# Chairs (Step 3a): no chair is in models/ or scenes/ (searched 2026-12-20), so no chair entry; a chair needs its model first.
+
+# Robot moves things (Step 2d-1, David, Dec 20; rows M946 accidental push, M947 held object). Read by src/perception/robot_moves.py only.
+# Nothing here was fixed by David except the wording of the task: every value is PROVISIONAL (chosen by the agent, not from data, sim not run).
+ROBOT_MOVES_CFG = {
+    # PROVISIONAL [M946]. N, total gripper squeeze (the closing actuator force, sign flipped; the gripper has one actuator for both fingers).
+    # A finger PRESSES an object when the squeeze is at least this AND the pad is on the object (within its catalogue footprint plus contact_margin_m).
+    # Why this value: the same magnitude as HOLD_STILL_CFG squeeze_threshold_N (2 N), so one squeeze number is used everywhere in the sim.
+    "press_squeeze_N": 2.0,
+    # PROVISIONAL [M946, M947]. m, margin added to the catalogue radius or footprint (and to the height span) for "the pad is on the object".
+    # Why 1 cm: a fingertip touches a surface a few mm outside the catalogue shape; 1 cm keeps the test forgiving without catching a pad that is clearly beside it.
+    "contact_margin_m": 0.01,
+    # PROVISIONAL [M947]. N, squeeze that must be held for the hold (held object) and that a drop is judged by: a squeeze below this is "pressure dropped".
+    # Why 2 N: as press_squeeze_N; the same sim placeholder as HOLD_STILL_CFG. Recalibrate on hardware.
+    "hold_squeeze_N": 2.0,
+    # PROVISIONAL [M947]. s, the grasp evidence (fingers in the width range, squeezing, pad on the object, fingers stopped) must hold this long before "held" is set.
+    # Why 0.1 s: the same time as HOLD_STILL_CFG holding_confirm_ticks (15 ticks at 150 Hz), so the two rules agree on the confirm time.
+    "grasp_confirm_s": 0.1,
+    # PROVISIONAL [M947]. m, the sd (the 1-sigma position uncertainty) of an object held in the hand. It is FIXED: it does not grow with the travel of the hand.
+    # Why 5 mm: the hand's pose is sensed (joint encoders), so the only error left is the grip slipping on the object; 5 mm is a first guess, not measured.
+    "slip_sd_m": 0.005,
+    # PROVISIONAL [M947]. m, a camera sighting of the held object further than this from the hand-predicted position is a SLIP (the object is away from the hand).
+    # Why 5 cm: about the beaker's radius (3.5 cm) plus the slip sd and a margin; a sighting this far is not the object in the fingers.
+    # NO LONGER READ by robot_moves.py since M1004 (the camera slip rule uses slip_looks_n and slip_gate_sigma).
+    "slip_check_m": 0.05,
+    # PROVISIONAL [M1001]. m, the release's sd in the squeeze direction and in the vertical (pad height) direction, "near zero" (David, Dec 21):
+    # the closing fingers centre the object in the squeeze direction and the support height fixes the vertical one. Unit: metres (1 sd).
+    # Why 1 mm: the sim's grip noise (PICK_PLACE_CFG drop_margin_m comment).
+    "grasp_centred_sd_m": 0.001,
+    # PROVISIONAL [M1004]. count, the camera alone declares a slip of a firmly held object only after this many consecutive looks disagree (David, Dec 21).
+    # Unit: looks in a row. A single disagreeing look is logged ("camera_disagrees") but does not drop the object.
+    "slip_looks_n": 3,
+    # PROVISIONAL [M1004]. count of sd, a look disagrees with the hand when it places the object further than this many of the look's own sd from the
+    # hand-predicted position (David, Dec 21: 3 sd). Unit: sd multiples (dimensionless).
+    "slip_gate_sigma": 3.0,
+    # PROVISIONAL [M947]. m, the fingers closed this far PAST the travel measured at the grasp count as closed past the object's width: a drop.
+    # Why 3 mm: the same margin as the drop monitor (PICK_PLACE_CFG drop_margin_m), well above the 1 mm grip noise.
+    "past_width_m": 0.003,
+    # PROVISIONAL [M947]. m, the fingers opened this far past the travel measured at the grasp count as the hand OPENING: a release, not a drop.
+    # Why 5 mm: more than the 3 mm grip noise and the 3 mm open margin of the gripper events (PICK_PLACE_CFG open_reached_margin_m).
+    "release_open_m": 0.005,
+    # PROVISIONAL [M946]. m, the object must have moved this far with the pad before a press counts as a PUSH (it is then unsettled).
+    # A finger that closes on a resting object, or touches it without moving it, is not a push: the object stays settled.
+    # Why 5 mm: the sim's grip noise is about 1 mm (PICK_PLACE_CFG drop_margin_m comment); 5 mm is clearly a shift, not noise.
+    "push_min_m": 0.005,
+    # PROVISIONAL [M946]. Number of sd that must reach back to the old spot after a push, and down to the floor after a drop:
+    # sd = max(sd, distance / reach_sd_n), so 2 sd = the distance. Why 2: the task's wording ("2 sd reaches back"); a 2-sigma reach is the 95 % reach.
+    "reach_sd_n": 2.0,
+    # PROVISIONAL [M946]. Number of consecutive resting depth sightings that make an unsettled object settled again (task wording, David Dec 20).
+    # Why 3: the task's N=3; three sightings in a row near one spot is the least that rules out a single noisy frame.
+    "settle_count": 3,
+    # PROVISIONAL [M946]. m, the resting sightings must all lie within this distance of each other (task wording, David Dec 20).
+    # Why 1 cm: the task's "small radius"; the depth locator's own sd for the beaker is a few mm at the camera's range.
+    "settle_radius_m": 0.01,
+    # PROVISIONAL [M992]. m, margin of the gripper-target rules: the gripper target (the finger travel the robot commanded) must be tighter
+    # than the finger travel by more than this to count as closing on the object (grasp), and more open by more than this to count as opening (release).
+    # Why 1 mm: the held hand's target did not change at all while holding in the seed 1-3 logs of the diagnostic run (largest step-to-step change
+    # 0.0 m at the log's 0.1 mm resolution, so the wobble is below 0.1 mm), and 1 mm is the sim's grip noise (the 1 mm grip noise that the
+    # PICK_PLACE_CFG drop_margin_m comment gives). Recalibrate on hardware.
+    "target_margin_m": 0.001,
+}
+
+# ----------------------------------------------------------------------------------------------------------
+# Step 2e-1 (David, Dec 20): the look result, "moved" and "lost" (src/perception/look_result.py; rows M948 to M953). PROVISIONAL, sim not run.
+# It replaces PERCEPTION_CFG moved_empty_sightings (the 5-empty-looks rule, row M481, removed by M948).
+LOOK_CFG = {
+    # PROVISIONAL [M951]. deg, the camera's viewing angle above the work surface must be at least this for a look to count as CLEAR.
+    # A shallower (grazing) view cannot see the object's base footprint well enough to judge it. Why 20 deg: the task brief's value (David, Dec 20); not measured.
+    "min_view_angle_deg": 20.0,
+    # PROVISIONAL [M952]. m, an unknown sighting of the same kind this close to a known object (a) asks for a look at that object (trigger), and (b) is the
+    # "nearby unknown sighting" that a clear look on a bare spot reads as a MOVE. Why 0.15 m: about two beaker diameters (7 cm each); a beaker pushed or carried a short way stays inside it. Not measured.
+    "near_m": 0.15,
+}
+
+# The look routine at run time (Step 2e-2, David, Dec 20; rows M960 to M969; src/perception/look_routine.py and source.py). Every value below
+# is PROVISIONAL except zone_sd_mult (David's brief, "estimate plus or minus 2 sd").
+LOOK_ROUTINE_CFG = {
+    # The object's uncertainty zone is its estimate plus or minus this many sd (horizontal), plus its base footprint. Unit: sd count. David's brief, Dec 20 [row M960].
+    "zone_sd_mult": 2.0,
+    # m: the spacing of the grid of points that stands for the zone when the look is checked. Why: 1 cm is finer than the 2 cm cells of the look study;
+    # the zone of a beaker is about 10 cm across, so this gives about 100 points. PROVISIONAL [row M961].
+    "zone_step_m": 0.01,
+    # m: the depth at a zone point must agree with the bench plane (or the surface it stands on) to within this for the point to count as bare.
+    # Why: the depth noise model of the stand-in is a few mm at 0.5 m; 2 cm leaves room for it. PROVISIONAL, not measured [row M962].
+    "depth_tol_m": 0.02,
+    # s: the most time the episode waits for the final looks at the plan's end (after the plan has finished), then it ends with the result it has. PROVISIONAL, from David's brief (e.g. 10 s) [row M967].
+    "final_look_max_s": 10.0,
+    # count: how many times a look is tried again after the arm has been sent to its safe pose because the arm blocked the view. 1 = one retry; no spiral search. PROVISIONAL [row M964].
+    "blocked_retry_max": 1,
+    # s: the wait before a partial look (not clear, not blocked by the arm) is made again. Why: the detector frames come every 0.1 s, so 0.2 s is every second frame, a short pause for a hole or a glare to pass. PROVISIONAL, not measured [row M970].
+    "partial_retry_cooldown_s": 0.2,
+    # count: how many times a partial look (not clear, not blocked by the arm) is made again for one trigger, until a clear look settles it. Why: a cap so a spot that never clears does not keep the camera looking; 10 at 0.2 s is about 2 s. PROVISIONAL, not measured [row M970].
+    "partial_retry_max": 10,
+}
+
+# The stance search's object source (row M931, step 1e; PROVISIONAL, for David to review). Read by src/stance_select.py apply_stance_selection only.
+STANCE_SEARCH_CFG = {
+    "source": "oracle",              # text: which world the stance search reads. "oracle" = the simulator's true object positions, exactly as before (default; a labelled stand-in, not the robot's knowledge). "world_model" = the world model as the perception switch builds it (PERCEPTION_CFG source): with the switch OFF that is the same truth, so the results are the same as "oracle"; with the switch ON the beaker must be in the knowledge base first (row M932), else the search stops and says the survey must run first. Why: to let the search use only what the robot has seen, once the survey exists. [M931 PROVISIONAL, David to review]
+}
+
+# ----------------------------------------------------------------------------------------------------------
+# Depth locator for objects of unknown size or kind (design plan 18.12; src/perception/depth_locator.py; rows M910 to M915).
+# NOT WIRED into PerceptionSource (no opt-in switch is added: the unknown-kind path needs the depth image in the frame, which is more than a few lines).
+# Every value PROVISIONAL. The same-viewpoint thresholds are PERCEPTION_CFG redraw_angle_deg and redraw_move_m (no new numbers).
+# ----------------------------------------------------------------------------------------------------------
+DEPTH_LOCATOR_CFG = {
+    "center_frac": 0.5,              # fraction: the depth is the median inside the central part of the box, this share of the box width and height (0.5 = the central 50 percent in each direction). Why: keeps the box edges, where the depth jumps to the background, out of the median. PROVISIONAL. [row M910]
+    "sigma_base_m": 0.01,            # m: depth noise sd at zero range. Why: a guess for a consumer stereo camera at short range. PROVISIONAL. [row M911]
+    "sigma_per_m": 0.005,            # m per m of range: the depth noise sd grows by this per metre of range (0.5 percent of range). Why: a guess. PROVISIONAL. [row M911]
+    "radius_sigma_frac": 0.30,       # fraction: the radius estimate's own sd, this share of the radius (in quadrature with the depth noise). Why: a guess; the box width of a round object is its diameter only if the view is side-on. PROVISIONAL. [row M912]
+    "disagree_sd": 2.45,             # count of combined sd: the depth estimate and the catalogue estimate disagree beyond this distance (2.45 = sqrt(5.99), the 2-D 95 percent line). PROVISIONAL. [row M914]
 }
 
 # ----------------------------------------------------------------------------------------------------------
@@ -1258,4 +1417,25 @@ VIEWPOINT_CFG = {
     "tilt_step_deg": 5.0,            # deg below level: tilt candidates (0 to 82, the built range; the table is read for each whole degree). [row M856, PROVISIONAL]
     "travel_share_per_m": 0.005,     # share of the surface per metre of drive from the last viewpoint (or the approach): a small penalty so the order is short. [row M857, PROVISIONAL]
     "max_viewpoints": 12,            # count: the greedy stops after this many views even if the target is not reached (then the plan says so). [row M858, PROVISIONAL]
+}
+
+IMAGE_CHECK_CFG = {                      # Step 3d (David, Dec 20; row M991): the rendered-image check harness (experiments/perception_image_check.py). PROVISIONAL, sim NOT run before the pilot.
+    "seed_base": 1000,                   # the image seed = seed_base + image id: fresh seeds, not the episode seeds (1 to 5). Why: keeps the check's draws apart from the runs'. [row M991, PROVISIONAL]
+    "dist_edges_m": (0.4, 0.7, 1.0, 1.3, 1.6),   # m: the 4 distance bands (horizontal, camera to beaker): the working range 0.4 to 1.6 m (David's brief). [row M991, PROVISIONAL]
+    "view_edges_deg": (0.0, 15.0, 30.0, 45.0),   # deg: the 3 viewing-angle bands: the angle between the camera's optical axis and the ray to the beaker's mid-height point. Why: a guess; the image's usable half field is about 34 deg up and down. [row M991, PROVISIONAL]
+    "base_xy_yaw_deg": (1.0314, 1.1156, -123.0), # m, m, deg: the robot base for every image: the default candidate of the stance search (as experiments/camera_head_occlusion_grid.py). Not a new value. [row M991]
+    "pedestal_m": 0.0657,                # m: the pedestal of that candidate (the same source). [row M991]
+    "occluder_half_m": (0.03, 0.05, 0.10),       # m: the stand-in occluder (a box, half sizes), placed on the line of sight to the beaker in the occluded images; floats, no physics. Why: a guess for a hand-sized box. [row M991, PROVISIONAL]
+    "occluder_frac": 0.5,                # share of the way from the camera to the beaker's mid-height point where the occluder's centre sits. [row M991, PROVISIONAL]
+    "occluder_hidden_frac": (0.3, 0.7),  # share of the beaker's image width hidden by the occluder, drawn uniformly per occluded image between these two (min, max). The occluder is moved sideways to hide only that share, from one side picked at random. Why: a full cover gave no box in any occluded image (pilot); a partial hide keeps the beaker visible. [row M991, PROVISIONAL]
+    "feasibility_seed": 999,             # the seed of the one-off feasibility test of the (distance, viewing-angle) cells: a fixed seed, apart from the image seeds, so the list of infeasible cells does not change with the images. [row M991]
+    "moving_speed_mps": 0.3,             # m/s: the camera speed the moving subset passes to the detector's blur term (a stand-in: no motion is rendered). [row M991, PROVISIONAL]
+    "moving_prob": 0.25,                 # share of images in the moving subset. [row M991, PROVISIONAL]
+    "pair_prob": 0.125,                  # share of images that also get a second view (a viewpoint pair). [row M991, PROVISIONAL]
+    "pair_shift_m": 0.15,                # m: the second view's base moves this far sideways (base frame). [row M991, PROVISIONAL]
+    "placement_tries": 500,              # count: random draws to place the beaker in its band before the image is skipped (status unplaced). [row M991, PROVISIONAL]
+    "bench_margin_m": 0.05,              # m: the beaker's base keeps this far inside the bench top's edge. [row M991, PROVISIONAL]
+    "hotplate_clear_m": 0.20,            # m: the beaker's base keeps this far from the hotplate's centre (the hotplate is not moved here). [row M991, PROVISIONAL]
+    "gate_2d": 2.45,                     # count: the 95 % line of a 2-D Gaussian (sqrt(-2 ln 0.05) = 2.448), in sd. The coverage test for the horizontal error. [row M991]
+    "gate_3d": 2.80,                     # count: the 95 % line of a 3-D Gaussian (sqrt of the 0.95 quantile of chi-square with 3 dof = 2.796), in sd. [row M991]
 }

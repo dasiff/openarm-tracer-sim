@@ -29,7 +29,10 @@ The task dictionary (the beaker task's is built by src/task_beaker_hotplate.make
   handoff   the moment the policy's status says "handoff" (a policy without that key: the first tick; teleop start: the first tick). In "auto"
             mode the handoff camera's frame at that moment is saved to `handoff_frame` (if given); a teleop-start episode saves none.
   judge     task["check_success"] every tick after the handoff, whoever is in charge: success ends the episode (SUCCESS, with operator_assisted
-            true if the operator had control at any time). TIMEOUT: limits["timeout_after_handoff"] of sim time under AUTO control (paused
+            true if the operator had control at any time). A task with "plan_result" (the pipeline; row M943) ends the episode at once when its plan
+            has finished: SUCCESS if the check passes, else FAILURE with the reason. The summary's "result" ("success" or "failure"), "result_reason"
+            and "skipped_steps" (the steps skipped after a failed pick, row M944) record it. The perception camera (src/perception/source.py) starts at the spawn (on_spawned,
+            row M942) and ticks every control tick (row M943). TIMEOUT: limits["timeout_after_handoff"] of sim time under AUTO control (paused
             while the operator has control), or limits["operator_timeout"] under OPERATOR control (OPERATOR_NO_RESPONSE instead of TIMEOUT if
             the policy had requested the operator and no key was pressed at all). If the policy reports an error the episode ends at once
             with the outcome name the failing stage supplied ("failure_outcome" in the policy status, "POLICY_FAILED" by default; the beaker
@@ -54,7 +57,7 @@ import cv2
 import glfw
 import numpy as np
 
-from src import base_pose_source, robot_specs
+from src import base_pose_source, perception_source, plan_result, robot_specs
 from src.control_loop import run_loop
 from src.localizer_setup import make_localizer_runtime
 from src.keyboard_source import DRIVE_CFG, make_keyboard_source
@@ -62,16 +65,38 @@ from src.robot_helpers import arm_ids, make_contact_monitor
 from src.task_config import FULLCHECK_CFG
 from src import signal_trace                    # diagnostic logging only, off unless OPENARM_SIGNAL_TRACE=1
 
+
+def _perception_camera(model, data):
+    """The perception camera of this simulation (rows M942, M943), or None. It exists only when the perception setting is on and the registered source
+    was made for this model and data; the sim-truth runs never reach it."""
+    if perception_source.setting() != perception_source.PERCEPTION:
+        return None
+    cam = perception_source.active()
+    if cam is None or cam.model is not model or cam.data is not data:
+        return None
+    return cam
+
+
+def _plan_failure_reason(plan):
+    """The reason of an episode whose plan has ended without the task's success: the plan's own reason, or the plan finished and the task check failed."""
+    if plan["result"] == plan_result.FAILURE:
+        return plan["reason"]
+    why = "the plan finished but the task check failed (the beaker is not on the hotplate and at rest)"
+    return why + (f"; failed steps passed over: {'; '.join(plan['failed_steps'])}" if plan["failed_steps"] else "")
+
+
 TICK_HZ = 150           # the command tick: physics_hz / TICK_HZ = 5 physics steps (the window is redrawn every 5th tick, 30 Hz) [row M127 PENDING David: no decision recorded]
 
 
 def run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, handoff_frame=None, held=None, loop_cfg=None, record_dir=None,
-                extra_sources=None, face=None, stop_after_handoff_s=None):
+                extra_sources=None, face=None, stop_after_handoff_s=None, on_end=None):
     """Runs one episode of a task and returns its summary (see _run_episode for the arguments).
 
     NAV-12: with NAV_CFG base_pose_source "localizer", an automatic episode whose task has a policy (the staging runs the localizer) gets its
     localizer built here, from task["localizer_seed"] (None: the default seed), and registered for this episode only. A run with no localizer
     registered that reads the base pose fails with a clear error (src/base_pose_source.py); it is never silently given the stand-in.
+    The localizer is unregistered when this returns, so a read of the base pose AFTER the episode fails; code that needs the belief at the
+    end (the end-of-run report) passes on_end.
     """
     built = False
     previous = base_pose_source.registered()
@@ -80,14 +105,14 @@ def run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hando
         built = True
     try:
         return _run_episode(task, model, data, mode, viewer, out_dir, handoff_frame, held, loop_cfg, record_dir, extra_sources, face,
-                            stop_after_handoff_s)
+                            stop_after_handoff_s, on_end=on_end)
     finally:
         if built:
             base_pose_source.register(previous)
 
 
 def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, handoff_frame=None, held=None, loop_cfg=None, record_dir=None,
-                 extra_sources=None, face=None, stop_after_handoff_s=None):
+                 extra_sources=None, face=None, stop_after_handoff_s=None, on_end=None):
     """Runs one episode of a task and returns its summary.
 
     Resets the scene, builds the sources (the policy in "auto" mode, the keyboard source, and any extra sources), runs the control loop
@@ -126,10 +151,12 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
             check passes. Defaults to None (no face is driven).
         stop_after_handoff_s (float or None): End the episode this many seconds after the handoff with the outcome "STAGING_COMPLETE" (the staging is the whole
             point of the run), unless it has ended already. Defaults to None (the episode runs until success, a timeout or a failure).
+        on_end (callable or None): on_end(summary) is called once the summary is built, BEFORE the localizer of this episode is unregistered (NAV-12), so a
+            read of the base pose inside it still gets the localizer's estimate. Its return value is ignored. Defaults to None.
 
     Returns:
         dict: The summary, also written to episode_summary.json when `out_dir` is given. Keys:
-            "outcome" (str): "SUCCESS" (the episode runs on for limits["success_linger_s"] after it, then stops), "STAGING_COMPLETE" (stop_after_handoff_s), "TIMEOUT", "OPERATOR_NO_RESPONSE", the failing stage's outcome name (for the beaker task
+            "outcome" (str): "SUCCESS" (the episode runs on for limits["success_linger_s"] after it, then stops), "FAILURE" (the plan finished and the check failed), "STAGING_COMPLETE" (stop_after_handoff_s), "TIMEOUT", "OPERATOR_NO_RESPONSE", the failing stage's outcome name (for the beaker task
                 "STAGING_FAILED"; "POLICY_FAILED" if the stage names none), "ABORTED_BY_OPERATOR", "ABORTED" (the loop ended with no
                 stop reason, for example the viewer's quit key), or any other stop reason of the loop in capitals.
             "timeout_kind" (str or None): "auto" or "operator" for the timeouts, else None.
@@ -190,7 +217,7 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
 
     # --- bookkeeping ---
     R = {"outcome": None, "handoff_time": None, "success_time": None, "contacts": {}, "diag": None, "t_end": None, "timeout_kind": None,
-         "auto_ticks": 0, "operator_ticks": 0, "pedestal_first_tick": {}}
+         "auto_ticks": 0, "operator_ticks": 0, "pedestal_first_tick": {}, "result_reason": None, "final_started": False}
     log_file, log_csv, next_log = None, None, [0.0]
     if out_dir is not None:
         Path(out_dir).mkdir(parents=True, exist_ok=True)
@@ -216,6 +243,13 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
             str: The phase, the seconds since the handoff, the operator time and the outcome, for the viewer's status row.
         """
         t = obs["time"]
+        cam = _perception_camera(model, data)
+        if cam is not None:
+            cam.tick()                                            # row M943: the camera ticks every control tick, from the spawn until the episode ends
+        plan = task["plan_result"]() if "plan_result" in task else None     # row M943: the plan's outcome, None until the plan stops or finishes
+        if plan is not None and cam is not None and not R["final_started"]:
+            R["final_started"] = True                             # row M967: at the plan's end the touched objects get one final look (the episode waits for it, bounded)
+            cam.start_final_looks(task["touched_objects"]() if "touched_objects" in task else [], t)
         ps = obs.get("policy")                                    # the policy's status (None in a teleop-start episode)
         cur = obs["mode"]
         phase = "OPERATOR" if cur == "teleop" else ps["phase"]
@@ -250,12 +284,15 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
         auto_t, op_t = R["auto_ticks"] * tick_dt, R["operator_ticks"] * tick_dt
         if ps is not None and ps.get("error"):
             R["outcome"], R["t_end"] = ps.get("failure_outcome", "POLICY_FAILED"), t
+            R["result_reason"] = ps.get("error")
             loop["stop"](R["outcome"].lower())
         elif R["handoff_time"] is not None:
             if R["success_time"] is None:
                 # ORACLE: test harness ends the episode early on success; the robot decides nothing from it
                 ok, diag = task["check_success"](model, data)
                 R["diag"] = diag
+                if ok and plan is not None and plan["skipped_steps"]:      # M944: a plan with skipped steps (a failed pick) ends as a failure, whatever the check sees
+                    ok = False
                 if ok:
                     R["outcome"], R["success_time"] = "SUCCESS", t
                     if face is not None:
@@ -264,6 +301,13 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
                 if t >= R["success_time"] + linger - 1e-6:
                     R["t_end"] = t
                     loop["stop"]("success")
+            elif plan is not None and cam is not None and cam.final_looks_waiting(t):
+                pass                                              # row M967: the final looks are still running (LOOK_ROUTINE_CFG final_look_max_s bounds the wait)
+            elif plan is not None:
+                # row M943: the plan has ended (finished or stopped) and the task's check does not pass: the episode ends now with a failure
+                R["outcome"], R["t_end"] = "FAILURE", t
+                R["result_reason"] = _plan_failure_reason(plan)
+                loop["stop"]("plan_finished")
             elif stop_after_handoff_s is not None and t >= R["handoff_time"] + stop_after_handoff_s - 1e-6:
                 R["outcome"], R["t_end"] = "STAGING_COMPLETE", t
                 loop["stop"]("staging_complete")
@@ -282,8 +326,14 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
         return (f"{phase}" + (f"  (+{auto_t:.0f} s)" if R["handoff_time"] is not None else "") + (f"  operator {op_t:.0f} s" if op_t else "")
                 + (f"  {R['outcome']}" if R["outcome"] else ""))
 
+    def on_spawned():
+        """The robot has been spawned (row M942): the perception camera starts; it captures nothing before this."""
+        cam = _perception_camera(model, data)
+        if cam is not None:
+            cam.enable()
+
     cfg = {"source_hz": physics_hz / spf, "spawn_pos": spawn["spawn_pos"], "spawn_yaw": spawn["spawn_yaw"], "exclusive": lim["exclusive"],
-           "on_tick": on_tick, "mode": mode, "auto_source": "policy" if policy is not None else None,
+           "on_tick": on_tick, "on_spawned": on_spawned, "mode": mode, "auto_source": "policy" if policy is not None else None,
            "cameras": False, "camera_roundrobin": True, "held": held,
            "hotkeys": {"take_over": glfw.KEY_F9, "hand_back": (glfw.KEY_ENTER, glfw.KEY_KP_ENTER), "abort": glfw.KEY_DELETE,
                        **({"quit": glfw.KEY_ESCAPE} if viewer is not None else {})}}
@@ -306,10 +356,16 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
         R["outcome"], R["t_end"] = ("ABORTED" if result["stopped_by"] is None else result["stopped_by"].upper()), data.time
     elif R["t_end"] is None:                                  # a success whose lingering time was cut short (the window was closed)
         R["t_end"] = data.time
+    # row M943: the episode's RESULT: success when the task's check passed (the plan had finished), else failure with the reason
+    final_plan = task["plan_result"]() if "plan_result" in task else None
+    result_name = plan_result.SUCCESS if R["outcome"] == "SUCCESS" else plan_result.FAILURE
+    result_reason = "" if result_name == plan_result.SUCCESS else (R["result_reason"] or R["outcome"])
 
     # --- the summary ---
     summary = {
-        "outcome": R["outcome"], "timeout_kind": R["timeout_kind"], "mode_at_start": mode, "sim_time_end": R["t_end"], "handoff_time": R["handoff_time"],
+        "outcome": R["outcome"], "result": result_name, "result_reason": result_reason,
+        "skipped_steps": (final_plan or {}).get("skipped_steps", []),                 # row M943; the steps skipped after a failed pick (M944)
+        "timeout_kind": R["timeout_kind"], "mode_at_start": mode, "sim_time_end": R["t_end"], "handoff_time": R["handoff_time"],
         "time_after_handoff_to_end": None if R["handoff_time"] is None else R["t_end"] - R["handoff_time"],
         "auto_time_after_handoff_s": R["auto_ticks"] * tick_dt, "operator_time_s": R["operator_ticks"] * tick_dt,
         "operator_assisted": R["operator_ticks"] > 0 and R["outcome"] == "SUCCESS", "mode_switches": result["mode_log"],
@@ -320,6 +376,8 @@ def _run_episode(task, model, data, mode="auto", viewer=None, out_dir=None, hand
         "pedestal": {**(task.get("meta") or {}).get("pedestal", {}), "first_tick_of_phase": R["pedestal_first_tick"]},      # M284: selected and checked heights (metres, from the pipeline) and the measured and commanded heights at each phase's first tick
         "wall_seconds": time.perf_counter() - wall0,
     }
+    if on_end is not None:                                    # the end-of-run report reads the belief here, while the localizer is still registered (NAV-12)
+        on_end(summary)
     if out_dir is not None:
         (Path(out_dir) / "episode_summary.json").write_text(json.dumps(summary, indent=2, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o)))
     return summary

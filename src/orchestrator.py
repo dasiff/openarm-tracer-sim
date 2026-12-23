@@ -24,8 +24,13 @@ orchestrator NEVER retries. The routine works until the completion check says do
   * when the step's time (ORCH_CFG manip_time_limit_s, sim seconds, the re-attempts included) runs out the orchestrator marks the step failed with the reason "time limit";
   * a module WITHOUT check_failed (no routine to take a failed check; DECIDED M436, supersedes M435): a failed decisive check means "not done yet". The module is not told and keeps
     running; the step ends at a later passing decisive check (the module's own done() does not end it while its last check failed), or at its time limit; a module error still fails it;
-  * either way the step is marked failed, logged with its step number and reason, and the plan ADVANCES to the next segment (a place runs even when the hand is empty: no
-    precondition checks). ORCH_CFG operator_on_failure (default False) asks the operator instead (skip or abort) when True.
+  * either way the step is marked failed, logged with its step number and reason, and the plan ADVANCES to the next segment. ORCH_CFG operator_on_failure (default False) asks the
+    operator instead (skip or abort) when True.
+FAILED PICK (M944, David, Dec 20; supersedes M424's "a place runs with an empty hand"): a failed pick (any failure that reaches fail(): the routine's give-up, the time limit, a drop,
+a failed check with no routine) is passed to pick_failed(): every later step that names its object is SKIPPED (skip_dependents; state["skipped_steps"] with the reason "pick of <object>
+failed after N tries"), the failing arm goes to its home pose (the module's recover(), the zombie pose; state["home_move"]), and the plan goes on with the steps that do not name the
+object. A plan whose pick failed ends with result failure. Nothing waits for a human: the home move runs on the module's own time limits (and ORCH_CFG manip_time_limit_s).
+skip_dependents(plan_state, object_id, reason) is the hook a lookup failure can call too (not wired to the grounding yet: a grounding failure still stops the plan, see M944).
 A navigation step, a grounding failure, a step with no primitive and a planning failure of a manipulation step stop the plan (as before). The contact-based and held-state checks
 that refused a pick or a place are gone (the grounding does not look at the hand; D5). The knocked-over state is a labelled stand-in (world model orientation): it is written in the
 failure log beside the reason, it blocks nothing. Every failed step is in state["attempts"] with its reason ("gave up", "time limit", or the stop reason).
@@ -47,6 +52,9 @@ done (the task's success check reads it).
 """
 
 import math
+import re
+
+from src import plan_result
 
 from src.support import SupportError, check_band, step_support
 from src.task_config import ORCH_CFG
@@ -67,6 +75,48 @@ class _Option:
 
 OPTIONS = (_Option("skip", "skip the step (it stays failed, the plan goes on)"), _Option("abort", "abort the plan"))     # no retry option: the routine re-attempts by itself (DECIDED 2026-12-02)
 LABEL = {"navigation": "NAV", "pick": "PICK", "place": "PLACE", None: "STEP", "other": "STEP"}
+
+
+def _plain_name(text):
+    """An object's name as the plan gives it, lower case, without its article: "The beaker " -> "beaker"."""
+    return re.sub(r"^(the|a|an)(\s+|$)", "", str(text or "").strip().lower()).strip()
+
+
+def skip_dependents(plan_state, object_id, reason):
+    """Skips every later step that names an object (M944, David, Dec 20). A step names it when one of its object phrases is the object's name, or its description has the name as a
+    whole word ("Place the beaker on the hotplate" names "beaker"). Each skipped step gets status "skipped" in plan_state["status"] and an entry in plan_state["skipped_steps"]
+    ({"segment", "description", "reason"}). The step at plan_state["index"] and the steps before it are never touched.
+
+    Args:
+        plan_state (dict): The orchestrator's state: "steps" (the tagged segments), "status" (list), "index" (the current segment), "skipped_steps" (list).
+        object_id (str): The object's name as the plan gives it ("beaker"; an article is ignored). The hook for a lookup failure as well as for a failed pick.
+        reason (str): Logged with each skipped step (for example "pick of beaker failed after 2 tries").
+
+    Returns:
+        list of int: The skipped segment numbers (0-based), in plan order.
+
+    Raises:
+        ValueError: If object_id is empty (it would name every step).
+    """
+    name = _plain_name(object_id)
+    if not name:
+        raise ValueError("skip_dependents needs the object's name (an empty name would name every step)")
+    pattern = re.compile(r"\b" + re.escape(name) + r"\b")
+    out = []
+    for k in range(plan_state["index"] + 1, len(plan_state["steps"])):
+        seg = plan_state["steps"][k]
+        names = {_plain_name(o.get("phrase")) for o in seg.get("objects") or []}
+        if name in names or pattern.search(seg["description"].lower()):
+            plan_state["status"][k] = "skipped"
+            plan_state["skipped_steps"].append({"segment": k, "description": seg["description"], "reason": reason})
+            out.append(k)
+    return out
+
+
+def _object_of(seg):
+    """The name of a segment's manipulated object (its phrase, without the article); the grounded id when the segment has no phrase."""
+    phrase = next((o.get("phrase") for o in seg.get("objects") or [] if o.get("role") == "manipulated"), None)
+    return _plain_name(phrase) if phrase else str((seg.get("grounded") or {}).get("manipulated", "object"))
 
 
 def make_orchestrator(plan, modules, cfg=None):
@@ -96,7 +146,15 @@ def make_orchestrator(plan, modules, cfg=None):
         raise ValueError("ORCH_CFG manip_time_limit_s is not set: a manipulation step needs its time limit (set from the measured durations, row M423)")
     n = len(steps)
     S = {"steps": steps, "status": ["pending"] * n, "index": 0, "finished": False, "failure": None, "log": [], "verdicts": [], "grounded": [], "instructions": [], "monitors": [], "skill_end": [], "tick_events": [], "attempt": [1] * len(steps), "attempts": [], "pipeline_problems": [], "last_check": None, "operator": [], "skipped": [], "asking": None, "cur": None, "started": False, "t": 0.0,
-         "handoff": not any(s["type"] == "navigation" for s in steps), "failed_steps": [], "failure_log": [], "step_t0": 0.0}
+         "handoff": not any(s["type"] == "navigation" for s in steps), "failed_steps": [], "failure_log": [], "step_t0": 0.0,
+         "result": None,          # result: the plan's outcome (src/plan_result.py; row M943), set when the plan stops or finishes
+         "skipped_steps": [], "failed_picks": [], "homing": None, "home_t0": 0.0, "home_move": None}     # M944: the steps skipped after a failed pick, the failed picks, the segment whose failed pick's home move runs (None when none), its record
+
+    # Step 2e-2 (rows M949, M965, M968): the optional perception source (modules["perception"], src/perception/source.py). Without it nothing below changes.
+    perception = modules.get("perception")
+    S["lost_handled"] = set()          # the labels of lost objects whose later steps are already skipped (row M968)
+    S["touched"] = sorted({_plain_name(o.get("phrase")) for seg in steps for o in seg.get("objects") or [] if o.get("phrase")})     # row M967: the objects the plan names (the final looks cover them)
+    S["safe_pose"] = None              # {"t0"} while a blocked look's arm move to the safe pose runs (row M965); None otherwise
 
     def say(text):
         S["log"].append((S["t"], text))
@@ -113,18 +171,37 @@ def make_orchestrator(plan, modules, cfg=None):
         S["attempts"].append(entry)
         return entry
 
-    def advance_past(i):
-        """Moves on after segment i (done, failed, or skipped by the operator)."""
-        if i + 1 < n:
-            S["index"] = i + 1
+    def finish_plan():
+        """The plan has no segment left to run: its result (src/plan_result.py). A failed pick makes the result a failure, whatever the later steps did (M944)."""
+        S["finished"] = True
+        failed = [f["reason"] for f in S["failed_steps"]]
+        if S["failed_picks"]:
+            p = S["failed_picks"][0]
+            S["result"] = plan_result.make(plan_result.FAILURE, f"segment {p['segment'] + 1}/{n} ({steps[p['segment']]['description']}): {p['reason']}",
+                                           skipped_steps=S["skipped_steps"], failed_steps=failed)
+        elif S["lost_handled"]:                               # Step 2e-2 (row M968): a lost object's later steps were skipped, so the plan does not succeed
+            S["result"] = plan_result.make(plan_result.FAILURE, "lost object, its later steps skipped: " + ", ".join(sorted(S["lost_handled"])),
+                                           skipped_steps=S["skipped_steps"], failed_steps=failed)
         else:
-            S["finished"] = True
-            say("plan finished" + (f" (steps skipped: {[k + 1 for k in S['skipped']]})" if S["skipped"] else ""))
+            S["result"] = plan_result.make(plan_result.SUCCESS, skipped_steps=S["skipped_steps"], failed_steps=failed)     # row M943; skipped_steps: M944
+        say("plan finished" + (f" (steps skipped: {[k + 1 for k in S['skipped']]})" if S["skipped"] else "")
+            + (f" (steps skipped after a failed pick: {[s['segment'] + 1 for s in S['skipped_steps']]})" if S["skipped_steps"] else ""))
+
+    def advance_past(i):
+        """Moves on after segment i (done, failed, or skipped by the operator). Segments skipped after a failed pick are passed over (M944)."""
+        j = i + 1
+        while j < n and S["status"][j] == "skipped":
+            j += 1
+        if j < n:
+            S["index"] = j
+        else:
+            finish_plan()
 
     def stop_plan(i, reason):
         """The plan stops at a failed step (a navigation or grounding failure, a missing primitive, a planning failure): the step is failed and the plan goes no further."""
         S["status"][i] = "failed"
         S["failure"] = f"segment {i + 1}/{n} ({steps[i]['description']}): {reason}"
+        S["result"] = plan_result.make(plan_result.FAILURE, S["failure"], skipped_steps=S["skipped_steps"])   # row M943; the steps skipped after an earlier failed pick are listed (M944)
         say(f"FAILED: {S['failure']}")
 
     def pipeline_problem(i, problem):
@@ -135,6 +212,7 @@ def make_orchestrator(plan, modules, cfg=None):
         S["last_check"] = None
         S["status"][i] = "failed"
         S["failure"] = f"segment {i + 1}/{n} ({steps[i]['description']}): {problem}"
+        S["result"] = plan_result.make(plan_result.FAILURE, S["failure"], skipped_steps=S["skipped_steps"])   # row M943; M944 lists the skipped steps
         S["pipeline_stop"] = True
         say(f"PIPELINE PROBLEM (not a step failure): {S['failure']}")
 
@@ -173,10 +251,62 @@ def make_orchestrator(plan, modules, cfg=None):
             entry["decision"] = "advance (the plan goes on)"
             S["status"][i] = "failed"
             S["failed_steps"].append({"segment": i, "reason_code": entry["reason_code"], "reason": reason})
+            if seg.get("primitive") == "pick":                 # M944: a failed pick skips the steps that name its object, sends the arm home, and does not run the place
+                entry["decision"] = "failed pick: skip the steps on its object, arm to home pose (M944)"
+                pick_failed(i, reason)
+                return
             advance_past(i)
             return
         entry["decision"] = "stop"
         stop_plan(i, reason)
+
+    def pick_failed(i, reason):
+        """A failed pick (M944, David, Dec 20; supersedes M424's place-anyway rule): the later steps that name its object are skipped (skip_dependents), the failing arm goes to its
+        home pose (the module's recover(), the zombie pose, src/mpvi_modules.py), and the plan goes on with the steps that do not name the object. The home move is the module's own
+        steps with their own time limits; home_step() ends it. Without a recover() in the module the home move is not issued (logged, state["home_move"]) and the plan goes on.
+        With a perception source, the failed pick also asks for a look at its object (row M949, reason "failed_pick")."""
+        obj = _object_of(steps[i])
+        mod = modules["manipulation"]
+        tries = 1 + len(mod["reattempts"]()) if "reattempts" in mod else 1       # the routine's re-attempts plus the first try
+        why = f"pick of {obj} failed after {tries} tries"
+        S["failed_picks"].append({"segment": i, "object": obj, "reason": reason, "tries": tries})
+        for k in skip_dependents(S, obj, why):
+            say(f"segment {k + 1}/{n} ({steps[k]['description']}) skipped: {why}")
+        if perception is not None:
+            perception.note_pick_failed(obj)
+        if "recover" not in mod:
+            S["home_move"] = {"segment": i, "started": False, "at_home": False, "error": "the manipulation module has no recover(): no home move"}
+            say(f"no home move: {S['home_move']['error']}")
+            advance_past(i)
+            return
+        mod["recover"]()
+        err = mod["error"]()
+        if err:
+            S["home_move"] = {"segment": i, "started": False, "at_home": False, "error": err}
+            say(f"the home move could not start: {err}")
+            advance_past(i)
+            return
+        S["home_move"] = {"segment": i, "started": True, "at_home": None, "error": None}
+        S["homing"], S["home_t0"] = i, S["t"]
+        say("failed pick: the arm goes to its home pose (zombie pose), then the plan goes on")
+
+    def home_step(i, obs):
+        """One tick of a failed pick's home move (pick_failed): the manipulation module's own steps. It ends when the module is done (the arm at home), when it fails, or when it runs past
+        ORCH_CFG manip_time_limit_s; either way the plan goes on (M944). The recovery's gripper events are not checks and are dropped."""
+        mod = modules["manipulation"]
+        cmds = mod["step"](obs)
+        mod["events"]()
+        err = mod["error"]()
+        ran_out = S["t"] - S["home_t0"] > cfg["manip_time_limit_s"]
+        if not err and not ran_out and not mod["done"]():
+            return cmds
+        at_home = not err and not ran_out
+        reason = err or ("the home move ran past the manipulation time limit" if ran_out else None)
+        S["home_move"].update(at_home=at_home, error=reason)
+        say("the arm is at its home pose" if at_home else f"the home move did not finish: {reason}")
+        S["homing"] = None
+        advance_past(i)
+        return cmds
 
     def operator_step(i):
         """Polls the operator's answer to the failed-step question; acts on it when it comes. Returns None (no commands while waiting)."""
@@ -194,7 +324,10 @@ def make_orchestrator(plan, modules, cfg=None):
             S["status"][i] = "failed"
             S["skipped"].append(i)
             say(f"segment {i + 1}/{n} skipped by the operator (it stays failed)")
-            advance_past(i)
+            if steps[i].get("primitive") == "pick":            # M944: a skipped failed pick is handled like any failed pick (its dependents, the home move)
+                pick_failed(i, a["reason"])
+            else:
+                advance_past(i)
         else:
             stop_plan(i, f"{a['reason']} [{'aborted by the operator' if choice == 'abort' else 'invalid operator answer'}]")
         return None
@@ -216,6 +349,8 @@ def make_orchestrator(plan, modules, cfg=None):
         """One tick: the running segment's step, then the monitors (they only log)."""
         S["tick_events"] = []
         cmds = run_segment(obs)
+        if perception is not None:
+            perception.set_arm_busy(arm_busy())                   # row M964: the state after this tick's move (a finished plan leaves the arm idle)
         for m in monitors:
             try:
                 entries = m["tick"](obs, S["tick_events"], S["cur"])
@@ -237,13 +372,62 @@ def make_orchestrator(plan, modules, cfg=None):
                     return None
         return cmds
 
+    def arm_busy():
+        """True while an arm move is under way (Step 2e-2, row M964): a segment grounding, running or checking, a failed pick's home move, or the safe-pose move.
+        False once the plan has finished or failed (the arm is then idle: the final look may run, row M967)."""
+        if S["finished"] or S["failure"]:
+            return False
+        return S["homing"] is not None or S["safe_pose"] is not None or S["status"][S["index"]] in ("grounding", "running", "checking", "asking_failure")
+
+    def start_safe_pose():
+        """Sends the manipulation arm to its safe pose (the module's recover(), the zombie pose) because a look was blocked by the arm (row M965). Nothing is sent
+        without the module's recover(); a failed start is logged. Runs only while the arm is idle."""
+        mod = modules["manipulation"]
+        if "recover" not in mod:
+            say("arm to safe pose: the manipulation module has no recover(); not sent (the look is not tried again)")
+            return
+        mod["recover"]()
+        err = mod["error"]()
+        if err:
+            say(f"arm to safe pose could not start: {err}")
+            return
+        S["safe_pose"] = {"t0": S["t"]}
+        say("a look is blocked by the arm: the arm goes to its safe pose (zombie pose); the look is tried again after the move")
+
+    def safe_pose_step(obs):
+        """One tick of the safe-pose move (row M965): the module's own steps; it ends when the module is done, fails, or runs past manip_time_limit_s."""
+        mod = modules["manipulation"]
+        cmds = mod["step"](obs)
+        mod["events"]()
+        err = mod["error"]()
+        ran_out = S["t"] - S["safe_pose"]["t0"] > cfg["manip_time_limit_s"]
+        if err or ran_out or mod["done"]():
+            say("the arm is at its safe pose" if not (err or ran_out) else f"the safe-pose move did not finish: {err or 'it ran past the manipulation time limit'}")
+            S["safe_pose"] = None
+        return cmds
+
     def run_segment(obs):
         S["t"] = obs["time"]
         for m in (modules["navigation"], modules["manipulation"]):
             if "observe" in m and (m is modules["navigation"] or S["started"]):
                 m["observe"](obs)
+        if perception is not None:
+            perception.set_arm_busy(arm_busy())                   # row M964: a look waits for the arm to finish its move
+            if S["safe_pose"] is None and not arm_busy() and perception.take_arm_to_safe_pose_request():
+                start_safe_pose()
+        if S["safe_pose"] is not None:
+            return safe_pose_step(obs)
         if S["finished"] or S["failure"]:
             return None
+        if perception is not None:
+            for lab in perception.lost_labels():                  # row M968: a lost object's later steps are skipped, as a failed pick's are (M944)
+                if lab not in S["lost_handled"]:
+                    S["lost_handled"].add(lab)
+                    why = f"{lab} is lost (a clear look found no {lab} on its spot and no sighting near it)"
+                    for k in skip_dependents(S, lab, why):
+                        say(f"segment {k + 1}/{n} ({steps[k]['description']}) skipped: {why}")
+        if S.get("homing") is not None:                       # M944: a failed pick's home move runs before the plan goes on
+            return home_step(S["homing"], obs)
         i = S["index"]
         seg = steps[i]
         mod = module_of(seg)
@@ -274,6 +458,8 @@ def make_orchestrator(plan, modules, cfg=None):
             S["step_t0"] = S["t"]                                 # the step's clock for the time limit (sim seconds, its re-attempts included)
             S["cur"] = start_seg
             mod["start"](with_group(start_seg) if start_seg["type"] == "manipulation" else start_seg)
+            if S["status"][i] != "running":                   # the start failed (its failure is already handled: a failed pick goes home, M944)
+                return None
             return mod_step(mod, i, obs)
         if S["status"][i] == "grounding":
             r = modules["grounder"]["poll"]()
@@ -286,6 +472,8 @@ def make_orchestrator(plan, modules, cfg=None):
             S["step_t0"] = S["t"]
             S["cur"] = start_seg
             mod["start"](with_group(start_seg))
+            if S["status"][i] != "running":                   # the start failed (see above)
+                return None
         return mod_step(mod, i, obs)
 
     def grounded(seg, r):
@@ -294,6 +482,10 @@ def make_orchestrator(plan, modules, cfg=None):
             fail(f"instruction cannot be grounded: {r['phrase']}" if r.get("not_found") else r["reason"], "grounding")      # a phrase that names nothing the world model knows (David, 2026-10-23, M169)
             return None
         ids = {role: e.id for role, e in r["resolved"].items()}
+        if perception is not None and seg.get("primitive") == "place":
+            setter = getattr(perception, "set_place_destination", None)
+            if setter is not None:
+                setter(ids.get("destination"))                                       # row M996: the plan's destination, by name only
         S["grounded"].append({"segment": S["index"], **ids})
         say(f"grounded: {ids}")
         try:
@@ -413,6 +605,8 @@ def make_orchestrator(plan, modules, cfg=None):
     def phase_text():
         if S["finished"]:
             return "PLAN DONE"
+        if S.get("homing") is not None:
+            return f"{S['homing'] + 1}/{n} PICK: failed, the arm goes to its home pose [failed]"
         i = S["index"]
         seg = steps[i]
         label = LABEL["navigation"] if seg["type"] == "navigation" else LABEL.get(seg["primitive"], "STEP")
@@ -446,6 +640,7 @@ def make_orchestrator(plan, modules, cfg=None):
                                           for s, st in zip(steps, S["status"])],
                 "finished": S["finished"], "failure": S["failure"], "verdicts": S["verdicts"], "log": S["log"], "grounded": S["grounded"], "monitors": S["monitors"], "skill_end": S["skill_end"],
                 "attempts": S["attempts"], "operator": S["operator"], "skipped": S["skipped"], "pipeline_problems": S["pipeline_problems"],
+                "skipped_steps": S["skipped_steps"], "failed_picks": S["failed_picks"], "home_move": S["home_move"],
                 "grounding_log": modules["grounder"]["log"] if "grounder" in modules else [], "postprocess_log": plan.get("postprocess", {}).get("log", []),
                 "navigation": modules["navigation"]["report"](), "manipulation": modules["manipulation"]["report"]()}
 

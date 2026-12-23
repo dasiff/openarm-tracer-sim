@@ -15,10 +15,14 @@ What one capture gives (CameraFrame):
                    (not the robot and not another object): the fusion's "the old spot is seen empty" (M481).
   oracle_cam_pos, oracle_cam_R     ORACLE (the perception log only; design plan 18.8): the TRUE camera pose at this frame (oracle.camera_pose).
                    Nothing in the robot's chain reads them.
-The renderer is created once per model (and reused).
+  depth            PERCEPTION STAND-IN (sensor side, row M945): the eagle camera's depth image (m, planar: the distance along the camera's
+                   z axis, as MuJoCo's depth render gives it), with the depth noise model added (depth_locator.add_depth_noise, seeded).
+                   None unless the frame was captured with want_depth=True (capture()). Nothing is rendered for a frame without it.
+The renderer is created once per model (and reused). The depth renderer is made only on the first frame that asks for depth.
 """
 
 import math
+import zlib
 from dataclasses import dataclass
 
 import mujoco
@@ -26,10 +30,11 @@ import numpy as np
 
 from src import head, oracle, robot_sensors as rs, robot_specs
 from src.localization_map import robot_body_ids
+from src.perception.depth_locator import add_depth_noise
 from src.perception.detector import boxes_from_segmentation
 from src.scratch_state import SensedKinematics
 
-_CACHE = {}     # (id(model), id(data), camera) -> (model, data, CameraFrames): the renderer is made once and kept (the model and data are held so their ids stay unique)
+_CACHE = {}     # (id(model), id(data), camera, depth_seed) -> (model, data, CameraFrames): the renderer is made once and kept (the model and data are held so their ids stay unique)
 
 
 @dataclass
@@ -46,6 +51,11 @@ class CameraFrame:
     visible_spots_fn: object
     oracle_cam_pos: object = None      # ORACLE: the true camera position (3,), for the perception log only
     oracle_cam_R: object = None        # ORACLE: the true camera axes (3x3), for the perception log only
+    depth: object = None               # PERCEPTION STAND-IN: the noisy depth image (H, W) in m, or None when not asked for (row M945)
+    robot_mask: object = None          # PERCEPTION STAND-IN (sensor side, Step 2e-2): (H, W) bool, True where the robot's own body is seen; None unless want_depth
+    look: object = None                # the name of the fusion object this frame is a LOOK at (row M960), or None for a normal frame
+    oracle_beaker_pos: object = None   # ORACLE (sighting log only, when oracle_diag is on): the true beaker base position (3,), or None
+    oracle_occlusion: object = None    # ORACLE (sighting log only, when oracle_diag is on): sighting_diag.truth_occlusion dict, or None
 
 
 def _occupied_geoms(model):
@@ -81,7 +91,7 @@ class CameraFrames:
         camera (str): The camera's name ("eagle_cam").
     """
 
-    def __init__(self, model, data, object_bodies, camera="eagle_cam"):
+    def __init__(self, model, data, object_bodies, camera="eagle_cam", depth_seed=0, depth_noise=None):
         """Builds the renderer and the geom map.
 
         Args:
@@ -89,8 +99,18 @@ class CameraFrames:
             data (mujoco.MjData): The live state.
             object_bodies (dict): {label: body name} of the objects the detector reports (for example {"beaker": "task_beaker"}).
             camera (str): The camera. Defaults to "eagle_cam".
+            depth_seed (int): The seed of the depth noise (row M945). Defaults to 0.
+            depth_noise (callable or None): the noise model hook for depth: depth image (m) -> noisy depth image. None (default) uses
+                depth_locator.add_depth_noise with this camera's seeded generator.
         """
         self.model, self.data, self.camera = model, data, camera
+        self._depth_renderer = None                                       # made on the first frame that asks for depth (row M945)
+        self.oracle_diag = False                                          # logging only: True when the sighting log is on (adds the oracle fields to each frame)
+        self._oracle_depth_renderer = None                                # logging only: clean depth renderer for the oracle occlusion, made on first use
+        self._oracle_seg_renderer = None                                  # logging only: segmentation renderer without anti-aliasing for the oracle occlusion, made on first use
+        self._geom_names = None                                           # logging only: {geom id: name} for all geoms, built on first use
+        self._depth_rng = np.random.default_rng([int(depth_seed), zlib.crc32(b"depth")])
+        self.depth_noise = depth_noise if depth_noise is not None else (lambda d: add_depth_noise(d, self._depth_rng))
         spec = next(c for c in robot_specs.CAMERA_SPECS if c["name"] == camera)
         self.width, self.height = (int(v) for v in spec["resolution"])
         self.fovy_deg = float(spec["fovy"])
@@ -104,6 +124,8 @@ class CameraFrames:
                 if int(model.geom_bodyid[g]) == b:
                     self.geom_to_object[g] = label
         self.occupied = _occupied_geoms(model)
+        robot_ids = set(robot_body_ids(model))
+        self._robot_geoms = np.array([int(np.asarray(model.geom_bodyid)[g]) in robot_ids for g in range(model.ngeom)], dtype=bool)
         self._renderer = mujoco.Renderer(model, self.height, self.width)
         self._renderer.enable_segmentation_rendering()
         self._kin, self._kin_world = None, None
@@ -115,11 +137,13 @@ class CameraFrames:
             self._kin, self._kin_world = SensedKinematics(self.model, world), world
         return self._kin
 
-    def _believed_camera(self, world):
-        """The camera pose the robot believes: the world model's base pose, the sensed joints and the head's encoder readings, through the robot model."""
+    def _believed_camera(self, world, readings=None):
+        """The camera pose the robot believes: the world model's base pose, the sensed joints and the head's encoder readings, through the robot model.
+        readings (pan, tilt) in rad: the head's readings to use instead of the encoders (a look at an aim, row M963); None reads the encoders."""
         kin = self._kinematics(world)
         sensed = {int(a): float(v) for a, v in zip(kin.robot_qadr, rs.joint_angles(self.data, kin.robot_qadr))}
-        readings = head.read_encoders(self.model, self.data)
+        if readings is None:
+            readings = head.read_encoders(self.model, self.data)
         sensed[self.pan_adr], sensed[self.tilt_adr] = float(readings[0]), float(readings[1])
         d = kin.refresh(sensed)
         return d.cam_xpos[self.cam_id].copy(), d.cam_xmat[self.cam_id].reshape(3, 3).copy()
@@ -131,33 +155,86 @@ class CameraFrames:
         ids, kinds = seg[:, :, 0], seg[:, :, 1]
         return np.where(kinds == int(mujoco.mjtObj.mjOBJ_GEOM), ids, -1)
 
-    def capture(self, world, t):
+    def _depth(self, posed):
+        """PERCEPTION STAND-IN (sensor side, row M945): the planar depth image (m) at the true head pose, with the depth noise model added.
+        The depth renderer is a second renderer, made here on the first call only (a frame without want_depth never makes it)."""
+        if self._depth_renderer is None:
+            self._depth_renderer = mujoco.Renderer(self.model, self.height, self.width)
+            self._depth_renderer.enable_depth_rendering()
+        self._depth_renderer.update_scene(posed, camera=self.camera)
+        clean = np.array(self._depth_renderer.render(), dtype=float)
+        return self.depth_noise(clean)
+
+    def _oracle_fields(self, posed, seg, true_pos, true_R):
+        """ORACLE (sighting log only; called only when oracle_diag is on): the true beaker base position and the true occlusion of the beaker's
+        outline. The depth is rendered CLEAN with a separate renderer: the noisy depth and its random stream are not touched."""
+        from src.perception import sighting_diag
+        from src.perception.locator import known_height, known_radius
+
+        ob = oracle.beaker_position(self.model, self.data)
+        if self._oracle_depth_renderer is None:
+            self._oracle_depth_renderer = mujoco.Renderer(self.model, self.height, self.width)
+            self._oracle_depth_renderer.enable_depth_rendering()
+        self._oracle_depth_renderer.update_scene(posed, camera=self.camera)
+        clean_depth = np.array(self._oracle_depth_renderer.render(), dtype=float)
+        if self._oracle_seg_renderer is None:
+            # the oracle's own segmentation renderer, made with anti-aliasing off (offsamples 0) and the model's setting put back afterwards:
+            # the main renderer blends geom ids on the beaker's edge, which put stray ids into the truth occlusion counts
+            saved = int(self.model.vis.quality.offsamples)
+            self.model.vis.quality.offsamples = 0
+            try:
+                self._oracle_seg_renderer = mujoco.Renderer(self.model, self.height, self.width)
+            finally:
+                self.model.vis.quality.offsamples = saved
+            self._oracle_seg_renderer.enable_segmentation_rendering()
+        self._oracle_seg_renderer.update_scene(posed, camera=self.camera)
+        raw = self._oracle_seg_renderer.render()
+        seg_noaa = np.where(raw[:, :, 1] == int(mujoco.mjtObj.mjOBJ_GEOM), raw[:, :, 0], -1)
+        if self._geom_names is None:
+            self._geom_names = {g: mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, g) for g in range(self.model.ngeom)}
+        beaker_geoms = {g for g, label in self.geom_to_object.items() if label == "beaker"}
+        support_geoms = {self.model.geom("bench_top").id}
+        try:
+            occ = sighting_diag.truth_occlusion(seg_noaa, clean_depth, beaker_geoms, support_geoms, self._geom_names, ob, true_pos, true_R,
+                                                self.fovy_deg, self.width, self.height, known_height("beaker"), known_radius("beaker"))
+        except Exception:
+            occ = None
+        return ob, occ
+
+    def capture(self, world, t, want_depth=False, readings=None):
         """Captures one frame at sim time t: the boxes of the detected objects, the believed camera pose and speed, and the spot test.
 
         Args:
             world (WorldModel): Gives the believed base pose (world.base_pose()).
             t (float): The simulator's time, s.
+            want_depth (bool): True to also render the depth image (CameraFrame.depth, row M945) and the robot's own-body mask (robot_mask,
+                Step 2e-2). Default False: no depth is rendered and the frame is the same as before the depth option existed.
+            readings (array-like or None): (pan, tilt) in rad: the head is put at these readings for this frame (a look at an aim, row M963; the
+                live neck does not move: the same scratch-copy stand-in as src/depth_camera.py). None (default) uses the encoders, as before.
 
         Returns:
             CameraFrame: The frame.
         """
-        pos, R = self._believed_camera(world)
-        posed = head.posed_data(self.model, self.data)      # the scratch copy at the true head pose: used at once for the render and the ORACLE pose
+        pos, R = self._believed_camera(world, readings)
+        posed = head.posed_data(self.model, self.data, readings)      # the scratch copy at the true head pose: used at once for the render and the ORACLE pose
         seg = self._segmentation(posed)
         true_pos, true_R = oracle.camera_pose(self.model, posed, self.camera)    # ORACLE: the log's truth columns only
         boxes = boxes_from_segmentation(seg, self.geom_to_object)
+        depth = self._depth(posed) if want_depth else None
+        robot_mask = ((seg >= 0) & self._robot_geoms[np.clip(seg, 0, None)]) if want_depth else None      # sensor stand-in: the robot's own body in view
+        oracle_ob, oracle_occ = self._oracle_fields(posed, seg, true_pos, true_R) if self.oracle_diag else (None, None)   # logging only (sighting log)
         speed = 0.0
         if self._last is not None and t > self._last[0]:
             speed = float(np.linalg.norm(pos - self._last[1]) / (t - self._last[0]))
         self._last = (float(t), pos.copy())
         occupied, fovy, w, h = self.occupied, self.fovy_deg, self.width, self.height
         spot = lambda p: _spot_visible(p, pos, R, seg, occupied, fovy, w, h)  # noqa: E731 (closes over this frame)
-        return CameraFrame(float(t), pos, R, fovy, w, h, speed, boxes, spot, true_pos, true_R)
+        return CameraFrame(float(t), pos, R, fovy, w, h, speed, boxes, spot, true_pos, true_R, depth, robot_mask, None, oracle_ob, oracle_occ)
 
 
-def make_camera_frames(model, data, object_bodies, camera="eagle_cam"):
-    """The CameraFrames of this model and data (made once and kept; see _CACHE)."""
-    key = (id(model), id(data), camera)
+def make_camera_frames(model, data, object_bodies, camera="eagle_cam", depth_seed=0):
+    """The CameraFrames of this model and data (made once and kept; see _CACHE). depth_seed seeds the depth noise (row M945)."""
+    key = (id(model), id(data), camera, int(depth_seed))
     if key not in _CACHE:
-        _CACHE[key] = (model, data, CameraFrames(model, data, object_bodies, camera))
+        _CACHE[key] = (model, data, CameraFrames(model, data, object_bodies, camera, depth_seed))
     return _CACHE[key][2]

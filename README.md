@@ -321,6 +321,7 @@ reads the robot's own camera pose and encoders.
   truth column is for the chart only):
   `MUJOCO_GL=egl python experiments/pipeline_pick_place_run.py --seed S --out <run folder> --perception`
   Without `--perception` nothing changes (the summary and the log are the same as before).
+  `--sighting-log` (with `--perception`; logging only, diagnostic run Dec 21): also writes `sighting_log.jsonl` in the run folder, one JSON object per beaker sighting (phase, believed and true camera, estimate, sd, edges used, predicted hidden edges, true beaker position, the detector's steady-offset draw id, the fused estimate after the update, and the true occlusion of the outline from a separate no-anti-aliasing render) and one event row per grasp, release, drop, push or settle. Without the flag no extra render is made and the run is the same as before (checked: a seed-2 run with and without the flag has identical episode and perception logs). Offline analysis scripts of that diagnostic are not in the repo. Since Dec 22 the event rows also carry `grasp_log` (the grasp offset's parts in the pad frame and the pad length and height used), `release_sd` (the release sd per direction), `frame_R` (the holding hand's pad frame) and the note `camera_disagrees` (a single camera look that disagrees with the hand while the grip is firm; three in a row are a slip, rows M1000 to M1004). The test `experiments/perception_release_slip_test.py` covers the release and slip rules; `PERCEPTION_CFG shifted_box_covariance` (default False) switches the shifted-box covariance on for offline studies (row M997).
 - The log also holds the camera pose of each detection frame (design plan 18.10, row M670; logging only): the believed position and forward
   direction (`camera_x_m` ... `camera_fwd_z`, `camera_capture_t_s` = the frame's time), then the TRUE pose in ORACLE columns
   (`oracle_camera_*`) at the end of each row. The columns are blank before the first frame.
@@ -328,8 +329,12 @@ reads the robot's own camera pose and encoders.
   `perception_detector_test.py`, `perception_locator_test.py`, `perception_fusion_test.py`; the known-kinds test `experiments/perception_kinds_test.py`.
 - Known kinds (design plan 18.11; rows M720 to M723; PROVISIONAL): the stand-in reports every object of a known kind in view, not only the beaker
   (`PERCEPTION_CFG["known_kinds"]`: the beaker and the hotplate), with the errors of each kind (`per_kind`). Unknown things are not reported.
-  The other kinds are located on the bench top and written to `perception_kinds_log.csv` in the run folder (with `--perception`); they are not
-  fused into the world model yet (a decision, row M723).
+  The other kinds are located on the bench top, fused (one fusion per kind; rows M921, M922) and written to `perception_kinds_log.csv` in the run
+  folder (with `--perception`). The hotplate entry of the world model stays the truth fixture unless `PERCEPTION_CFG["hotplate_from_perception"]` is
+  True (default False; row M923); a confirmed object of a catalogue kind other than the beaker and hotplate becomes its own entry (none exists in the
+  scene yet, row M924).
+- Pick gap log (row M930; logging only): with the perception switch ON, each pick plan writes one row to `pick_gap_log.csv` in the run folder: the
+  world model's estimate of the picked object against the true beaker (ORACLE), the 3-D gap and the per-axis differences (estimate minus truth).
 - Open items and the interim choices are in design plan section 18.8 (the locator's box-centre bias for oblique views is the first one to decide).
 
 ## Record live, render offline

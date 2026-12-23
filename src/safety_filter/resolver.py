@@ -44,6 +44,8 @@ class FilterStatus:
     methods: tuple = ()
     fraction: float = float("nan")
     hand_targets: dict = field(default_factory=dict)   # side -> (position (3,), rotation (3,3)): the pose the resolver aimed the hand at (empty on PASS, HOLD and for shortened arms)
+    worst_margin: float = float("nan")  # m, M941: the margin the worst pair used (base margin + MARGIN_SD_FACTOR x its object's position sd); nan if none
+    worst_sd: float = float("nan")      # m, M941: 1 sd of the worst pair's world object position (0 for truth and fixtures); nan if none
     # Stage 2g (kong_style only, SF-52 to SF-54): the one-pair-at-a-time sweep's counters for this tick
     pairs_pushed: int = 0          # pairs pushed (and converted) this tick
     pairs_skipped: int = 0         # pairs skipped because an earlier push had already brought their shortfall under stop_m

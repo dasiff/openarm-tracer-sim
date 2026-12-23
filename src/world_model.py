@@ -92,6 +92,9 @@ class Entry:
         last_seen (float): Sim time of the last update, seconds.
         outline (numpy.ndarray or None): (N, 2) world xy corners of the footprint seen from above, for navigation (an entry with an outline and a height_range is an obstacle for the base).
         height_range (tuple or None): (z_low, z_high) world heights the entry occupies, metres.
+        position_sd_m (float): how sure the position is: 1 standard deviation of the position, metres, horizontal (the sigma the fusion reports
+            for an estimated object, M941). 0.0 for a truth entry or a fixture (the position is exact). The safety filter adds
+            config.MARGIN_SD_FACTOR times this to the margin of the entry's pairs.
     """
 
     id: str
@@ -105,6 +108,7 @@ class Entry:
     last_seen: float = 0.0
     outline: object = None
     height_range: object = None
+    position_sd_m: float = 0.0
 
     def words(self):
         """Gives the words that describe this entry: the words of its phrases and its text-valued properties.
@@ -541,7 +545,7 @@ def make_sim_world_model(model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG, 
         task_cfg (dict): TASK_CFG, for the staging stance.
         beaker_cfg (dict): BEAKER_CFG, for the beaker's height and liquid.
         source (str or None): "sim_truth" or "perception". None uses the switch. A caller that must stay on truth passes "sim_truth" (the stance
-            search does: src/stance_select.py).
+            search does under STANCE_SEARCH_CFG "oracle", row M931: src/stance_select.py).
 
     Returns:
         WorldModel: Refreshed once; every object_pose() call refreshes again.

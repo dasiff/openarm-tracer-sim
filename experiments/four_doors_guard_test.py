@@ -169,7 +169,7 @@ APPROVED_READS = {
         ('run_loop.aid', 'a = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, name)', 'mj_name2id(...)', 'ROBOT MODEL', 'Looks up the robot’s own actuators (wheel motors, arms, grippers, pedestal) by name.', 1),
         ('run_loop.pad_point', 'return lambda _kd: kin.data.xpos[tcp] + kin.data.xmat[tcp].reshape(3, 3) @ pad', 'data.xmat', 'SCRATCH', 'pad_point reads the kinematic scratch built from sensed joints and the world-model base, not the live MjData.', 1),
         ('run_loop.pad_point', 'return lambda _kd: kin.data.xpos[tcp] + kin.data.xmat[tcp].reshape(3, 3) @ pad', 'data.xpos', 'SCRATCH', 'pad_point reads the kinematic scratch built from sensed joints and the world-model base, not the live MjData.', 1),
-        ('run_loop.sense_kin', 'kin.data.qvel[kin_dadr] = rs.joint_velocities(data, kin_dadr)', 'data.qvel', 'SENSORS', 'The velocities are read through rs.joint_velocities (the encoders); the flagged name is the kinematic scratch being written.', 1),
+        ('run_loop.sense_kin', 'kin.data.qvel[kin_dadr] = rs.joint_velocities(data, kin_dadr); kin.data.time = rs.clock(data)', 'data.qvel', 'SENSORS', 'The velocities are read through rs.joint_velocities (the encoders); the flagged name is the kinematic scratch being written.', 1),
     ],
     'src/depth_check.py': [
         ('camera_pose', 'adr = model.joint("base_float").qposadr[0]', "model.joint('base_float')", 'ROBOT MODEL', "name lookup of the base's free joint on the private copy", 1),
@@ -286,7 +286,7 @@ APPROVED_READS = {
         ('_geom_vertices_world', 'mid = model.geom_dataid[geom]', 'model.geom_dataid', 'ROBOT MODEL', 'Mesh id of the robot’s own finger geoms from the model file; no world data.', 1),
         ('_geom_vertices_world', 's = model.geom_size[geom]', 'model.geom_size', 'ROBOT MODEL', 'Box size of the robot’s own finger geoms from the model file; no world data.', 1),
         ('_geom_vertices_world', 't = int(model.geom_type[geom])', 'model.geom_type', 'ROBOT MODEL', 'Type of the robot’s own finger collision geoms (the geoms are selected by finger body); a fixed model description.', 1),
-        ('gripper_frame', '"finger_open_max": float(max(model.jnt_range[j, 1] for j in joints))}', 'model.jnt_range', 'ROBOT MODEL', "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 1),
+        ('gripper_frame', '"finger_open_max": float(max(model.jnt_range[j, 1] for j in joints)),', 'model.jnt_range', 'ROBOT MODEL', "ROBOT MODEL: the robot's joint limits (the arm or gripper joints; the robot's own geometry, not the world)", 1),
         ('gripper_frame', 'Rt, pt = d.xmat[tcp].reshape(3, 3), d.xpos[tcp]', 'd.xmat', 'ROBOT MODEL', 'Pose of the robot’s hand_tcp body from the fresh default-pose MjData (line 57), not live state; only the tool frame, a robot constant.', 1),
         ('gripper_frame', 'Rt, pt = d.xmat[tcp].reshape(3, 3), d.xpos[tcp]', 'd.xpos', 'ROBOT MODEL', 'Pose of the robot’s hand_tcp body from the fresh default-pose MjData (line 57), not live state; only the tool frame, a robot constant.', 1),
         ('gripper_frame', 'a1, a2 = d.xaxis[joints[0]].copy(), d.xaxis[joints[1]].copy()', 'd.xaxis', 'ROBOT MODEL', 'Finger joint axes from the fresh default-pose MjData (line 57), not live state; the robot’s own finger geometry.', 2),
@@ -327,6 +327,7 @@ APPROVED_READS = {
     ],
     'src/mpvi_modules.py': [
         ('make_scripted_manipulation.obj_pose', 'return {"position": beaker_position(model, data), "axis": world.object_pose(obj)["axis"]}', 'oracle door: beaker_position(...)', 'ALLOWED TO CHEAT (VLA stand-in)', "M861 (David, 2026-12-15): the scripted manipulation stands in for the VLA, so its pick approach, grasp, lift, place and recovery targets come from the sim's TRUE beaker, read through the oracle door; the stance and navigation keep the perception estimate. Added 2026-12-22.", 1),
+        ('make_scripted_manipulation.plan_pick', 'true = beaker_position(model, data) if obj == "beaker" else None', 'oracle door: beaker_position(...)', 'ORACLE', 'log only: the pick gap chart (M930, night-run brief step 1e); the pick aims at the same truth unchanged (M861); no robot decision reads it', 1),
         ('make_scripted_manipulation.step_inner', 'TRACE[side]["live_tcp"] = np.array(data.xpos[arm.tcp], float).copy()', 'data.xpos', 'ORACLE', 'logging only (commit 0fac122a, Dec 16): the TRACE record of the live tick, kept to compare with the scratch state; nothing in src reads TRACE (only experiments/pick_contact_debug.py does). Added 2026-12-22.', 1),
         ('make_scripted_manipulation.step_inner', 'TRACE[side]["live_base"] = np.array(data.qpos[_free:_free + 3], float).copy()', 'data.qpos', 'ORACLE', 'logging only (commit 0fac122a, Dec 16): the TRACE record of the live tick, kept to compare with the scratch state; nothing in src reads TRACE (only experiments/pick_contact_debug.py does). Added 2026-12-22.', 1),
         ('make_scripted_manipulation.commanded_pad_pose', 'd2 = mujoco.MjData(model)', 'MjData(...)', 'SCRATCH', 'd2 is a fresh MjData seeded from sense(), not the live state.', 1),
@@ -619,6 +620,8 @@ KNOWN_STANDIN = {
     'src/stance_select.py': [
         ('StanceContext.__init__', 'self.world = WorldModel([SimGroundTruthSource(model, data, task_cfg)])', 'SimGroundTruthSource', 'OPEN', "stance side D7/D8/D9 (nav plan) and the Dec 8 handoff: stance search reads the check's scene copy through the stand-in; stance-side no-peeking plan", 1),
         ('apply_stance_selection', 'dry_world = make_sim_world_model(fc.model, fc.scene_data, task_cfg, source="sim_truth")', 'make_sim_world_model', 'OPEN', "stance side D7/D8/D9 (nav plan) and the Dec 8 handoff: stance search reads the check's scene copy through the stand-in; stance-side no-peeking plan", 1),
+        ('apply_stance_selection', 'dry_world = make_sim_world_model(fc.model, fc.scene_data, task_cfg, source=None)', 'make_sim_world_model', 'OPEN', 'world_model stance-source mode (M931, M932): the stance search reads the world model as the perception switch builds it; the default oracle mode keeps the rows above', 1),
+        ('apply_stance_selection', 'world = make_sim_world_model(fc.model, fc.scene_data, task_cfg)', 'make_sim_world_model', 'OPEN', 'world_model stance-source mode (M931, M932): the stance search reads the world model as the perception switch builds it; the default oracle mode keeps the rows above', 1),
         ('apply_stance_selection', 'world = WorldModel([SimGroundTruthSource(fc.model, fc.scene_data, task_cfg)])', 'SimGroundTruthSource', 'OPEN', "stance side D7/D8/D9 (nav plan) and the Dec 8 handoff: stance search reads the check's scene copy through the stand-in; stance-side no-peeking plan", 1),
     ],
     'src/task_beaker_hotplate.py': [

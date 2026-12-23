@@ -46,7 +46,7 @@ import perception_bias_diagnosis as pbd  # noqa: E402
 from src import head  # noqa: E402
 from src.perception.camera_frames import CameraFrames  # noqa: E402
 from src.perception.detector import Detection, StandInDetector  # noqa: E402
-from src.perception.locator import known_height  # noqa: E402
+from src.perception.locator import expected_box_px, known_height, known_radius, occlusion_px  # noqa: E402
 from src.perception.source import PerceptionSource, _forward  # noqa: E402
 from src.task_beaker_hotplate import bench_top_z, load_task  # noqa: E402
 from src.task_config import BEAKER_CFG, PERCEPTION_CFG, TASK_CFG  # noqa: E402
@@ -57,6 +57,7 @@ BEAKER_R = float(BEAKER_CFG["outer_diameter"]) / 2.0   # m: the beaker's radius 
 K_DRAWS = 20                                  # detector draws per view (each draw: new steady offset, wobble, misses)
 GATE_2D = 2.45                                # the 95 % line of a 2-D Gaussian (chi-square, 2 dof: sqrt(-2 ln 0.05) = 2.448)
 DIST_M = (0.3, 0.5, 0.8, 1.2, 1.8)            # m: horizontal distance from the base to the beaker
+DIST_FAR_M = (2.5, 3.2)                       # m: extra distances with --far (far shallow views: the beaker seen from across the room; row M900 check)
 BEARING_DEG = (-30.0, 0.0, 30.0)              # deg: the beaker's bearing from the robot's heading (left +)
 PEDESTAL_M = (0.05, 0.25, 0.41)               # m: pedestal height (sets the camera height; the range is 0 to 0.418)
 TILT_OFFSET_DEG = (-8.0, 0.0, 8.0)            # deg: head tilt offset from aiming at the beaker's mid-height (moves it up/down the image)
@@ -67,10 +68,10 @@ BEAKER_H = float(BEAKER_CFG["height"])
 MID_H = BEAKER_H / 2.0
 
 
-def view_list():
-    """Every (name, d, bearing, pedestal, tilt offset) of the study."""
+def view_list(far=False):
+    """Every (name, d, bearing, pedestal, tilt offset) of the study (with far: also the DIST_FAR_M distances)."""
     out = []
-    for d in DIST_M:
+    for d in DIST_M + (DIST_FAR_M if far else ()):
         for b in BEARING_DEG:
             for p in PEDESTAL_M:
                 for o in TILT_OFFSET_DEG:
@@ -116,12 +117,12 @@ def sighting_geometry(pos, sigma, cam_p, h_obj):
 def sighting_with_coef(psrc, world, det, fr, coef):
     """The sighting of the same detection with the box-centre bias coefficient set to coef (row M710). coef 0 is the pre-change formula exactly
     (the position does not depend on the coefficient; only the sigma does). The config value is restored afterwards."""
-    saved = psrc.cfg["box_bias_coef"]
-    psrc.cfg["box_bias_coef"] = coef
+    saved, saved_occ = psrc.cfg["box_bias_coef"], psrc.cfg.get("occlusion_coef", 0.0)
+    psrc.cfg["box_bias_coef"], psrc.cfg["occlusion_coef"] = coef, 0.0             # BEFORE has neither the bias term (M710) nor the occlusion term (M900)
     try:
         return psrc._sighting(world, det, fr)
     finally:
-        psrc.cfg["box_bias_coef"] = saved
+        psrc.cfg["box_bias_coef"], psrc.cfg["occlusion_coef"] = saved, saved_occ
 
 
 def load_rows(path):
@@ -147,6 +148,7 @@ def load_rows(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", default="now", help="a label for the output files (before or after the change)")
+    ap.add_argument("--far", action="store_true", help="also the far distances (DIST_FAR_M)")
     ap.add_argument("--max-views", type=int, default=0, help="smoke test only: the first N views (0 = all)")
     ap.add_argument("--from-csv", default="", help="only summarise an existing samples CSV (no simulator; used when a run wrote its samples and then failed in the summary)")
     args = ap.parse_args()
@@ -170,7 +172,7 @@ def main():
     assert abs(h_obj - BEAKER_H) < 1e-12
 
     rows, missing_views = [], []
-    views = view_list()
+    views = view_list(args.far)
     if args.max_views:
         views = views[:args.max_views]
     for vi, v in enumerate(views):
@@ -200,15 +202,20 @@ def main():
             s_old = sighting_with_coef(psrc, base_world, det, fr, 0.0)   # BEFORE: the pre-change formula, same detection
             sig_old = float(s_old.sigma_m)
             sig_c_old = sig_old * alpha_sin(pos, h_obj, fr.cam_pos)     # the across sd: R sigma_px / f = the pixel part x sin alpha
+            exp_box = expected_box_px(pos, fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, h_obj, known_radius("beaker"))
+            occ_raw = occlusion_px(det.box, exp_box)                    # row M900: the raw occlusion pixels (coefficient 1), swept offline
             row = dict(view=v["name"], dist=v["dist"], bearing=v["bearing"], pedestal=v["pedestal"], tilt_off=v["tilt_off"], kind=kind,
                        draw=k, px=int(px), scale_px=round(scale_px, 3), sigma_px=round(sigma_px, 4), offset_sigma_px=round(off_px, 4),
                        sigma_m=sig, sigma_before_m=sig_old, err_m=float(np.hypot(*e)), err_along_m=e_a, err_across_m=e_c,
-                       R_m=R, alpha_deg=alpha_deg, dh_m=dh)
+                       R_m=R, alpha_deg=alpha_deg, dh_m=dh, occ_raw_px=occ_raw,
+                       box_w=det.box[2] - det.box[0], box_h=det.box[3] - det.box[1],
+                       exp_w=float("nan") if exp_box is None else exp_box[0], exp_h=float("nan") if exp_box is None else exp_box[1])
             if sig_old > 0.0:                       # the noise-off rows have no sd (sigma_px 0): they give the bias only
                 row["iso_before"] = float(np.hypot(*e)) / sig_old
                 row["form2_before"] = math.hypot(e_a / sig_old, e_c / max(sig_c_old, 1e-12))
                 row["iso_after"] = float(np.hypot(*e)) / sig
-                row["form2_after"] = math.hypot(e_a / sig, e_c / max(sig_c_old, 1e-12))
+                pix_after = math.sqrt(max(sig * sig - (float(PERCEPTION_CFG["box_bias_coef"]) * BEAKER_R / R) ** 2, 0.0))   # the pixel part (with the occlusion term), no bias
+                row["form2_after"] = math.hypot(e_a / sig, e_c / max(pix_after * alpha_sin(pos, h_obj, fr.cam_pos), 1e-12))
             rows.append(row)
 
         # noise off: the exact box
@@ -349,6 +356,14 @@ def print_tables(bins, rows, missing_views):
     print()
     line("all, noise on", bins["all_on"])
     line("all, noise off", bins["all_off"])
+    print("\n2-D coverage by cell (range rows, grazing columns): before / after (n)")
+    print(f"{'range \\ grazing':>16s} " + " ".join(f"{A_BINS[j]:.0f}-{A_BINS[j + 1]:.0f} deg".rjust(22) for j in range(len(A_BINS) - 1)))
+    for i in range(len(R_BINS) - 1):
+        cells = []
+        for j in range(len(A_BINS) - 1):
+            st = bins["cells"][f"R{i}A{j}"]["stats"]
+            cells.append("-".rjust(22) if st is None else f"{100 * st['cov_form2_before']:5.1f} / {100 * st['cov_form2_after']:5.1f} ({st['n']})".rjust(22))
+        print(f"{R_BINS[i]:6.1f}-{R_BINS[i + 1]:<5.1f} m   " + " ".join(cells))
     print("\nbias coefficient sweep (row M710; sigma_k = sqrt(pixel^2 + (k r / R)^2), same sightings): coverage at 2.45 sd")
     for k, d in bins["kappa_sweep"].items():
         cells = [c for c in d["cells"].values() if c is not None]

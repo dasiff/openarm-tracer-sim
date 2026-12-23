@@ -179,6 +179,7 @@ LOOP_CFG = {
     "bench_log": None,             # comma-separated values (CSV) path: base pose, pedestal height, arm joints, fingers every 75 physics steps [row M121 PENDING David: no decision recorded]
     "preview": False,              # teleop: the operator preview inset is shown [row M121 PENDING David: no decision recorded]
     "on_tick": None,               # supervisor hook, see above [row M121 PENDING David: no decision recorded]
+    "on_spawned": None,            # callable(): called once right after the robot's spawn writes (before the settle). The episode runner enables the perception camera here (row M942). None: no call
     "spawn_yaw": None,             # rad, base yaw at spawn (None = leave the XML's); used only when spawn_pos is set [row M121 PENDING David: no decision recorded]
     "mode": "teleop",              # who is in charge at the start: "teleop" (the router as configured) or "auto" (see auto_source) [row M121 PENDING David: no decision recorded]
     "auto_source": None,           # name of the task-policy source. With it the loop has an "auto" mode in which that source owns every router field; [row M121 PENDING David: no decision recorded]
@@ -442,7 +443,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         base_world.refresh(rs.clock(data))
         kin.refresh({a: v for a, v in zip(kin.robot_qadr, rs.joint_angles(data, kin.robot_qadr))})
         command_channel.set_targets(kin.data, rs.commanded(data))     # the scratch copy of the commands (the channel writes it too)
-        kin.data.qvel[kin_dadr] = rs.joint_velocities(data, kin_dadr)
+        kin.data.qvel[kin_dadr] = rs.joint_velocities(data, kin_dadr); kin.data.time = rs.clock(data)   # FIX of the place-drop bug of commit e0f4e3b3 (2026-12-04): gff.torques reads the held-mass ramp at data.time; the scratch's clock stayed 0, so the ramp read its start value (0 in the carry, full weight from landing on, never fading). The scratch now carries the robot's clock. Nothing else reads it.
         return kin.data
     clear_held_mass(model)                                                # M196: no held-object compensation left over from an earlier run
     ped_aid = aid(robot_specs.PEDESTAL_SPECS["actuator_name"])
@@ -465,6 +466,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         if cfg["spawn_yaw"] is not None:
             episode_start.set_qpos(data, slice(3, 7), [math.cos(cfg["spawn_yaw"] / 2), 0.0, 0.0, math.sin(cfg["spawn_yaw"] / 2)])
         mujoco.mj_forward(model, data)
+    if cfg.get("on_spawned") is not None:                                           # row M942: the spawn event (the robot is now where the episode starts)
+        cfg["on_spawned"]()
 
     print("Settling physics ...")
     # Hold the unclaimed position actuators at home (zero; the pedestal at its default target) during warmup so the joints settle under
@@ -1350,6 +1353,8 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
         # The position targets are written as ctrl before every physics step (ramped between commands in "interpolate" mode); the MuJoCo
         # servos track them from the live state on every physics step.
         block = ctrl_block()
+        if sf_plugin is not None:                           # M940 recording only: the arm targets applied this tick (after the sag trim, the bridge and the elbow guard), for the filter's exec_step
+            sf_plugin.note_ctrl(np.concatenate([block[-1][arm_act[s_]] for s_ in sides]))
         # Log servo control signals for diagnostic extraction: capture raw joint targets (tau_cmd) before gravity offset applied
         SERVO_LOG["tick"] = frame
         SERVO_LOG["tau_cmd"] = block[0].copy() if block.ndim > 1 else block.copy()

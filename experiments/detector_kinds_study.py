@@ -4,7 +4,7 @@ Same scene and views as experiments/locator_uncertainty_study.py (load_task, pla
 relative bearing, the head aimed at the beaker's mid-height). A few of its views only (3 distances x 3 bearings, pedestal 0.25 m, no tilt offset).
 Each view: the stand-in camera's own capture (CameraFrames, labelled beaker and the scene's known kinds: PERCEPTION_CFG kind_bodies), then
 K_DRAWS detector draws (a new StandInDetector per draw, the run's error values), each detection located by the source's own code
-(PerceptionSource._sighting for the beaker, PerceptionSource._kind_record for the other kinds: bench plane, known height). One draw with every
+(PerceptionSource._sighting for the beaker, PerceptionSource._kind_locate for the other kinds: bench plane, known height). One draw with every
 error switched off gives the geometry-only error.
 
 Reported per view and kind: the visible pixels (from the segmentation), the share of draws in which the kind is detected, and the median horizontal
@@ -108,7 +108,7 @@ def _error(psrc, world, det, fr, truth):
         if s is None:
             return None
         return float(np.linalg.norm(np.asarray(s.pos, float)[:2] - truth["beaker"]))
-    rec = psrc._kind_record(world, det, fr, 0.0)
+    rec = psrc._kind_locate(world, det, fr, 0.0)[0]
     if rec["located"] is None:
         return None
     return float(np.linalg.norm(np.asarray(rec["located"], float)[:2] - truth[det.label]))

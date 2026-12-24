@@ -326,7 +326,7 @@ reads the robot's own camera pose and encoders.
   direction (`camera_x_m` ... `camera_fwd_z`, `camera_capture_t_s` = the frame's time), then the TRUE pose in ORACLE columns
   (`oracle_camera_*`) at the end of each row. The columns are blank before the first frame.
 - Tests (pure, no scene): `experiments/perception_switch_test.py`, `experiments/perception_no_peek_test.py`, `experiments/perception_camera_log_test.py`; the step-1 tests
-  `perception_detector_test.py`, `perception_locator_test.py`, `perception_fusion_test.py`; the known-kinds test `experiments/perception_kinds_test.py`.
+  `perception_detector_test.py`, `perception_locator_test.py`, `perception_fusion_test.py`; the known-kinds test `experiments/perception_kinds_test.py`; the two-beakers test `experiments/perception_two_beakers_test.py` (the camera stand-in reports one entry per object, so two beakers in one frame are two detections).
 - Known kinds (design plan 18.11; rows M720 to M723; PROVISIONAL): the stand-in reports every object of a known kind in view, not only the beaker
   (`PERCEPTION_CFG["known_kinds"]`: the beaker and the hotplate), with the errors of each kind (`per_kind`). Unknown things are not reported.
   The other kinds are located on the bench top, fused (one fusion per kind; rows M921, M922) and written to `perception_kinds_log.csv` in the run

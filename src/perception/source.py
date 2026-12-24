@@ -219,7 +219,7 @@ class PerceptionSource:
             self._pending.append(frame)
             self.last_capture = _capture_record(frame)
             self.stats["frames"] += 1
-            self.detector.detect(frame.boxes, frame.cam_pos, _forward(frame.cam_R), frame.speed_mps, now, image_size=(frame.width, frame.height))
+            self.detector.detect(frame.boxes if getattr(frame, "objects", None) is None else frame.objects, frame.cam_pos, _forward(frame.cam_R), frame.speed_mps, now, image_size=(frame.width, frame.height))
         dets = self.detector.ready(now)
         beaker_dets = [d for d in dets if d.label == BEAKER]
         self.stats["detections"] += len(beaker_dets)

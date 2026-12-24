@@ -7,7 +7,10 @@ BELIEF: the camera pose comes from the world model's base pose and the head's en
 base error moves the rays exactly as it would on the robot.
 
 What one capture gives (CameraFrame):
-  boxes            {"beaker": (u0, v0, u1, v1, px)}: the visible pixels of each detected object (boxes_from_segmentation);
+  objects          [ObjectBox(label, instance, (u0, v0, u1, v1), px), ...]: ONE ENTRY PER VISIBLE OBJECT, each with its label (row M1039, David Dec 24 15:47;
+                   objects_from_segmentation). Two beakers in one frame are two entries with the label "beaker". This is what the detector reads;
+  boxes            {"beaker": (u0, v0, u1, v1, px)}: the older form, kept for the readers that index it by label: one entry per label, the object with the most
+                   visible pixels (with one object per label it is the same as before the objects list existed);
   cam_pos, cam_R   the BELIEVED camera pose: cam_R's columns are the camera's x (right), y (up) and z (back) in the world;
   fovy_deg, width, height   the eagle camera's lens (robot_specs.CAMERA_SPECS, 640 x 360);
   speed_mps        the camera's speed from the last believed pose (0 for the first frame);
@@ -31,7 +34,7 @@ import numpy as np
 from src import head, oracle, robot_sensors as rs, robot_specs
 from src.localization_map import robot_body_ids
 from src.perception.depth_locator import add_depth_noise
-from src.perception.detector import boxes_from_segmentation
+from src.perception.detector import objects_from_segmentation
 from src.scratch_state import SensedKinematics
 from src.task_config import BEAKER_ID
 
@@ -57,6 +60,7 @@ class CameraFrame:
     look: object = None                # the name of the fusion object this frame is a LOOK at (row M960), or None for a normal frame
     oracle_beaker_pos: object = None   # ORACLE (sighting log only, when oracle_diag is on): the true beaker base position (3,), or None
     oracle_occlusion: object = None    # ORACLE (sighting log only, when oracle_diag is on): sighting_diag.truth_occlusion dict, or None
+    objects: object = None             # PERCEPTION STAND-IN (row M1039): the list of ObjectBox, one per visible object; None in a stub frame that gives only boxes (the detector then reads boxes)
 
 
 def _occupied_geoms(model):
@@ -98,7 +102,8 @@ class CameraFrames:
         Args:
             model (mujoco.MjModel): The compiled model.
             data (mujoco.MjData): The live state.
-            object_bodies (dict): {label: body name} of the objects the detector reports (for example {"beaker": "task_beaker"}).
+            object_bodies (dict): {label: body name} of the objects the detector reports (for example {"beaker": "task_beaker"}). A label may have several bodies (a tuple or list of names):
+                each body is one object of that kind, reported on its own (row M1039).
             camera (str): The camera. Defaults to "eagle_cam".
             depth_seed (int): The seed of the depth noise (row M945). Defaults to 0.
             depth_noise (callable or None): the noise model hook for depth: depth image (m) -> noisy depth image. None (default) uses
@@ -118,12 +123,15 @@ class CameraFrames:
         self.cam_id = model.camera(camera).id
         pan, tilt, _, _ = head.head_ids(model)
         self.pan_adr, self.tilt_adr = int(model.jnt_qposadr[pan]), int(model.jnt_qposadr[tilt])
-        self.geom_to_object = {}
-        for label, body in object_bodies.items():
-            b = model.body(body).id
-            for g in range(model.ngeom):
-                if int(model.geom_bodyid[g]) == b:
-                    self.geom_to_object[g] = label
+        self.geom_to_object = {}                                          # geom id -> label
+        self.geom_to_instance = {}                                        # geom id -> (label, body name): one object per body (row M1039)
+        for label, bodies in object_bodies.items():
+            for body in ([bodies] if isinstance(bodies, str) else list(bodies)):
+                b = model.body(body).id
+                for g in range(model.ngeom):
+                    if int(model.geom_bodyid[g]) == b:
+                        self.geom_to_object[g] = label
+                        self.geom_to_instance[g] = (label, body)
         self.occupied = _occupied_geoms(model)
         robot_ids = set(robot_body_ids(model))
         self._robot_geoms = np.array([int(np.asarray(model.geom_bodyid)[g]) in robot_ids for g in range(model.ngeom)], dtype=bool)
@@ -220,7 +228,11 @@ class CameraFrames:
         posed = head.posed_data(self.model, self.data, readings)      # the scratch copy at the true head pose: used at once for the render and the ORACLE pose
         seg = self._segmentation(posed)
         true_pos, true_R = oracle.camera_pose(self.model, posed, self.camera)    # ORACLE: the log's truth columns only
-        boxes = boxes_from_segmentation(seg, self.geom_to_object)
+        objects = objects_from_segmentation(seg, self.geom_to_instance)       # one entry per visible object (row M1039)
+        boxes = {}
+        for ob in objects:                                                    # the older dict form: per label, the object with the most pixels
+            if ob.label not in boxes or ob.px > boxes[ob.label][4]:
+                boxes[ob.label] = (*ob.box, ob.px)
         depth = self._depth(posed) if want_depth else None
         robot_mask = ((seg >= 0) & self._robot_geoms[np.clip(seg, 0, None)]) if want_depth else None      # sensor stand-in: the robot's own body in view
         oracle_ob, oracle_occ = self._oracle_fields(posed, seg, true_pos, true_R) if self.oracle_diag else (None, None)   # logging only (sighting log)
@@ -230,7 +242,7 @@ class CameraFrames:
         self._last = (float(t), pos.copy())
         occupied, fovy, w, h = self.occupied, self.fovy_deg, self.width, self.height
         spot = lambda p: _spot_visible(p, pos, R, seg, occupied, fovy, w, h)  # noqa: E731 (closes over this frame)
-        return CameraFrame(float(t), pos, R, fovy, w, h, speed, boxes, spot, true_pos, true_R, depth, robot_mask, None, oracle_ob, oracle_occ)
+        return CameraFrame(float(t), pos, R, fovy, w, h, speed, boxes, spot, true_pos, true_R, depth, robot_mask, None, oracle_ob, oracle_occ, objects)
 
 
 def make_camera_frames(model, data, object_bodies, camera="eagle_cam", depth_seed=0):

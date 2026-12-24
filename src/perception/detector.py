@@ -26,6 +26,12 @@ open-vocabulary prompt set) and nothing else: an unknown label in boxes is not r
 cfg["per_kind"][kind] (offset_px, wobble_px, miss_full_px, miss_none_px); a kind not listed uses the top-level values. The beaker has its
 own random stream (the run's seed, as before); every other kind has a separate one, so adding a kind does not change the beaker's draws.
 
+One entry per object (row M1039, David Dec 24 15:47): the camera stand-in gives the detector a LIST of ObjectBox entries, one per visible object, each with its label
+(objects_from_segmentation). Two same-kind objects in one frame are two entries with the same label, and two detections: a recognition net (GroundingDINO) reports a
+box and a label per detection and has no object identity, and neither does a Detection. The entry's `instance` (the scene body's name) is used only inside the stand-in,
+so that each object keeps its own steady offset and its own redraw record; it is not on the Detection. The old form, a dict {label: (u0, v0, u1, v1, px)}, is still accepted
+(one entry per label, the instance being the label). With one object per label the draws, their order and every output are the same as before the change.
+
 Misses: an object of px >= miss_full_px pixels is always detected; px < miss_none_px never; between them the chance rises
 linearly (miss_curve "linear"). False alarms are not built: false_alarm_rate must stay 0 (for every kind).
 Rate and delay: detect() runs at most rate_hz times per second of sim time (due(t) says so); each detection is ready
@@ -60,6 +66,39 @@ class Detection:
     offset_draw_id: int = -1          # logging only: which steady-offset draw of this label this detection used (0 = first); -1 = not known
     steady_offset_ref_px: object = None  # logging only: the steady offset (du, dv) in reference pixels used in this frame; None = not known
     box_scale_k: float = 0.0          # logging only: the scale k (box size / ref box, times glass factor) used in this frame
+
+
+@dataclass
+class ObjectBox:
+    """One visible object in a frame, as the camera stand-in reports it to the detector (row M1039): the net's form, a box and a label per detection."""
+    label: str                      # the object's kind, for example "beaker" (two beakers in one frame have the same label)
+    instance: str                   # the scene body's name: stand-in only (keeps each object's steady offset apart); the net has no such field
+    box: tuple                      # (u0, v0, u1, v1) in pixels, the visible pixels' box before any error
+    px: int                         # visible pixels of this object
+
+
+def objects_from_segmentation(seg_geom_ids, geom_to_instance):
+    """One ObjectBox per visible object, from a 2-D integer array of geom ids (-1 = background) (row M1039).
+
+    geom_to_instance maps a geom id to (label, instance); the geoms of one instance are one object (their pixels are summed). An object with no visible pixel is left out.
+    Returns a list sorted by (label, instance): the same order every run.
+    """
+    seg = np.asarray(seg_geom_ids)
+    if seg.ndim != 2:
+        raise ValueError("segmentation must be a 2-D array of geom ids")
+    geoms_of = {}
+    for gid, key in geom_to_instance.items():
+        geoms_of.setdefault((str(key[0]), str(key[1])), []).append(int(gid))
+    out = []
+    for (label, instance) in sorted(geoms_of):
+        mask = np.isin(seg, geoms_of[(label, instance)])
+        px = int(mask.sum())
+        if px == 0:
+            continue
+        rows = np.nonzero(mask.any(axis=1))[0]
+        cols = np.nonzero(mask.any(axis=0))[0]
+        out.append(ObjectBox(label, instance, (float(cols[0]), float(rows[0]), float(cols[-1] + 1), float(rows[-1] + 1)), px))
+    return out
 
 
 def boxes_from_segmentation(seg_geom_ids, geom_to_object):
@@ -122,8 +161,8 @@ class StandInDetector:
         self._kind_rngs = {}                                         # label -> its own stream, for the other kinds (row M722)
         self._period = 1.0 / float(cfg["rate_hz"])
         self._last_t = None
-        self._offsets = {}          # label -> (steady offset in reference pixels (2,), camera position, camera forward)
-        self._draw_ids = {}         # label -> count of steady-offset draws so far (logging only)
+        self._offsets = {}          # instance (the label, for the dict form) -> (steady offset in reference pixels (2,), camera position, camera forward)
+        self._draw_ids = {}         # instance -> count of steady-offset draws so far (logging only)
         self._queue = []            # detections waiting for their delay
 
     def due(self, t):
@@ -131,7 +170,7 @@ class StandInDetector:
         return self._last_t is None or t - self._last_t >= self._period - 1e-9
 
     def detect(self, boxes, cam_pos, cam_forward, cam_speed_mps, t, image_size=None):
-        """Run one frame. boxes: {name: (u0, v0, u1, v1, px)} from boxes_from_segmentation. Returns the new detections
+        """Run one frame. boxes: a list of ObjectBox (one per object, from objects_from_segmentation; row M1039) or the old dict {name: (u0, v0, u1, v1, px)} from boxes_from_segmentation (one entry per label). Returns the new detections
         (they are also queued for ready()). image_size: (width, height) in pixels; the noisy box is cut to it (M988); None: not cut. Returns [] if the frame is not due. A label that is not a known kind is skipped (row M720)."""
         if not self.due(t):
             return []
@@ -140,18 +179,22 @@ class StandInDetector:
         fwd = np.asarray(cam_forward, dtype=float)
         fwd = fwd / np.linalg.norm(fwd)
         out = []
-        for label in sorted(boxes):                  # sorted: the same draw order every run
+        if isinstance(boxes, dict):                  # the old form: one entry per label, the label is also its instance
+            entries = [(label, label, boxes[label]) for label in sorted(boxes)]
+        else:                                        # one entry per object: (label, instance) order, the same draw order every run
+            entries = sorted(((b.label, b.instance, (*b.box, b.px)) for b in boxes), key=lambda e: (e[0], e[1]))
+        for label, inst, entry in entries:
             if label not in self.kinds:
                 continue                             # not a known kind: not reported
             cfg = self._kind_cfg(label)              # this kind's values (row M721)
             rng = self._rng_of(label)
-            u0, v0, u1, v1, px = boxes[label]
+            u0, v0, u1, v1, px = entry
             if rng.random() < miss_chance(px, cfg):
                 continue                             # missed this frame
             scale = max(u1 - u0, v1 - v0) / float(cfg["ref_box_px"])
             glass = float(cfg["glass_factor"]) if label in self.glass else 1.0
             k = scale * glass
-            steady = self._steady_offset(label, pos, fwd, rng, cfg)
+            steady = self._steady_offset(inst, pos, fwd, rng, cfg)
             blur_sd = float(cfg["blur_px_per_mps"]) * max(float(cam_speed_mps), 0.0)
             frac = float(cfg["detector_edge_independent_frac"])      # row M988: the share of the wobble variance that is independent per edge
             wob = float(cfg["wobble_px"])
@@ -185,7 +228,7 @@ class StandInDetector:
                 offset_sigma_px=k * float(cfg["offset_px"]),
                 edge_cov_px=edge_cov,
                 edge_cov_floor_px=edge_cov_floor,
-                offset_draw_id=self._draw_ids.get(label, -1),
+                offset_draw_id=self._draw_ids.get(inst, -1),
                 steady_offset_ref_px=(float(steady[0]), float(steady[1])),
                 box_scale_k=float(k),
             )
@@ -212,7 +255,8 @@ class StandInDetector:
         return self._kind_rngs[label]
 
     def _steady_offset(self, label, pos, fwd, rng=None, cfg=None):
-        """The object's steady offset (reference pixels), drawn again only past the redraw thresholds. rng and cfg: the kind's (default: the beaker's)."""
+        """The object's steady offset (reference pixels), drawn again only past the redraw thresholds. label: the object's key (its instance; the label in the dict form).
+        rng and cfg: the kind's (default: the beaker's)."""
         rng = self.rng if rng is None else rng
         cfg = self.cfg if cfg is None else cfg
         rec = self._offsets.get(label)

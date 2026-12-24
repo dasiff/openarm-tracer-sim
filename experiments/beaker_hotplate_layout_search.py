@@ -161,7 +161,7 @@ def make_ctx(sim, side, z_rest):
     return Ctx(model=model, data=data, ids=ids, moving=moving, arm_g=arm_g, finger_g=finger_g, root=root, under=under, z_rest=z_rest,
                beaker_g=model.geom("task_beaker_glass").id, plate_g=model.geom("task_hotplate_top_plate").id,
                hotbase_g=model.geom("task_hotplate_base").id, hot_body=hot, static_other=static_other,
-               beaker_free=int(model.joint("task_beaker_free").qposadr[0]), top=bench_top_z(model),
+               beaker_free=int(model.joint("task_beaker_free").qposadr[0]), hot_free=int(model.joint("task_hotplate_free").qposadr[0]), top=bench_top_z(model),
                ped_adr=[int(model.joint(j).qposadr[0]) for j in robot_specs.PEDESTAL_SPECS["joints"]],
                finger_adr=[int(model.jnt_qposadr[j]) for j in ids["finger_jnt"]])
 
@@ -176,7 +176,7 @@ def set_scene(ctx, base_xy, yaw, ped_q, q_arm, finger_q, beaker_origin, hotplate
     for a in ctx.finger_adr:
         d.qpos[a] = finger_q
     d.qpos[ctx.beaker_free:ctx.beaker_free + 7] = [*beaker_origin, 1, 0, 0, 0]
-    m.body_pos[ctx.hot_body] = [hotplate_xy[0], hotplate_xy[1], ctx.top]
+    d.qpos[ctx.hot_free:ctx.hot_free + 7] = [hotplate_xy[0], hotplate_xy[1], ctx.top, 1, 0, 0, 0]       # the hotplate is a free joint (was a body_pos edit)
     mujoco.mj_kinematics(m, d)
     mujoco.mj_comPos(m, d)
     mujoco.mj_collision(m, d)

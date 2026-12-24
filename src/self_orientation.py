@@ -57,7 +57,9 @@ Navigation stage 5 (NAV-8, NAV-9):
       empty space blocks the move (robot_specs DEPTH_CHECK_SPECS sweep_unseen_counts_as_blocked). The lidar covers the floor-level slice all round;
       the arms' sweep is the arm points turned through the step (a turn) or moved forward by the move (creep, retry drive). A point hidden by the
       robot's own arm in every view is not checked.
-    - NAV-116 (David 2026-12-14, decision 2): with a camera the camera checks run only while the robot is STOPPED. The turn is made in steps of
+    - NAV-116 (David 2026-12-14, decision 2; limited to the LOST robot by David 2026-12-24, row M1048): lost = remembered_pose is None (the whole-map
+      search, a failed full turn of a remembered start, or lost again). A remembered start keeps main's moving camera checks, no stops.
+      With a camera the camera checks of a lost robot run only while it is STOPPED. The turn is made in steps of
       look_turn_step_deg (PROVISIONAL): each step, the creep step and the retry drive are preceded by a stop (look_dwell_s, PROVISIONAL) at which the
       checks of that move run, and the camera confirmation waits for the next stop. Without a camera nothing changes (no stops are added).
   * Reported pose (NAV-9): the pose handed over is the filter's reported pose, the last update's estimate carried forward by the odometry.
@@ -654,11 +656,11 @@ class SelfOrientation:
             if not self.so["allow_creep_while_lost"]:
                 self._stop("start not clear: N7 forbids the creep")      # NAV-40: the creep is governed by its own switch (True in the build)
                 return
-            if self.depth is not None:      # NAV-116: the first creep step starts at a stop (the checks of the step)
+            if self._stepped():             # NAV-116: lost: the first creep step starts at a stop (the checks of the step)
                 self.look_first = False
                 self._want("creep")
                 return
-            self.state = "creep"
+            self.state = "creep"            # not lost (a remembered start): as on main, the camera checks run on each creep scan
             self._creep_tests()
             return
         if self.state == "creep":
@@ -675,11 +677,11 @@ class SelfOrientation:
             self._scan_tests()
         if self.state == "tracking" or self.state == "lost":
             return
-        if self.depth is not None and self._step_done():
+        if self._stepped() and self._step_done():
             self._want(self.state)          # NAV-116: the next step of the turn, after a stop and its checks
             return
         if self.state == "turn" and self.turn_done_rad >= TWO_PI:
-            if self.depth is not None:
+            if self._stepped():
                 self._want("end")           # NAV-116: the turn is complete: a stop for a pending camera confirmation, then hand over or the next try
             elif self.confident_time_s is not None:
                 self._hand_over()           # confident during this turn: the turn is complete, hand over (NAV-9)
@@ -691,7 +693,10 @@ class SelfOrientation:
         elif self.state == "drive" and self.driven_m >= float(self.so["open_check_drive_m"]):
             self.tries += 1
             self.turn_done_rad = 0.0
-            self._start_turn()
+            if self._stepped():
+                self._start_turn()
+            elif self._turn_clear_or_stop():    # not lost: the circle check before the next try's turn, as on main
+                self.state = "turn"
 
     # ---- tests
     def _latest_scan(self):
@@ -717,9 +722,17 @@ class SelfOrientation:
         located = self.loc.phase == "located"    # the confidence test counts only once located (navigation stage 5 fix, NAV-8)
         self.confirm_run = self.confirm_run + 1 if (cluster_ok and fit_ok and located) else 0
         if self.confirm_run >= int(self.so["confirm_scans"]) and self.confident_time_s is None:
-            if self.depth is not None:      # NAV-116: the camera confirmation (item 3g, NAV-71 to NAV-73) runs at the next stop, not while moving
+            if self._stepped():             # NAV-116: lost: the camera confirmation (item 3g, NAV-71 to NAV-73) runs at the next stop, not while moving
                 self.confirm_pending = True
                 return
+            if self.depth is not None:      # not lost (a remembered start): the camera must agree with the map's fixtures before confidence is declared (as on main)
+                self.depth.begin_look()     # a fresh render for this check (the stepped path's cache is cleared only at stops)
+                result = self.depth.confirm(self.reported_pose())
+                self.camera_log.append((round(self.time_s, 3), self.state, result, self.reported_pose()))
+                if not result["passed"]:
+                    self.confirm_run = 0    # refused: the robot stays lost and goes on searching (the next confirmation needs confirm_scans again)
+                    self.confirm_rejects += 1
+                    return
             # Confidence is declared now (NAV-9). In a turn the turn goes on to 360 degrees first; outside one the pose is handed over now.
             self.confident_time_s = self.time_s
             self.confident_estimate = self.reported_pose()
@@ -750,8 +763,18 @@ class SelfOrientation:
         self.turn_done_rad = 0.0
         self._start_turn()
 
+    def _stepped(self):
+        """David 2026-12-24 (row M1048): the stepped turn with its stops runs ONLY WHEN THE ROBOT IS LOST and has a camera. Lost is what main already
+        uses to start a whole-map search: remembered_pose is None (a start with no remembered pose, a failed full turn of a remembered start
+        (_fall_back_to_full sets it to None), or lost again (localizer_runtime starts a new procedure with no remembered pose)). A remembered start
+        keeps main's moving camera checks."""
+        return self.depth is not None and self.remembered_pose is None
+
     def _start_turn(self):
-        """A turn in place starts (a try's turn). With a camera it starts at a stop: the checks of the try run there (NAV-116)."""
+        """A turn in place starts (a try's turn). Lost with a camera: it starts at a stop, the checks of the try run there (NAV-116). Otherwise at once."""
+        if not self._stepped():
+            self.state = "turn"
+            return
         self.look_first = True
         self._want("turn")
 
@@ -759,7 +782,7 @@ class SelfOrientation:
     # while the robot stands still). Without a camera _want is a plain state change, so the lidar-only procedure is unchanged.
     def _want(self, nxt):
         """The next move is nxt. With a camera the robot stops first (look_dwell_s), and the checks of that move run at the stop."""
-        if self.depth is None:
+        if not self._stepped():
             self.state = nxt
             return
         self.depth.begin_look()
@@ -873,8 +896,14 @@ class SelfOrientation:
 
     def _creep_tests(self):
         """Each scan while creeping: the clear circle holds -> the turn starts; forward blocked, or the creep limit reached -> stop;
-        otherwise creep on (the drive command is unchanged). The lidar only: with a camera the camera checks wait for the next stop (NAV-116)."""
-        clear, nearest = clear_circle(self.lidar, self._latest_scan(), self.clear_radius_m)
+        otherwise creep on (the drive command is unchanged). Lost with a camera: the lidar only, the camera checks wait for the next stop (NAV-116).
+        Not lost (a remembered start): the camera checks run on each scan, as on main."""
+        if self._stepped():
+            clear, nearest = clear_circle(self.lidar, self._latest_scan(), self.clear_radius_m)
+        else:
+            if self.depth is not None:
+                self.depth.begin_look()
+            clear, nearest = self._circle_clear()
         self.clear_nearest_m = nearest
         if clear:
             self._begin_turn()
@@ -886,14 +915,21 @@ class SelfOrientation:
                              float(self.so["creep_step_m"]), float(self.so["creep_clearance_m"])):
             self._stop("no clear space to turn")
             return
-        if self.depth is not None:      # NAV-116: the next creep step (creep_step_m) starts at a stop, where the upper-body checks run
+        if self._stepped():             # NAV-116: lost: the next creep step (creep_step_m) starts at a stop, where the upper-body checks run
             if self.seg_forward_m >= float(self.so["creep_step_m"]):
                 self._want("creep")
+        elif self.depth is not None:    # not lost: item 3g as on main: the upper body in the forward strip (the same strip as the lidar's, at the neck's pan 0)
+            step, clearance = float(self.so["creep_step_m"]), float(self.so["creep_clearance_m"])
+            self.depth.begin_look()
+            blocked, _ = self.depth.forward_blocked(self.half_length_m, self.half_length_m + step + clearance, self.half_width_m + clearance)
+            if blocked:
+                self.upper_blocks.append((round(self.time_s, 3), "creep strip", None, "band point", None))
+                self._stop("no clear space to turn: upper body in the strip (item 3g)")
 
     # ---- item 3g: the depth check before a move while lost (src/depth_check.py); with no camera these return the lidar-only answer
     def _circle_clear(self):
         """The clear circle: the lidar's raw-scan circle, and (with a camera) no band point of the depth check inside the same circle. Returns
-        (clear, nearest lidar return m). Called only where the robot stands still (idle, or a stop)."""
+        (clear, nearest lidar return m). Lost with a camera it is called only where the robot stands still (idle, or a stop); a remembered start calls it as main does."""
         clear, nearest = clear_circle(self.lidar, self._latest_scan(), self.clear_radius_m)
         if not clear or self.depth is None:
             return clear, nearest
@@ -903,13 +939,32 @@ class SelfOrientation:
             return False, nearest
         return True, nearest
 
-    def _enter_drive(self):
-        """The retry drive starts. With a camera the corridor check (band points and the arms' sweep) runs at a stop first (NAV-116, item 3g);
-        without one the drive starts at once (the N7 rule has stopped it before)."""
+    def _turn_clear_or_stop(self):
+        """Not lost (a remembered start), before a turn in place after the first (the next try), as on main: the clear circle must hold; otherwise stop.
+        True when the turn may start. With no camera this is True (the lidar-only procedure as before)."""
         if self.depth is None:
-            self.state = "drive"
+            return True
+        self.depth.begin_look()
+        clear, _ = self._circle_clear()
+        if not clear:
+            self._stop(f"no clear circle to turn in (try {self.tries}, item 3g)")
+        return clear
+
+    def _enter_drive(self):
+        """The retry drive starts. Lost with a camera: the corridor check (band points and the arms' sweep) runs at a stop first (NAV-116, item 3g).
+        Not lost with a camera: the corridor check of main, at once. Without a camera the drive starts at once (the N7 rule has stopped it before)."""
+        if self._stepped():
+            self._want("drive")
             return
-        self._want("drive")
+        if self.depth is not None:
+            self.depth.begin_look()
+            length = float(self.so["open_check_drive_m"]) + float(self.so["open_check_margin_m"]) + self.half_length_m
+            blocked, _ = self.depth.forward_blocked(0.0, length, self.half_width_m + float(self.so["open_check_margin_m"]))
+            if blocked:
+                self.upper_blocks.append((round(self.time_s, 3), "retry corridor", None, "band point", None))
+                self._stop("retry drive blocked: upper body in the corridor (item 3g)")
+                return
+        self.state = "drive"
 
     def start_tracking(self):
         """After the handover: keep watching the good fit (the lost-again rule). The filter keeps updating on the motion."""
@@ -951,6 +1006,9 @@ class SelfOrientation:
         retry_allowed = bool(self.so["allow_forward_before_confident"]) or (bool(self.so["allow_checked_moves_while_lost"]) and self.depth is not None)
         if not retry_allowed:
             self._stop("full turn failed: N7 forbids the retry drive")   # N7 (NAV-15): the retry drive is a forward move before confidence
+            self.guess_snapshot = (self.loc.particles.copy(), self.loc.weights.copy())
+            return
+        if not self._stepped() and not self._turn_clear_or_stop():    # not lost: the face turn is in place, the circle must be clear first (item 3g, as on main)
             self.guess_snapshot = (self.loc.particles.copy(), self.loc.weights.copy())
             return
         self.open_choices.append((self.tries, angle, reach))

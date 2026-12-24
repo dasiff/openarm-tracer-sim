@@ -49,7 +49,7 @@ from src.robot_specs import HEAD_CFG
 from src.task_points import task_points  # noqa: F401  (moved to src/task_points.py; kept importable from here)
 from src import stance_failure_log as sfl
 from src.check_order import load_part_order
-from src.task_config import BEAKER_BODY, BEAKER_CFG, BEAKER_ID, FULLCHECK_CFG, FULLCHECK_PART_CFG, HOTPLATE_BODY, HOTPLATE_ID, PICK_PLACE_CFG, STAGING_CFG, STANCE_LOG_CFG, STANCE_REQUIREMENTS, TASK_CFG
+from src.task_config import BEAKER_BODY, BEAKER_CFG, BEAKER_ID, FULLCHECK_CFG, FULLCHECK_PART_CFG, HOTPLATE_ID, HOTPLATE_JOINT, PICK_PLACE_CFG, STAGING_CFG, STANCE_LOG_CFG, STANCE_REQUIREMENTS, TASK_CFG
 from src.task_points import expand_pick_points
 
 SIDE = "left"
@@ -354,6 +354,7 @@ class FullCheck:
                                           "generator": "per check (each check's seed is on its own check_start line and record)", "maps_dir": self.maps_dir, "config": self._config_in_force()})
         self.objects = []
         self._beaker_free = m.joint("task_beaker_free").qposadr[0]
+        self._hotplate_free = m.joint(HOTPLATE_JOINT).qposadr[0]      # the hotplate is a free body since Dec 24: its place is these 7 numbers of the scratch state
 
     # ------------------------------------------------------------------ scene
     def _scene_world(self):
@@ -383,31 +384,34 @@ class FullCheck:
         q = np.asarray(scratch_state(self.model, world, robot_q).qpos, float)
         if q.shape != self.chk.q_scene.shape:
             raise ValueError("the scratch state has another size than the check's model")
+        self._place_hotplate(world, q)                              # N2 (M581): the hotplate from its world entry, its geoms kept (before the state is copied: its place is qpos now)
         self.chk.q_scene = q.copy()
         self.clear.sync(q)                                          # S4: the body check and the IK arm clearance read the same world (their own robot pose is set by them)
-        self._place_hotplate(world)                                 # N2 (M581): the hotplate from its world entry, its geoms kept
 
-    def _place_hotplate(self, world):
-        """N2 (no-peeking plan rows S2, S3, S7, S14; decision M581): the hotplate's body is placed from its world-model entry at each sync, its geoms kept.
+    def _place_hotplate(self, world, q):
+        """N2 (no-peeking plan rows S2, S3, S7, S14; decision M581): the hotplate is placed from its world-model entry at each sync, its geoms kept.
 
-        The entry's position is the centre of the hotplate's top face (the site "hotplate_top", in the body's frame at the body origin). The body has no
-        rotation and no free joint, so its position is written into this check's own model, as the object slots are (set_objects). In the stand-in the entry
-        is the simulator's own site, so the body lands where the layout put it (experiments/stance_nopeeking_compare.py checks it to the bit). With no
-        hotplate entry the model's position stays as it is.
+        The entry's position is the centre of the hotplate's top face (the site "hotplate_top", in the body's frame at the body origin). The hotplate is a
+        free body (Dec 24, David), so its place is the 7 numbers of its free joint in the scratch state q (written in place), as the beaker's is; the entry's
+        "quat" (unrotated when it has none) rotates the site offset. In the stand-in the entry is the simulator's own site, so the body lands where the layout put
+        it (experiments/stance_nopeeking_compare.py checks it to the bit). With no hotplate entry the state keeps the model's reference pose.
 
         Args:
             world (WorldModel): The world model the check is given.
+            q (numpy.ndarray): The scratch state's qpos; the hotplate's free joint is written in it.
         """
         try:
             entry = world.get(HOTPLATE_ID)
         except KeyError:
             return
         m = self.model
-        hp = m.body(HOTPLATE_BODY).id
-        if int(m.body_parentid[hp]) != 0 or not np.array_equal(m.body_quat[hp], np.array([1.0, 0.0, 0.0, 0.0])):
-            raise ValueError("the hotplate body is not an unrotated body on the world: its placement from the world entry needs that")
         offset = np.asarray(m.site_pos[m.site("hotplate_top").id], float)
-        m.body_pos[hp] = np.asarray(entry.position, float) - offset
+        quat = np.asarray(entry.properties.get("quat", [1.0, 0.0, 0.0, 0.0]), float)
+        R = np.zeros(9)
+        mujoco.mju_quat2Mat(R, quat)
+        a = int(self._hotplate_free)
+        q[a:a + 3] = np.asarray(entry.position, float) - R.reshape(3, 3) @ offset
+        q[a + 3:a + 7] = quat
 
     def set_objects(self, objects):
         """Puts the unknown objects of the table into the model's slots (the bounding box of each outline, its height range), parks the unused slots.
@@ -740,13 +744,12 @@ class FullCheck:
         end = self._snapshot()
         x, y, th, q0 = stance
         heights = [float(np.clip(q0 + off, 0.0, robot_specs.PEDESTAL_SPECS["range"][1])) for off in self.cfg["height_offsets"]]
-        hp = self.model.body(HOTPLATE_BODY).id
-        beaker_free = self._beaker_free
+        beaker_free, hotplate_free = self._beaker_free, self._hotplate_free
         rec = {"id": f"{self.run_id}-{self.check_n}", "run": self.run_id, "n": self.check_n, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "commit": self.commit, "dirty": self.dirty,
                "stance": {"x": x, "y": y, "heading_deg": math.degrees(th), "pedestal": q0}, "stance_raw": [x, y, th, q0], "arm": SIDE,
                "tasks": _ordered_tasks(points), "approach_bin": approach_bin, "all_angles": all_angles,
                "points": points, "objects": list(objects), "pedestal_heights": heights,
-               "object_positions": {"beaker_free_joint_q": start["q_scene"][beaker_free:beaker_free + 7], "hotplate_body_pos": self.model.body_pos[hp]},
+               "object_positions": {"beaker_free_joint_q": start["q_scene"][beaker_free:beaker_free + 7], "hotplate_free_joint_q": start["q_scene"][hotplate_free:hotplate_free + 7]},
                "seed": res["seed"], "generator_state_before": start["rng"], "scene_before": {"qpos": start["data"].qpos, "qvel": start["data"].qvel, "q_scene": start["q_scene"]},
                "seconds": res.get("seconds"),
                "maps_dir": self.maps_dir, "cache_key": key[:12], "result": {"ok": res["ok"], "failed": res["failed"], "reason": res["reason"]},

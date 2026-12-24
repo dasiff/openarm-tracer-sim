@@ -72,15 +72,15 @@ def main():
 
     sim = load_task(cameras=False)
     model, data = sim.model, sim.data
-    hp = model.body("task_hotplate").id
-    x_default = float(model.body_pos[hp][0])
+    hp = int(model.joint("task_hotplate_free").qposadr[0])        # the hotplate is a free joint: its place is qpos (was a body_pos edit)
+    x_default = float(data.qpos[hp])
     res["hotplate_x_default_m"] = round(x_default, 4)
 
     out_default, arm_default = solver_output(model, data, q_src_g, q_meas_g, q_cmd_prev)
-    model.body_pos[hp][0] = 0.65                       # the held run's hotplate position (measured: x 0.65)
+    data.qpos[hp] = 0.65                       # the held run's hotplate position (measured: x 0.65)
     mujoco.mj_forward(model, data)
     out_held_x, arm_held = solver_output(model, data, q_src_g, q_meas_g, q_cmd_prev)
-    model.body_pos[hp][0] = x_default
+    data.qpos[hp] = x_default
 
     res["solver_hotplate_default"] = np.round(out_default, 6).tolist()
     res["solver_hotplate_0p65"] = np.round(out_held_x, 6).tolist()

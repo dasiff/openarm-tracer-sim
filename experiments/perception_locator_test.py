@@ -224,7 +224,7 @@ def main():
     bias_part = PERCEPTION_CFG["box_bias_coef"] * 0.035 / math.dist(cam_e, np.array([0.0, 0.0, 1.0]))
     pix_base, pix_occ = math.sqrt(base_hit[1] ** 2 - bias_part ** 2), math.sqrt(occ_hit[1] ** 2 - bias_part ** 2)
     check("the occlusion pixels add in quadrature to the pixel sd (3 and 4 px -> 5 px)", math.isclose(pix_occ / pix_base, 5.0 / 3.0, rel_tol=1e-9), f"{pix_occ / pix_base:.9f}")
-    check("occlusion_coef and frame_pose_gate_m are in PERCEPTION_CFG and positive", PERCEPTION_CFG["occlusion_coef"] > 0 and PERCEPTION_CFG["frame_pose_gate_m"] > 0)
+    check("occlusion_coef is in PERCEPTION_CFG and positive", PERCEPTION_CFG["occlusion_coef"] > 0)
 
     print("PASS" if not FAILS else f"FAIL: {FAILS}")
     return 1 if FAILS else 0

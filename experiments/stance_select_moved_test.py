@@ -53,7 +53,7 @@ def main():
     print("1. the full check's scene is the moved layout", flush=True)
     fc = FullCheck(task_cfg=MOVED)
     bq = fc.scene_data.qpos[fc.model.joint("task_beaker_free").qposadr[0]:][:2]
-    hp = fc.model.body_pos[fc.model.body("task_hotplate").id][:2]
+    hp = fc.scene_data.qpos[fc.model.joint("task_hotplate_free").qposadr[0]:][:2]       # the hotplate is a free joint (Dec 24): its place is qpos (was body_pos)
     check("the beaker and the hotplate of the full check's scene are at the moved positions", np.allclose(bq, MOVED["beaker_xy"], atol=1e-6) and np.allclose(hp, MOVED["hotplate_xy"], atol=1e-6), f"beaker {np.round(bq, 3).tolist()} hotplate {np.round(hp, 3).tolist()}")
     del fc
     gc.collect()

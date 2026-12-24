@@ -55,6 +55,7 @@ WORLD_OBJECTS = {
 }
 BEAKER_BODY = WORLD_OBJECTS[BEAKER_ID]["body"]
 HOTPLATE_BODY = WORLD_OBJECTS[HOTPLATE_ID]["body"]
+HOTPLATE_JOINT = "task_hotplate_free"   # the hotplate's free joint (models/objects/hotplate.xml; a free body since Dec 24, David; its place is this joint's qpos)
 BENCH_BODY = WORLD_OBJECTS[BENCH_ID]["body"]
 
 # ----------------------------------------------------------------------------------------------------------

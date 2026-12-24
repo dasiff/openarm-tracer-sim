@@ -8,6 +8,7 @@ unchanged).
 Contents:
     set_qpos(data, index, values): the start pose of a body or the robot (positions and quaternions).
     set_qvel(data, index, value): zero velocities at rest before an episode, or during the settle.
+    place_hotplate(model, data, xy, z): the hotplate's place (a free joint, Dec 24: its pose is qpos, no longer a body_pos edit).
     apply_task_poses(model, data, cfg): the beaker task's object poses at the start (moved here from src/task_beaker_hotplate.py, task aa62 harness leftovers, Part 5).
     spawn_and_settle(sim, cfg): the robot's spawn and rest (moved here from src/task_beaker_hotplate.py, Part 5).
 The task module keeps both names as re-exports, so the callers do not change.
@@ -16,7 +17,7 @@ The task module keeps both names as re-exports, so the callers do not change.
 import mujoco
 import numpy as np
 
-from src.task_config import BEAKER_CFG, HOTPLATE_BODY, TASK_CFG
+from src.task_config import BEAKER_CFG, HOTPLATE_JOINT, TASK_CFG
 
 
 def set_qpos(data, index, values):
@@ -29,23 +30,44 @@ def set_qvel(data, index, value):
     data.qvel[index] = value
 
 
+def place_hotplate(model, data, xy, z):
+    """Writes the hotplate's place as a free-joint pose: (x, y, z) of the body origin (the bottom centre of its base), unrotated. SIMULATOR TOOLS (scene setup).
+
+    The hotplate used to be a static body placed by editing the model's body_pos. It is a free body now, so its place is qpos. The pose goes into
+    model.qpos0 (the joint's reference pose, which every MjData made from this model afterwards starts from: the stance checkers, the scratch states and the
+    task-point builder make their data that way) and, when data is given, into data.qpos with zero velocity (the live state).
+
+    Args:
+        model (mujoco.MjModel): The task model (its qpos0 is written).
+        data (mujoco.MjData or None): The state to place it in; None writes only the model's reference pose.
+        xy (sequence of float): World x, y of the hotplate's centre, metres.
+        z (float): World z of the body origin, metres (the bench top height when it stands on the bench).
+    """
+    j = model.joint(HOTPLATE_JOINT)
+    adr, dof = int(j.qposadr[0]), int(j.dofadr[0])
+    pose = [float(xy[0]), float(xy[1]), float(z), 1.0, 0.0, 0.0, 0.0]
+    model.qpos0[adr:adr + 7] = pose
+    if data is not None:
+        set_qpos(data, slice(adr, adr + 7), pose)
+        set_qvel(data, slice(dof, dof + 6), 0.0)
+
+
 def apply_task_poses(model, data, cfg=TASK_CFG):
     """Writes the object poses from the config into the model and data, without stepping.
 
-    The hotplate is a static body, so moving it is a body_pos edit of the model; the beaker is a free joint, so its
-    position and orientation go into qpos, with its velocity set to zero. Both rest on the bench top (see bench_top_z), the beaker
+    The hotplate and the beaker are both free joints, so their poses go into qpos (the hotplate's also into the model's reference pose qpos0, see
+    place_hotplate), with velocities set to zero. Both rest on the bench top (see bench_top_z), the beaker
     starting beaker_settle_clearance above it. The kinematics are updated with mj_forward.
 
     Args:
-        model (mujoco.MjModel): The task model; its body_pos for "task_hotplate" is changed.
-        data (mujoco.MjData): Its data; the qpos and qvel of the joint "task_beaker_free" are changed.
+        model (mujoco.MjModel): The task model; its qpos0 for the joint "task_hotplate_free" is changed.
+        data (mujoco.MjData): Its data; the qpos and qvel of the joints "task_hotplate_free" and "task_beaker_free" are changed.
         cfg (dict): Task configuration with the keys "hotplate_xy" and "beaker_xy" (world x, y in metres) and
             "beaker_settle_clearance" (metres). Defaults to task_config.TASK_CFG.
     """
     from src.task_beaker_hotplate import bench_top_z      # lazy: the task module imports this module
     top = bench_top_z(model)
-    hp = model.body(HOTPLATE_BODY)
-    model.body_pos[hp.id] = [cfg["hotplate_xy"][0], cfg["hotplate_xy"][1], top]
+    place_hotplate(model, data, cfg["hotplate_xy"], top)                 # SIMULATOR TOOLS: the hotplate's start place (a free joint since Dec 24)
     jq = model.joint("task_beaker_free").qposadr[0]
     set_qpos(data, slice(jq, jq + 7), [cfg["beaker_xy"][0], cfg["beaker_xy"][1], top + cfg["beaker_settle_clearance"], 1, 0, 0, 0])
     beaker_dof = model.joint("task_beaker_free").dofadr[0]

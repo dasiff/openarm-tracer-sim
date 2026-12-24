@@ -30,7 +30,7 @@ from src.perception.camera_frames import CameraFrame  # noqa: E402
 from src.perception.detector import StandInDetector, PER_KIND_KEYS  # noqa: E402
 from src.perception.fusion import PerceptionFusion  # noqa: E402
 from src.task_config import BEAKER_CFG, PERCEPTION_CFG as CFG  # noqa: E402
-from src.world_model import Entry, WorldModel  # noqa: E402
+from src.world_model import BasePose, Entry, WorldModel  # noqa: E402
 
 PASSED, TOTAL = [], []
 POS = np.array([0.0, 0.0, 1.0])
@@ -216,12 +216,12 @@ def make_world():
     return w
 
 
-def run_source(frames, cfg, seed=3, t_end=2.0, dt=0.01):
+def run_source(frames, cfg, seed=3, t_end=2.0, dt=0.01, world=None):
     det = StandInDetector(cfg, seed, glass_objects=("beaker",))
     fus = PerceptionFusion(cfg)
     clock = _Clock()
     src = source.PerceptionSource(frames, det, fus, cfg, BEAKER_CFG, model=None, data=clock, pad_fn=lambda w, s: np.array([0.3, 0.1, 0.95]))
-    w = make_world()
+    w = make_world() if world is None else world
     for k in range(round(t_end / dt) + 1):
         clock.time = round(k * dt, 6)
         src(w, clock.time)
@@ -365,15 +365,21 @@ def check_fusion():
         src2.data.time = src2.data.time + 0.0001
         src2(w2, src2.data.time)
         check("the entry is removed when its object is no longer confirmed", not any(x.id.startswith("stool") for x in w2.entries()))
-        # the hotplate (a fixed kind) is never counted moved even when its spot looks empty and it is missed
+        # the hotplate is a movable object like the beaker (row M1024; the fixed-kind rule M922 is withdrawn, built as row M1043): its spot is in view (the stub's spot test
+        # says every spot is clear and the camera stand-in counts a free-jointed hotplate as occupied) and nothing is detected after 1 s -> a look is asked for
+        # with the reason "not_found"; the hotplate is not flagged moved and not lost
         class EmptySpots(KindFrames):
-            def capture(self, world, t):
+            def capture(self, world, t, want_depth=False, readings=None):     # the look routine takes frames with depth and head readings; this stub has neither
                 fr = super().capture(world, t)
                 fr.boxes.pop("hotplate", None) if t > 1.0 else None
                 return fr
-        src3 = run_source(EmptySpots(hotplate=True), cfg0, t_end=4.0)
+        w3 = make_world()                          # a look needs the robot's believed base pose (to aim the head): this world has one; the other checks' worlds do not, as no look starts there
+        w3.set_base_pose(BasePose(0.0, 0.0, 0.15, 0.0, (1.0, 0.0, 0.0, 0.0), 0.0, 0.0, 0.0))
+        src3 = run_source(EmptySpots(hotplate=True), cfg0, t_end=4.0, world=w3)
         h = list(src3.kind_fusions["hotplate"].objects.values())
-        check("a fixed kind is never 'seen empty' (row M922): the hotplate is not flagged moved after being missed", len(h) == 1 and h[0].empty_count == 0 and h[0].moved_flag is None, str([(o.empty_count, o.moved_flag) for o in h]))
+        check("the hotplate's spot is in view and nothing is detected: a look is asked for ('not_found'), the hotplate is not moved and not lost (rows M1024, M1043)",
+              len(h) == 1 and h[0].look_needed and h[0].look_reason == "not_found" and h[0].moved_flag is None and h[0].status != "lost",
+              str([(o.look_needed, o.look_reason, o.moved_flag, o.status) for o in h]))
     finally:
         del OBJECT_CATALOG["stool"]
 

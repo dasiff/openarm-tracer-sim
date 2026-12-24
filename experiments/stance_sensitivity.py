@@ -51,6 +51,7 @@ from src import robot_specs  # noqa: E402
 from src.arm_kinematics import solve_ik  # noqa: E402
 from src.grasp_rules import joint_bounds, make_constraint  # noqa: E402
 from src.robot_helpers import arm_ids  # noqa: E402
+from src.episode_start import place_hotplate  # noqa: E402
 from src.task_config import BEAKER_CFG, STAGING_CFG, TASK_CFG  # noqa: E402
 
 FRACS_ALL = S.FRACS
@@ -75,7 +76,7 @@ class FurnitureCheck:
     def __init__(self, ctx, open_bench=False, clearance=0.0):
         self.clearance = float(clearance)                # a hand or arm geom closer than this to the bench or the hotplate counts as a hit (0: touching or penetrating)
         self.model = m = copy.copy(ctx.m)
-        m.body_pos[m.body("task_hotplate").id] = [ctx.hotplate_xy[0], ctx.hotplate_xy[1], ctx.top]
+        place_hotplate(m, None, ctx.hotplate_xy, ctx.top)     # the hotplate is a free joint: its place is the copy's reference pose (was a body_pos edit)
         bname = lambda g: m.body(int(m.geom_bodyid[g])).name
         col = np.array([bool(m.geom_contype[g] or m.geom_conaffinity[g]) for g in range(m.ngeom)])
         names = [bname(g) for g in range(m.ngeom)]

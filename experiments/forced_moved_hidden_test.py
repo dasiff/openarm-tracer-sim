@@ -27,7 +27,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from forced_scene import EST, Checks, arm, make_source, project_point, run, seed_beaker  # noqa: E402
+from forced_scene import BEAKER, CAM, EST, FLOOR, FWD, SD, Camera, Checks, arm, make_source, project_point, run, seed_beaker  # noqa: E402
+from src.perception.fusion import Sighting  # noqa: E402
 
 check = Checks()
 NEW = EST + np.array([0.0, 0.10, 0.0])     # the beaker's true base point after the move (10 cm: its footprint must lie outside the old zone, about 5.5 cm)
@@ -81,6 +82,23 @@ def main():
     beakers = sorted(k for k in fus.objects if fus.objects[k].label == "beaker")
     check("5. the sighting's own object is merged into the beaker and removed (one beaker left)", beakers == [name], f"beaker objects {beakers}")
     check("6. the beaker is not lost", o.status != "lost", f"status {o.status}")
+
+    # 7 (row M1031, David Dec 24): the merge rule's other side. A real SECOND beaker, in view in the same frame as the known one, is not merged into it
+    # even when it lies within near_m (0.15 m) of the known one's empty spot. The candidate choice is PerceptionSource._judge_look, so the look is judged
+    # on a look frame of the stub camera, as forced_hidden_not_moved_test does. Both beakers are born in ONE update (seen together); then the known one
+    # is gone from its spot (the stub shows a bare bench) and a clear look at that spot is judged.
+    scene7, src7, fus7, world7, _hand7 = make_source(None)
+    fus7.update([Sighting(BEAKER, EST.copy(), SD, FLOOR), Sighting(BEAKER, NEW.copy(), SD, FLOOR)], 0.0, CAM.copy(), FWD.copy(), None)
+    known, second = sorted(fus7.objects)
+    fr7 = Camera(scene7).capture(world7, 1.0, want_depth=True, readings=(0.0, 0.0))
+    fr7.look = known
+    src7._judge_look(fr7, [], {}, set(fus7.objects))
+    look7 = src7.looks.results[-1] if src7.looks.results else {}
+    check("7. a real second beaker seen in the same frame as the known one is not merged, even 10 cm from its empty spot: both objects stay, the known one is "
+          "not moved, the look is clear and finds nothing to merge",
+          sorted(fus7.objects) == [known, second] and fus7.objects[known].moved_flag is None and float(np.linalg.norm(fus7.objects[known].estimate - EST)) < 1e-9
+          and float(np.linalg.norm(fus7.objects[second].estimate - NEW)) < 1e-9 and bool(look7.get("clear")) and look7.get("verdict") != "moved",
+          f"objects {sorted(fus7.objects)} look {look7.get('verdict')} clear {look7.get('clear')} flag {fus7.objects[known].moved_flag}")
     return check.done()
 
 

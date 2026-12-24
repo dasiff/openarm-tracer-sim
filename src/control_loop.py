@@ -100,7 +100,7 @@ from src import robot_specs
 from src.bridge_override import force_to_target
 from src.bridge_clamp import buffer_limits, clamp_to_buffer      # SF-122 stage 1: the bridge's joint-buffer clamp
 from src.base_control import apply_base_velocity, find_base_dof, simulated_drive_velocity
-from src import robot_sensors as rs                              # the four-doors rule, door 1: the robot's own sensors (joints, efforts, clock)
+from src import robot_sensors as rs                              # the no-peeking rule, door 1: the robot's own sensors (joints, efforts, clock)
 from src import command_channel                                  # the one command channel: targets and base velocity (task aa62 Part 3)
 from src import episode_start                                    # SIMULATOR TOOLS: the episode's spawn and rest writes (task aa62 Part 3)
 from src.world_model import BaseTruthSource, WorldModel          # door 2: the base pose comes from the world model (the localizer's estimate in localizer mode, NAV-10/11; the sim-truth stand-in otherwise)

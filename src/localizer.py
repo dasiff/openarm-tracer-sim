@@ -2,7 +2,7 @@
 
 Design plan section 13.1; decision rows NAV-3 (the baseline floor, David 2026-12-08) and NAV-4 (the build choices and values).
 
-What the filter may read (the no-peeking rule, checked by experiments/four_doors_guard_test.py):
+What the filter may read (the no-peeking rule, checked by experiments/no_peeking_guard_test.py):
   * SENSORS: the lidar scan's measured ranges and beam states (LidarScan.ranges, LidarScan.states), the lidar's mount and beam angles (fixed
     numbers of the sensor), and the odometry's reported motion: the reported forward distance, the reported turn, and the odometry pose they
     add up to (OdometryTick.reported_*, odometry_x_m, odometry_y_m, odometry_heading_rad);

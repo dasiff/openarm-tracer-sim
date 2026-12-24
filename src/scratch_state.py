@@ -1,4 +1,4 @@
-"""Scratch copies of the simulation state, built from the robot's sensed joints and the world model (DECIDED 2026-12-02, four-doors rule, Part 1).
+"""Scratch copies of the simulation state, built from the robot's sensed joints and the world model (DECIDED 2026-12-02, no-peeking rule, Part 1).
 
 A check (the full check, the stance checks, the trial run, the occlusion ray test) never copies the live MjData. It starts from:
   * the robot's own joints, as the sensors read them (src/robot_sensors.py), and

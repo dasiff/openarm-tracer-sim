@@ -217,7 +217,7 @@ def make_orchestrator(plan, modules, cfg=None):
         say(f"PIPELINE PROBLEM (not a step failure): {S['failure']}")
 
     def knocked_over_note(seg):
-        """LABELLED STAND-IN (four-doors rule, Part 1): the manipulated object's tilt from its world model orientation, for the failure log only. It blocks nothing."""
+        """LABELLED STAND-IN (no-peeking rule, Part 1): the manipulated object's tilt from its world model orientation, for the failure log only. It blocks nothing."""
         obj = (S["cur"] or {}).get("grounded", {}).get("manipulated") if seg.get("primitive") in ("pick", "place") else None
         if obj is None or modules.get("world") is None:
             return ""

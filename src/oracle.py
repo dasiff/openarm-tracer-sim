@@ -1,4 +1,4 @@
-"""The ORACLE door (four-doors rule, DECIDED 2026-12-02): the exact simulator check that decides pick and place completion for now.
+"""The ORACLE door (no-peeking rule, DECIDED 2026-12-02): the exact simulator check that decides pick and place completion for now.
 
 ORACLE: stands in for the VLM completion checker. Gemini is used only for MPVI planning (once, before the episode). The VLM checker
 (src/mpvi_vlm.py) stays in the code, unplugged.

@@ -1,4 +1,4 @@
-"""Door 1 of the four-doors rule: the robot's own sensors (DECIDED 2026-12-02, David).
+"""Door 1 of the no-peeking rule: the robot's own sensors (DECIDED 2026-12-02, David).
 
 Every runtime or scripted read of the robot's own state goes through this module: the joint positions and velocities (encoders), the motor
 effort (the applied actuator force, the current-based estimate on hardware), the finger positions, the pedestal height and the clock.

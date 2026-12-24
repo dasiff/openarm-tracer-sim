@@ -1,8 +1,8 @@
-"""The one command channel (four-doors rule, DECIDED 2026-12-04, task aa62 Part 3).
+"""The one command channel (no-peeking rule, DECIDED 2026-12-04, task aa62 Part 3).
 
 Every command the robot sends to the simulator goes through this module: the arm joint targets and the gripper targets (the position actuators'
 data.ctrl), the gravity feedforward added to those targets, and the base velocity. The guard counts these writes under the COMMANDS category
-(experiments/four_doors_guard_test.py), so no other runtime module writes data.ctrl or the base's velocity.
+(experiments/no_peeking_guard_test.py), so no other runtime module writes data.ctrl or the base's velocity.
 
 Behaviour is unchanged: each function does exactly the write that the caller did before (task aa62 Part 3).
 

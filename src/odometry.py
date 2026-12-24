@@ -21,7 +21,7 @@ as the real base would.
 Seeds: each sensor has its own seed (given, or drawn when it is made) and saves it with its log (src/odometry_log.py) and the run's meta.json, so any run replays
 exactly. Two random numbers are drawn on every tick whatever the level, so the sequence stays aligned.
 
-Sensor door: OdometrySensor.update(data, time) reads the base body's live pose. It is a SENSOR SIMULATOR for the four-doors guard (experiments/four_doors_guard_test.py),
+Sensor door: OdometrySensor.update(data, time) reads the base body's live pose. It is a SENSOR SIMULATOR for the no-peeking guard (experiments/no_peeking_guard_test.py),
 registered as src/lidar.py is. Comparing the odometry with the true pose is ORACLE and lives in src/odometry_log.py, never here.
 
 Navigation only: the odometry is not used by the control loop yet. Nothing in the robot's decisions may read it until the particle filter (stage 4) is built.

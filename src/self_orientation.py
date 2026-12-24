@@ -4,7 +4,7 @@ Design plan section 13.1; decision rows NAV-7 (this stage's build choices), on t
 rule) and NAV-6 (scan timing). It replaces the stage 4 known-start stand-in. The estimate is handed over; writing it into the world model
 and driving on it is stage 6, not this module.
 
-What the robot code may read (the no-peeking rule, checked by experiments/four_doors_guard_test.py):
+What the robot code may read (the no-peeking rule, checked by experiments/no_peeking_guard_test.py):
   * SENSORS: the lidar scan's measured ranges and beam states, the lidar's fixed mount and beam angles, and the odometry's reported motion;
   * the MAP: the localization map (distance field, solid occupancy, start mask);
   * the ROBOT MODEL: the arms' home pose and the base's footprint, read from the model file (a private model data object at the home pose;

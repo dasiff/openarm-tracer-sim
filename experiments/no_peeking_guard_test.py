@@ -1,7 +1,7 @@
-"""Guard of the four-doors rule (DECIDED 2026-12-02, task aa62, Part 6): the runtime modules read the robot's own state only through the sensors, the
+"""Guard of the no-peeking rule (DECIDED 2026-12-02, task aa62, Part 6): the runtime modules read the robot's own state only through the sensors, the
 world model, the oracle or the map. A fast static test: no simulation, no MuJoCo run.
 
-    python experiments/four_doors_guard_test.py [--print-counts] [--print-standin]
+    python experiments/no_peeking_guard_test.py [--print-counts] [--print-standin]
 
 Exit 0 when every check passes. What is scanned: every module of src/ (recursively), the scripted routine included. A module is one of:
   * a DOOR module (ALLOWED_DOORS below): its reads are the door itself and are not counted;
@@ -42,7 +42,7 @@ import tokenize
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 
-# The doors: their modules are allowed to read simulator state (each says why in its docstring; the labels are the four-doors names).
+# The doors: their modules are allowed to read simulator state (each says why in its docstring; the labels are the no-peeking names).
 ALLOWED_DOORS = {
     "src/robot_sensors.py": "door 1 SENSORS: the robot's own joints, efforts, fingers, clock (the hardware's readings, sim truth stands in)",
     "src/world_model.py": "door 2 WORLD MODEL: base pose, objects, loose furniture (STAND-IN: exact sim truth until perception and the localizer exist)",

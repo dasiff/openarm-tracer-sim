@@ -91,7 +91,7 @@ class StanceContext:
         from src.world_model import SimGroundTruthSource, WorldModel
         self.world = WorldModel([SimGroundTruthSource(model, data, task_cfg)])      # the object positions of this scene, read from the simulator (M266); the stance search keeps truth under the perception switch (Job 13 step 2)
         self.world.refresh(data.time)
-        # the loose furniture at the world model's poses (four-doors rule: a scratch state from the world model, not a blank MjData at the scene file's pose)
+        # the loose furniture at the world model's poses (no-peeking rule: a scratch state from the world model, not a blank MjData at the scene file's pose)
         furn = FurnitureMap.from_model(model, scratch_state(model, self.world, {}), exclude_bodies=(BEAKER_BODY,))
         self.furniture = furn
         hcm = HomeClearanceMap(model, data, self.chk, np.array(self.world.object_pose(BEAKER_ID)["position"][:2], float), robot_geometry=self.rg, slack=0.0)
@@ -496,7 +496,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         from src.robot_sensors import joint_angles                                  # door 1: the robot's sensed joints
         from src.scratch_state import robot_joint_addresses
         _addr = list(robot_joint_addresses(fc.model).keys())
-        sensed_q = dict(zip(_addr, joint_angles(fc.scene_data, _addr)))             # the full check's scene starts from these joints and the world model (four-doors rule)
+        sensed_q = dict(zip(_addr, joint_angles(fc.scene_data, _addr)))             # the full check's scene starts from these joints and the world model (no-peeking rule)
         fc.sync(world, sensed_q)                                                     # S4: the sampler's gate (body check) reads this world too, before any full check
         obstacles = obstacles_from_model(fc.model, fc.scene_data)                      # the scene's static geoms (walls, furniture, legs)
         tops = furniture_tops(obstacles)                                              # M300: floor-standing rectangular tops
@@ -577,7 +577,7 @@ def apply_stance_selection(tagged, task_cfg, maps_dir="data/reach_map", cfg=BENC
         if path_back is not None:
             from src.furniture_map import FurnitureMap
             from src.scratch_state import scratch_state
-            furn_path = FurnitureMap.from_model(fc.model, scratch_state(fc.model, world, {}), exclude_bodies=(BEAKER_BODY,))   # the world model's poses (four-doors rule)
+            furn_path = FurnitureMap.from_model(fc.model, scratch_state(fc.model, world, {}), exclude_bodies=(BEAKER_BODY,))   # the world model's poses (no-peeking rule)
             rg_path = robot_geometry(fc.model)
 
             def path_in_clear(stance):

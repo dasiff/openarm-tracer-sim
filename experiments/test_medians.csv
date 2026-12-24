@@ -10,7 +10,7 @@ cc_mode_tests,1930.1,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2
 command_bridge_test,54.1,3,lanes_speedup ovn_main3b3bf20_rerun6 shabbat_lanes
 edge_sampling_test,17.4,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2
 env_record_test,1.1,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2
-four_doors_guard_test,0.7,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2
+no_peeking_guard_test,0.7,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2
 full_check_test,118.6,3,lanes_speedup ovn_main3b3bf20_rerun6 shabbat_lanes
 furniture_map_test,5.7,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2
 gaussian_sampling_test,0.8,3,lanes_speedup ovn_main3b3bf20 shabbat_lanes2

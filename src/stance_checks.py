@@ -221,7 +221,7 @@ class StanceChecks:
 
         Args:
             model (mujoco.MjModel): The compiled model of the scene with the robot.
-            data (mujoco.MjData or None): The state to start from (the beaker is a free body: its pose is in qpos), copied. None (M425, four-doors rule): start from the model's
+            data (mujoco.MjData or None): The state to start from (the beaker is a free body: its pose is in qpos), copied. None (M425, no-peeking rule): start from the model's
                 own initial state; the full check sets its scene from the world model (FullCheck.sync) before every check, so it passes None and never copies its simulation.
             base_z (float): The base origin's resting height above the floor, metres.
             task_cfg (dict): The task configuration (the home pose and the points the camera must see come from it). Defaults to TASK_CFG.

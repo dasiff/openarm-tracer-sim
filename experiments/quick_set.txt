@@ -42,7 +42,7 @@ nav_core_test
 nav_follow_test
 localization_map_test
 self_orientation_test
-four_doors_guard_test
+no_peeking_guard_test
 weight_reading_timing_test
 gravity_ff_test
 scene_heights_test

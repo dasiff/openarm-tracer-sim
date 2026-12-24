@@ -16,7 +16,7 @@ until the hardware team confirms it. Open questions are in `docs/TODO.md`.
 
 - **World model** (`src/world_model.py`). The one place where the planner, the checks and the controller read objects and the base pose.
   Each entry has a position, properties (for example "held_by") and a source. Fixtures come from the lab map.
-  Code reads the robot's state only through four doors: sensors, world model, oracle (checks and logs only) and map (design plan section 0).
+  Code reads the robot's state only through the four doors of the no-peeking rule: sensors, world model, oracle (checks and logs only) and map (design plan section 0).
 - **Localizer and navigation** (`src/localizer*.py`, `src/self_orientation.py`, `src/odometry.py`, `src/lidar.py`, `src/nav_*.py`, `src/staging_source.py`).
   The robot estimates its own base pose from a simulated wheel odometry and a lidar, against a localization map. A particle filter tracks the pose,
   and a self-orientation procedure finds it when the start is unknown. The default base pose is this estimate

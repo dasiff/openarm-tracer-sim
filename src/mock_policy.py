@@ -40,7 +40,7 @@ from src.mink_arm import MinkArm
 from src.mpvi_modules import joints_duration, move_duration
 from src.rate_limit import min_jerk
 from src.robot_helpers import arm_ids
-from src import robot_sensors as rs                 # the four-doors rule, door 1: the sensed joints
+from src import robot_sensors as rs                 # the no-peeking rule, door 1: the sensed joints
 from src.task_config import CHUNK_CFG, GRIP_FORCE_TABLE, MINK_CFG, MOCK_POLICY_CFG, PICK_PLACE_CFG, TASK_CFG
 
 SIDES = ("left", "right")

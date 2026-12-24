@@ -1,6 +1,6 @@
 """The simulated tilt sensor (IMU) for the base lean check (navigation no-peeking step 5, N3; decision NAV-16).
 
-SENSOR SIMULATOR (four-doors rule, the sensor stand-in): it reports how far the base is tilted, as a real IMU would, with a small random error and an
+SENSOR SIMULATOR (no-peeking rule, the sensor stand-in): it reports how far the base is tilted, as a real IMU would, with a small random error and an
 optional steady bias added on purpose. It reads the robot's own link pose through the robot sensors door (src/robot_sensors.link_pose on base_link);
 it reads no simulator state itself.
 

@@ -379,7 +379,7 @@ class FullCheck:
 
     def sync(self, world, robot_q):
         """Builds the check's scene from the robot's sensed joints and the world model (base pose, object poses; src/scratch_state.py, a door).
-        The live simulation is never read or copied (four-doors rule, DECIDED 2026-12-02)."""
+        The live simulation is never read or copied (no-peeking rule, DECIDED 2026-12-02)."""
         q = np.asarray(scratch_state(self.model, world, robot_q).qpos, float)
         if q.shape != self.chk.q_scene.shape:
             raise ValueError("the scratch state has another size than the check's model")

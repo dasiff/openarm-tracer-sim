@@ -1,8 +1,8 @@
-"""The episode start, spawn and scene setup writes (four-doors rule, DECIDED 2026-12-04, task aa62 Part 3).
+"""The episode start, spawn and scene setup writes (no-peeking rule, DECIDED 2026-12-04, task aa62 Part 3).
 
 These write the simulator's INITIAL state: where the robot and the beaker start, and zero velocities at rest before an episode begins. They are
 not commands the robot sends and not robot decisions, so they sit in the SIMULATOR TOOLS category of the guard
-(experiments/four_doors_guard_test.py), with the reason written here. Each function does exactly the write the caller did before (values
+(experiments/no_peeking_guard_test.py), with the reason written here. Each function does exactly the write the caller did before (values
 unchanged).
 
 Contents:

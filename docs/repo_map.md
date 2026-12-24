@@ -37,7 +37,7 @@ Import these as `from src import <module>`. Modules are grouped by job. Each lin
 
 - `control_loop.py`: `run_loop()`, the control loop. Routes commands, checks them, calls the safety filter and sag layer, and writes the targets. Works headless.
 - `commands.py`: the command format (base, pedestal, arms, idle, request_teleop; gripper position and max force) and `validate_command()`.
-- `command_channel.py`: the one channel every command to the simulator goes through (four-doors rule).
+- `command_channel.py`: the one channel every command to the simulator goes through (no-peeking rule).
 - `bridge_clamp.py`, `bridge_override.py`, `bridge_shrink.py`: the command bridge: joint-buffer clamp, braking override and uniform shrink.
 - `rate_limit.py`, `release_relax.py`, `open_catch.py`, `chunk_player.py`: rate limits on resume, relax at release, the open catch, and the chunk player.
 - `keyboard_source.py`, `teleop_source.py`, `policy_source.py`, `mock_policy.py`, `vla_instruction.py`: command sources (keys, webcam operator, a policy function, the mock of the VLA interface, the VLA instruction text).
@@ -47,7 +47,7 @@ Import these as `from src import <module>`. Modules are grouped by job. Each lin
 - `glfw_viewer.py`, `viewer_layout.py`, `ghost_robot.py`, `alert_sound.py`: the live window, the layout of its picture, the ghost robot drawn in the viewer, and the operator alert beep.
 - `logger.py`, `signal_trace.py`, `elbow_clearance_log.py`: trajectory logging and diagnostic signal logs.
 
-**World model and the four doors**
+**World model and the no-peeking rule's doors**
 
 - `world_model.py`: the knowledge base of objects, fixtures and the base pose. Modules read objects only through it.
 - `robot_sensors.py`: door 1, the robot's own sensors (joints, efforts, fingers, clock).

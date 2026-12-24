@@ -179,7 +179,7 @@ Listed: 31. Counted, not listed: 87 one-off scripts; see git history.
 - `experiments/env_record.py`: Environment record for the bench baselines (decision M534). (imported by cc_bench_compare.py, env_record_test.py)
 - `experiments/env_record_test.py`: Test of the environment record and the baseline comparison's environment check (decision M534). (in run_tests.sh)
 - `experiments/experiments_loader.py`: Model loading shared by the loop-level tests that run without cameras (the scene and spawn of experiments/cc_loop_tests.py).. (imported by arms_stall_trace.py, climb_analysis.py and more)
-- `experiments/four_doors_guard_test.py`: Guard of the four-doors rule (DECIDED 2026-12-02, task aa62, Part 6): the runtime modules read the robot's own state only... (in run_tests.sh)
+- `experiments/no_peeking_guard_test.py`: Guard of the no-peeking rule (DECIDED 2026-12-02, task aa62, Part 6): the runtime modules read the robot's own state only... (in run_tests.sh)
 - `experiments/left_arm_motion_report.py`: Measurement only: peak jerk at the phase boundaries and inside the phases, pulses inside a phase, jumps of the commanded... (imported by boundary_cmd_steps.py, carry_boundary_analysis.py)
 - `experiments/perturb_error.py`: The deliberate model error of the perturbed runs (shared by experiments/climb_perturb_diag.py and... (imported by climb_perturb_diag.py, policy_stream_test.py)
 - `experiments/policy_stream_source.py`: Test-only command stream for the sag trim: a policy-like source (SF-119 part 3, 2026-11-22). (imported by policy_stream_test.py)

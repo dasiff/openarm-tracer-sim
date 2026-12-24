@@ -64,7 +64,7 @@ def full_state(model, data):
 
 def world_and_q(run):
     """The world model (base pose, objects, loose furniture: the ground-truth source) and the sensed robot joints of a running simulation.
-    The full check is given these, never the running simulation itself (four-doors rule)."""
+    The full check is given these, never the running simulation itself (no-peeking rule)."""
     from src.robot_sensors import joint_angles
     from src.scratch_state import robot_joint_addresses
     from src.world_model import SimGroundTruthSource, WorldModel

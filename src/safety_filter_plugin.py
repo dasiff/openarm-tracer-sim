@@ -354,7 +354,7 @@ def make_sim_plugin(model, data, cfg, loop_handles):
     loop_handles: {"fing_qadr": {side: qpos address of the finger joint}}. Reads from the simulator: joint state only."""
     from src import task_config as tc
     from src.world_model import make_sim_world_model
-    from src import robot_sensors as rs                             # the four-doors rule, door 1: the sensed joints
+    from src import robot_sensors as rs                             # the no-peeking rule, door 1: the sensed joints
     from src.safety_filter import config as sfcfg
     from src.safety_filter.arm_conversion import make_solver
     from src.safety_filter.resolver import Resolver

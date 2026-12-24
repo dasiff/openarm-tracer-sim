@@ -49,7 +49,7 @@ from src import perception_source                              # the object sour
 from src.perception.log import pick_gap_row                    # row M930: the logging-only estimate-against-truth row of a pick plan
 from src.gravity_ff import ArmGravityFeedforward
 from src.task_points import approach_unit, pick_waypoints
-from src import robot_sensors as rs                              # the four-doors rule, door 1: the robot's own sensors
+from src import robot_sensors as rs                              # the no-peeking rule, door 1: the robot's own sensors
 from src.scratch_state import SensedKinematics                  # the routine's kinematics: sensed joints and the world model's base, in a scratch copy
 from src.oracle import beaker_position, make_oracle_checker        # ORACLE: the completion checker (moved to src/oracle.py, DECIDED 2026-12-02); re-exported here
 from src.approach_angle import ApproachAngleError, choose_approach_angle, choose_place_angle, place_approach_xy, task_approach_angles

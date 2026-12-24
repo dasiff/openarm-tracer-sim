@@ -7,8 +7,9 @@ readers and a stub world, so the held decision is shown to come from the finger 
 Checks:
   1. a finger pushes the beaker 6 cm (pad moves 6 cm while pressing, squeeze 5 N): the estimate moves 6 cm; sd >= 3 cm; 2 sd reaches back to
      the old spot; unsettled; the source locates it by depth while unsettled; a press that stops is not a settle;
-  2. settling: 3 resting sightings within 1 cm of each other settle it (the estimate starts from the hand-based position and is updated by fusion, not replaced: Step 3 rule, M993); sightings while a finger still
-     presses do not count; a far sighting restarts the run;
+  2. settling: a press does not count as resting; then, after a REAL grasp and a real pressure drop through RobotMoves.step (the drop clears the viewpoints
+     itself, row M1003, and sets the real drop sd), the first look counts as new evidence, repeats from the same camera pose add nothing, and three
+     resting looks within 1 cm settle it;
   3. grasp evidence (fingers stop at the object's width, squeezing, pad on the object) sets held after grasp_confirm_s; the plan step alone
      (a world that says the hand holds it, with the fingers open) does not; fingers closed on nothing do not; a pad away from the object does not;
   4. while held the estimate is pad + the grasp offset, with sd = slip_sd_m regardless of how far the hand travels; a camera look within
@@ -146,25 +147,39 @@ def main():
     base = EST0 + np.array([0.06, 0.0, 0.0])
     ev = sim.go(base + np.array([-0.04, 0.0, 0.05]), OPEN, -SQUEEZE, n=3, seen=[sighting(base)] * 3)
     check("2. a press does not count as resting", fus.objects[name].unsettled and SETTLED not in ev, f"(events {ev})")
-    start = fus.objects[name].estimate.copy()                                # the hand-based estimate, before any resting look
-    fus.clear_viewpoints(name)                                               # a drop clears the object's viewpoints (row M996), so the first look after it counts as new evidence
-    ev = sim.go(np.array([0.9, 0.9, 0.95]), OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.002, 0.0])])
-    ev += sim.go(np.array([0.9, 0.9, 0.95]), OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.05, 0.0])])
-    ev += sim.go(np.array([0.9, 0.9, 0.95]), OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.05, 0.0])])
-    check("2. two sightings in a row are not enough; a far one restarts the run", fus.objects[name].unsettled and SETTLED not in ev)
-    ev = sim.go(np.array([0.9, 0.9, 0.95]), OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.05, 0.0])])
+
+    # The settle after a real drop (rewritten 2026-12-24, David's Dec 24 decision; text of section 3.5 of docs/reports/20261224_0319_deleted_postplace_checks.md).
+    # A real grasp and a real pressure drop go through RobotMoves.step: the drop's own code clears the viewpoints (row M1003) and widens the sd to the real drop sd
+    # (height above floor / reach_sd_n; no test-only sd). The test never calls clear_viewpoints. The inverse-variance mean (section 3.5 assertion I) is left out:
+    # with the real drop sd (0.575 m here) the look carries almost all the weight, so a mean could not be told from a replacement.
+    fus, name = make_object(est=EST0, sd=0.01)
+    rmv = RobotMoves(fus)
+    sim = Sim(rmv, name)
     o = fus.objects[name]
-    check("2. the third resting sighting settles it", SETTLED in ev and not o.unsettled, f"(events {ev})")
-    # check 2 expectation changed: the estimate starts at the hand-based position and is updated by the first look after the drop (row M996), approved by David, Dec 21 evening.
-    # The settle run is three looks at the same spot from the same camera pose. The first one counts (the viewpoints were cleared above); the repeats add nothing.
-    # The expected value is the inverse-variance mean of the hand-based position (sd 0.03, as make_object) and that one look (its sd read from the helper).
-    look = sighting(base + [0.0, 0.05, 0.0])
-    w_hand, w_look = 1.0 / 0.03 ** 2, 1.0 / look[0].sigma_m ** 2
-    wmean = (start * w_hand + look[0].pos * w_look) / (w_hand + w_look)
-    check("2. the estimate starts from the hand-based position and is updated by fusion, not replaced by the resting sightings",
-          np.allclose(start, base, atol=1e-9) and not np.allclose(o.estimate, base, atol=1e-9)
-          and not np.allclose(o.estimate, base + [0.0, 0.05, 0.0], atol=1e-3) and float(np.linalg.norm(o.estimate - wmean)) < 1e-3,
-          f"(start {np.round(start, 4)}, estimate {np.round(o.estimate, 4)}, weighted mean {np.round(wmean, 4)})")
+    pad_g = np.array([EST0[0], EST0[1], BENCH_Z + 0.05])
+    ev = grasp(sim, pad_g)
+    offset = o.estimate - pad_g                                              # the grasp offset, read right after the grasp
+    check("2. setup: a real grasp (GRASP event, held)", GRASP in ev and o.held, f"(events {ev})")
+    p_last = pad_g + np.array([0.0, 0.0, 0.20])
+    ev = sim.go(p_last, GRIP, 0.0)                                           # the pressure drops: a real drop
+    start, start_sd = o.estimate.copy(), float(o.sigma_m)
+    check("2. A. the drop is drop:pressure", ev == [f"{DROP}:pressure"], f"(events {ev})")
+    check("2. B. the drop cleared the object's viewpoints", len(o.viewpoints) == 0, f"(viewpoints {len(o.viewpoints)})")
+    check("2. C. unsettled, look needed, reason drop:pressure", o.unsettled and o.look_needed and o.look_reason == "drop:pressure", f"(reason {o.look_reason})")
+    check("2. D. the drop puts the beaker at the hand plus the grasp offset", np.allclose(start, p_last + offset, atol=1e-9), f"(start {np.round(start, 4)})")
+    check("2. E. the drop's sd is max(slip_sd_m, hand height / reach_sd_n)", abs(start_sd - max(SLIP_SD, float(p_last[2]) / float(ROBOT_MOVES_CFG["reach_sd_n"]))) < 1e-12,
+          f"(sd {start_sd:.4f})")
+    base = EST0 + np.array([0.06, 0.0, 0.0])
+    away = np.array([0.9, 0.9, 0.95])                                        # the hand has gone away: nothing presses
+    ev = sim.go(away, OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.002, 0.0])])
+    ev += sim.go(away, OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.05, 0.0])])
+    ev += sim.go(away, OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.05, 0.0])])
+    check("2. F. two looks in a row are not enough; a far one restarts the run", o.unsettled and SETTLED not in ev, f"(events {ev})")
+    ev = sim.go(away, OPEN, 0.0, n=1, seen=[sighting(base + [0.0, 0.05, 0.0])])
+    check("2. G. the third resting look settles it", SETTLED in ev and not o.unsettled, f"(events {ev})")
+    check("2. H. the first look after the drop moved the estimate (it counted as new evidence)", not np.allclose(o.estimate, start, atol=1e-9),
+          f"(start {np.round(start, 4)}, estimate {np.round(o.estimate, 4)})")
+    check("2. J. the repeats from the same camera pose added no evidence: one viewpoint", len(o.viewpoints) == 1, f"(viewpoints {len(o.viewpoints)})")
 
     print("3. grasp evidence sets held; the plan step alone does not")
     fus, name = make_object()

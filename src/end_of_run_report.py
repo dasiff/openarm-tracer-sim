@@ -19,10 +19,12 @@ import math
 import os
 from pathlib import Path
 
+from src.task_config import BEAKER_ID, HOTPLATE_ID
+
 STATUS_FOUND = "found"
 STATUS_MOVED = "moved"
 STATUS_LOST = "lost"
-TASK_OBJECTS = ("beaker", "hotplate")
+TASK_OBJECTS = (BEAKER_ID, HOTPLATE_ID)
 
 
 def status_of_object(fusion_object):

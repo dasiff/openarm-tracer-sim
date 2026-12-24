@@ -33,6 +33,7 @@ from src.localization_map import robot_body_ids
 from src.perception.depth_locator import add_depth_noise
 from src.perception.detector import boxes_from_segmentation
 from src.scratch_state import SensedKinematics
+from src.task_config import BEAKER_ID
 
 _CACHE = {}     # (id(model), id(data), camera, depth_seed) -> (model, data, CameraFrames): the renderer is made once and kept (the model and data are held so their ids stay unique)
 
@@ -192,11 +193,11 @@ class CameraFrames:
         seg_noaa = np.where(raw[:, :, 1] == int(mujoco.mjtObj.mjOBJ_GEOM), raw[:, :, 0], -1)
         if self._geom_names is None:
             self._geom_names = {g: mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, g) for g in range(self.model.ngeom)}
-        beaker_geoms = {g for g, label in self.geom_to_object.items() if label == "beaker"}
+        beaker_geoms = {g for g, label in self.geom_to_object.items() if label == BEAKER_ID}
         support_geoms = {self.model.geom("bench_top").id}
         try:
             occ = sighting_diag.truth_occlusion(seg_noaa, clean_depth, beaker_geoms, support_geoms, self._geom_names, ob, true_pos, true_R,
-                                                self.fovy_deg, self.width, self.height, known_height("beaker"), known_radius("beaker"))
+                                                self.fovy_deg, self.width, self.height, known_height(BEAKER_ID), known_radius(BEAKER_ID))
         except Exception:
             occ = None
         return ob, occ

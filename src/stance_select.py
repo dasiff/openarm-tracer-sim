@@ -35,7 +35,7 @@ from pathlib import Path
 from src import bench_stance as bs
 from src.grounding import resolve
 from src.support import SupportError, band_points, check_band, stance_method, step_support, support_chain, top_of
-from src.task_config import BEAKER_BODY, BEAKER_CFG, BEAKER_ID, BENCH_STANCE_CFG, FULLCHECK_CFG, PICK_PLACE_CFG, STANCE_REQUIREMENTS, STANCE_SEARCH_CFG, TASK_CFG
+from src.task_config import BEAKER_BODY, BEAKER_CFG, BEAKER_ID, BENCH_STANCE_CFG, FULLCHECK_CFG, HOTPLATE_ID, PICK_PLACE_CFG, STANCE_REQUIREMENTS, STANCE_SEARCH_CFG, TASK_CFG
 from src.arm_collision import bench_geoms
 from src.task_beaker_hotplate import bench_top_z, plate_top_z_world
 from src.fixture_map import fixtures                                  # Part 2 (task aa62 follow-up): the bench top is a fixed fixture, read from the lab map
@@ -418,7 +418,7 @@ def stance_search_source():
 
 def missing_for_search(world):
     """M932: the first of the entries the stance search needs (the beaker, then the hotplate) that the world model does not hold; None when both are there."""
-    for name in ("beaker", "hotplate"):
+    for name in (BEAKER_ID, HOTPLATE_ID):
         try:
             world.get(name)
         except KeyError:

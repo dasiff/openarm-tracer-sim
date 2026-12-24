@@ -68,7 +68,7 @@ from src.world_model import BEAKER_PHRASES, BEAKER_SHAPE, HOTPLATE_SHAPE, Entry,
 BEAKER = BEAKER_ID
 UPRIGHT_QUAT = np.array([1.0, 0.0, 0.0, 0.0])        # (w, x, y, z): the beaker stands upright (tilt upright, the interim choice)
 UP = np.array([0.0, 0.0, 1.0])
-HOTPLATE = "hotplate"
+HOTPLATE = HOTPLATE_ID
 CLASSIC_METHOD = "centre_ray_bench_standin"        # row M990, PROVISIONAL: the stand-in for the classic-CV estimate (box-centre ray to the bench top, no height, radius or occlusion term; not a real classic locator, which is not built)
 ON_PLATE_Z_TOL_M = 0.02                             # m: the estimate counts as on the hotplate when its height is within this of the plate top (as SimGroundTruthSource's on_plate test)
 
@@ -423,7 +423,7 @@ class PerceptionSource:
         if not isinstance(choice, dict):
             return None
         surface = choice.get("surface")
-        return surface if surface in ("hotplate", "bench", "floor") else None
+        return surface if surface in (HOTPLATE_ID, BENCH_ID, "floor") else None
 
     def _judge_look(self, fr, sightings, claimed, before):
         """Judges the look frame fr at its object (row M950, rules in src/perception/look_result.py): the zone is read from the frame's depth and
@@ -514,7 +514,7 @@ class PerceptionSource:
         """The end-of-run report's statuses (row M953): {"beaker": found, moved or lost} from the beaker's fusion object (the confirmed one when there
         are several). Empty when the beaker was never sensed."""
         objs = sorted((o for o in self.fusion.objects.values() if o.label == BEAKER), key=lambda o: (o.status != "confirmed", o.name))
-        return {"beaker": status_of_object(objs[0])} if objs else {}
+        return {BEAKER_ID: status_of_object(objs[0])} if objs else {}
 
     def set_place_destination(self, entry_id):
         """The plan's destination of the place step now starting, by name only (row M996): the release records it as the object's 'resting on'. None clears it."""
@@ -549,8 +549,8 @@ class PerceptionSource:
             sup = None
         support_z = None                                                              # row M1000: the height of the surface the beaker stood on
         try:
-            if sup == "bench":
-                support_z = float(world.get("bench").properties["top_z"])
+            if sup == BENCH_ID:
+                support_z = float(world.get(BENCH_ID).properties["top_z"])
             elif sup == "floor":
                 support_z = float(self.cfg["floor_z_m"])
         except (KeyError, AttributeError):
@@ -710,7 +710,7 @@ class PerceptionSource:
         # the steady-offset part only (the fusion's floor), on the same raised plane; the bias part and the occlusion part are systematic per viewpoint, so they go in the floor too
         floor = locate(det.center_uv, det.offset_sigma_px, *cam, float(pos[2]), h, r, coef, occ)
         floor_m = floor[1] if floor is not None else 0.0
-        self._sight_path = "box_centre_plate" if surface_name == "hotplate" else "box_centre_bench"
+        self._sight_path = "box_centre_plate" if surface_name == HOTPLATE_ID else "box_centre_bench"
         s = Sighting(BEAKER, np.asarray(pos, float), float(sigma_m), float(floor_m))
         s.tag = _sighting_tag(det, fr, surface_name)
         return s
@@ -732,17 +732,17 @@ class PerceptionSource:
         not yet seen resting, row M1002), the hotplate is not a known height: rules (2) to (4) then use only the bench and the floor (the map surfaces).
         Rule (1), the depth, may still choose the hotplate.
         Returns (name, surface_z, hit) of the chosen candidate, or None. self._diag_surface records the choice (logging only)."""
-        levels = {"hotplate": plate_z, "bench": bench_z, "floor": float(self.cfg["floor_z_m"])}
+        levels = {HOTPLATE_ID: plate_z, BENCH_ID: bench_z, "floor": float(self.cfg["floor_z_m"])}
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
         hits = {n: locate(det.center_uv, det.sigma_px, *cam, z, h, r, coef) for n, z in levels.items()}
         valid = {}
-        if hits["hotplate"] is not None and _in_plate_footprint(hits["hotplate"][0], plate.position):
-            valid["hotplate"] = hits["hotplate"]
-        if hits["bench"] is not None:
-            valid["bench"] = hits["bench"]
+        if hits[HOTPLATE_ID] is not None and _in_plate_footprint(hits[HOTPLATE_ID][0], plate.position):
+            valid[HOTPLATE_ID] = hits[HOTPLATE_ID]
+        if hits[BENCH_ID] is not None:
+            valid[BENCH_ID] = hits[BENCH_ID]
         if hits["floor"] is not None:
             valid["floor"] = hits["floor"]
-        old_rule = "hotplate" if "hotplate" in valid else ("bench" if hits["bench"] is not None else None)     # logging: what the old rule chose
+        old_rule = HOTPLATE_ID if HOTPLATE_ID in valid else (BENCH_ID if hits[BENCH_ID] is not None else None)     # logging: what the old rule chose
         scores = {n: None for n in valid}
         if not valid:
             self._diag_surface = {"surface": None, "rule": "none", "scores": scores, "old_rule_surface": old_rule}
@@ -756,7 +756,7 @@ class PerceptionSource:
         # row M1002 (David): while a beaker of this kind is unsettled (just pushed or dropped, not yet seen resting), the hotplate is not a known height;
         # rules (2) to (4) then use only the bench and the floor
         unsettled = any(o.unsettled for o in self.fusion.objects.values() if o.label == det.label)
-        known = {n: v for n, v in valid.items() if n != "hotplate"} if unsettled else valid
+        known = {n: v for n, v in valid.items() if n != HOTPLATE_ID} if unsettled else valid
         # (1) depth, from clear pixels only (row M993 switch)
         if getattr(fr, "depth", None) is not None and bool(self.cfg.get("known_occluders", False)):
             shapes = self._known_shapes(world, fr)
@@ -796,10 +796,10 @@ class PerceptionSource:
                 rule = "estimate"
         # (4) the old rule
         if rule is None:
-            if "hotplate" in known:
-                choice = "hotplate"
-            elif "bench" in known:
-                choice = "bench"
+            if HOTPLATE_ID in known:
+                choice = HOTPLATE_ID
+            elif BENCH_ID in known:
+                choice = BENCH_ID
             else:
                 self._diag_surface = {"surface": None, "rule": "none", "scores": scores, "old_rule_surface": old_rule}
                 return None
@@ -847,7 +847,7 @@ class PerceptionSource:
             p = e.properties
             if e.id == BEAKER:
                 continue
-            if e.id == "hotplate" and "height" in p and "shape" in p:
+            if e.id == HOTPLATE_ID and "height" in p and "shape" in p:
                 up = np.asarray(e.axis, float)
                 hh = float(p["height"])
                 hx, hy = p["shape"]["half"]
@@ -870,7 +870,7 @@ class PerceptionSource:
         """Row M990 (Step 3c, David, Dec 20; logging only): one beaker sighting, with the classic-CV stand-in estimate of the same box. The stand-in is
         the box-centre ray to the bench top with no height, radius or occlusion correction (locate with the defaults): the simple method the detector
         output gives. Its estimate is never used by the chain. Kept as self.last_sighting (the log's columns) and appended to self.sighting_rows."""
-        bench_z = float(world.get("bench").properties["top_z"])
+        bench_z = float(world.get(BENCH_ID).properties["top_z"])
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
         classic = locate(det.center_uv, det.sigma_px, *cam, bench_z)
         chain = np.asarray(sight.pos, float)
@@ -1054,7 +1054,7 @@ class PerceptionSource:
         else:
             shape = {"kind": "box", "half": tuple(float(v) for v in spec["half_m"])}
         pos = np.asarray(o.estimate, float).copy()
-        props = {"height": known_height(label), "held_by": None, "location": "bench", "supported_by": "bench", "shape": shape, "sigma_m": float(o.sigma_m)}
+        props = {"height": known_height(label), "held_by": None, "location": BENCH_ID, "supported_by": BENCH_ID, "shape": shape, "sigma_m": float(o.sigma_m)}
         return Entry(o.name, label, (label,), "object", pos, UP.copy(), props, "detector",
                      float(o.last_seen if o.last_seen is not None else now), position_sd_m=float(o.sigma_m))   # M941: the fused position sd
 

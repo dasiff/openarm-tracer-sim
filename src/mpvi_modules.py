@@ -61,7 +61,7 @@ from src.robot_helpers import arm_ids
 from src.staging_source import make_staging_source
 from src.open_catch import stall_done
 from src.task_config import SCRIPT_RELEASE_FEEDBACK_CFG                    # M365 (2026-12-01): the place's release feedback switch
-from src.task_config import BEAKER_CFG, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, ROUTINE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
+from src.task_config import BEAKER_CFG, BEAKER_ID, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, ROUTINE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
 from src.weight_estimate import live_held_weight
 from src.world_model import SimGroundTruthSource, WorldModel, robot_base_pose      # robot_base_pose: the sim truth base (M863)
 
@@ -312,7 +312,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         a = np.array([W["approach"][0], W["approach"][1], 0.0])
         R = pad_rotation(a, R0[:, 0])
         if perception_source.setting() == perception_source.PERCEPTION:        # row M930: the pick gap log (logging only): the world model's estimate against the true beaker, at this pick plan
-            true = beaker_position(model, data) if obj == "beaker" else None    # ORACLE: the chart only; the pick itself aims at the same truth (M861), unchanged
+            true = beaker_position(model, data) if obj == BEAKER_ID else None    # ORACLE: the chart only; the pick itself aims at the same truth (M861), unchanged
             S["pick_gaps"].append(pick_gap_row(float(data.time), obj, world.object_pose(obj)["position"], true, perception_source.setting()))
         S["ctx"]["z_rise_ref"] = float(b[2])
         steps = [move("OVER", list(W["over"]), cfg["speed_m_s"], R), move("DOWN", list(W["standoff"]), cfg["slow_speed_m_s"], R),

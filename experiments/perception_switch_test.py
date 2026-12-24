@@ -169,7 +169,8 @@ class StubFrames:
         self.show = show_beaker
         self.times = []
 
-    def capture(self, world, t):
+    def capture(self, world, t, want_depth=False, readings=None):
+        # want_depth and readings: the live source passes them while the beaker is held or a look is due; the stand-in renders no depth (frame.depth stays None)
         self.times.append(float(t))
         boxes = {}
         if self.show:
@@ -185,11 +186,11 @@ def make_world():
     return w
 
 
-def make_source(frames, pad_fn=None, seed=3):
+def make_source(frames, pad_fn=None, seed=3, finger_fn=None):
     det = StandInDetector(PERCEPTION_CFG, seed, glass_objects=("beaker",))
     fus = PerceptionFusion(PERCEPTION_CFG)
     data = _Clock()
-    return source.PerceptionSource(frames, det, fus, PERCEPTION_CFG, BEAKER_CFG, model=None, data=data, pad_fn=pad_fn), data
+    return source.PerceptionSource(frames, det, fus, PERCEPTION_CFG, BEAKER_CFG, model=None, data=data, pad_fn=pad_fn, finger_fn=finger_fn), data
 
 
 class _Clock:
@@ -241,36 +242,59 @@ def check_source():
     check("a. the entry stands upright and on the bench", world.get("beaker").axis is not None and abs(float(est[2]) - BENCH_Z) < 1e-9
           and world.get("beaker").properties["supported_by"] == "bench")
 
-    # c. a held beaker follows the pad; on release it stays at the last pad position
+    # c. a held beaker follows the pad; on release it stays at the last pad position. "Held" is the FINGER evidence (David's Dec 20/21 decisions, row M947):
+    # scripted fingers stop at the beaker's width, squeezing, with the pad on the beaker; the signal values are those of experiments/perception_robot_moves_test.py
+    OPEN, GRIP, SQUEEZE = 0.044, 0.0368, 5.0           # m, m, N: finger travel open, at the grasp (the beaker's 70 mm width), and a closing squeeze
     pad = {"p": np.array([0.3, 0.1, 0.95])}
+    fingers = {"travel": OPEN, "force": 0.0}
 
     def pad_fn(w, side):
         return pad["p"].copy()
 
+    def finger_fn(w, side):
+        return (fingers["travel"], fingers["force"]) if side == "left" else None
+
     frames3 = StubFrames()
     world3 = make_world()
-    src3, data3 = make_source(frames3, pad_fn=pad_fn)
+    src3, data3 = make_source(frames3, pad_fn=pad_fn, finger_fn=finger_fn)
     world3.sources = [src3]
     run_ticks(src3, world3, data3, 0.0, 0.6)
     check("c. the beaker is confirmed before the hold", any(x.id == "beaker" for x in world3.entries()))
-    world3.set_held("left", "beaker")
-    for k in range(1, 21):
-        pad["p"] = np.array([0.3 + 0.01 * k, 0.1, 0.95])
+    name3 = src3._beaker_name()
+    pad["p"] = src3.fusion.objects[name3].estimate + np.array([0.0, 0.0, 0.05])      # the pad on the beaker (5 cm above its base point, as perception_robot_moves_test)
+    src3.set_arm_busy(True)                            # the arm works during the grasp and the carry: no look starts meanwhile (row M964)
+    world3.set_held("left", "beaker")                  # the world model's statement of the hold, as the control loop writes it; the held decision is the fingers'
+    for k in range(1, 11):                             # the fingers close and stop at the width
+        fingers["travel"], fingers["force"] = max(GRIP, OPEN - 0.0008 * k), -SQUEEZE
         data3.time = round(0.6 + 0.01 * k, 6)
         world3.refresh(data3.time)
+    fingers["travel"] = GRIP
+    for k in range(11, 31):                            # stopped and squeezing for the grasp confirm time
+        data3.time = round(0.6 + 0.01 * k, 6)
+        world3.refresh(data3.time)
+    check("c. the finger evidence has set the hold (not the world model's say-so)", src3.moves.is_held(name3) and src3.fusion.objects[name3].held)
+    off3 = src3.fusion.objects[name3].estimate - pad["p"]      # the grasp offset
+    for k in range(1, 21):
+        pad["p"] = pad["p"] + np.array([0.01, 0.0, 0.0])
+        data3.time = round(0.9 + 0.01 * k, 6)
+        world3.refresh(data3.time)
     held_pos = world3.get("beaker").position
-    check("c. the held beaker is at the pad (detections at the bench do not move it)", np.allclose(held_pos, pad["p"], atol=1e-9),
-          f"(entry {np.round(held_pos, 4)}, pad {np.round(pad['p'], 4)})")
+    check("c. the held beaker is at the pad (plus the grasp offset; detections at the bench do not move it)", np.allclose(held_pos, pad["p"] + off3, atol=1e-9),
+          f"(entry {np.round(held_pos, 4)}, pad {np.round(pad['p'], 4)}, offset {np.round(off3, 4)})")
     check("c. the held beaker is not located again: still one beaker object", sum(o.label == "beaker" for o in src3.fusion.objects.values()) == 1,
           f"(objects {[o.name for o in src3.fusion.objects.values()]})")
     check("c. the entry keeps held_by left", world3.get("beaker").properties["held_by"] == "left")
     last = pad["p"].copy()
+    fingers["travel"], fingers["force"] = OPEN, +1.0   # the hand opens (the opening push is positive: perception_robot_moves_test, check 7)
+    data3.time = round(data3.time + 0.01, 6)
+    world3.refresh(data3.time)
     world3.set_held("left", None)
-    pad["p"] = np.array([0.9, 0.9, 0.9])               # the hand has moved on; the release point is the last pad position
+    pad["p"] = np.array([0.9, 0.9, 0.9])               # the hand has moved on; the release point is the last pad position (plus the offset)
     data3.time = round(data3.time + 0.01, 6)
     world3.refresh(data3.time)
     released = world3.get("beaker").position
-    check("c. on release the beaker stays at the last pad position", np.allclose(released, last, atol=1e-9), f"(entry {np.round(released, 4)})")
+    check("c. on release the beaker stays at the last pad position (plus the grasp offset)", np.allclose(released, last + off3, atol=1e-9) and not src3.moves.is_held(name3),
+          f"(entry {np.round(released, 4)})")
     check("c. after release nothing holds it", world3.get("beaker").properties["held_by"] is None)
 
     # d. no detections, no beaker: never exported

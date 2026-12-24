@@ -6,7 +6,9 @@ filter fuse one set of sightings and the passive log reads the same source. Chec
      source lists hold it and it is the registered one; a different data object (or model) gets a new source;
   2. two worlds calling at the same simulator time advance the chain once: the frames captured equal a single-world run's, the second world's call
      at a time adds no frame, and both worlds get the beaker entry;
-  3. a hold said by world B only is seen by a call from world A: fusion.set_held gets pad_fn(B, side); the release said by B is seen by A too.
+  3. the hold is the FINGER evidence (David's Dec 20/21 decisions, row M947), scripted: fingers stopped at the beaker's width, squeezing, pad on the
+     beaker. Whichever world advances the chain, the grasp, the following of the pad and the release are seen by calls from the other world too;
+     a hold stated on the world model alone (no finger evidence) does NOT make the beaker follow the hand.
 
 Run: python experiments/perception_shared_source_test.py   (exit 0 = pass).
 """
@@ -48,6 +50,9 @@ BENCH_Z = 0.8
 PLATE_POS = np.array([0.5, 0.0, 0.85])
 BEAKER_POS = np.array([0.25, 0.1, BENCH_Z])
 PAD = np.array([0.3, 0.1, 0.95])
+# finger signal values: the same as experiments/perception_robot_moves_test.py (OPEN, GRIP, SQUEEZE; closing step 0.8 mm per 10 ms tick)
+OPEN, GRIP = 0.044, 0.0368   # m: finger travel open, and at the grasp (the beaker's 70 mm width)
+SQUEEZE = 5.0                # N: a closing squeeze (the actuator force is negative while closing)
 
 
 def project(p):
@@ -63,7 +68,8 @@ class StubFrames:
     def __init__(self):
         self.times = []
 
-    def capture(self, world, t):
+    def capture(self, world, t, want_depth=False, readings=None):
+        # want_depth and readings: the live source passes them while the beaker is held or a look is due; the stand-in renders no depth (frame.depth stays None)
         self.times.append(float(t))
         u, v = project(BEAKER_POS)
         boxes = {"beaker": (u - 30.0, v - 30.0, u + 30.0, v + 30.0, 600)}
@@ -101,11 +107,11 @@ def make_world():
     return w
 
 
-def make_source(frames, pad_fn=None, seed=3, model=None, data=None):
+def make_source(frames, pad_fn=None, seed=3, model=None, data=None, finger_fn=None):
     det = StandInDetector(PERCEPTION_CFG, seed, glass_objects=("beaker",))
     fus = PerceptionFusion(PERCEPTION_CFG)
     data = data if data is not None else _Clock()
-    return source.PerceptionSource(frames, det, fus, PERCEPTION_CFG, BEAKER_CFG, model=model, data=data, pad_fn=pad_fn), data
+    return source.PerceptionSource(frames, det, fus, PERCEPTION_CFG, BEAKER_CFG, model=model, data=data, pad_fn=pad_fn, finger_fn=finger_fn), data
 
 
 def has_beaker(w):
@@ -184,56 +190,102 @@ def check_one_chain():
         check("both worlds' beaker entries are the same estimate", np.allclose(wa.get("beaker").position, wb.get("beaker").position, atol=1e-12))
 
 
-# ---------------------------------------------------------------- 3. a hold said by one world
-def check_hold_from_other_world():
-    print("3. a hold said by world B is seen by a call from world A")
+# ---------------------------------------------------------------- 3. the hold is the finger evidence
+def check_hold_from_finger_evidence():
+    print("3. the hold is the finger evidence (scripted); a world-model hold alone does not move the beaker")
     pad_calls = []
+    pad = {"p": PAD.copy()}
+    fingers = {"travel": OPEN, "force": 0.0}
 
     def pad_fn(w, side):
         pad_calls.append((w, side))
-        return PAD.copy()
+        return pad["p"].copy()
 
-    src, clock = make_source(StubFrames(), pad_fn=pad_fn)
+    def finger_fn(w, side):
+        return (fingers["travel"], fingers["force"]) if side == "left" else None       # the right hand gives no signal
+
+    src, clock = make_source(StubFrames(), pad_fn=pad_fn, finger_fn=finger_fn)
     wa, wb = make_world(), make_world()
-    for k in range(0, round(0.6 / 0.01) + 1):           # both worlds call at each time; the beaker is confirmed before the hold
-        clock.time = round(k * 0.01, 6)
-        src(wa, clock.time)
-        src(wb, clock.time)
+    k = {"i": 0}
+
+    def tick(first_b=True):
+        """One simulator time (10 ms): both worlds call; world B first when first_b (it then advances the chain), else world A."""
+        k["i"] += 1
+        clock.time = round(k["i"] * 0.01, 6)
+        for w in ((wb, wa) if first_b else (wa, wb)):
+            src(w, clock.time)
+
+    while k["i"] < 60:                                    # both worlds call at each time; the beaker is confirmed before the hold
+        tick(first_b=False)
     check("the beaker is confirmed before the hold", has_beaker(wa) and has_beaker(wb))
+    name = src._beaker_name()
+    est0 = src.fusion.objects[name].estimate.copy()
+    pad["p"] = est0 + np.array([0.0, 0.0, 0.05])          # the pad on the beaker (as perception_robot_moves_test: 5 cm above the base point)
 
     set_calls = []
     orig_set = src.fusion.set_held
 
-    def spy_set(name, pos):
-        set_calls.append((name, np.asarray(pos, float).copy()))
-        return orig_set(name, pos)
+    def spy_set(n, pos, *args, **kwargs):
+        set_calls.append((n, np.asarray(pos, float).copy()))
+        return orig_set(n, pos, *args, **kwargs)
 
     src.fusion.set_held = spy_set
-    wb.set_held("left", "beaker")                        # only world B says the hand holds it
-    clock.time = 0.61
-    src(wa, clock.time)                                  # a call from world A, at a new time
-    check("world A's call sees the hold: fusion.set_held is called", len(set_calls) == 1, f"(calls {len(set_calls)})")
-    check("the pad is read through world B, for the left hand", any(w is wb and s == "left" for w, s in pad_calls),
-          f"(pad calls {[(w is wa, w is wb, s) for w, s in pad_calls]})")
-    check("the pad is never read through world A", not any(w is wa for w, _ in pad_calls))
-    check("the held beaker sits at the pad", len(set_calls) == 1 and np.allclose(set_calls[0][1], PAD, atol=1e-12))
+
+    # the new check: a hold stated on the world model alone, no finger evidence (fingers open, no squeeze), does not make the beaker follow the hand
+    wb.set_held("left", "beaker")
+    for step in range(30):
+        pad["p"] = est0 + np.array([0.01 * (step + 1), 0.0, 0.05])        # the hand moves 30 cm away while the world model says it holds the beaker
+        tick(first_b=False)
+    o = src.fusion.objects[name]
+    check("a hold stated on the world model alone (no finger evidence): the beaker is not held", not src.moves.is_held(name) and not o.held)
+    check("a hold stated on the world model alone: fusion.set_held is never called", len(set_calls) == 0, f"(calls {len(set_calls)})")
+    check("a hold stated on the world model alone: the beaker does not follow the hand", float(np.linalg.norm(o.estimate - est0)) < 0.01
+          and float(np.linalg.norm(o.estimate[:2] - pad["p"][:2])) > 0.25, f"(estimate {np.round(o.estimate, 4)}, pad {np.round(pad['p'], 4)})")
+    wb.set_held("left", None)
+    pad["p"] = est0 + np.array([0.0, 0.0, 0.05])
+    tick(first_b=False)
+
+    src.set_arm_busy(True)                                # the arm is working (the grasp and the carry): no look starts meanwhile (row M964)
+    # the scripted grasp: fingers close on the beaker, stop at its width, squeezing (>= grasp_confirm_s), the pad on the beaker; world B advances the chain
+    n_before = len(pad_calls)
+    for i in range(10):
+        fingers["travel"], fingers["force"] = max(GRIP, OPEN - 0.0008 * (i + 1)), -SQUEEZE
+        tick(first_b=True)
+    fingers["travel"] = GRIP
+    for i in range(20):
+        tick(first_b=True)
+    check("the finger evidence sets the hold: fusion.set_held is called (seen through a chain world B advanced)", len(set_calls) >= 1 and src.moves.is_held(name)
+          and o.held, f"(calls {len(set_calls)})")
+    new_calls = pad_calls[n_before:]
+    check("the pad is read through world B, for the left hand only", len(new_calls) > 0 and all(w is wb and s == "left" for w, s in new_calls),
+          f"({len(new_calls)} pad reads, all world B, left)")
+    check("the pad is never read through world A while B advances the chain", not any(w is wa for w, _ in new_calls))
+    off = o.estimate - pad["p"]                           # the grasp offset: estimate minus pad (constant while held)
+    pad["p"] = pad["p"] + np.array([0.05, 0.02, 0.03])    # the hand moves; the fingers hold
+    tick(first_b=True)
+    check("the held beaker sits at the pad (plus the grasp offset)", np.allclose(o.estimate, pad["p"] + off, atol=1e-12),
+          f"(estimate {np.round(o.estimate, 4)}, pad {np.round(pad['p'], 4)}, offset {np.round(off, 4)})")
     check("world A itself says nothing is held", wa.get("beaker").properties["held_by"] is None)
 
     n_before = len(set_calls)
-    wb.set_held("left", None)                            # B says the hand let go
-    clock.time = 0.62
-    src(wa, clock.time)
-    check("the release said by world B is seen by world A (fusion.release called)", src.fusion.objects[src._beaker_name()].held is False
-          and not any(w is wa for w, _ in pad_calls[n_before:]))
-    clock.time = 0.63
-    src(wb, clock.time)
-    check("with nothing held, no further set_held call", len(set_calls) == n_before, f"(calls {len(set_calls)}, before {n_before})")
+    last = pad["p"].copy()
+    fingers["travel"], fingers["force"] = OPEN, +1.0      # the hand opens: the opening push is positive (as perception_robot_moves_test, check 7)
+    tick(first_b=True)
+    check("the release (fingers open) is seen: not held, and the beaker stays at the last pad position (plus the offset)",
+          not src.moves.is_held(name) and not o.held and np.allclose(o.estimate, last + off, atol=1e-12), f"(estimate {np.round(o.estimate, 4)})")
+    pad["p"] = np.array([0.9, 0.9, 0.9])                  # the hand has moved on
+    n_pad = len(pad_calls)
+    tick(first_b=False)
+    tick(first_b=False)
+    check("with nothing held, no further set_held call", len(set_calls) == n_before + 0 and np.allclose(o.estimate, last + off, atol=1e-2),
+          f"(calls {len(set_calls)}, before {n_before})")
+    check("after the release the pad is not read (nothing presses, nothing is held)", len(pad_calls) == n_pad)
 
 
 def main():
     check_factory_reuse()
     check_one_chain()
-    check_hold_from_other_world()
+    check_hold_from_finger_evidence()
     perception_source.clear()
     print(f"total: {len(PASSED)} of {len(TOTAL)} checks passed")
     ok = len(PASSED) == len(TOTAL)

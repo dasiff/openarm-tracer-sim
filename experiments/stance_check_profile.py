@@ -41,6 +41,7 @@ import stance_two_points as S2  # noqa: E402
 import src.arm_collision as AC  # noqa: E402
 import src.stance_checks as SC  # noqa: E402
 from src.stance_checks import StanceChecks  # noqa: E402
+from src.episode_start import place_hotplate  # noqa: E402
 from src.task_beaker_hotplate import apply_task_poses  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
 from src import base_pose_source as _base_pose_source   # NAV-12: pinned to the sim-truth stand-in explicitly (not a normal run)
@@ -139,8 +140,8 @@ def main(args):
     t_runner = time.perf_counter() - t_setup
     ctx = R.ctx
     m = ctx.m
-    m.body_pos[m.body("task_hotplate").id] = [ctx.hotplate_xy[0], ctx.hotplate_xy[1], ctx.top]
     data = ctx.data
+    place_hotplate(m, data, ctx.hotplate_xy, ctx.top)          # the hotplate is a free joint: its place is qpos (was a body_pos edit)
     apply_task_poses(m, data, {**TASK_CFG, "beaker_xy": tuple(ctx.beaker_xy), "hotplate_xy": tuple(ctx.hotplate_xy)})
     mujoco.mj_forward(m, data)
     t1 = time.perf_counter()

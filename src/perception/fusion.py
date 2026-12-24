@@ -64,6 +64,7 @@ class WorldObject:
     unclaimed_birth: bool = False               # True if the object was born from an unclaimed sighting (a "moved" candidate)
     last_seen: object = None                    # sim time of the last update that claimed a sighting for it
     birth_t: object = None                      # sim time of the update that created it
+    seen_together: set = field(default_factory=set)   # names of the objects that were in view in the same frame as this one (claimed or born in one update); read by the clear look's merge rule (row M1031)
     prec: float = 0.0                           # sum of 1/sigma^2 over the evidence used
     wsum: np.ndarray = field(default_factory=lambda: np.zeros(3))   # sum of position/sigma^2 over the evidence used
     floor_m: float = 0.0                        # steady-offset part of the newest evidence, metres
@@ -191,8 +192,11 @@ class PerceptionFusion:
                     self.request_look(o.name, "not_found")
 
         # (c) unclaimed sightings become tentative objects
+        in_view = set(matched)                          # the objects in view in this frame: the ones that claimed a sighting and the ones just born (row M1031)
         for i in unclaimed:
-            self._new_object(sightings[i], t, cam, fwd)
+            in_view.add(self._new_object(sightings[i], t, cam, fwd).name)
+        for name in in_view:
+            self.objects[name].seen_together |= in_view - {name}
         return claimed
 
     # ---- the arm's events (e) ------------------------------------------------------------------------------

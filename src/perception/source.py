@@ -442,13 +442,14 @@ class PerceptionSource:
             d = float(np.linalg.norm(np.asarray(s.pos, dtype=float) - o.estimate))
             if s.label == o.label and d <= near_m:
                 cands.append((d, np.asarray(s.pos, dtype=float).copy(), float(s.sigma_m), made.get(i)))
-        # row M971 (David, Dec 20: the look's MOVED reading): an unknown same-kind object born on an ordinary frame since the object was last seen
-        # counts too, not only one born on this look's frame. A stranger that was already there while the object was seen does not (born before that)
-        since = o.last_seen
+        # row M1031 (David, Dec 24; replaces the born-since-last-seen window of row M972): an unknown same-kind object born on an ordinary frame counts too,
+        # not only one born on this look's frame, but it is merged into this object only if BOTH (a) it has the same shape and size (a sighting carries no
+        # measured shape or size; both come from the catalogue by kind label, so the same kind label is the test) AND (b) the two were never in view in the
+        # same frame (fusion's seen_together). A second object that was in view together with this one is a separate object, however close.
         for k, b in self.fusion.objects.items():
             if k == name or k in made.values() or not b.unclaimed_birth or b.held or b.label != o.label or b.birth_t is None:
                 continue
-            if since is not None and float(b.birth_t) < float(since):
+            if k in o.seen_together or name in b.seen_together:
                 continue
             d = float(np.linalg.norm(b.estimate - o.estimate))
             if d <= near_m:

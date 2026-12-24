@@ -45,7 +45,8 @@ def boxes_from_world(world):
             continue
         h = float(e.properties.get("height", 0.0))
         p = np.asarray(e.position, float)
-        z0, z1 = (p[2], p[2] + h) if e.kind == "object" else (p[2] - h, p[2])
+        at_top = e.kind != "object" or bool(e.properties.get("entry_at_top"))     # Dec 24: the hotplate is an object whose entry position is its top face (property entry_at_top)
+        z0, z1 = (p[2] - h, p[2]) if at_top else (p[2], p[2] + h)
         boxes.append({"id": e.id, "center": np.array([p[0], p[1], 0.5 * (z0 + z1)]), "yaw": 0.0, "half": np.array([half_xy[0], half_xy[1], 0.5 * (z1 - z0)])})
     return boxes
 

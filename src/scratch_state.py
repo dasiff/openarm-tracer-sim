@@ -124,7 +124,13 @@ def scratch_state(model, world, robot_q, robot_dq=None):
         if j < 0 or int(model.body_jntnum[b]) == 0:
             continue
         adr = int(model.jnt_qposadr[j])
-        d.qpos[adr:adr + 3] = np.asarray(e.position, float)
+        pos = np.asarray(e.position, float)
+        off = e.properties.get("entry_offset_in_body")             # an entry whose position is not the body origin (the hotplate: the centre of its top face): the origin is the entry minus the offset, turned by the entry's orientation
+        if off is not None:
+            R = np.zeros(9)
+            mujoco.mju_quat2Mat(R, np.asarray(e.properties["quat"], float))
+            pos = pos - R.reshape(3, 3) @ np.asarray(off, float)
+        d.qpos[adr:adr + 3] = pos
         d.qpos[adr + 3:adr + 7] = np.asarray(e.properties["quat"], float)
     mujoco.mj_kinematics(model, d)
     return d

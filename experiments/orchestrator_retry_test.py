@@ -193,19 +193,22 @@ def main():
     print("1. no retry: a failed step is marked failed and the plan advances")
     orch, manip, world, ck, _ = run([PICK], {"fail_on": [1]})
     st = orch["state"]
-    check("a failed pick is not retried: one attempt, no recover() call, the step is marked failed with the module's reason (its error is its give-up, so the code is 'gave up'), and the plan finishes", st["finished"] and not st["failure"] and manip.attempt == 1 and manip.recovers == 0
-          and attempts(orch) == [(0, 1, "failed")] and st["status"] == ["failed"] and st["failed_steps"] == [{"segment": 0, "reason_code": "gave up", "reason": "the arm did not settle"}], f"{attempts(orch)} {st['failed_steps']}")
-    check("the attempt's decision is 'advance (the plan goes on)' and its reason is the module's", st["attempts"][0]["decision"] == "advance (the plan goes on)" and st["attempts"][0]["reason"] == "the arm did not settle", st["attempts"][0]["decision"])
+    # UPDATED with M944 (2026-12-24, David approved): a failed pick is not retried (one attempt), but its arm goes home once (the module's recover(): one recovery, a home move), and the failed pick is recorded
+    check("a failed pick is not retried: one attempt, one recover() call (the home move of M944), the step is marked failed with the module's reason (its error is its give-up, so the code is 'gave up'), the failed pick is recorded, and the plan finishes", st["finished"] and not st["failure"] and manip.attempt == 1 and manip.recovers == 1
+          and attempts(orch) == [(0, 1, "failed")] and st["status"] == ["failed"] and st["failed_steps"] == [{"segment": 0, "reason_code": "gave up", "reason": "the arm did not settle"}]
+          and st["home_move"] == {"segment": 0, "started": True, "at_home": True, "error": None}
+          and st["failed_picks"] == [{"segment": 0, "object": "beaker", "reason": "the arm did not settle", "tries": 1}] and st["skipped_steps"] == [], f"{attempts(orch)} {st['failed_steps']} {st['home_move']} {st['failed_picks']}")
+    check("the attempt's decision is 'failed pick: skip the steps on its object, arm to home pose (M944)' (UPDATED 2026-12-24, was 'advance') and its reason is the module's", st["attempts"][0]["decision"] == "failed pick: skip the steps on its object, arm to home pose (M944)" and st["attempts"][0]["reason"] == "the arm did not settle", st["attempts"][0]["decision"])
     orch, manip, world, ck, _ = run([PICK, PLACE], {"fail_on": [1]})
     st = orch["state"]
-    check("a failed pick: the place runs next, its check decides, and the plan finishes with no plan failure", st["finished"] and not st["failure"] and st["status"] == ["failed", "done"] and manip.attempt == 2 and manip.recovers == 0
-          and ck["calls"] == ["Place the beaker on the hotplate"], f"{st['status']} {ck['calls']}")
+    check("a failed pick (UPDATED with M944, 2026-12-24): the place that names the beaker is skipped (never started, no check), the arm goes home, and the plan finishes with no plan stop", st["finished"] and not st["failure"] and st["status"] == ["failed", "skipped"] and manip.attempt == 1 and manip.recovers == 1
+          and ck["calls"] == [] and st["skipped_steps"] == [{"segment": 1, "description": "Place the beaker on the hotplate", "reason": "pick of beaker failed after 1 tries"}], f"{st['status']} {ck['calls']} {st['skipped_steps']}")
 
     print("\n2. the time limit and 'gave up' end a step with their own code; the plan advances")
     orch, manip, world, ck, _ = run([PICK, PLACE], {"fail_on": [1], "msg": "gave up: the arm did not settle after its re-attempt"})
     st = orch["state"]
-    check("a routine that gave up: the step is marked failed with code 'gave up' and the routine's reason, and the plan advances to the place", st["finished"] and st["status"] == ["failed", "done"]
-          and st["failed_steps"][0] == {"segment": 0, "reason_code": "gave up", "reason": "the arm did not settle after its re-attempt"}, f"{st['failed_steps']}")
+    check("a routine that gave up (UPDATED with M944, 2026-12-24): the step is marked failed with code 'gave up' and the routine's reason, and the place is skipped (the plan goes on without it)", st["finished"] and st["status"] == ["failed", "skipped"]
+          and st["failed_steps"][0] == {"segment": 0, "reason_code": "gave up", "reason": "the arm did not settle after its re-attempt"} and ck["calls"] == [] and st["skipped_steps"] == [{"segment": 1, "description": "Place the beaker on the hotplate", "reason": "pick of beaker failed after 1 tries"}], f"{st['failed_steps']} {st['status']}")
     world = World()
     manip = Hang(world, hang_on=(1,))
     orch = make_orchestrator(make_plan([PICK, PLACE]), {"navigation": Nav().module(), "manipulation": manip.module(), "checker": (ck3 := checker()), "world": world.w, "grounder": make_grounder(world.w)},
@@ -215,9 +218,11 @@ def main():
         if orch["state"]["finished"] or orch["state"]["failure"]:
             break
     st = orch["state"]
-    check("a step that runs out of its time limit: marked failed with code 'time limit' and the orchestrator's reason; no retry (one start); the place runs and its check decides",
-          st["finished"] and not st["failure"] and st["failed_steps"] == [{"segment": 0, "reason_code": "time limit", "reason": "the step's time limit (0.5 s of sim time) ran out"}] and manip.attempt == 2
-          and ck3["calls"] == ["Place the beaker on the hotplate"] and manip.recovers == 0, f"{st['failed_steps']} starts {manip.attempt}")
+    # UPDATED with M944 (2026-12-24): the place is skipped and the arm goes home. This fake module's done() stays False while its attempt is 1, so the home move cannot finish and runs to its own time limit
+    check("a step that runs out of its time limit (UPDATED with M944, 2026-12-24): marked failed with code 'time limit' and the orchestrator's reason; no retry (one start); the place is skipped; the home move also runs to its time limit",
+          st["finished"] and not st["failure"] and st["failed_steps"] == [{"segment": 0, "reason_code": "time limit", "reason": "the step's time limit (0.5 s of sim time) ran out"}] and manip.attempt == 1
+          and st["status"] == ["failed", "skipped"] and ck3["calls"] == [] and manip.recovers == 1 and st["skipped_steps"] == [{"segment": 1, "description": "Place the beaker on the hotplate", "reason": "pick of beaker failed after 1 tries"}]
+          and st["home_move"] == {"segment": 0, "started": True, "at_home": False, "error": "the home move ran past the manipulation time limit"}, f"{st['failed_steps']} starts {manip.attempt} {st['home_move']}")
 
     print("\n3. a failed completion check: a routine takes it; a module without one is not done yet (M436); no orchestrator retry either way")
     orch, manip, world, ck, _ = run([PICK, PLACE], {"fail_on": []}, fail_checks=[1])

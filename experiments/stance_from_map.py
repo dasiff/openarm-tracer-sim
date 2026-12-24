@@ -39,6 +39,7 @@ from src.furniture_map import FurnitureMap  # noqa: E402
 from src.reach_map import load_map  # noqa: E402
 from src.stance_checks import StanceChecks, contiguous_runs, occlusion_ok  # noqa: E402
 from src.stance_finder import find_stances, region_scores  # noqa: E402
+from src.episode_start import place_hotplate  # noqa: E402
 from src.task_beaker_hotplate import apply_task_poses  # noqa: E402
 from src.task_config import BEAKER_CFG, FURNITURE_CFG, STANCE_CFG, STANCE_REQUIREMENTS, TASK_CFG  # noqa: E402
 
@@ -182,8 +183,8 @@ def select_stance(name, args, maps):
     R = SS.Runner(name, {**CASES[name], "cameras": True})                 # the eagle camera is needed for the view and occlusion checks
     ctx = R.ctx
     m = ctx.m
-    m.body_pos[m.body("task_hotplate").id] = [ctx.hotplate_xy[0], ctx.hotplate_xy[1], ctx.top]
     data = ctx.data
+    place_hotplate(m, data, ctx.hotplate_xy, ctx.top)          # the hotplate is a free joint: its place is qpos (was a body_pos edit)
     apply_task_poses(m, data, {**TASK_CFG_FOR_SELECT, "beaker_xy": tuple(ctx.beaker_xy), "hotplate_xy": tuple(ctx.hotplate_xy)})
     mujoco.mj_forward(m, data)
     furniture = FurnitureMap.from_model(m, mujoco.MjData(m), exclude_bodies=("task_beaker",))
@@ -307,7 +308,7 @@ def main():
         log(f"=== case {name}: bench {'open' if R.open else 'solid'}, beaker {ctx.beaker_xy.round(3).tolist()} hotplate {ctx.hotplate_xy.round(3).tolist()} (centres {100 * (ctx.bench_edge_y - ctx.beaker_xy[1]):.0f} cm from the bench edge)")
         SS.sanity(R)
         m = ctx.m                                                              # the finder's scene: the hotplate where the case puts it, the beaker (the target) left out
-        m.body_pos[m.body("task_hotplate").id] = [ctx.hotplate_xy[0], ctx.hotplate_xy[1], ctx.top]
+        place_hotplate(m, None, ctx.hotplate_xy, ctx.top)         # the hotplate is a free joint: its place is the model's reference pose (was a body_pos edit); the data below starts from it
         data = mujoco.MjData(m)
         furniture = FurnitureMap.from_model(m, data, exclude_bodies=("task_beaker",))
         rg = ctx.rg

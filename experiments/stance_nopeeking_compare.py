@@ -122,8 +122,8 @@ def compare_s4(name, cfg, fc, world, sensed_q):
 def compare_hotplate(name, cfg, fc, world, sensed_q, old_hp):
     """N2/N3 (decision M581): the hotplate's placed body equals the layout's pose exactly; the cache key follows the hotplate and the beaker entries (a moved entry is a
     different key, the same entry the same key, a restored entry the original key). The key's value changes in form (world entry, not the model's body origin)."""
-    hp = fc.model.body("task_hotplate").id
-    new_hp = fc.model.body_pos[hp].copy()
+    hp = int(fc._hotplate_free)                                    # the hotplate is a free joint (Dec 24): its place is the 7 numbers of the scratch state (was body_pos)
+    new_hp = fc.chk.q_scene[hp:hp + 7].copy()
     check(f"{name} N2 hotplate body placed from the world entry equals the layout's pose exactly", np.array_equal(old_hp, new_hp),
           f"max diff {float(np.max(np.abs(old_hp - new_hp))):.3e} m")
     st = stances(cfg)[0][1]
@@ -134,13 +134,13 @@ def compare_hotplate(name, cfg, fc, world, sensed_q, old_hp):
     e.position = pos0 + np.array([0.001, 0.0, 0.0])
     k3 = fc._key(st, [], [], (None, False), world)
     fc.sync(world, sensed_q)
-    moved = fc.model.body_pos[hp].copy()
-    check(f"{name} N2 a hotplate entry moved by 1 mm moves the placed body by 1 mm (sensitivity)", bool(np.allclose(moved - new_hp, [0.001, 0.0, 0.0], atol=1e-12)),
+    moved = fc.chk.q_scene[hp:hp + 7].copy()
+    check(f"{name} N2 a hotplate entry moved by 1 mm moves the placed body by 1 mm (sensitivity)", bool(np.allclose(moved - new_hp, [0.001, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], atol=1e-12)),
           f"placed shift {(moved - new_hp)[0]:.6f} m")
     check(f"{name} N3 a moved hotplate entry changes the key (a miss, not a stale hit)", k3 != k1, "")
     e.position = pos0
     fc.sync(world, sensed_q)
-    check(f"{name} N2 restored entry places the body exactly as before", np.array_equal(fc.model.body_pos[hp], old_hp), "")
+    check(f"{name} N2 restored entry places the body exactly as before", np.array_equal(fc.chk.q_scene[hp:hp + 7], old_hp), "")
     check(f"{name} N3 restored entry gives the original key", fc._key(st, [], [], (None, False), world) == k1, "")
     b = world.get("beaker")
     shape0 = dict(b.properties["shape"])
@@ -160,8 +160,7 @@ def compare_layout(name, cfg, fc):
     world.refresh(fc.scene_data.time)
     addr = list(robot_joint_addresses(fc.model).keys())
     sensed_q = dict(zip(addr, joint_angles(fc.scene_data, addr)))
-    hp = fc.model.body("task_hotplate").id
-    old_hp = fc.model.body_pos[hp].copy()                          # before any sync: the layout's hotplate pose (apply_task_poses)
+    old_hp = fc.scene_data.qpos[fc._hotplate_free:fc._hotplate_free + 7].copy()    # before any sync: the layout's hotplate pose (apply_task_poses; a free joint since Dec 24)
     compare_s4(name, cfg, fc, world, sensed_q)                   # before the S5 loop below syncs again (the S4 "old" must be the fresh scratch)
     compare_hotplate(name, cfg, fc, world, sensed_q, old_hp)
 

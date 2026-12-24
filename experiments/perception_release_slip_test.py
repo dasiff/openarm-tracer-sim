@@ -49,6 +49,7 @@ from src.perception.robot_moves import GRASP, PUSH, RELEASE, SETTLED  # noqa: E4
 from src.perception.source import PerceptionSource  # noqa: E402
 from src.perception.visible_features import edge_covariance, visible_fix  # noqa: E402
 from src.task_config import PERCEPTION_CFG, ROBOT_MOVES_CFG  # noqa: E402
+from src.world_model import Entry, WorldModel  # noqa: E402
 
 FAILS = []
 BEAKER = "beaker"
@@ -188,6 +189,12 @@ def a1():
     check("A1 (source) the release gives [RELEASE]", ev == [RELEASE], f"(events {ev})")
     check("A1 (source) the release records the plan's destination as 'resting on': hotplate", o.support == "hotplate", f"(support {o.support})")
     check("A1 (source) the destination is consumed by the release", src._destination is None, f"(destination {src._destination})")
+    world = WorldModel()                                               # the fixtures the export reads: the bench and the hotplate (as perception_switch_test.make_world)
+    world.upsert(Entry("bench", "bench", (), "fixture", np.array([0.0, 0.0, 0.8]), None, {"top_z": 0.8, "top_z_known": True}, "map", 0.0))
+    world.upsert(Entry("hotplate", "hotplate", ("hotplate",), "fixture", np.array([0.5, 0.0, 0.85]), None, {"height": 0.05}, "map", 0.0))
+    src._export(world, clk.t)
+    check("A1 (source) after set_place_destination('hotplate') and a real release, the exported beaker entry says supported_by hotplate (the record, not the height)",
+          world.get(BEAKER).properties["supported_by"] == "hotplate", f"(supported_by {world.get(BEAKER).properties['supported_by']}, z {float(world.get(BEAKER).position[2]):.3f})")
     pad2 = o.estimate + np.array([-0.04, 0.0, 0.05])
     ev = src_grasp(src, hand, clk, name, pad2)
     check("A1 (source) a second grasp clears the record again", GRASP in ev and o.support is None, f"(events {ev}, support {o.support})")

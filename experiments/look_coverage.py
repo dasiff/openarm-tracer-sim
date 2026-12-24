@@ -115,6 +115,7 @@ class Scene:
         self.finger_adr = {side: [int(m.joint(f"openarm_{side}_finger_joint{j}").qposadr[0]) for j in (1, 2)] for side in ("left", "right")}
         self.beaker_adr = int(m.joint("task_beaker_free").qposadr[0])
         self.hot_body = m.body("task_hotplate").id
+        self.hot_adr = int(m.joint("task_hotplate_free").qposadr[0])      # the hotplate is a free joint: its place is qpos (was a body_pos edit)
         self.bench_gid = m.geom("bench_top").id
         self._classify_geoms()
         # the bench top rectangle from the model (bench_top geom: centre and half sizes)
@@ -211,7 +212,7 @@ class Scene:
                 d.qpos[adr] = float(v)
             for adr in self.finger_adr[side]:
                 d.qpos[adr] = float(STAGING_CFG["finger_open"])
-        m.body_pos[self.hot_body] = [hotplate_xy[0], hotplate_xy[1], self.bench_top]
+        d.qpos[self.hot_adr:self.hot_adr + 7] = [hotplate_xy[0], hotplate_xy[1], self.bench_top, 1, 0, 0, 0]
         d.qpos[self.beaker_adr:self.beaker_adr + 7] = [beaker_xy[0], beaker_xy[1], self.bench_top - self.beaker_dz, 1, 0, 0, 0]
         d.qpos[self.adr_pan] = math.radians(FIRST_LOOK_PAN)
         d.qpos[self.adr_tilt] = math.radians(head.tilt_joint_from_below_level(FIRST_LOOK_TILT))

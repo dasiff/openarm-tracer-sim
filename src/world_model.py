@@ -371,6 +371,14 @@ def scene_object_bodies(model):
     return out
 
 
+def _catalogue_height(kind):
+    """The height (m) of a known kind from the object catalogue (src/safety_filter/config.py OBJECT_CATALOG, sizes taken from the object model files): a box's is
+    2 x its z half size, a cylinder's 2 x its half height. Row M1043 (David, Dec 24): the hotplate's recorded height is its own catalogue height, as the size of
+    the beaker is catalogue knowledge, not 'its top minus the bench top' read from the scene."""
+    from src.perception.locator import known_height      # lazy: the perception package imports this module
+    return float(known_height(kind))
+
+
 def _catalog_geometry(entry_id, position, quat=None):
     """The exact catalog primitive of a KNOWN object at its entry's pose (M434, decision of David, Dec 6; task aa62 harness leftovers, follow-up 1).
 
@@ -497,7 +505,7 @@ class SimGroundTruthSource:
         # (entry_at_top); "body", "quat" and "entry_offset_in_body" let a scratch state put the body where the entry says (src/scratch_state.py).
         world.upsert(Entry(HOTPLATE_ID, HOTPLATE_ID, HOTPLATE_PHRASES, "object", hp_top,
                            d.xmat[self.hotplate_body].reshape(3, 3)[:, 2].copy(),
-                           {"location": BENCH_ID, "supported_by": BENCH_ID, "height": float(hp_top[2] - top_z), "shape": HOTPLATE_SHAPE, "catalog_geometry": _catalog_geometry(HOTPLATE_ID, hp_top),
+                           {"location": BENCH_ID, "supported_by": BENCH_ID, "height": _catalogue_height(HOTPLATE_ID), "shape": HOTPLATE_SHAPE, "catalog_geometry": _catalog_geometry(HOTPLATE_ID, hp_top),
                             "body": HOTPLATE_BODY, "quat": np.array(d.xquat[self.hotplate_body], float), "entry_at_top": True,
                             "entry_offset_in_body": np.array(m.site_pos[m.site("hotplate_top").id], float)}, "map", t))
         xy = cfg["staging_xy"]
@@ -606,7 +614,7 @@ class StaticTaskSource:
                            {"contents": "liquid" if b["liquid_mass"] > 0 else "empty", "height": h["beaker_height"], "held_by": held, "location": BENCH_ID, "supported_by": BENCH_ID, "shape": BEAKER_SHAPE(),
                             "catalog_geometry": _catalog_geometry(BEAKER_ID, np.array([*c["beaker_xy"], h["beaker_z"]]))}, "config", t))
         world.upsert(Entry(HOTPLATE_ID, HOTPLATE_ID, HOTPLATE_PHRASES, "object", np.array([*c["hotplate_xy"], h["plate_top"]]), up,
-                           {"location": BENCH_ID, "supported_by": BENCH_ID, "height": h["plate_top"] - h["bench_top"], "shape": HOTPLATE_SHAPE,
+                           {"location": BENCH_ID, "supported_by": BENCH_ID, "height": _catalogue_height(HOTPLATE_ID), "shape": HOTPLATE_SHAPE,
                            "catalog_geometry": _catalog_geometry(HOTPLATE_ID, np.array([*c["hotplate_xy"], h["plate_top"]])),
                            "body": HOTPLATE_BODY, "quat": np.array([1.0, 0.0, 0.0, 0.0]), "entry_at_top": True,
                            "entry_offset_in_body": np.array([0.0, 0.0, h["plate_top"] - h["bench_top"]])}, "config", t))

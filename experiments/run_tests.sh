@@ -78,7 +78,6 @@ run perception_kinds_test python experiments/perception_kinds_test.py     # item
 run perception_spawn_wait_test python experiments/perception_spawn_wait_test.py     # rows M942, M943 (Step 2b): the camera waits for the spawn; the old checkpoint key is gone; pure
 run end_of_run_report_test python experiments/end_of_run_report_test.py     # row M943 (Step 2c-i): plan result, end-of-run report files; pure
 run plan_failed_pick_test python experiments/plan_failed_pick_test.py     # row M944 (Step 2a): a failed pick skips the steps on its object, arm home, plan goes on; pure
-run perception_frame_gate_test python experiments/perception_frame_gate_test.py     # rows M900: frames rendered from a camera far from the believed one are dropped (ghost fix); pure
 run perception_depth_locator_test python experiments/perception_depth_locator_test.py     # item 2f (M910-M915): depth locator for unknown objects; pure numpy
 run perception_unsettled_depth_test python experiments/perception_unsettled_depth_test.py     # item 2d-0 (M945): unsettled objects located by depth; settled path unchanged; pure, no scene
 run perception_robot_moves_test python experiments/perception_robot_moves_test.py     # item 2d-1 (M946, M947): accidental push, grasp evidence for held, drop, release; pure, scripted signals

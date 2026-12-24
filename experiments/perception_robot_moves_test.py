@@ -11,10 +11,12 @@ Checks:
      presses do not count; a far sighting restarts the run;
   3. grasp evidence (fingers stop at the object's width, squeezing, pad on the object) sets held after grasp_confirm_s; the plan step alone
      (a world that says the hand holds it, with the fingers open) does not; fingers closed on nothing do not; a pad away from the object does not;
-  4. while held the estimate is pad + the grasp offset, with sd = slip_sd_m regardless of how far the hand travels; a camera sighting within
-     slip_check_m does not move it; a sighting 10 cm away is a slip: a drop, the estimate at the hand's last position (not at the sighting);
-  5. squeeze drops -> drop:pressure: not held, estimate at the hand's last position, sd = height above floor / reach_sd_n (widened), look_needed,
-     unsettled;
+  4. while held the estimate is pad + the grasp offset, with sd = slip_sd_m regardless of how far the hand travels; a camera look within
+     slip_gate_sigma sd of the hand-predicted position does not move it; three disagreeing looks in a row (each beyond slip_gate_sigma sd) are a
+     slip: no drop after the first and the second, a drop on the third (M1004), the estimate at the hand's last position plus the grasp offset (not at
+     the sighting; M995, M1002);
+  5. squeeze drops -> drop:pressure: not held, estimate at the hand's last position plus the grasp offset, sd = height above floor / reach_sd_n
+     (widened), look_needed, unsettled;
   6. fingers close past the grasp width by more than past_width_m -> drop:past_width (a closing of less than past_width_m keeps the hold);
   7. fingers open past the grasp travel by release_open_m -> release: position from the hand at the release, look_needed, not unsettled,
      sd = slip_sd_m, no further following;
@@ -94,6 +96,13 @@ class Sim:
 def sighting(pos, sd=0.005):
     """A claimed sighting item (Sighting, camera, forward) for the resting check."""
     return (Sighting(BEAKER, np.asarray(pos, float).copy(), sd, 0.002), CAM.copy(), FWD.copy())
+
+
+def look_of(pos, sd=0.005):
+    """One slip look as the live caller passes it (source._chain: (s.pos, float(s.sigma_m)) of a depth sighting). The sd is the test's own sighting() default, 0.005 m
+    (the same value as slip_sd_m); the live sd is the depth locator's sigma of the frame, which no scripted tick has."""
+    s = sighting(pos, sd)[0]
+    return (s.pos, float(s.sigma_m))
 
 
 def grasp(sim, pad, n_close=10):
@@ -205,17 +214,22 @@ def main():
     travel_ok = True
     for k in range(40):                                                     # the hand moves 10 cm, the fingers hold
         p = pad_g + np.array([0.10 * (k + 1) / 40, 0.02 * (k + 1) / 40, 0.0])
-        ev = sim.go(p, GRIP, -SQUEEZE, seen=(), slip=[p + off + np.array([0.01, 0.0, 0.0])])   # a sighting 1 cm from the hand: fine
+        ev = sim.go(p, GRIP, -SQUEEZE, seen=(), slip=[look_of(p + off + np.array([0.01, 0.0, 0.0]))])   # a look 1 cm from the hand (inside 3 sd of its own sd): fine
         travel_ok = travel_ok and not ev and np.allclose(o.estimate, p + off, atol=1e-12)
-    check("4. the estimate is the pad plus the offset, every tick, sightings within slip_check_m do not move it", travel_ok,
+    check("4. the estimate is the pad plus the offset, every tick, looks within slip_gate_sigma sd do not move it", travel_ok,
           f"(estimate {np.round(o.estimate, 4)})")
     check("4. the held sd is the fixed slip value (5 mm) after 10 cm of travel", abs(o.sigma_m - SLIP_SD) < 1e-12 and abs(sd_grasp - SLIP_SD) < 1e-12,
           f"(sd {o.sigma_m:.5f}, at grasp {sd_grasp:.5f})")
     far_sight = o.estimate + np.array([0.10, 0.0, 0.0])
-    ev = sim.go(pad_g + np.array([0.10, 0.02, 0.0]), GRIP, -SQUEEZE, slip=[far_sight])
-    check("4. a sighting 10 cm away is a slip: DROP, not a move to the sighting", ev == [f"{DROP}:slip"] and not o.held, f"(events {ev})")
-    check("4. after the slip the estimate is the hand's last position, not the sighting",
-          np.allclose(o.estimate, pad_g + np.array([0.10, 0.02, 0.0]), atol=1e-12) and not np.allclose(o.estimate, far_sight), f"(estimate {np.round(o.estimate, 4)})")
+    p_slip = pad_g + np.array([0.10, 0.02, 0.0])
+    ev1 = sim.go(p_slip, GRIP, -SQUEEZE, slip=[look_of(far_sight)])                  # a look 10 cm (far beyond 3 sd) from the hand: the first disagreeing look
+    ev2 = sim.go(p_slip, GRIP, -SQUEEZE, slip=[look_of(far_sight)])                  # the second
+    held_after_two = o.held
+    ev3 = sim.go(p_slip, GRIP, -SQUEEZE, slip=[look_of(far_sight)])                  # the third in a row
+    check("4. three disagreeing looks in a row (beyond 3 sd) are a slip: no drop after the first and the second, DROP on the third",
+          ev1 == [] and ev2 == [] and held_after_two and ev3 == [f"{DROP}:slip"] and not o.held, f"(events {ev1}, {ev2}, {ev3}, held after two {held_after_two})")
+    check("4. after the slip the estimate is the hand's last position plus the grasp offset, not the sighting",
+          np.allclose(o.estimate, p_slip + off, atol=1e-12) and not np.allclose(o.estimate, far_sight), f"(estimate {np.round(o.estimate, 4)})")
     check("4. the slip is a drop: look_needed and unsettled", o.look_needed and o.unsettled)
 
     print("5. the squeeze drops: pressure drop")
@@ -224,12 +238,13 @@ def main():
     sim = Sim(rmv, name)
     grasp(sim, pad_g)
     o = fus.objects[name]
+    off5 = o.estimate - pad_g                                                 # the grasp offset (read right after the grasp, row M995)
     p_last = pad_g + np.array([0.0, 0.0, 0.20])
     ev = sim.go(p_last, GRIP, 0.0)
     z = float(p_last[2])
     check("5. drop:pressure at the first tick without squeeze", ev == [f"{DROP}:pressure"], f"(events {ev})")
     check("5. not held", not o.held and not rmv.is_held(name))
-    check("5. estimate at the hand's last position", np.allclose(o.estimate, p_last, atol=1e-12), f"(estimate {np.round(o.estimate, 4)})")
+    check("5. estimate at the hand's last position plus the grasp offset", np.allclose(o.estimate, p_last + off5, atol=1e-12), f"(estimate {np.round(o.estimate, 4)})")
     check("5. sd widened so 2 sd reaches the floor: sd = height / reach_sd_n", abs(o.sigma_m - z / ROBOT_MOVES_CFG["reach_sd_n"]) < 1e-12,
           f"(sd {o.sigma_m:.4f}, z {z:.4f})")
     check("5. look_needed and unsettled", o.look_needed and o.unsettled)

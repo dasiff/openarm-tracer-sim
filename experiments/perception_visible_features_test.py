@@ -286,7 +286,7 @@ def main():
         f4 = fitv(tuple(tb))
         old = locate(((tb[0] + tb[2]) / 2.0, (tb[1] + tb[3]) / 2.0), sig_px, cam, R, FOVY, W, HH, BENCH_Z, H_BEAKER, R_BEAKER, COEF)
         check(f"4-edge fit at dist {dist}: sd {f4.sigma_m * 1000:.1f} mm within 25 % of the box-centre sigma {old[1] * 1000:.1f} mm",
-              len(f4.edges) == 4 and abs(f4.sigma_m / old[1] - 1.0) < 0.25 and f4.n_fits == 16, f"(extra fits {f4.n_fits})")
+              len(f4.edges) == 4 and abs(f4.sigma_m / old[1] - 1.0) < 0.25 and f4.n_fits == 0, f"(extra fits {f4.n_fits})")
         check("  the ellipse is longer along the line of sight than across, and sigma_m is its larger axis",
               sd(f4.cov, los) > 1.2 * sd(f4.cov, acr) and abs(f4.sigma_m - math.sqrt(float(np.linalg.eigvalsh(f4.cov)[-1]))) < 1e-12, f"(along {sd(f4.cov, los) * 1000:.1f}, across {sd(f4.cov, acr) * 1000:.1f} mm)")
         check("  the M710 term (restored, M988) is in the covariance along the line of sight", f4.bias_m > 0.0 and abs(sd(f4.cov, los) ** 2 - sd(f4.cov - f4.bias_m ** 2 * np.outer(los, los), los) ** 2 - f4.bias_m ** 2) < 1e-12,

@@ -17,3 +17,56 @@ The list is section C of `docs/reports/20261224_1632_hotplate_freejoint_impact.m
 | Dec 15 pick-end run and the other baselines in `docs/progress.md` | `data/pick_end_20261215/*`, the baselines named in `docs/progress.md` | Made with the fixed hotplate. |
 
 The file `claude/dec20-decisions.md`, where David asked for the same marks, does not exist in this repository or on this machine; the marks are here and in the decisions log (M1038).
+
+## Added 2026-12-24 (David): saved runs made with the camera stand-in before commit 0a4eb521 (anti-aliasing off, row M1041)
+
+Reason for every entry below: until commit 0a4eb521 the stand-in's segmentation render was drawn with edge smoothing on. Its boxes differ from today's by up to 1 px on an edge (25 px in one observed case, a hotplate top edge in one of eight extra head views) and its pixel counts by up to about 100 (every box gained pixels; beaker 447 to 467, hotplate 2274 to 2347 in the forty-frame check). The detector's miss chance, box scale and the located positions depend on them, so a saved sighting or detection from before 0a4eb521 will not repeat. Nothing was deleted, moved or regenerated; decisions-log row M1042; measurements in `docs/reports/*_standin_antialiasing_off.md`.
+
+### Pick-end runs: `data/pick_end_20261215/` (32 folders; each holds `perception_log.csv` and `perception_kinds_log.csv`, last written on the date shown; all older than 0a4eb521)
+
+| Folder | Stand-in files in it | Written |
+|---|---|---|
+| `data/pick_end_20261215/s1` | perception_log.csv, perception_kinds_log.csv | 2026-12-15 |
+| `data/pick_end_20261215/s1_overshoot1mm` | perception_log.csv, perception_kinds_log.csv | 2026-12-18 |
+| `data/pick_end_20261215/s1_overshoot1mm_20261220_012105` | perception_log.csv, perception_kinds_log.csv | 2026-12-20 |
+| `data/pick_end_20261215/s1_truthbase` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s1_wrist` | perception_log.csv, perception_kinds_log.csv | 2026-12-17 |
+| `data/pick_end_20261215/s1b` | perception_log.csv, perception_kinds_log.csv | 2026-12-15 |
+| `data/pick_end_20261215/s1c` | perception_log.csv, perception_kinds_log.csv | 2026-12-15 |
+| `data/pick_end_20261215/s2` | perception_log.csv, perception_kinds_log.csv | 2026-12-15 |
+| `data/pick_end_20261215/s2_overshoot1mm_20261220_012105` | perception_log.csv, perception_kinds_log.csv | 2026-12-20 |
+| `data/pick_end_20261215/s2_truthbase` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s2_wrist` | perception_log.csv, perception_kinds_log.csv | 2026-12-17 |
+| `data/pick_end_20261215/s3` | perception_log.csv, perception_kinds_log.csv | 2026-12-15 |
+| `data/pick_end_20261215/s3_bridge` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s3_capture` | perception_log.csv, perception_kinds_log.csv | 2026-12-17 |
+| `data/pick_end_20261215/s3_chain` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s3_ctrl` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s3_debug` | perception_log.csv, perception_kinds_log.csv | 2026-12-15 |
+| `data/pick_end_20261215/s3_ff` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s3_frames` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s3_ikerr` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s3_ikpad` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s3_overshoot1mm` | perception_log.csv, perception_kinds_log.csv | 2026-12-18 |
+| `data/pick_end_20261215/s3_overshoot_rec_20261218_124739` | perception_log.csv, perception_kinds_log.csv | 2026-12-18 |
+| `data/pick_end_20261215/s3_qcmd` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s3_repick` | perception_log.csv, perception_kinds_log.csv | 2026-12-15 |
+| `data/pick_end_20261215/s3_replay` | perception_log.csv, perception_kinds_log.csv | 2026-12-17 |
+| `data/pick_end_20261215/s3_sagio` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s3_sagtrim` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s3_sweeplog` | perception_log.csv, perception_kinds_log.csv | 2026-12-17 |
+| `data/pick_end_20261215/s3_trace` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s3_truthbase` | perception_log.csv, perception_kinds_log.csv | 2026-12-16 |
+| `data/pick_end_20261215/s3_wrist` | perception_log.csv, perception_kinds_log.csv | 2026-12-17 |
+
+### Other saved stand-in output
+
+| Path | What | Written |
+|---|---|---|
+| `data/perception_bias_diagnosis/` (`draws.csv`, `sensitivity.csv`, `summary.json`, `views.csv`) and `data/logs/perception_bias_diagnosis_20261213_0320.log`, `data/logs/perception_bias_diagnosis_20261213_0320b.log` | boxes and detections of the stand-in on real renders (`experiments/perception_bias_diagnosis.py`) | 2026-12-13 |
+
+### Layout runs: checked, nothing to mark
+
+The layout runs (`~/runs/layouts30`, `layouts30_camhead`, `layouts30_diag`, `layouts30_neck`, `layouts30_p3h`, `layouts30_shabbat`, `layouts30_neck_*`, `data/e2e_*`, `data/demo_record`, `data/camera_head`, `data/cc_baseline`) hold no stand-in output: no file named perception, sighting or detection, no perception column in any `episode_log.csv` (checked on all 42 episode logs of the six `layouts30*` folders), and `experiments/layouts30_episode.py` does not switch the perception setting on (the default is the simulator-truth source). They are therefore NOT marked by this addition. If David wants them marked anyway (for example because a later run turned the setting on), say so; it would be a one-line change.
+
+Not marked either: the test logs under `data/logs/` (they print checks, not saved detections), and the manual bench references (the bench scenario does not run the stand-in).

@@ -101,10 +101,11 @@ def _frame_of(hand):
 
 
 def _look_of(item):
-    """(pos (3,), sigma_m) of one slip look: a (pos, sigma_m) tuple (row M1004), or a bare (3,) position read as sigma 0.0 (the old form)."""
+    """(pos (3,), sigma_m) of one slip look: a (pos, sigma_m) tuple (row M1004). The caller must give the sd: a bare (3,) position (the old form, read as sigma 0.0)
+    is refused with an error, because a look with sd 0 would make the slip gate zero wide (every sighting a slip)."""
     if isinstance(item, tuple) and len(item) == 2:
         return np.asarray(item[0], float), float(item[1])
-    return np.asarray(item, float), 0.0
+    raise ValueError("a slip look needs its sd: pass (position (3,), sigma_m), not a bare position (got %r)" % (item,))
 
 
 def _grasp_offset(o, pad, frame, support_z):
@@ -187,8 +188,8 @@ class RobotMoves:
         commanded, or None; row M1000: frame is None or the pad frame {"R": (3,3) columns squeeze, pad height, along the fingers; "pad_length_m";
         "pad_height_m"}). pad is the (3,) pad position, or None when it was not read (not needed: see needs_pad).
         seen: [(Sighting, cam_pos, cam_forward)] the fusion claimed for this object this tick (used for the resting check).
-        slip_seen: [(pos (3,), sigma_m)] located sightings of this object's kind this tick (row M1004: the camera slip rule while held); a bare
-        (3,) position is read as sigma 0.0.
+        slip_seen: [(pos (3,), sigma_m)] located sightings of this object's kind this tick (row M1004: the camera slip rule while held); the sd is required:
+        a bare (3,) position raises ValueError.
         support_z: the known height (m) of the surface the object stood on at pick-up, or None (the source supplies it; row M1000).
         Returns the list of events of this tick: "push", "grasp", "drop:<reason>", "release", "settled" (empty when nothing changed).
         self.notes, self.grasp_log and self.release_sd are reset here and then hold this tick's logging values.

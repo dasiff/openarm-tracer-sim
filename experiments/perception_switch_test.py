@@ -244,15 +244,18 @@ def check_source():
 
     # c. a held beaker follows the pad; on release it stays at the last pad position. "Held" is the FINGER evidence (David's Dec 20/21 decisions, row M947):
     # scripted fingers stop at the beaker's width, squeezing, with the pad on the beaker; the signal values are those of experiments/perception_robot_moves_test.py
+    CLOSE_TARGET = 0.0                                 # m: the gripper target the pick routine sends while closing and holding (src/mpvi_modules.py:656, position 0.0)
     OPEN, GRIP, SQUEEZE = 0.044, 0.0368, 5.0           # m, m, N: finger travel open, at the grasp (the beaker's 70 mm width), and a closing squeeze
     pad = {"p": np.array([0.3, 0.1, 0.95])}
-    fingers = {"travel": OPEN, "force": 0.0}
+    fingers = {"travel": OPEN, "force": 0.0, "target": None}
 
     def pad_fn(w, side):
         return pad["p"].copy()
 
     def finger_fn(w, side):
-        return (fingers["travel"], fingers["force"]) if side == "left" else None
+        if side != "left":
+            return None
+        return (fingers["travel"], fingers["force"]) if fingers["target"] is None else (fingers["travel"], fingers["force"], fingers["target"])
 
     frames3 = StubFrames()
     world3 = make_world()
@@ -265,7 +268,7 @@ def check_source():
     src3.set_arm_busy(True)                            # the arm works during the grasp and the carry: no look starts meanwhile (row M964)
     world3.set_held("left", "beaker")                  # the world model's statement of the hold, as the control loop writes it; the held decision is the fingers'
     for k in range(1, 11):                             # the fingers close and stop at the width
-        fingers["travel"], fingers["force"] = max(GRIP, OPEN - 0.0008 * k), -SQUEEZE
+        fingers["travel"], fingers["force"], fingers["target"] = max(GRIP, OPEN - 0.0008 * k), -SQUEEZE, CLOSE_TARGET
         data3.time = round(0.6 + 0.01 * k, 6)
         world3.refresh(data3.time)
     fingers["travel"] = GRIP
@@ -285,7 +288,7 @@ def check_source():
           f"(objects {[o.name for o in src3.fusion.objects.values()]})")
     check("c. the entry keeps held_by left", world3.get("beaker").properties["held_by"] == "left")
     last = pad["p"].copy()
-    fingers["travel"], fingers["force"] = OPEN, +1.0   # the hand opens (the opening push is positive: perception_robot_moves_test, check 7)
+    fingers["travel"], fingers["force"], fingers["target"] = GRIP, +1.0, OPEN   # the release: the target goes to the open value (0.044, the pick routine's release) before the fingers have moved; the opening push is positive
     data3.time = round(data3.time + 0.01, 6)
     world3.refresh(data3.time)
     world3.set_held("left", None)

@@ -56,6 +56,7 @@ CAM = np.array([0.30, -0.90, BENCH_Z + 0.80])
 FWD = np.array([0.0, 1.0, -0.5]) / np.linalg.norm([0.0, 1.0, -0.5])
 OPEN, GRIP = 0.044, 0.0368                           # m: finger travel open, and at the grasp (the beaker's 70 mm width)
 SQUEEZE = 5.0                                        # N: a closing squeeze (the actuator force is negative while closing)
+CLOSE_TARGET = 0.0                                   # m: the gripper target the pick routine sends while closing and holding (src/mpvi_modules.py:656, position 0.0)
 SLIP_SD = float(ROBOT_MOVES_CFG["slip_sd_m"])
 
 
@@ -84,12 +85,14 @@ class Sim:
     def t(self):
         return round(DT * self.k, 6)
 
-    def go(self, pad, travel, force, n=1, seen=(), slip=(), side="left"):
-        """n ticks with one hand's signals (pad, travel, force); returns the events of the ticks (a list)."""
+    def go(self, pad, travel, force, n=1, seen=(), slip=(), side="left", target=None):
+        """n ticks with one hand's signals (pad, travel, force[, target]); returns the events of the ticks (a list). target is the gripper target (m) the robot
+        commands; None gives a signal without one (the code then decides by travel, squeeze and the 5 mm opening only)."""
         out = []
         for _ in range(n):
             self.k += 1
-            hands = {side: (None if pad is None else np.asarray(pad, float), float(travel), float(force))}
+            pad_a = None if pad is None else np.asarray(pad, float)
+            hands = {side: (pad_a, float(travel), float(force)) if target is None else (pad_a, float(travel), float(force), float(target))}
             out += self.rm.step(self.t, self.name, hands, seen, slip)
         return out
 
@@ -110,8 +113,8 @@ def grasp(sim, pad, n_close=10):
     """Closes the fingers on the object at pad (open -> the grip width, stopped), squeezing. Returns the events. Grasp at tick n_close + 20."""
     ev = []
     for k in range(n_close):
-        ev += sim.go(pad, max(GRIP, OPEN - 0.0008 * (k + 1)), -SQUEEZE)
-    ev += sim.go(pad, GRIP, -SQUEEZE, n=20)
+        ev += sim.go(pad, max(GRIP, OPEN - 0.0008 * (k + 1)), -SQUEEZE, target=CLOSE_TARGET)
+    ev += sim.go(pad, GRIP, -SQUEEZE, n=20, target=CLOSE_TARGET)
     return ev
 
 
@@ -161,7 +164,7 @@ def main():
     offset = o.estimate - pad_g                                              # the grasp offset, read right after the grasp
     check("2. setup: a real grasp (GRASP event, held)", GRASP in ev and o.held, f"(events {ev})")
     p_last = pad_g + np.array([0.0, 0.0, 0.20])
-    ev = sim.go(p_last, GRIP, 0.0)                                           # the pressure drops: a real drop
+    ev = sim.go(p_last, GRIP, 0.0, target=CLOSE_TARGET)                                           # the pressure drops: a real drop
     start, start_sd = o.estimate.copy(), float(o.sigma_m)
     check("2. A. the drop is drop:pressure", ev == [f"{DROP}:pressure"], f"(events {ev})")
     check("2. B. the drop cleared the object's viewpoints", len(o.viewpoints) == 0, f"(viewpoints {len(o.viewpoints)})")
@@ -188,11 +191,11 @@ def main():
     pad_g = np.array([EST0[0], EST0[1], BENCH_Z + 0.05])
     ev = sim.go(pad_g, OPEN, 0.0, n=30)                                      # the plan says "grasp" but the fingers are open: no evidence
     check("3. open fingers, pad on the beaker, no squeeze: not held", not rmv.is_held(name) and ev == [], f"(events {ev})")
-    ev = sim.go(pad_g, OPEN, -SQUEEZE, n=30)                                 # squeezing but not closed: the width test fails
+    ev = sim.go(pad_g, OPEN, -SQUEEZE, n=30, target=CLOSE_TARGET)                                 # squeezing but not closed: the width test fails
     check("3. squeezing at open travel (not the width): not held", not rmv.is_held(name) and GRASP not in ev)
     rmv2 = RobotMoves(fus)
     sim2 = Sim(rmv2, name)
-    ev = sim2.go(pad_g, 0.002, -SQUEEZE, n=30)                               # fingers closed on nothing (2 mm, under the 3 mm range)
+    ev = sim2.go(pad_g, 0.002, -SQUEEZE, n=30, target=CLOSE_TARGET)                               # fingers closed on nothing (2 mm, under the 3 mm range)
     check("3. fingers closed on nothing: not held", not rmv2.is_held(name) and GRASP not in ev, f"(events {ev})")
     rmv3 = RobotMoves(fus)
     sim3 = Sim(rmv3, name)
@@ -203,11 +206,11 @@ def main():
     sim = Sim(rmv, name)
     ev = []
     for k in range(10):                                                     # closing: the fingers still move, so no grasp yet
-        ev += sim.go(pad_g, max(GRIP, OPEN - 0.0008 * (k + 1)), -SQUEEZE)
+        ev += sim.go(pad_g, max(GRIP, OPEN - 0.0008 * (k + 1)), -SQUEEZE, target=CLOSE_TARGET)
     check("3. still closing: not held yet", not rmv.is_held(name) and GRASP not in ev)
-    ev = sim.go(pad_g, GRIP, -SQUEEZE, n=9)
+    ev = sim.go(pad_g, GRIP, -SQUEEZE, n=9, target=CLOSE_TARGET)
     check("3. stopped for less than grasp_confirm_s: not held yet", not rmv.is_held(name) and GRASP not in ev)
-    ev = sim.go(pad_g, GRIP, -SQUEEZE, n=1)
+    ev = sim.go(pad_g, GRIP, -SQUEEZE, n=1, target=CLOSE_TARGET)
     o = fus.objects[name]
     offset = None
     check("3. stopped for grasp_confirm_s with a squeeze: GRASP", GRASP in ev and rmv.is_held(name), f"(events {ev})")
@@ -229,7 +232,7 @@ def main():
     travel_ok = True
     for k in range(40):                                                     # the hand moves 10 cm, the fingers hold
         p = pad_g + np.array([0.10 * (k + 1) / 40, 0.02 * (k + 1) / 40, 0.0])
-        ev = sim.go(p, GRIP, -SQUEEZE, seen=(), slip=[look_of(p + off + np.array([0.01, 0.0, 0.0]))])   # a look 1 cm from the hand (inside 3 sd of its own sd): fine
+        ev = sim.go(p, GRIP, -SQUEEZE, seen=(), slip=[look_of(p + off + np.array([0.01, 0.0, 0.0]))], target=CLOSE_TARGET)   # a look 1 cm from the hand (inside 3 sd of its own sd): fine
         travel_ok = travel_ok and not ev and np.allclose(o.estimate, p + off, atol=1e-12)
     check("4. the estimate is the pad plus the offset, every tick, looks within slip_gate_sigma sd do not move it", travel_ok,
           f"(estimate {np.round(o.estimate, 4)})")
@@ -237,10 +240,10 @@ def main():
           f"(sd {o.sigma_m:.5f}, at grasp {sd_grasp:.5f})")
     far_sight = o.estimate + np.array([0.10, 0.0, 0.0])
     p_slip = pad_g + np.array([0.10, 0.02, 0.0])
-    ev1 = sim.go(p_slip, GRIP, -SQUEEZE, slip=[look_of(far_sight)])                  # a look 10 cm (far beyond 3 sd) from the hand: the first disagreeing look
-    ev2 = sim.go(p_slip, GRIP, -SQUEEZE, slip=[look_of(far_sight)])                  # the second
+    ev1 = sim.go(p_slip, GRIP, -SQUEEZE, slip=[look_of(far_sight)], target=CLOSE_TARGET)                  # a look 10 cm (far beyond 3 sd) from the hand: the first disagreeing look
+    ev2 = sim.go(p_slip, GRIP, -SQUEEZE, slip=[look_of(far_sight)], target=CLOSE_TARGET)                  # the second
     held_after_two = o.held
-    ev3 = sim.go(p_slip, GRIP, -SQUEEZE, slip=[look_of(far_sight)])                  # the third in a row
+    ev3 = sim.go(p_slip, GRIP, -SQUEEZE, slip=[look_of(far_sight)], target=CLOSE_TARGET)                  # the third in a row
     check("4. three disagreeing looks in a row (beyond 3 sd) are a slip: no drop after the first and the second, DROP on the third",
           ev1 == [] and ev2 == [] and held_after_two and ev3 == [f"{DROP}:slip"] and not o.held, f"(events {ev1}, {ev2}, {ev3}, held after two {held_after_two})")
     check("4. after the slip the estimate is the hand's last position plus the grasp offset, not the sighting",
@@ -255,7 +258,7 @@ def main():
     o = fus.objects[name]
     off5 = o.estimate - pad_g                                                 # the grasp offset (read right after the grasp, row M995)
     p_last = pad_g + np.array([0.0, 0.0, 0.20])
-    ev = sim.go(p_last, GRIP, 0.0)
+    ev = sim.go(p_last, GRIP, 0.0, target=CLOSE_TARGET)
     z = float(p_last[2])
     check("5. drop:pressure at the first tick without squeeze", ev == [f"{DROP}:pressure"], f"(events {ev})")
     check("5. not held", not o.held and not rmv.is_held(name))
@@ -270,9 +273,9 @@ def main():
     sim = Sim(rmv, name)
     grasp(sim, pad_g)
     o = fus.objects[name]
-    ev = sim.go(pad_g, GRIP - 0.002, -SQUEEZE, n=5)                           # 2 mm past the width: under past_width_m (3 mm)
+    ev = sim.go(pad_g, GRIP - 0.002, -SQUEEZE, n=5, target=CLOSE_TARGET)                           # 2 mm past the width: under past_width_m (3 mm)
     check("6. 2 mm closer than the grasp: still held", ev == [] and o.held, f"(events {ev})")
-    ev = sim.go(pad_g, GRIP - 0.0040, -SQUEEZE)                              # 4 mm past: over 3 mm
+    ev = sim.go(pad_g, GRIP - 0.0040, -SQUEEZE, target=CLOSE_TARGET)                              # 4 mm past: over 3 mm
     check("6. 4 mm closer than the grasp: drop:past_width", ev == [f"{DROP}:past_width"] and not o.held, f"(events {ev})")
     check("6. look_needed and unsettled after the past-width drop", o.look_needed and o.unsettled)
 
@@ -293,10 +296,11 @@ def main():
 
     print("8. the source: the held decision is the finger evidence, not the world model")
     fus, name = make_object()
-    fingers = {"travel": OPEN, "force": 0.0}
+    fingers = {"travel": OPEN, "force": 0.0, "target": None}
     pads = {"p": pad_g.copy()}
     src = PerceptionSource(None, None, fus, pad_fn=lambda w, s: pads["p"].copy(),
-                           finger_fn=lambda w, s: (fingers["travel"], fingers["force"]))
+                           finger_fn=lambda w, s: (fingers["travel"], fingers["force"]) if fingers["target"] is None
+                           else (fingers["travel"], fingers["force"], fingers["target"]))
 
     class WorldSaysHeld:
         """A world whose held_by says the left hand holds the beaker (the plan's or the observation's claim)."""
@@ -313,6 +317,7 @@ def main():
     for k in range(10):
         fingers["travel"] = OPEN - 0.0008 * (k + 1)
         fingers["force"] = -SQUEEZE
+        fingers["target"] = CLOSE_TARGET                                     # the pick routine commands the closed target while closing and holding
         t = round(DT * (31 + k), 6)
         src._moves_tick(wsays, t, name, [], [])
     for k in range(25):

@@ -51,6 +51,7 @@ PLATE_POS = np.array([0.5, 0.0, 0.85])
 BEAKER_POS = np.array([0.25, 0.1, BENCH_Z])
 PAD = np.array([0.3, 0.1, 0.95])
 # finger signal values: the same as experiments/perception_robot_moves_test.py (OPEN, GRIP, SQUEEZE; closing step 0.8 mm per 10 ms tick)
+CLOSE_TARGET = 0.0   # m: the gripper target the pick routine sends while closing and holding (src/mpvi_modules.py:656, position 0.0)
 OPEN, GRIP = 0.044, 0.0368   # m: finger travel open, and at the grasp (the beaker's 70 mm width)
 SQUEEZE = 5.0                # N: a closing squeeze (the actuator force is negative while closing)
 
@@ -195,14 +196,16 @@ def check_hold_from_finger_evidence():
     print("3. the hold is the finger evidence (scripted); a world-model hold alone does not move the beaker")
     pad_calls = []
     pad = {"p": PAD.copy()}
-    fingers = {"travel": OPEN, "force": 0.0}
+    fingers = {"travel": OPEN, "force": 0.0, "target": None}
 
     def pad_fn(w, side):
         pad_calls.append((w, side))
         return pad["p"].copy()
 
     def finger_fn(w, side):
-        return (fingers["travel"], fingers["force"]) if side == "left" else None       # the right hand gives no signal
+        if side != "left":
+            return None                                                                  # the right hand gives no signal
+        return (fingers["travel"], fingers["force"]) if fingers["target"] is None else (fingers["travel"], fingers["force"], fingers["target"])
 
     src, clock = make_source(StubFrames(), pad_fn=pad_fn, finger_fn=finger_fn)
     wa, wb = make_world(), make_world()
@@ -249,7 +252,7 @@ def check_hold_from_finger_evidence():
     # the scripted grasp: fingers close on the beaker, stop at its width, squeezing (>= grasp_confirm_s), the pad on the beaker; world B advances the chain
     n_before = len(pad_calls)
     for i in range(10):
-        fingers["travel"], fingers["force"] = max(GRIP, OPEN - 0.0008 * (i + 1)), -SQUEEZE
+        fingers["travel"], fingers["force"], fingers["target"] = max(GRIP, OPEN - 0.0008 * (i + 1)), -SQUEEZE, CLOSE_TARGET
         tick(first_b=True)
     fingers["travel"] = GRIP
     for i in range(20):
@@ -269,7 +272,7 @@ def check_hold_from_finger_evidence():
 
     n_before = len(set_calls)
     last = pad["p"].copy()
-    fingers["travel"], fingers["force"] = OPEN, +1.0      # the hand opens: the opening push is positive (as perception_robot_moves_test, check 7)
+    fingers["travel"], fingers["force"], fingers["target"] = GRIP, +1.0, OPEN   # the release: the target goes to the open value (0.044, the pick routine's release) before the fingers have moved; the opening push is positive
     tick(first_b=True)
     check("the release (fingers open) is seen: not held, and the beaker stays at the last pad position (plus the offset)",
           not src.moves.is_held(name) and not o.held and np.allclose(o.estimate, last + off, atol=1e-12), f"(estimate {np.round(o.estimate, 4)})")

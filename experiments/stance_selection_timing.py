@@ -35,6 +35,7 @@ import stance_sensitivity as SS  # noqa: E402
 from src.furniture_map import FurnitureMap  # noqa: E402
 from src.stance_checks import StanceChecks  # noqa: E402
 from src.stance_finder import find_stances, region_scores  # noqa: E402
+from src.episode_start import place_hotplate  # noqa: E402
 from src.task_beaker_hotplate import apply_task_poses  # noqa: E402
 from src.task_config import STANCE_CFG, TASK_CFG  # noqa: E402
 
@@ -70,8 +71,8 @@ def main(args):
     R = SS.Runner("open_b45", {**SFM.CASES["open_b45"], "cameras": True})
     ctx = R.ctx
     m = ctx.m
-    m.body_pos[m.body("task_hotplate").id] = [ctx.hotplate_xy[0], ctx.hotplate_xy[1], ctx.top]
     data = ctx.data
+    place_hotplate(m, data, ctx.hotplate_xy, ctx.top)          # the hotplate is a free joint: its place is qpos (was a body_pos edit)
     apply_task_poses(m, data, {**TASK_CFG, "beaker_xy": tuple(ctx.beaker_xy), "hotplate_xy": tuple(ctx.hotplate_xy)})
     mujoco.mj_forward(m, data)
     furniture = FurnitureMap.from_model(m, mujoco.MjData(m), exclude_bodies=("task_beaker",))

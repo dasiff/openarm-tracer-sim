@@ -50,6 +50,7 @@ from src import bench_stance as bs                                 # noqa: E402
 from src import stance_failure_log as sfl                          # noqa: E402
 from src.approach_angle import choose_approach_angle, choose_place_angle   # noqa: E402
 from src.full_check import GROUP_OF, GROUPS, FullCheck             # noqa: E402
+from src.episode_start import place_hotplate                          # noqa: E402
 from src.task_config import TASK_CFG                               # noqa: E402
 from src.trajectory_dryrun import dry_run_stance                   # noqa: E402
 from src.world_model import make_sim_world_model                   # noqa: E402
@@ -76,11 +77,17 @@ def canon(x):
 def restore_scene(fc, rec):
     """The simulation state of the record's start, as stance_failure_replay.py restores it (the full MuJoCo state when saved).
 
-    The hotplate's position is a body position of the model, not part of the saved joints: each layout puts the hotplate somewhere else
-    (the stance search's task config). The record saves it (object_positions.hotplate_body_pos), so it is set here before the state is restored.
+    The hotplate is a free joint (Dec 24), so its place is part of the saved scratch state (q_scene, and object_positions.hotplate_free_joint_q); each layout
+    puts the hotplate somewhere else (the stance search's task config). The model's reference pose for it is set here from the record before the state is
+    restored. Older records (before Dec 24) saved it as object_positions.hotplate_body_pos (a body position); they are read as that position, unrotated.
     Without it the replay checks the default scene and the view answer differs from the record (found 2026-12-13 on the 3-stance estimate).
     """
-    fc.model.body_pos[fc.model.body("task_hotplate").id] = np.asarray(rec["object_positions"]["hotplate_body_pos"], float)
+    obj = rec["object_positions"]
+    if "hotplate_free_joint_q" in obj:
+        hq = np.asarray(obj["hotplate_free_joint_q"], float)
+    else:
+        hq = np.array([*np.asarray(obj["hotplate_body_pos"], float), 1.0, 0.0, 0.0, 0.0])
+    place_hotplate(fc.model, None, hq[:2], hq[2])
     fc.rng = np.random.default_rng(rec["seed"])
     fc.chk.q_scene = np.asarray(rec["scene_before"]["q_scene"], float).copy()
     if "sim_state" in rec["scene_before"]:

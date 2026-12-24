@@ -1,7 +1,7 @@
 """PERCEPTION world-model fusion (design plan section 18.4; rows M479 to M483, M549). Pure numpy, no scene.
 
 One group of checks per rule: (a) matching, (b) same viewpoint counts once and the floor, (c) tentative then confirmed,
-(d) "moved" needs both conditions (kept and flagged uncertain until both hold), (e) held objects follow the gripper and release.
+(d) no merge and no "moved" in update (an empty spot or a sighting elsewhere only asks for a look; a clear look decides, M948 to M953), (e) held objects follow the gripper and release.
 
 Run: python experiments/perception_fusion_test.py   (exit 0 = pass).
 """
@@ -96,42 +96,40 @@ def main():
     fus.update([S("beaker", 0.5)], 3.0, VP0, DOWN)
     check("third sighting: confirmed (seen 3 times; the viewpoint rule limits only the uncertainty)", o.status == "confirmed" and o.n_sightings == 3)
 
-    print("(d) moved: both conditions, both kept until then")
+    print("(d) no merge and no 'moved' in update (rows M948 to M953): an empty spot or a sighting elsewhere only asks for a look")
     def scene():
         f = PerceptionFusion(CFG)
         f.update([S("beaker", 0.5)], 1.0, VP0, DOWN, ALL_VISIBLE)       # the object at the old spot
         return f
     fus = scene()
-    for k in range(1, 5):                              # frames 2 to 5: a sighting 0.4 m away, the old spot empty
+    for k in range(1, 5):                              # frames 2 to 5: a sighting 0.4 m away (farther than near_m, 0.15 m), the old spot empty and in view
         fus.update([S("beaker", 0.9)], 1.0 + k, VP0, DOWN, ALL_VISIBLE)
     old = fus.objects["beaker_0"]
-    check("4 empty frames and a sighting elsewhere: both kept, flagged uncertain", len(beakers(fus)) == 2 and old.moved_flag == "uncertain",
-          f"flag {old.moved_flag}, empty {old.empty_count}")
-    check("both kept: the old object is still at its spot", abs(old.estimate[0] - 0.5) < 1e-9)
-    fus.update([S("beaker", 0.9)], 6.0, VP0, DOWN, ALL_VISIBLE)     # the 5th empty frame: both hold
-    check("both hold (5 empty frames, a sighting elsewhere): the object moves there, one object left",
-          len(beakers(fus)) == 1 and abs(fus.objects["beaker_0"].estimate[0] - 0.9) < 1e-9 and fus.objects["beaker_0"].moved_flag == "moved")
-    fus = PerceptionFusion(CFG)
-    fus.update([S("beaker", 0.5), S("beaker", 0.9)], 1.0, VP0, DOWN, ALL_VISIBLE)   # two beakers seen together
-    for k in range(1, 8):
-        fus.update([S("beaker", 0.9)], 1.0 + k, VP0, DOWN, ALL_VISIBLE)   # then only the second; the first spot empty
-    check("a second object seen alongside before is never merged: both kept, the first flagged uncertain",
-          len(beakers(fus)) == 2 and fus.objects["beaker_0"].moved_flag == "uncertain" and abs(fus.objects["beaker_0"].estimate[0] - 0.5) < 1e-9,
-          f"{len(beakers(fus))} objects, flag {fus.objects['beaker_0'].moved_flag}")
+    check("4 empty frames and a sighting elsewhere: both kept, not moved, a look asked for (not_found)",
+          len(beakers(fus)) == 2 and abs(old.estimate[0] - 0.5) < 1e-9 and old.moved_flag is None and old.look_needed and old.look_reason == "not_found",
+          f"{len(beakers(fus))} objects, flag {old.moved_flag}, look {old.look_needed} {old.look_reason}")
+    fus.update([S("beaker", 0.9)], 6.0, VP0, DOWN, ALL_VISIBLE)     # the 5th frame: no automatic merge any more
+    check("5 empty frames and a sighting elsewhere: still two objects, no merge, not moved",
+          len(beakers(fus)) == 2 and abs(fus.objects["beaker_0"].estimate[0] - 0.5) < 1e-9 and fus.objects["beaker_0"].moved_flag is None)
     fus = scene()
     for k in range(1, 8):
         fus.update([], 1.0 + k, VP0, DOWN, ALL_VISIBLE)              # empty spot, nothing elsewhere
-    check("empty spot but no sighting elsewhere: not moved, flagged uncertain", len(beakers(fus)) == 1 and fus.objects["beaker_0"].moved_flag == "uncertain")
+    o4 = fus.objects["beaker_0"]
+    check("empty spot but no sighting elsewhere: not lost, not moved, a look asked for (not_found)",
+          len(beakers(fus)) == 1 and o4.status != "lost" and o4.moved_flag is None and o4.look_needed and o4.look_reason == "not_found",
+          f"status {o4.status}, flag {o4.moved_flag}, look {o4.look_needed} {o4.look_reason}")
     fus = scene()
     for k in range(1, 8):
         fus.update([S("beaker", 0.9)], 1.0 + k, VP0, DOWN, NEVER_VISIBLE)   # a sighting elsewhere, the spot out of view
-    check("spot out of view: never counted empty, not moved", len(beakers(fus)) == 2 and fus.objects["beaker_0"].moved_flag == "uncertain"
-          and fus.objects["beaker_0"].empty_count == 0)
+    o5 = fus.objects["beaker_0"]
+    check("spot out of view: not lost, not moved, no look asked for", len(beakers(fus)) == 2 and o5.status != "lost" and o5.moved_flag is None and not o5.look_needed,
+          f"status {o5.status}, flag {o5.moved_flag}, look {o5.look_needed}")
     fus = scene()
     for k in range(1, 8):
         fus.update([S("beaker", 0.5), S("beaker", 0.9)], 1.0 + k, VP0, DOWN, ALL_VISIBLE)   # the old spot still seen
-    check("old spot still sighted: never moved (empty count resets on each match)", len(beakers(fus)) == 2 and fus.objects["beaker_0"].empty_count == 0
-          and abs(fus.objects["beaker_0"].estimate[0] - 0.5) < 1e-9)
+    o6 = fus.objects["beaker_0"]
+    check("old spot still sighted: both kept, not moved, no look asked for", len(beakers(fus)) == 2 and abs(o6.estimate[0] - 0.5) < 1e-9
+          and o6.moved_flag is None and not o6.look_needed, f"flag {o6.moved_flag}, look {o6.look_needed}")
 
     print("(e) held objects and release")
     fus = PerceptionFusion(CFG)
@@ -165,11 +163,6 @@ def main():
     h, st = kinds["hotplate"].objects["hotplate_0"], kinds["stool"].objects["stool_0"]
     check("names are '<label>_<k>' and each kind confirms after confirm_sightings sightings", h.status == "confirmed" and st.status == "confirmed" and h.n_sightings == 6)
     check("each new viewpoint shrinks the sigma (6 viewpoints: fused sigma below one sighting's)", h.sigma_m < 0.02 and st.sigma_m < 0.03, f"{h.sigma_m:.4f} {st.sigma_m:.4f}")
-    fixed = PerceptionFusion(CFG)
-    fixed.update([S("hotplate", 0.3, 0.2)], 0.0, VP0, DOWN, None)
-    for k in range(1, 12):
-        fixed.update([], float(k), VP0, DOWN, None)
-    check("with no spot test (a fixed kind) an object missed 11 frames is never counted empty or moved", fixed.objects["hotplate_0"].empty_count == 0 and fixed.objects["hotplate_0"].moved_flag is None)
 
     print("PASS" if not FAILS else f"FAIL: {FAILS}")
     return 1 if FAILS else 0

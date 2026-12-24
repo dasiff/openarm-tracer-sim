@@ -98,6 +98,18 @@ def _lab_map_shapes():
         _LAB_MAP_SHAPES["shapes"] = out
     return _LAB_MAP_SHAPES["shapes"]
 
+class _AllObjects:
+    """A read-only view of every fusion object of a source (the beaker's fusion and every other kind's), for LookState.next_name, which only reads `.objects`
+    (row M1043, M1024: one look rule for every movable object)."""
+
+    def __init__(self, source):
+        self._source = source
+
+    @property
+    def objects(self):
+        return self._source._all_objects()
+
+
 class PerceptionSource:
     """The beaker from the perception chain (see the module docstring). One instance per simulation: every world model of the simulation calls it,
     and the chain (camera, detector, fusion, held beaker) is kept once, so the worlds cannot disagree about the beaker.
@@ -276,7 +288,10 @@ class PerceptionSource:
                 self._diag_rows(fr, now, name, held, diag_items, claimed, made, vp_before)
             if name is not None:
                 seen += [(sightings[i], fr.cam_pos, _forward(fr.cam_R)) for i, n in claimed.items() if n == name]
-            self._kinds_frame(world, frame_dets, fr, now)
+            kinds = self._kinds_frame(world, frame_dets, fr, now)
+            if getattr(fr, "look", None) is not None:
+                for label, (k_sightings, k_claimed, k_before) in kinds.items():          # row M1043 (M1024): a look at an object of another kind is judged the same way, on that kind's fusion
+                    self._judge_look(fr, k_sightings, k_claimed, k_before, fusion=self.kind_fusions[label])
         self._moves_tick(world, now, name, seen, slip_seen)
 
     # ---- the sighting log (logging only; written only when diag_enabled) -------------------------------
@@ -403,10 +418,10 @@ class PerceptionSource:
     def _look_aim(self, world, now):
         """The look due now, as (object name, head readings), or None. Starts it (LookState.started) when it is made; an aim the neck cannot reach is
         refused (no retry for that reason). No look starts before the first detection frame (the aim pivots on its believed camera position)."""
-        name = self.looks.next_name(self.fusion, self.arm_busy, now)
+        name = self.looks.next_name(_AllObjects(self), self.arm_busy, now)          # row M1043 (M1024): every movable object, the beaker's and every other kind's
         if name is None or self.last_capture is None:
             return None
-        o = self.fusion.objects[name]
+        o = self._all_objects()[name]
         reason = o.look_reason
         pan, tilt = lr.aim_angles(self.last_capture["cam_pos"], float(world.base_pose().yaw), o.estimate)
         readings = lr.aim_readings(pan, tilt)
@@ -425,15 +440,18 @@ class PerceptionSource:
         surface = choice.get("surface")
         return surface if surface in (HOTPLATE_ID, BENCH_ID, "floor") else None
 
-    def _judge_look(self, fr, sightings, claimed, before):
+    def _judge_look(self, fr, sightings, claimed, before, fusion=None):
         """Judges the look frame fr at its object (row M950, rules in src/perception/look_result.py): the zone is read from the frame's depth and
         robot mask, the detector's sightings say whether the object is on its spot and whether an unknown same-kind sighting is near it (its object
-        was made by this frame's update: the names are matched in order). A blocked look asks for the arm's safe pose (row M965)."""
+        was made by this frame's update: the names are matched in order). A blocked look asks for the arm's safe pose (row M965).
+        fusion: the fusion that holds the looked-at object and whose update made `claimed` and `before` (default: the beaker's; row M1043, M1024: another
+        kind's fusion for a look at an object of that kind). Does nothing when the frame's look is not at an object of this fusion."""
+        fusion = self.fusion if fusion is None else fusion
         name = fr.look
-        o = self.fusion.objects.get(name)
+        o = fusion.objects.get(name)
         if o is None:
             return
-        made = dict(zip([i for i in range(len(sightings)) if i not in claimed], [k for k in self.fusion.objects if k not in before]))
+        made = dict(zip([i for i in range(len(sightings)) if i not in claimed], [k for k in fusion.objects if k not in before]))
         present = any(n == name for n in claimed.values())
         near_m = float(LOOK_CFG["near_m"])
         cands = []                                  # (distance, estimate, sigma_m, fusion object name or None) of the unknown same-kind sightings near the object
@@ -446,7 +464,7 @@ class PerceptionSource:
         # not only one born on this look's frame, but it is merged into this object only if BOTH (a) it has the same shape and size (a sighting carries no
         # measured shape or size; both come from the catalogue by kind label, so the same kind label is the test) AND (b) the two were never in view in the
         # same frame (fusion's seen_together). A second object that was in view together with this one is a separate object, however close.
-        for k, b in self.fusion.objects.items():
+        for k, b in fusion.objects.items():
             if k == name or k in made.values() or not b.unclaimed_birth or b.held or b.label != o.label or b.birth_t is None:
                 continue
             if k in o.seen_together or name in b.seen_together:
@@ -462,7 +480,7 @@ class PerceptionSource:
         pts = lr.zone_points(o.estimate, o.sigma_m, 0.0 if fp is None else fp[1])
         read = lr.read_zone(pts, fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height, fr.depth, fr.robot_mask)
         look, info = lr.make_look(read, lr.view_angle_deg(fr.cam_pos, o.estimate), present, nearby)
-        verdict = apply_look(self.fusion, name, look)
+        verdict = apply_look(fusion, name, look)
         if verdict.kind == STILL and o.support is None and isinstance(getattr(self, "_diag_surface", None), dict):
             o.support = self._surface_now()             # row M1002: a look that finds the object resting sets its 'resting on' again (the latest sighting's surface)
         retry = self.looks.judged(name, verdict.kind, info["blocked_by_arm"], fr.t,
@@ -482,27 +500,45 @@ class PerceptionSource:
         self.arm_to_safe_pose_requested = False
         return v
 
+    def _all_objects(self):
+        """Every fusion object of every known kind, {name: object}: the beaker's fusion and each other kind's fusion (row M1043, M1024). Names are unique
+        across them (each is '<label>_<k>')."""
+        out = dict(self.fusion.objects)
+        for fusion in self.kind_fusions.values():
+            out.update(fusion.objects)
+        return out
+
+    def _fusion_of(self, name):
+        """The fusion that holds the object called name (the beaker's, or one kind's)."""
+        if name in self.fusion.objects:
+            return self.fusion
+        for fusion in self.kind_fusions.values():
+            if name in fusion.objects:
+                return fusion
+        raise KeyError(name)
+
     def note_pick_failed(self, name):
         """A failed pick of the object named `name` (its object name, or its label, for example "beaker"): asks for a look at it (reason
         "failed_pick", row M949). The confirmed object is preferred when there are several of that label. Returns the object's name, or None."""
-        cands = [k for k, o in self.fusion.objects.items() if k == name or o.label == name]
+        objects = self._all_objects()                                        # row M1043 (M1024): every movable object
+        cands = [k for k, o in objects.items() if k == name or o.label == name]
         if not cands:
             return None
-        target = sorted(cands, key=lambda k: (self.fusion.objects[k].status != "confirmed", k))[0]
-        self.fusion.request_look(target, "failed_pick")
+        target = sorted(cands, key=lambda k: (objects[k].status != "confirmed", k))[0]
+        self._fusion_of(target).request_look(target, "failed_pick")
         return target
 
     def lost_labels(self):
         """The labels of the objects with status "lost" (row M950), sorted: the orchestrator skips the later steps that name them (row M968)."""
-        return sorted({o.label for o in self.fusion.objects.values() if o.status == "lost"})
+        return sorted({o.label for o in self._all_objects().values() if o.status == "lost"})
 
     def start_final_looks(self, labels, t):
         """At the plan's end (row M967): asks for one final look at every object of the given labels (the task's touched objects). The episode
         waits for them up to final_look_max_s from t. Returns the object names asked for (empty: nothing to look at)."""
         want = set(labels)
-        names = sorted(k for k, o in self.fusion.objects.items() if o.label in want)
+        names = sorted(k for k, o in self._all_objects().items() if o.label in want)          # row M1043 (M1024): every movable object
         for k in names:
-            self.fusion.request_look(k, "final")
+            self._fusion_of(k).request_look(k, "final")
             self.looks.final_pending.add(k)
         self.looks.final_deadline = float(t) + float(LOOK_ROUTINE_CFG["final_look_max_s"])
         return names
@@ -890,7 +926,7 @@ class PerceptionSource:
         (also when the frame has none of it: the empty-spot rule), and record each detection with the fused estimate after the update."""
         labels = [k for k in self.detector.kinds if k != BEAKER]
         if not labels:
-            return
+            return {}
         located, sightings = [], {k: [] for k in labels}
         for d in frame_dets:
             if d.label == BEAKER:
@@ -899,15 +935,20 @@ class PerceptionSource:
             located.append(rec)
             if sight is not None and d.label in sightings:
                 sightings[d.label].append(sight)
-        fixed = set(self.cfg.get("fixed_kinds", ()))
+        results = {}
         for label in labels:
             if label not in self.kind_fusions:
                 self.kind_fusions[label] = self._kind_factory()
-            spots = None if label in fixed else fr.visible_spots_fn          # a fixture is never "seen empty" (row M922)
-            self.kind_fusions[label].update(sightings[label], fr.t, fr.cam_pos, _forward(fr.cam_R), spots)
+            fusion = self.kind_fusions[label]
+            before = set(fusion.objects)
+            # row M1043 (David, Dec 24; M1024 withdraws M922): every kind gets the spot test, the hotplate included (the old "fixed kind" rule is gone). The camera
+            # stand-in counts every free-jointed body as occupied and the hotplate is free-jointed, so a present hotplate that was missed is not read as an empty spot.
+            claimed = fusion.update(sightings[label], fr.t, fr.cam_pos, _forward(fr.cam_R), fr.visible_spots_fn)
+            results[label] = (sightings[label], claimed, before)
         for rec in located:
             self._attach_fused(rec)
             self.kind_rows.append(rec)
+        return results
 
     def _kind_locate(self, world, det, fr, now):
         """One detection of a known kind other than the beaker, located on the bench top with its known height (row M700: the box centre at

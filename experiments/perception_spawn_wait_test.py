@@ -129,6 +129,34 @@ def main():
     check("PERCEPTION_CFG has no frame_pose_gate_m", "frame_pose_gate_m" not in PERCEPTION_CFG)
     check("CameraFrame has no valid field", "valid" not in {f.name for f in dataclasses.fields(CameraFrame)})
 
+    print("6. the camera turns on only after the robot has spawned (no camera picture before the robot appears)")
+    import src.perception.camera_frames as cf_mod
+    real_make, stub6 = cf_mod.make_camera_frames, StubFrames()
+    cf_mod.make_camera_frames = lambda model, data, bodies, **kwargs: stub6          # the real factory, with the stub in place of the real camera
+    try:
+        clock6 = Clock()
+        src6 = source.make_perception_source(None, clock6)
+    finally:
+        cf_mod.make_camera_frames = real_make
+    world6 = world_model.WorldModel([src6])
+    for k in range(40):                                                              # the episode before the spawn: world refreshes and ticks
+        clock6.time = 0.05 * k
+        world6.refresh(clock6.time)
+        src6.tick()
+    loop_text = (ROOT / "src" / "control_loop.py").read_text()
+    loop_text = loop_text[loop_text.index("def run_loop("):]                          # run_loop only
+    i_spawn = loop_text.index("episode_start.set_qpos(data, slice(0, 3)")            # the spawn pose is written
+    i_call = loop_text.index('cfg["on_spawned"]()')                                  # the spawn event
+    i_settle = loop_text.index("Settling physics")
+    runner_text = (ROOT / "src" / "episode_runner.py").read_text()
+    i_def = runner_text.index("def on_spawned():")
+    i_enable = runner_text.index(".enable()")
+    check("the camera is enabled only by the spawn event: the factory's source captures nothing before it, run_loop calls on_spawned after the spawn is written "
+          "and before the settle, and the runner's only enable() is inside on_spawned",
+          src6.enabled is False and stub6.calls == [] and i_spawn < i_call < i_settle and loop_text.count('cfg["on_spawned"]()') == 1
+          and runner_text.count(".enable()") == 1 and i_def < i_enable < runner_text.index("cfg = {", i_def),
+          f"enabled {src6.enabled}, captures {stub6.calls[:3]}, spawn {i_spawn} < call {i_call} < settle {i_settle}")
+
     print("PASS" if not FAILS else f"FAILED: {len(FAILS)} check(s): {FAILS}")
     sys.exit(0 if not FAILS else 1)
 

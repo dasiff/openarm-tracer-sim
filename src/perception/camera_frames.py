@@ -135,7 +135,15 @@ class CameraFrames:
         self.occupied = _occupied_geoms(model)
         robot_ids = set(robot_body_ids(model))
         self._robot_geoms = np.array([int(np.asarray(model.geom_bodyid)[g]) in robot_ids for g in range(model.ngeom)], dtype=bool)
-        self._renderer = mujoco.Renderer(model, self.height, self.width)
+        # Row M1041 (David, Dec 24): the segmentation render is made with anti-aliasing OFF (offsamples 0), as the oracle's segmentation render is. With it on, the blended
+        # edge colours between two neighbouring objects can decode to a geom id outside the renderer's table (IndexError), and they put stray ids into the boxes' pixel counts. The
+        # model's own setting is put back right after the renderer is made (a renderer reads it when it is created), so no other render (depth, colour, video) changes.
+        saved = int(model.vis.quality.offsamples)
+        model.vis.quality.offsamples = 0
+        try:
+            self._renderer = mujoco.Renderer(model, self.height, self.width)
+        finally:
+            model.vis.quality.offsamples = saved
         self._renderer.enable_segmentation_rendering()
         self._kin, self._kin_world = None, None
         self._last = None                                  # (sim time, believed camera position) of the last frame

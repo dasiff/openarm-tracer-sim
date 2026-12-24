@@ -21,9 +21,9 @@ Written for: David (design decisions) and the next session that builds Step 2.
 | Consumer | File:line | Depends on one-per-kind? |
 |---|---|---|
 | Detector input | `src/perception/source.py:222` `detector.detect(frame.boxes, ...)` | Takes the dict; changes with the stand-in. |
-| Perception chain: beaker detections | `source.py:224` and `239` (`beaker_frame = [d for d in frame_dets if d.label == BEAKER]`), loops `for d in beaker_frame` at 255-262 (held branch 247-252) | No. It already handles a LIST of same-label detections per frame. |
-| Fusion (merge rule) | `src/perception/fusion.py:152-166` (`update(sightings, ...)`: each sighting is matched to the best same-label object), `fusion.py:195-199` (`seen_together`, M1031) | No. A frame with two same-label sightings gives two matches or two births; `seen_together` is built for exactly this (row M1031). |
-| Look routine / look result | `source.py:_judge_look` (candidate loop uses `fusion.objects`, `seen_together`); `fusion.py:185-188` (`unknown_sighting` look trigger) | No. They read fused objects and sightings, not the boxes. |
+| Perception chain: beaker detections | `source.py:224 and 239 (`beaker_frame = [d for d in frame_dets if d.label == BEAKER]`), loops `for d in beaker_frame` at 244 (held branch) and 255, 260 | No. It already handles a LIST of same-label detections per frame. |
+| Fusion (merge rule) | `src/perception/fusion.py:135-165` (`update(sightings, ...)`: each sighting is matched to the best same-label object), `fusion.py:195-199` (`seen_together`, M1031) | No. A frame with two same-label sightings gives two matches or two births; `seen_together` is built for exactly this (row M1031). |
+| Look routine / look result | `source.py:_judge_look` (candidate loop uses `fusion.objects`, `seen_together`); `fusion.py:179-186` (`unknown_sighting` look trigger) | No. They read fused objects and sightings, not the boxes. |
 | Other kinds | `source.py:888-912` (`_kinds_frame`): `for d in frame_dets` locates each non-beaker detection, then fuses `sightings[label]` as a list | No (a list per label already). |
 | Sighting log | `source.py:347` `clean = fr.boxes.get(BEAKER)` (logging only: the clean box next to the noisy one) | Yes, one clean box per label; logging only. |
 | Passive camera log | `source.py:1082` `_capture_record(fr)` | No (reads pose only). |

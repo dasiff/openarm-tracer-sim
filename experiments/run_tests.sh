@@ -74,6 +74,7 @@ run perception_switch_test python experiments/perception_switch_test.py
 run perception_no_peek_test python experiments/perception_no_peek_test.py
 run perception_shared_source_test python experiments/perception_shared_source_test.py
 run perception_camera_log_test python experiments/perception_camera_log_test.py
+run perception_two_beakers_test python experiments/perception_two_beakers_test.py     # rows M1039, M1040: two real beakers in one frame are two entries, two detections, two fused objects, not merged (needs the scene)
 run perception_kinds_test python experiments/perception_kinds_test.py     # item 2c (M720-M723): known kinds reported, unknown not, per-kind sd and misses; pure
 run perception_spawn_wait_test python experiments/perception_spawn_wait_test.py     # rows M942, M943 (Step 2b): the camera waits for the spawn; the old checkpoint key is gone; pure
 run end_of_run_report_test python experiments/end_of_run_report_test.py     # row M943 (Step 2c-i): plan result, end-of-run report files; pure

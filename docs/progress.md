@@ -1,3 +1,6 @@
+TASK 2026-12-24 b (follow-up to the Dec 24 brief: P1 read-only report 1a-1e; P2 gripper target in 3 held tests; P3 fusion_test section (d) replacements 1,2,4,5,6, delete checks 3 and 7; P4 rows + progress; main, local, no push)
+CURRENT: starting P1 (read-only report docs/reports/<ts>_followup_readonly.md).
+
 TASK 2026-12-24 (David's Dec 24 decisions: Parts A-E; main checkout, local, no push, no full suite) DONE except E2-E5: A1-A5 committed (A6 proposal report, B check added, C rows M1019-M1023), D1 and D2 reports written, E1 checkpoint says the branch's stepped turn APPLIES to the normal remembered start, so the p3g4-lost-sweep merge was NOT made (E2-E5 skipped). Reports: docs/reports/20261224_0425_fusion_kinds_rewrite_proposal.md, 20261224_0440_manual_reference_check.md, 20261224_0440_weighing_repick.md, 20261224_0445_p3g4_merge_checkpoint.md. Logs data/logs/dec24/. Waiting for David: A6 replacements; regenerate the manual reference (M865 changed it); hand_load ramp read; stepped turn for the normal start.
 
 OPEN ITEMS FOR THE p3g4-lost-sweep BRANCH (E6, Dec 24; the branch is NOT merged; blind start stays OFF):

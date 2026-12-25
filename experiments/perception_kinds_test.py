@@ -67,7 +67,7 @@ def check_config():
     h = CFG["per_kind"]["hotplate"]
     check("the hotplate's per-kind values equal the beaker's top-level values (no glass factor; row M920)", all(h[k] == CFG[k] for k in PER_KIND_KEYS), str(h))
     check("hotplate_from_perception is False by default (the hotplate entry stays the truth fixture; row M923)", CFG["hotplate_from_perception"] is False)
-    check("the hotplate is a fixed kind (row M922)", "hotplate" in CFG["fixed_kinds"])
+    check("the hotplate is a movable kind (not a fixed kind; row M922 withdrawn by M1024)", "hotplate" in CFG["known_kinds"] and "hotplate" not in CFG["fixed_kinds"])
     from src.safety_filter.config import OBJECT_CATALOG
     check("every known kind has an OBJECT_CATALOG shape (the locator's height)", all(k in OBJECT_CATALOG for k in CFG["known_kinds"]))
 

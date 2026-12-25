@@ -189,7 +189,7 @@ CAM = np.array([0.2, 0.1, 1.3])
 R_DOWN = np.eye(3)
 BENCH_Z = 0.8
 PLATE_POS = np.array([0.5, 0.0, BENCH_Z])          # the hotplate's body origin: on the bench top
-PLATE_MID = np.array([0.5, 0.0, BENCH_Z + 0.03])   # its box centre: half the catalogue height (0.06 m) up
+PLATE_MID = np.array([0.5, 0.0, BENCH_Z + 0.034])  # its box centre: half the catalogue height (0.068 m since Dec 25, row M1052; it was 0.06 m, 0.03) up
 BEAKER_POS = np.array([0.25, 0.1, BENCH_Z])
 STOOL_POS = np.array([0.35, 0.1, BENCH_Z])      # M988: the detector now cuts its box to the image, so the stool must be in view (it was at (0.8, -0.3), off the image)
 
@@ -332,7 +332,7 @@ def check_fusion():
                       and not np.allclose(e.position[:2], truth_pos[:2], atol=1e-9), f"{e.position} vs fused {fh[0].estimate}")
                 cg = e.properties.get("catalog_geometry")
                 check("the entry's properties are kept (height) and its catalog geometry follows the new position", e.properties["height"] == 0.05 and cg is not None
-                      and abs(cg["centre"][0] - e.position[0]) < 1e-12 and abs(cg["centre"][2] - (e.position[2] - 0.03)) < 1e-12, str(cg))
+                      and abs(cg["centre"][0] - e.position[0]) < 1e-12 and abs(cg["centre"][2] - (e.position[2] - 0.034)) < 1e-12, str(cg))
             else:
                 check("hotplate_from_perception False: the 'hotplate' entry is untouched (truth fixture)", np.array_equal(e.position, truth_pos) and e.found == "map", f"{e.position} {e.found}")
             stool = [x for x in w.entries() if x.id.startswith("stool")]

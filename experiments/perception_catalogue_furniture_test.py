@@ -12,7 +12,7 @@ Checks:
   3. the geoms of both bodies have no rotation (the extents above are exact);
   4. the scene file has no chair (no chair body, no chair model), so there is no chair entry;
   5. the locator reads the entries: known_height and known_radius give 0.49 / 0.22 for the stool and 0.88 for the cart, and the beaker and the
-     hotplate are unchanged (0.10 / 0.035 and 0.06);
+     hotplate are 0.10 / 0.035 and 0.068 (the hotplate's height is the top of its flat plate since Dec 25, row M1052; it was 0.06);
   6. locate() on a synthetic camera aimed at a stool's centre (raised plane, row M700) gives the stool's base on the floor, to 1e-9 m; the
      same for a cart;
   7. OBJECT_CATALOG (safety filter) has no stool or cart, and PERCEPTION_CFG known_kinds is still ("beaker", "hotplate") (the known-kinds list
@@ -129,8 +129,8 @@ def main():
     print("locator reads the entries")
     check("known_height: stool 0.49, cart 0.88", abs(known_height("lab_stool") - 0.49) < 1e-12 and abs(known_height("rolling_cart") - 0.88) < 1e-12, "")
     check("known_radius: stool 0.22, cart 0 (a box has no radius)", abs(known_radius("lab_stool") - 0.22) < 1e-12 and known_radius("rolling_cart") == 0.0, "")
-    check("beaker and hotplate unchanged (0.10 / 0.035, 0.06)", abs(known_height("beaker") - 0.10) < 1e-12 and abs(known_radius("beaker") - 0.035) < 1e-12
-          and abs(known_height("hotplate") - 0.06) < 1e-12, "")
+    check("beaker unchanged (0.10 / 0.035) and hotplate 0.068 (top of its flat plate, row M1052)", abs(known_height("beaker") - 0.10) < 1e-12 and abs(known_radius("beaker") - 0.035) < 1e-12
+          and abs(known_height("hotplate") - 0.068) < 1e-12, "")
 
     print("locate() on a synthetic camera (row M700 raised plane)")
     w, h, fovy = 640, 480, 60.0

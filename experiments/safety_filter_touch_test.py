@@ -161,9 +161,13 @@ def catalog_and_config():
     check("catalog: beaker centre above its bottom matches", abs(cat["centre_above_bottom_m"] - pos[2]) < 1e-12, f"({pos[2]})")
     hp = ET.parse(ROOT / "models" / "objects" / "hotplate.xml").getroot()
     g = [e for e in hp.iter("geom") if e.get("name") == "task_hotplate_base"][0]
-    hs = tuple(float(x) for x in g.get("size").split())
-    hz = float(g.get("pos").split()[2])
-    check("catalog: hotplate half sizes match models/objects/hotplate.xml", tuple(cfg.OBJECT_CATALOG["hotplate"]["half_m"]) == hs, f"({hs})")
+    top = [e for e in hp.iter("geom") if e.get("name") == "task_hotplate_top_plate"][0]
+    # Dec 25 (David, row M1052): the catalogue box is the footprint of the base up to the top of the flat plate: height 0.068 m = the plate's centre z + its half
+    # thickness (0.064 + 0.004), half height 0.034 (it was the base geom's 0.03), centre 0.034 above the bottom (it was the base geom's centre z, 0.03)
+    plate_top = float(top.get("pos").split()[2]) + float(top.get("size").split()[2])
+    hs = tuple(float(x) for x in g.get("size").split()[:2]) + (plate_top / 2.0,)
+    hz = plate_top / 2.0
+    check("catalog: hotplate half sizes match models/objects/hotplate.xml (base footprint, height up to the plate top)", tuple(cfg.OBJECT_CATALOG["hotplate"]["half_m"]) == hs, f"({hs})")
     check("catalog: hotplate centre above its bottom matches", abs(cfg.OBJECT_CATALOG["hotplate"]["centre_above_bottom_m"] - hz) < 1e-12)
 
     lab = LabMapSource(LAB_MAP)

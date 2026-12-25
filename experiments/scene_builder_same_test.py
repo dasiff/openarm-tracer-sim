@@ -1,7 +1,7 @@
 """Test of the shared scene builder (Dec 14 run, item 5a): each scene the callers build compiles to the same model as before the builder was shared.
 
 For every configuration below the model is compiled through the caller's public entry point, and its fingerprint is compared with the reference
-in experiments/baselines/scene_builder_reference.json (made from the code before the shared builder, src/scene_builder.py). The fingerprint is: the
+in experiments/baselines/scene_builder_reference_20261225_free_hotplate.json (the first reference, scene_builder_reference.json, was made from the code before the shared builder, src/scene_builder.py; it is kept; the four task scenes changed only by the hotplate's free joint, row M1062). The fingerprint is: the
 counts of bodies, joints, geoms, sites, actuators, cameras, meshes, sensors, tendons and equality constraints; the names of each kind in model order
 (one SHA-256 per kind); a SHA-256 over the geometry, the body and joint frames, the actuator settings, the mesh vertices and qpos0 and the timestep;
 and the start state (qpos and ctrl after the task's own set-up).
@@ -32,7 +32,7 @@ from src.task_beaker_hotplate import load_task  # noqa: E402
 from src.task_config import TASK_CFG  # noqa: E402
 from src.task_config import POUR_CFG  # noqa: E402  (the pouring config; the pour variant of load_task)
 
-REFERENCE = PROJECT_ROOT / "experiments" / "baselines" / "scene_builder_reference.json"
+REFERENCE = PROJECT_ROOT / "experiments" / "baselines" / "scene_builder_reference_20261225_free_hotplate.json"      # the old scene_builder_reference.json (Dec 15) stays beside it, unchanged (row M1062)
 COMBINED_SCENE = PROJECT_ROOT / "models" / "scenes" / "chemistry_lab_combined.xml"
 
 KINDS = (("body", mujoco.mjtObj.mjOBJ_BODY, "nbody"), ("joint", mujoco.mjtObj.mjOBJ_JOINT, "njnt"), ("geom", mujoco.mjtObj.mjOBJ_GEOM, "ngeom"),

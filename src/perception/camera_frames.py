@@ -117,6 +117,10 @@ class CameraFrames:
         self._geom_names = None                                           # logging only: {geom id: name} for all geoms, built on first use
         self._depth_rng = np.random.default_rng([int(depth_seed), zlib.crc32(b"depth")])
         self.depth_noise = depth_noise if depth_noise is not None else (lambda d: add_depth_noise(d, self._depth_rng))
+        # row M1055 (David, Dec 25): a frame whose depth is wanted only by an object other than the beaker draws its noise from its own stream, so the beaker's depth
+        # noise (the stream above) is the same as when no other object needs depth. Same noise model, seeded like the first with its own label.
+        self._kinds_depth_rng = np.random.default_rng([int(depth_seed), zlib.crc32(b"depth_kinds")])
+        self._depth_noise_is_default = depth_noise is None
         spec = next(c for c in robot_specs.CAMERA_SPECS if c["name"] == camera)
         self.width, self.height = (int(v) for v in spec["resolution"])
         self.fovy_deg = float(spec["fovy"])
@@ -172,7 +176,7 @@ class CameraFrames:
         ids, kinds = seg[:, :, 0], seg[:, :, 1]
         return np.where(kinds == int(mujoco.mjtObj.mjOBJ_GEOM), ids, -1)
 
-    def _depth(self, posed):
+    def _depth(self, posed, stream=None):
         """PERCEPTION STAND-IN (sensor side, row M945): the planar depth image (m) at the true head pose, with the depth noise model added.
         The depth renderer is a second renderer, made here on the first call only (a frame without want_depth never makes it)."""
         if self._depth_renderer is None:
@@ -180,6 +184,8 @@ class CameraFrames:
             self._depth_renderer.enable_depth_rendering()
         self._depth_renderer.update_scene(posed, camera=self.camera)
         clean = np.array(self._depth_renderer.render(), dtype=float)
+        if stream == "kinds" and self._depth_noise_is_default:
+            return add_depth_noise(clean, self._kinds_depth_rng)      # row M1055: depth wanted only by another kind: its own noise stream
         return self.depth_noise(clean)
 
     def _oracle_fields(self, posed, seg, true_pos, true_R):
@@ -218,7 +224,7 @@ class CameraFrames:
             occ = None
         return ob, occ
 
-    def capture(self, world, t, want_depth=False, readings=None):
+    def capture(self, world, t, want_depth=False, readings=None, depth_stream=None):
         """Captures one frame at sim time t: the boxes of the detected objects, the believed camera pose and speed, and the spot test.
 
         Args:
@@ -228,6 +234,8 @@ class CameraFrames:
                 Step 2e-2). Default False: no depth is rendered and the frame is the same as before the depth option existed.
             readings (array-like or None): (pan, tilt) in rad: the head is put at these readings for this frame (a look at an aim, row M963; the
                 live neck does not move: the same scratch-copy stand-in as src/depth_camera.py). None (default) uses the encoders, as before.
+            depth_stream (str or None): "kinds" draws the depth noise from the second stream (row M1055: depth wanted only by an object other than the beaker);
+                None (default) uses the beaker's stream, as before.
 
         Returns:
             CameraFrame: The frame.
@@ -241,7 +249,7 @@ class CameraFrames:
         for ob in objects:                                                    # the older dict form: per label, the object with the most pixels
             if ob.label not in boxes or ob.px > boxes[ob.label][4]:
                 boxes[ob.label] = (*ob.box, ob.px)
-        depth = self._depth(posed) if want_depth else None
+        depth = self._depth(posed, depth_stream) if want_depth else None
         robot_mask = ((seg >= 0) & self._robot_geoms[np.clip(seg, 0, None)]) if want_depth else None      # sensor stand-in: the robot's own body in view
         oracle_ob, oracle_occ = self._oracle_fields(posed, seg, true_pos, true_R) if self.oracle_diag else (None, None)   # logging only (sighting log)
         speed = 0.0

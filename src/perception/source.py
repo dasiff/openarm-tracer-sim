@@ -39,6 +39,7 @@ Interim choices (design plan section 18, build notes): the beaker's shape, heigh
 upright, no tilt estimate); supported_by is the surface its estimate lies on; scene objects of the test scenes (M385) are not detected yet.
 """
 
+import copy
 import dataclasses
 import math
 import weakref
@@ -156,7 +157,7 @@ class PerceptionSource:
         self._kin = {}                 # id(world) -> (weak reference to the world, SensedKinematics): one scratch kinematics per world
         self._pads = {}
         self._gripper_lengths = {}     # row M1000: side -> (pad_length_m, pad_height_m) from gripper_frame, read once per side
-        self._destination = None       # row M996: the plan's destination of the place step now starting (by name), set by set_place_destination
+        self._destination = None       # row M996: (destination entry id, id of the object the place step places) of the place step now starting, set by set_place_destination (row M1055: with the object)
         self.last_capture = None       # the camera of the latest detection frame (for the passive log's camera columns; see _capture_record)
         self.stats = {"frames": 0, "detections": 0, "sightings": 0, "kind_detections": 0, "resurfaced": 0}
         self.kind_rows = []            # row M723: the other known kinds' located detections (logged; fused per kind, rows M921 to M923)
@@ -230,7 +231,13 @@ class PerceptionSource:
                 frame.look = aim[0]
             else:
                 # row M945: the depth image is asked for only while an object is unsettled or held (the normal path renders nothing extra)
-                frame = self.frames.capture(world, now, want_depth=True) if self._needs_depth() else self.frames.capture(world, now)
+                if self._needs_depth():
+                    frame = self.frames.capture(world, now, want_depth=True)
+                elif self._kinds_need_depth():      # row M1055: only another kind needs depth: the beaker does not use this frame's depth (_beaker_view) and its noise stream is not drawn from
+                    frame = self.frames.capture(world, now, want_depth=True, depth_stream="kinds")
+                    frame.depth_kinds_only = True
+                else:
+                    frame = self.frames.capture(world, now)
             self._pending.append(frame)
             self.last_capture = _capture_record(frame)
             self.stats["frames"] += 1
@@ -248,7 +255,8 @@ class PerceptionSource:
         kind_seen, kind_slip = {}, {}       # row M1051: the same two lists for each other known kind (label -> list), filled by _kinds_frame
         delay = float(self.cfg["delay_s"])
         while self._pending and self._pending[0].t + delay <= now:          # the same test as the detector's ready(): t_capture + delay_s <= now
-            fr = self._pending.popleft()
+            fr_k = self._pending.popleft()          # the frame as captured (the other kinds use its depth)
+            fr = self._beaker_view(fr_k)            # row M1055: the beaker sees depth only when the beaker's own fusion asked for it
             if self.diag_enabled:
                 self._diag_last_true = _plain(getattr(fr, "oracle_beaker_pos", None))     # logging only: the truth at this frame, for the event rows
             frame_dets = by_frame.get(fr.t, [])
@@ -292,10 +300,10 @@ class PerceptionSource:
                 self._diag_rows(fr, now, name, held, diag_items, claimed, made, vp_before)
             if name is not None:
                 seen += [(sightings[i], fr.cam_pos, _forward(fr.cam_R)) for i, n in claimed.items() if n == name]
-            kinds = self._kinds_frame(world, frame_dets, fr, now, kind_seen, kind_slip)
+            kinds = self._kinds_frame(world, frame_dets, fr_k, now, kind_seen, kind_slip)
             if getattr(fr, "look", None) is not None:
                 for label, (k_sightings, k_claimed, k_before) in kinds.items():          # row M1043 (M1024): a look at an object of another kind is judged the same way, on that kind's fusion
-                    self._judge_look(fr, k_sightings, k_claimed, k_before, fusion=self.kind_fusions[label])
+                    self._judge_look(fr_k, k_sightings, k_claimed, k_before, fusion=self.kind_fusions[label])
         self._moves_tick(world, now, name, seen, slip_seen, kind_seen, kind_slip)
 
     # ---- the sighting log (logging only; written only when diag_enabled) -------------------------------
@@ -552,19 +560,28 @@ class PerceptionSource:
         return self.looks.waiting(t)
 
     def report_statuses(self):
-        """The end-of-run report's statuses (row M953; row M1051, David Dec 25: every movable object, one rule): {label: found, moved or lost} for the beaker and for
-        every other known kind, from the kind's fusion object (the confirmed one when there are several). The beaker's key is BEAKER_ID; a kind's key is its label,
-        which is its world-model id for the hotplate. A kind with no object in its fusion (never sensed) has no key."""
+        """The end-of-run report's statuses (row M953; row M1051, David Dec 25: every movable object, one rule; row M1055: keyed by world-model id): {id: found,
+        moved or lost}. The beaker's id is BEAKER_ID and the hotplate's HOTPLATE_ID, each from the kind's fusion object (the confirmed one when there are several,
+        the beaker's rule). Any other kind has one world-model entry per object, whose id is the fusion object's name ("stool_0"): every object of it gets its own
+        key. A kind with no object in its fusion (never sensed) has no key."""
         out = {}
         for label, fusion in ((BEAKER, self.fusion), *self.kind_fusions.items()):
             objs = sorted((o for o in fusion.objects.values() if o.label == label), key=lambda o: (o.status != "confirmed", o.name))
-            if objs:
-                out[BEAKER_ID if label == BEAKER else label] = status_of_object(objs[0])
+            if not objs:
+                continue
+            if label in (BEAKER, HOTPLATE):
+                out[BEAKER_ID if label == BEAKER else HOTPLATE_ID] = status_of_object(objs[0])
+            else:
+                for o in objs:
+                    out[o.name] = status_of_object(o)
         return out
 
-    def set_place_destination(self, entry_id):
-        """The plan's destination of the place step now starting, by name only (row M996): the release records it as the object's 'resting on'. None clears it."""
-        self._destination = None if entry_id is None else str(entry_id)
+    def set_place_destination(self, entry_id, object_id=BEAKER_ID):
+        """The plan's destination of the place step now starting, by name only (row M996): the release OF THE OBJECT THAT STEP PLACES records it as that object's
+        'resting on'. None clears it. object_id (row M1055, David Dec 25): the world-model id of the object the step places (the plan's "manipulated" entry);
+        another object's release never takes this destination. The default, the beaker, keeps the old one-argument call working (the beaker was the only object a
+        plan placed); the orchestrator passes the step's own object, and None there gives the destination to no object."""
+        self._destination = None if entry_id is None else (str(entry_id), None if object_id is None else str(object_id))
 
     def _moves_tick(self, world, now, name, seen, slip_seen, kind_seen=None, kind_slip=None):
         """The robot's own signals for this tick (rows M946, M947): each hand's finger travel and squeeze (the sensors door) and, only when a finger
@@ -613,8 +630,10 @@ class PerceptionSource:
                 support_z = None
             events = mv.step(now, nm, hands, seen_l, slip_l, support_z=support_z)
             if "release" in events and nm is not None:
-                fusion.objects[nm].support = self._destination                        # row M996: the plan's destination, by name only, is the 'resting on' (None when unset)
-                self._destination = None                                              # row M996 (manager decision): the destination is consumed by this release
+                mine = self._destination is not None and entry_id is not None and self._destination[1] == entry_id      # row M1055: only the object the plan step places
+                fusion.objects[nm].support = self._destination[0] if mine else None   # row M996: the plan's destination, by name only, is the 'resting on' (None when unset or another object's)
+                if mine:
+                    self._destination = None                                          # row M996 (manager decision): the destination is consumed by the release it was for
             if nm is not None and any(str(e) == "grasp" or str(e) == "push" or str(e).startswith("drop") for e in events):
                 fusion.objects[nm].support = None                                     # row M995: a grasp, a push or a drop ends the release's support (the export derives it again)
             if label == BEAKER and "settled" in events and nm is not None and isinstance(getattr(self, "_diag_surface", None), dict):
@@ -662,9 +681,23 @@ class PerceptionSource:
     # ---- one sighting -----------------------------------------------------------------------------------
 
     def _needs_depth(self):
-        """True when a fusion has an unsettled or a held object (the frames are then asked for depth: rows M945, M947). Row M1051: the beaker's fusion and every
-        other kind's fusion."""
-        return any(o.unsettled or o.held for fusion in (self.fusion, *self.kind_fusions.values()) for o in fusion.objects.values())
+        """True when the BEAKER's fusion has an unsettled or a held object (the frames are then asked for depth: rows M945, M947). Row M1055 (David, Dec 25):
+        as before row M1051, only the beaker's own fusion decides this; another kind's need is _kinds_need_depth."""
+        return any(o.unsettled or o.held for o in self.fusion.objects.values())
+
+    def _kinds_need_depth(self):
+        """True when the fusion of some other known kind has an unsettled or a held object (row M1055): that kind is then located by depth, and only that kind."""
+        return any(o.unsettled or o.held for fusion in self.kind_fusions.values() for o in fusion.objects.values())
+
+    @staticmethod
+    def _beaker_view(fr):
+        """The frame as the beaker's rules see it (row M1055): a frame whose depth was captured only for another kind (depth_kinds_only) has no depth and no robot mask
+        for the beaker, so the beaker is located exactly as when no other object needs depth. Any other frame is returned as it is."""
+        if not getattr(fr, "depth_kinds_only", False):
+            return fr
+        view = copy.copy(fr)
+        view.depth, view.robot_mask = None, None
+        return view
 
     def _label_fusion(self, label):
         """The fusion that holds the objects of this label: the beaker's for the beaker, else the kind's own (row M1051); the beaker's fusion when the kind has none yet."""
@@ -1156,7 +1189,17 @@ class PerceptionSource:
         else:
             shape = {"kind": "box", "half": tuple(float(v) for v in spec["half_m"])}
         pos = np.asarray(o.estimate, float).copy()
-        props = {"height": known_height(label), "held_by": None, "location": BENCH_ID, "supported_by": BENCH_ID, "shape": shape, "sigma_m": float(o.sigma_m)}
+        try:
+            held_by = world.get(o.name).properties.get("held_by")     # row M1055, as the beaker's: the finger rule's answer (WorldModel.set_held) is kept across refreshes
+        except KeyError:
+            held_by = None
+        try:                                                           # row M1055, as the beaker's: on the hotplate when the estimate is at the plate top inside its footprint
+            plate = world.get(HOTPLATE_ID)
+            on_plate = abs(float(pos[2]) - world.plate_top_z()) < ON_PLATE_Z_TOL_M and _in_plate_footprint(pos, plate.position)
+        except KeyError:
+            on_plate = False
+        supported_by = o.support if o.support is not None else (HOTPLATE_ID if on_plate else BENCH_ID)     # the release's 'resting on' first (row M996), else the surface the estimate lies on
+        props = {"height": known_height(label), "held_by": held_by, "location": BENCH_ID, "supported_by": supported_by, "shape": shape, "sigma_m": float(o.sigma_m)}
         return Entry(o.name, label, (label,), "object", pos, UP.copy(), props, "detector",
                      float(o.last_seen if o.last_seen is not None else now), position_sd_m=float(o.sigma_m))   # M941: the fused position sd
 

@@ -485,7 +485,7 @@ def make_orchestrator(plan, modules, cfg=None):
         if perception is not None and seg.get("primitive") == "place":
             setter = getattr(perception, "set_place_destination", None)
             if setter is not None:
-                setter(ids.get("destination"))                                       # row M996: the plan's destination, by name only
+                setter(ids.get("destination"), ids.get("manipulated"))               # row M996: the plan's destination, by name only; row M1055: with the object this step places
         S["grounded"].append({"segment": S["index"], **ids})
         say(f"grounded: {ids}")
         try:

@@ -9,7 +9,7 @@ All 46 are accounted for. Only 14 were new reads; the other 32 are reads that ma
 | file | reads the scanner finds now | reads on pre-merge main (2dd4b39f) | new since | unlisted on the branch | explained as |
 |---|---|---|---|---|---|
 | `src/depth_check.py` | 25 | 11 (all in `camera_pose`) | 14 (all in `upper_body_points`) | 23 | 14 new + 9 old reads whose line-pinned labels went stale (the file grew; 9 of the 11 old labels reported "no such read"; the other 2 still matched, so 25 - 2 = 23) |
-| `src/self_orientation.py` | 23 | 23 (in `home_sweep_radius_m` 20 and `base_half_length_m` 3, as listed by the scanner) | 0 (the sets are identical: same function, same code text, same kind of read) | 23 | 0 new + 23 old reads; all 21 old labels (21 entries cover 23 reads, some entries cover 2 or 3 identical reads) went stale because the branch's added text shifted the lines by 9 (labels at 305 to 358, reads now at 314 to 367) |
+| `src/self_orientation.py` | 23 | 23 (in `home_sweep_radius_m` 19 and `base_half_length_m` 4, as listed by the scanner) | 0 (the sets are identical: same function, same code text, same kind of read) | 23 | 0 new + 23 old reads; all 21 old labels (21 entries cover 23 reads, some entries cover 2 or 3 identical reads) went stale because the branch's added text shifted the lines by 9 (labels at 305 to 358, reads now at 314 to 367) |
 | total | 48 scanned (25 + 23) | | 14 | 46 (23 + 23) | 14 new + 32 old (9 + 23) |
 
 (The guard counts 23 + 23 = 46 unlisted; the scanner finds 25 + 23 = 48 reads; the difference is the 2 depth_check reads whose old labels still matched.)

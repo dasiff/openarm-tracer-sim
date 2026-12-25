@@ -43,8 +43,8 @@ def main():
     events, depth_calls, depth_out = [], [], []
     orig = src._depth_sighting
 
-    def counted(det, fr):
-        s = orig(det, fr)
+    def counted(world_, det, fr):
+        s = orig(world_, det, fr)
         depth_calls.append(float(fr.t))
         depth_out.append((float(fr.t), None if s is None else np.asarray(s.pos, float).copy(), None if s is None else float(s.sigma_m)))
         return s

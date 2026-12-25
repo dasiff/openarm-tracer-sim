@@ -157,7 +157,7 @@ class Source(source.PerceptionSource):
 
     def _sighting(self, world, det, fr):
         if self._unsettled_label(det.label) and getattr(fr, "depth", None) is not None:
-            sight = self._depth_sighting(det, fr)
+            sight = self._depth_sighting(world, det, fr)
             if sight is not None:
                 return sight                    # the real rule: when the depth gives nothing, the bench-plane path decides (here: the scripted sighting)
         return det.sighting

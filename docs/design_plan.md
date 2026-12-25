@@ -1041,6 +1041,8 @@ If an object's position is uncertain by sigma: the comfortable middle of the she
 
 Decision rows M472 to M485 and M670 (docs/mpvi_decisions.md). Plain-language summary below; the rows hold the decision text. Builds on section 17 (the stance score reads the world model this section fills).
 
+**Status 2026-12-25 (Shabbat brief, Part 2; branch `hotplate-camera`, NOT merged into main; rows M1063 to M1067, PROVISIONAL):** the hotplate is learned from the camera like the beaker in a perception run (flag `PERCEPTION_CFG["hotplate_from_camera"]`, default True on the branch; no entry before it is confirmed; facing unknown, no knob detection; a neck-only half-FOV sweep when a step needs an object that has no entry; an unfound object's steps are skipped with a warning). The branch's end-to-end run (seed 1) FAILS the place (100.71 mm; main 9.44 mm) because M941's margin growth (3 x the fused sd, 15.3 mm) stalls the OVER transit; with the margin growth off the branch gives SUCCESS (18.76 mm). Needs David's decision (M1067). On main nothing changed: the hotplate is still sim truth.
+
 ### 18.1 Purpose (M472)
 
 Today the world model is filled from the simulator's true object positions. From now on it is filled by a perception chain that behaves like the real one, so the real neural network can be swapped in later without changing anything else:

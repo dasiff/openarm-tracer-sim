@@ -20,7 +20,7 @@ SUM=data/logs/suite_${TAG}_summary.txt
 [ -z "$LIST_ONLY" ] && [ -n "$QUICK" ] && echo "=== mode: QUICK, $(echo $QUICK_LIST | wc -w) tests from experiments/quick_set.txt" >> "$SUM"
 # The big tests: 6 GB cap (M542, David 2026-12-11) and 0.5 GB start-up headroom instead of run_capped's 1 GB (M543: with 1 GB a 6 GB job needs 7 GB available, which this VM
 # does not have while the editor runs). Big = peak above 3.3 GB in suite ovn_main3b3bf20 (M544, the lanes threshold), or always alone in experiments/suite_lanes.py.
-BIG6=" arm_collision_test landing_cue_test cc_loop_tests command_bridge_test full_check_test nav_pipeline_follow_test stance_select_pipeline_test stance_select_moved_test mpvi_pipeline_test safety_filter_spec_test safety_filter_sequential_push_test "
+BIG6=" arm_collision_test landing_cue_test cc_loop_tests command_bridge_test full_check_test nav_pipeline_follow_test stance_select_pipeline_test stance_select_moved_test mpvi_pipeline_test safety_filter_spec_test safety_filter_sequential_push_test nav_pipeline_follow_localizer_test "
 run() {
   name=$1; shift
   if [ -n "$QUICK" ]; then case "$QUICK_LIST" in *" $name "*) ;; *) return;; esac; fi      # quick mode: only the names in experiments/quick_set.txt (M790)

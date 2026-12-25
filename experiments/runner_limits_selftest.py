@@ -267,8 +267,11 @@ def main():
     check("I4 quick mode lists exactly the quick-set names", qrc == 0 and sorted(quick_names) == sorted(qset), "%d listed" % len(quick_names))
     check("I5 default lists all tests (more than the quick set, none dropped)", drc == 0 and len(all_names) == len(set(all_names)) and len(all_names) > 65 and set(qset) <= set(all_names) and "nav_follower_corner_test" in all_names, "%d listed" % len(all_names))
     audit = os.path.join(REPO, "docs", "reports", "20261214_1545_test_suite_audit.md")
-    audit_names = [l.split("|")[2].strip() for l in open(audit) if re.match(r"^\| \d+ \|", l)] if os.path.exists(audit) else []
-    audit_quick = [l.split("|")[2].strip() for l in open(audit) if re.match(r"^\| \d+ \|", l) and l.rstrip().endswith("| Y |")] if os.path.exists(audit) else []
+    # The Dec 14 audit report is a dated record and is not edited. A test renamed since then is listed here by its old (audit) name and its current name (row M1060,
+    # PROVISIONAL, Dec 25): four_doors_guard_test is now no_peeking_guard_test (row M1018).
+    renamed = {"four_doors_guard_test": "no_peeking_guard_test"}
+    audit_names = [renamed.get(n, n) for n in ([l.split("|")[2].strip() for l in open(audit) if re.match(r"^\| \d+ \|", l)] if os.path.exists(audit) else [])]
+    audit_quick = [renamed.get(n, n) for n in ([l.split("|")[2].strip() for l in open(audit) if re.match(r"^\| \d+ \|", l) and l.rstrip().endswith("| Y |")] if os.path.exists(audit) else [])]
     check("I6 quick set is exactly the audit's Y rows (4b, 65)", sorted(audit_quick) == sorted(qset) and len(audit_names) == 94, "audit rows %d, Y %d" % (len(audit_names), len(audit_quick)))
     check("I7 every audit test is still in the default list (nothing retired by this change)", set(audit_names) <= set(all_names), "missing: %s" % sorted(set(audit_names) - set(all_names)))
     rt_text = open(os.path.join(HERE, "run_tests.sh")).read()

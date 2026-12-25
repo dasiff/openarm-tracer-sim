@@ -133,9 +133,9 @@ OBJECT_CATALOG = {
         "source": "models/objects/beaker.xml geom task_beaker_glass: cylinder radius 0.035, half height 0.05 at z 0.05 (shape cylinder, Phase D fix 4)",
     },
     "hotplate": {
-        "shape": "box", "half_m": (0.09, 0.09, 0.03),
-        "centre_above_bottom_m": 0.03, "graspable": False, "round": False, "allowed_contact": True, "entry_at_top": True,   # the world model keeps the hotplate (a fixture entry) at the centre of its top face (site hotplate_top), not at its bottom   # a held object may touch it (zero margin, approach ceiling)
-        "source": "models/objects/hotplate.xml geom task_hotplate_base: box half sizes 0.09 0.09 0.03 at z 0.03",
+        "shape": "box", "half_m": (0.09, 0.09, 0.034),   # z half size 0.034 m = half of 0.068 m, the height of the flat top plate's top surface above the bench (David, Dec 25; row M1044 gap closed). It was 0.03 (the base box only, 0.06 m high). The footprint 0.09 m is the base's; the 150 mm plate on top is narrower, so the box covers it with a margin.
+        "centre_above_bottom_m": 0.034, "graspable": False, "round": False, "allowed_contact": True, "entry_at_top": True,   # the world model keeps the hotplate (a fixture entry) at the centre of its top face (site hotplate_top), not at its bottom   # a held object may touch it (zero margin, approach ceiling)
+        "source": "models/objects/hotplate.xml: footprint = geom task_hotplate_base (half sizes 0.09 0.09); height 0.068 m = site hotplate_top / top of geom task_hotplate_top_plate (z 0.064 + half 0.004), the flat surface a beaker rests on; half height 0.034 (David, Dec 25)",
     },
     "bench_top": {
         # Phase D fix 1 (David): the bench top is a work surface (hands come closer to it: PUSH_STOP_BEYOND_M_WORK). It is a lab-map fixture,

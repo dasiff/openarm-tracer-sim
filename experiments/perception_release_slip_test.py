@@ -180,7 +180,7 @@ def a1():
     hand, clk = Hand(), Clock()
     src = make_src(fus, hand)
     o = fus.objects[name]
-    src.set_place_destination("hotplate")
+    src.set_place_destination("hotplate", "beaker")
     pad_s = est_hi + np.array([-0.04, 0.0, 0.05])
     ev = src_grasp(src, hand, clk, name, pad_s)
     check("A1 (source) the grasp is made", GRASP in ev, f"(events {ev})")

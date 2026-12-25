@@ -576,11 +576,11 @@ class PerceptionSource:
                     out[o.name] = status_of_object(o)
         return out
 
-    def set_place_destination(self, entry_id, object_id=BEAKER_ID):
+    def set_place_destination(self, entry_id, object_id):
         """The plan's destination of the place step now starting, by name only (row M996): the release OF THE OBJECT THAT STEP PLACES records it as that object's
         'resting on'. None clears it. object_id (row M1055, David Dec 25): the world-model id of the object the step places (the plan's "manipulated" entry);
-        another object's release never takes this destination. The default, the beaker, keeps the old one-argument call working (the beaker was the only object a
-        plan placed); the orchestrator passes the step's own object, and None there gives the destination to no object."""
+        another object's release never takes this destination. REQUIRED (row M1057, David's delegation, Dec 25: the beaker default of M1056 is removed);
+        the orchestrator passes the step's own object, and None there gives the destination to no object."""
         self._destination = None if entry_id is None else (str(entry_id), None if object_id is None else str(object_id))
 
     def _moves_tick(self, world, now, name, seen, slip_seen, kind_seen=None, kind_slip=None):

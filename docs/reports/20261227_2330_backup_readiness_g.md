@@ -15,7 +15,7 @@ Commits on no remote branch anywhere: **179** (176 of them are on main).
 | postplace-fix | 21 | 0 | Already inside main. Only the label is local. |
 | p3g4-lost-only | 1 | 0 | Already inside main. Only the label is local. |
 
-All other local branches (about 85) have their tip on a remote branch already.
+All other local branches (about 100) have their tip on a remote branch already.
 
 Not in any commit at all:
 - Worktree `~/projects/ot-diag-pp-h` has **staged and unstaged edits** in `experiments/pipeline_pick_place_run.py`, `src/perception/camera_frames.py`, `detector.py`, `log.py`, `source.py` and a new `sighting_diag.py` (6 files with content changes; the rest of the 11 status lines are the symlinked deps and assets). These exist only in that folder. They look like leftover work of branch `diag-post-place-h` (its tip, 493da24a, is on origin). Nobody should delete that worktree before David has looked at them.

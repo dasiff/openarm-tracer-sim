@@ -18,7 +18,7 @@ Commits on no remote branch anywhere: **179** (176 of them are on main).
 All other local branches (about 85) have their tip on a remote branch already.
 
 Not in any commit at all:
-- Worktree `~/projects/ot-diag-pp-h` has **staged and unstaged edits** in `experiments/pipeline_pick_place_run.py`, `src/perception/camera_frames.py`, `detector.py`, `log.py`, `source.py` and a new `sighting_diag.py` (11 changed paths). These exist only in that folder. They look like leftover work of branch `diag-post-place-h` (its tip, 493da24a, is on origin). Nobody should delete that worktree before David has looked at them.
+- Worktree `~/projects/ot-diag-pp-h` has **staged and unstaged edits** in `experiments/pipeline_pick_place_run.py`, `src/perception/camera_frames.py`, `detector.py`, `log.py`, `source.py` and a new `sighting_diag.py` (6 files with content changes; the rest of the 11 status lines are the symlinked deps and assets). These exist only in that folder. They look like leftover work of branch `diag-post-place-h` (its tip, 493da24a, is on origin). Nobody should delete that worktree before David has looked at them.
 - Worktrees `ot-diag-pp`, `ot-pp-fix`, `ot-hotplate-camera`: only my symlinks (`deps`, `assets/private`) show as changes, no content. `ot-hotplate-camera` also holds the uncommitted copy of the new Part A test.
 - Git-ignored data on disk, never in git: `data/` 5.1 GB (safety_filter 2.5 GB, logs 1.2 GB, demo_record 1.1 GB, videos 189 MB, pick_end_20261215 92 MB, models 88 MB, camera_head 47 MB, recordings 17 MB), the `.venv`, and the files outside the repo listed in section 3.
 - The new Part A test and the `run_tests.sh` edit are uncommitted until Part A's runs end.

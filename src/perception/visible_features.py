@@ -19,7 +19,7 @@ A box with no cut at all is fitted with its four edges (the model then agrees wi
 Levenberg-Marquardt on the base (x, y) from the centre estimate, numeric Jacobian. A move longer than visible_feature_max_shift_m is refused (None).
 
 Sigma: the detection's pixel sd (sigma_px for the position, offset_sigma_px for the floor) through locate() at the fitted point, with the box-centre bias
-term of the old path (row M710). Simplification (PROVISIONAL): the same sigma as an uncut box, whatever number of edges was used.
+term of the old path (row M710). Simplification (PROVISIONAL): the same sigma as an uncut box, whatever number of edges was used. M710 (David, Dec 28): a box whose edge fit succeeded has no box-centre bias term; a round object keeps it.
 With cfg (M997): the live covariance is the straight-line (linear) covariance of the fit (edge_covariance). The shifted-box covariance (M988) is used only when
 PERCEPTION_CFG shifted_box_covariance is True (offline studies only).
 
@@ -300,13 +300,14 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
     by the image border only when the seen edge is within visible_feature_border_tol_px of the border (M988). edge_cov, edge_cov_floor: the detection's per-look and steady 4 x 4 edge covariances (px^2; None:
     sigma_px^2 and offset_sigma_px^2 times visible_feature_edge_corr). hidden_extra: [left, top, right, bottom] edges a known occluder overlaps (M989; they count
     as hidden like the border's); occ_px: the pixel sd the predicted occlusion adds (occlusion_coef x cut_px, the M901 rule), widening the covariance along the
-    line of sight and across it as locate() does. Without cfg: the single tolerance tol_px, and the old path's sigma at the fitted point.
+    line of sight and across it as locate() does. Without cfg: the single tolerance tol_px, and the old path's sigma at the fitted point. M710 (David, Dec 28): for a box (r a (hx, hy) tuple or list) whose edge fit succeeded, the box-centre bias term is dropped in both the covariance and the sigma, while a round object keeps it and a failed fit keeps it in the box-centre locate.
     """
     if not (float(h) > 0.0 and footprint_size(r) > 0.0):
         return None
     cam = (np.asarray(cam_pos, float), np.asarray(cam_R, float), float(fovy_deg), float(width), float(height))
     start = np.asarray(start_xy, float)
     seen = np.array([float(x) for x in box], dtype=float)
+    box_shaped = isinstance(r, (tuple, list))     # a box's footprint (hx, hy), not a round object's radius (the M710 rule below)
     base, used = start.copy(), None
     for _ in range(3):                           # the hidden edges are decided at the current position, and again at the fitted one
         e = model_edges(base, surface_z, *cam[:2], cam[2], cam[3], cam[4], h, r)
@@ -343,7 +344,8 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
         mid = np.array([base[0], base[1], float(surface_z) + 0.5 * float(h)])
         uv_mid = _project(mid, cam)
         bias_hit = None if uv_mid is None else locate(uv_mid, 0.0, cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), r, float(bias_coef))
-        bias_m = 0.0 if bias_hit is None else float(bias_hit[1])
+        # M710 (David, Dec 28): a box whose edge fit succeeded has no box-centre term (the four edges already remove the pull); a round object keeps it. The fit's failure keeps the term in the box-centre locate.
+        bias_m = 0.0 if (bias_hit is None or box_shaped) else float(bias_hit[1])
         los = np.asarray(base, float) - cam[0][:2]
         los = los / max(float(np.linalg.norm(los)), 1e-12)
         use_shifted = bool(cfg.get("shifted_box_covariance", False))         # M997: the shifted-box covariance only when the switch is on (default off)
@@ -376,8 +378,8 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
     uv = _project(mid, cam)
     if uv is None:
         return None
-    fit_pos = locate(uv, float(sigma_px), cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), r, float(bias_coef))
-    fit_floor = locate(uv, float(offset_sigma_px), cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), r, float(bias_coef))
+    fit_pos = locate(uv, float(sigma_px), cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), r, 0.0 if box_shaped else float(bias_coef))
+    fit_floor = locate(uv, float(offset_sigma_px), cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), r, 0.0 if box_shaped else float(bias_coef))
     if fit_pos is None or fit_floor is None:
         return None
     sigma_m, floor_m = float(fit_pos[1]), float(fit_floor[1])

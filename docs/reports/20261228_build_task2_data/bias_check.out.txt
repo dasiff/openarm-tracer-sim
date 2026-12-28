@@ -1,0 +1,190 @@
+PATCH CHECKS
+  float footprint unchanged under a patch: True; tuple footprint under 'literal_x_r' along x = 0.00810 m (= r*r, r = 0.09000)
+  restored after the patch: True
+
+HOTPLATE (models/objects/hotplate.xml)
+  true base point (body origin, world): x=0.8000 y=0.6600 z=0.9600 m; bench top 0.9600 m
+  catalogue: known_height = 0.068 m, known_footprint = (0.09, 0.09) (square to the bench); base geom 'task_hotplate_base'
+  detector values for the hotplate (PERCEPTION_CFG per_kind['hotplate']): offset 3 px, wobble 2 px, independent share 0.5, ref box 60 px, miss_full 400 px, miss_none 50 px
+  box_bias_coef 0.25 (PERCEPTION_CFG); visible_fix tol 1.84 px, max shift 0.2 m, min edges 3
+
+NOISE MODEL (header)
+  N = 150 independent looks per (seed pose, yaw). Each look: a FRESH StandInDetector (src/perception/detector.py), so the steady offset
+  is redrawn for EVERY look (worst case: independent looks; not the detector's real redraw rule, which keeps it while the view is similar).
+  Blur 0 (camera parked: speed 0). Detector seed = 100000 x seed number + 1000 x yaw index + look index (plus PERCEPTION_CFG seed_offset inside the detector).
+  The noise-free box is the box of the projected hotplate corners; the detector adds its errors and cuts the box to the image (image_size).
+  px passed to the detector (miss test only): the silhouette of the BASE box = convex hull of its projected corners; the thin top plate is not added.
+  No occluder in this study. Misses (no detection) are counted and excluded from the error statistics.
+  Variants (bias term, footprint along the line of sight r): as_is = r (today); removed = 0; literal_x_r = r*r; scaled_r2 = r*r/0.035.
+
+  done seed 1 yaw    0: detections 150 of 150, px (base silhouette) 6255, box 113.3 x 96.5 px
+  done seed 1 yaw   15: detections 150 of 150, px (base silhouette) 6158, box 108.8 x 93.9 px
+  done seed 1 yaw   30: detections 150 of 150, px (base silhouette) 5951, box 97.0 x 86.1 px
+  done seed 1 yaw   45: detections 150 of 150, px (base silhouette) 5997, box 88.6 x 73.7 px
+  done seed 1 yaw   60: detections 150 of 150, px (base silhouette) 6074, box 100.1 x 85.5 px
+  done seed 1 yaw   75: detections 150 of 150, px (base silhouette) 6227, box 110.4 x 93.6 px
+  done seed 1 yaw   90: detections 150 of 150, px (base silhouette) 6255, box 113.3 x 96.5 px
+  done seed 2 yaw    0: detections 150 of 150, px (base silhouette) 7143, box 110.5 x 93.5 px
+  done seed 2 yaw   15: detections 150 of 150, px (base silhouette) 7329, box 121.1 x 101.4 px
+  done seed 2 yaw   30: detections 150 of 150, px (base silhouette) 7365, box 123.7 x 103.7 px
+  done seed 2 yaw   45: detections 150 of 150, px (base silhouette) 7251, box 118.2 x 100.2 px
+  done seed 2 yaw   60: detections 150 of 150, px (base silhouette) 7024, box 104.9 x 91.1 px
+  done seed 2 yaw   75: detections 150 of 150, px (base silhouette) 7080, box 97.7 x 80.5 px
+  done seed 2 yaw   90: detections 150 of 150, px (base silhouette) 7143, box 110.5 x 93.5 px
+  done seed 3 yaw    0: detections 150 of 150, px (base silhouette) 6492, box 109.8 x 94.6 px
+  done seed 3 yaw   15: detections 150 of 150, px (base silhouette) 6425, box 98.6 x 82.0 px
+  done seed 3 yaw   30: detections 150 of 150, px (base silhouette) 6278, box 89.7 x 87.3 px
+  done seed 3 yaw   45: detections 150 of 150, px (base silhouette) 6281, box 100.5 x 98.0 px
+  done seed 3 yaw   60: detections 150 of 150, px (base silhouette) 6300, box 110.6 x 103.0 px
+  done seed 3 yaw   75: detections 150 of 150, px (base silhouette) 6449, box 113.8 x 101.8 px
+  done seed 3 yaw   90: detections 150 of 150, px (base silhouette) 6492, box 109.8 x 94.6 px
+
+CAMERA POSES (base at the final parking pose of each whole-task run; eagle camera at pan 0, tilt 50 deg below level)
+  seed 1: base x=1.1322 y=1.0372 z=0.1527 m, heading -133.8 deg, pedestal 0.1473 m; camera pos=(1.1358, 0.9544, 1.4339) m, pitch 50.00 deg below level, cross-check |pos diff| 0.0e+00 m, |R diff| 0.0e+00
+  seed 2: base x=0.8928 y=1.1303 z=0.1527 m, heading -105.9 deg, pedestal 0.1013 m; camera pos=(0.9347, 1.0589, 1.3879) m, pitch 50.00 deg below level, cross-check |pos diff| 0.0e+00 m, |R diff| 0.0e+00
+  seed 3: base x=1.1339 y=1.0014 z=0.1527 m, heading -159.5 deg, pedestal 0.2187 m; camera pos=(1.1012, 0.9253, 1.5053) m, pitch 50.00 deg below level, cross-check |pos diff| 0.0e+00 m, |R diff| 0.0e+00
+
+SELF-CHECK of the patch (removed with coef 0.25 must equal coef 0; as_is patched must equal unpatched)
+  seed 1 yaw    0 look 0: removed(coef .25) vs coef 0: |xy diff| 0.00e+00 mm, sigma 18.5461 vs 18.5461 mm, fix True vs True | as_is patched vs unpatched: |xy diff| 0.00e+00 mm, sigma diff 0.00e+00 mm
+  seed 1 yaw    0 look 1: removed(coef .25) vs coef 0: |xy diff| 0.00e+00 mm, sigma 19.0777 vs 19.0777 mm, fix True vs True | as_is patched vs unpatched: |xy diff| 0.00e+00 mm, sigma diff 0.00e+00 mm
+  seed 1 yaw    0 look 2: removed(coef .25) vs coef 0: |xy diff| 0.00e+00 mm, sigma 17.7497 vs 17.7497 mm, fix True vs True | as_is patched vs unpatched: |xy diff| 0.00e+00 mm, sigma diff 0.00e+00 mm
+  seed 3 yaw   45 look 0: removed(coef .25) vs coef 0: |xy diff| 0.00e+00 mm, sigma 15.3820 vs 15.3820 mm, fix True vs True | as_is patched vs unpatched: |xy diff| 0.00e+00 mm, sigma diff 0.00e+00 mm
+  seed 3 yaw   45 look 1: removed(coef .25) vs coef 0: |xy diff| 0.00e+00 mm, sigma 15.8926 vs 15.8926 mm, fix True vs True | as_is patched vs unpatched: |xy diff| 0.00e+00 mm, sigma diff 0.00e+00 mm
+  seed 3 yaw   45 look 2: removed(coef .25) vs coef 0: |xy diff| 0.00e+00 mm, sigma 15.9002 vs 15.9002 mm, fix True vs True | as_is patched vs unpatched: |xy diff| 0.00e+00 mm, sigma diff 0.00e+00 mm
+
+(a) PER (SEED, YAW, VARIANT). Errors: horizontal |estimate - true base point|, mm. sigma: the claimed sigma_m of the estimate (the fix's, or the
+    box-centre sigma when visible_fix gives none), mm. 'bound' = mean of (10 mm + 3 sigma). f1 = fraction with error <= sigma; f3 = fraction with error <= 3 sigma.
+    Stats over the located looks (fix or fallback). 'fix' = looks where visible_fix gave a fix (of the located looks). 'noray' = looks where the ray missed the plane.
+seed  yaw variant       det  loc  fix noray  mean err  mean sig    bound     f1     f3
+   1    0 as_is         150  150  150     0     20.29     54.24   172.71  1.000  1.000
+   1    0 removed       150  150  150     0     20.29     18.76    66.28  0.467  1.000
+   1    0 literal_x_r   150  150  150     0     20.29     19.85    69.54  0.493  1.000
+   1    0 scaled_r2     150  150  150     0     20.29    185.55   566.65  1.000  1.000
+   1   15 as_is         150  150  150     0     19.21     53.88   171.63  1.000  1.000
+   1   15 removed       150  150  150     0     19.21     18.13    64.38  0.513  0.987
+   1   15 literal_x_r   150  150  150     0     19.21     19.24    67.73  0.540  0.993
+   1   15 scaled_r2     150  150  150     0     19.21    185.03   565.09  1.000  1.000
+   1   30 as_is         150  150  147     0     27.67     52.61   167.82  0.973  1.000
+   1   30 removed       150  150  147     0     27.67     16.38    59.15  0.173  0.953
+   1   30 literal_x_r   150  150  147     0     27.67     17.56    62.67  0.207  0.980
+   1   30 scaled_r2     150  150  147     0     27.67    182.35   557.05  1.000  1.000
+   1   45 as_is         150  150   26     0     26.95     53.26   169.78  0.873  1.000
+   1   45 removed       150  150   26     0     26.95     16.26    58.79  0.320  0.853
+   1   45 literal_x_r   150  150   26     0     26.95     17.49    62.47  0.353  0.860
+   1   45 scaled_r2     150  150   26     0     26.95    184.61   563.84  1.000  1.000
+   1   60 as_is         150  150  145     0     22.17     52.68   168.05  0.973  1.000
+   1   60 removed       150  150  145     0     22.17     16.61    59.84  0.387  0.960
+   1   60 literal_x_r   150  150  145     0     22.17     17.78    63.34  0.433  0.980
+   1   60 scaled_r2     150  150  145     0     22.17    182.01   556.03  1.000  1.000
+   1   75 as_is         150  150  150     0     21.41     53.86   171.58  0.993  1.000
+   1   75 removed       150  150  150     0     21.41     18.37    65.10  0.420  1.000
+   1   75 literal_x_r   150  150  150     0     21.41     19.46    68.38  0.480  1.000
+   1   75 scaled_r2     150  150  150     0     21.41    184.38   563.13  1.000  1.000
+   1   90 as_is         150  150  150     0     21.65     54.24   172.71  0.993  1.000
+   1   90 removed       150  150  150     0     21.65     18.77    66.32  0.413  1.000
+   1   90 literal_x_r   150  150  150     0     21.65     19.86    69.57  0.480  1.000
+   1   90 scaled_r2     150  150  150     0     21.65    185.46   566.39  1.000  1.000
+   2    0 as_is         150  150  150     0     19.44     52.51   167.53  1.000  1.000
+   2    0 removed       150  150  150     0     19.44     17.45    62.35  0.467  1.000
+   2    0 literal_x_r   150  150  150     0     19.44     18.34    65.01  0.493  1.000
+   2    0 scaled_r2     150  150  150     0     19.44    162.10   496.30  1.000  1.000
+   2   15 as_is         150  150  150     0     21.66     53.40   170.20  1.000  1.000
+   2   15 removed       150  150  150     0     21.66     18.68    66.05  0.460  0.993
+   2   15 literal_x_r   150  150  150     0     21.66     19.53    68.58  0.473  1.000
+   2   15 scaled_r2     150  150  150     0     21.66    163.57   500.71  1.000  1.000
+   2   30 as_is         150  150  148     0     24.31     53.50   170.51  0.980  1.000
+   2   30 removed       150  150  148     0     24.31     19.15    67.45  0.427  0.973
+   2   30 literal_x_r   150  150  148     0     24.31     19.97    69.91  0.447  0.987
+   2   30 scaled_r2     150  150  148     0     24.31    162.96   498.89  1.000  1.000
+   2   45 as_is         150  150  150     0     26.31     52.52   167.56  0.980  1.000
+   2   45 removed       150  150  150     0     26.31     18.27    64.81  0.267  0.960
+   2   45 literal_x_r   150  150  150     0     26.31     19.08    67.25  0.293  0.980
+   2   45 scaled_r2     150  150  150     0     26.31    158.62   485.87  1.000  1.000
+   2   60 as_is         150  150  150     0     24.57     51.16   163.48  0.993  1.000
+   2   60 removed       150  150  150     0     24.57     16.67    60.02  0.273  0.993
+   2   60 literal_x_r   150  150  150     0     24.57     17.53    62.58  0.293  1.000
+   2   60 scaled_r2     150  150  150     0     24.57    155.19   475.58  1.000  1.000
+   2   75 as_is         150  150  148     0     24.80     50.37   161.12  0.980  1.000
+   2   75 removed       150  150  148     0     24.80     15.21    55.62  0.193  0.980
+   2   75 literal_x_r   150  150  148     0     24.80     16.15    58.44  0.213  0.987
+   2   75 scaled_r2     150  150  148     0     24.80    156.31   478.94  1.000  1.000
+   2   90 as_is         150  150  150     0     19.26     52.51   167.52  0.993  1.000
+   2   90 removed       150  150  150     0     19.26     17.41    62.23  0.467  0.987
+   2   90 literal_x_r   150  150  150     0     19.26     18.30    64.90  0.487  0.993
+   2   90 scaled_r2     150  150  150     0     19.26    161.99   495.98  1.000  1.000
+   3    0 as_is         150  150  150     0     19.75     52.02   166.05  1.000  1.000
+   3    0 removed       150  150  150     0     19.75     17.71    63.13  0.480  1.000
+   3    0 literal_x_r   150  150  150     0     19.75     18.74    66.23  0.507  1.000
+   3    0 scaled_r2     150  150  150     0     19.75    178.34   545.03  1.000  1.000
+   3   15 as_is         150  150  147     0     22.12     50.68   162.04  0.993  1.000
+   3   15 removed       150  150  147     0     22.12     15.98    57.95  0.307  0.987
+   3   15 literal_x_r   150  150  147     0     22.12     17.06    61.17  0.353  0.993
+   3   15 scaled_r2     150  150  147     0     22.12    175.28   535.83  1.000  1.000
+   3   30 as_is         150  150  143     0     32.63     50.96   162.88  0.940  1.000
+   3   30 removed       150  150  143     0     32.63     15.03    55.08  0.060  0.900
+   3   30 literal_x_r   150  150  143     0     32.63     16.19    58.57  0.073  0.933
+   3   30 scaled_r2     150  150  143     0     32.63    176.29   538.86  1.000  1.000
+   3   45 as_is         150  150  150     0     23.41     51.52   164.55  0.993  1.000
+   3   45 removed       150  150  150     0     23.41     16.18    58.55  0.347  0.947
+   3   45 literal_x_r   150  150  150     0     23.41     17.30    61.91  0.360  0.973
+   3   45 scaled_r2     150  150  150     0     23.41    177.74   543.22  1.000  1.000
+   3   60 as_is         150  150  150     0     23.14     52.26   166.78  0.980  1.000
+   3   60 removed       150  150  150     0     23.14     17.60    62.79  0.380  0.973
+   3   60 literal_x_r   150  150  150     0     23.14     18.64    65.93  0.420  0.980
+   3   60 scaled_r2     150  150  150     0     23.14    179.19   547.56  1.000  1.000
+   3   75 as_is         150  150  150     0     21.05     52.36   167.08  0.993  1.000
+   3   75 removed       150  150  150     0     21.05     18.20    64.59  0.440  0.993
+   3   75 literal_x_r   150  150  150     0     21.05     19.21    67.62  0.460  1.000
+   3   75 scaled_r2     150  150  150     0     21.05    179.07   547.20  1.000  1.000
+   3   90 as_is         150  150  150     0     19.25     52.05   166.15  0.993  1.000
+   3   90 removed       150  150  150     0     19.25     17.67    63.00  0.507  1.000
+   3   90 literal_x_r   150  150  150     0     19.25     18.70    66.11  0.547  1.000
+   3   90 scaled_r2     150  150  150     0     19.25    178.56   545.67  1.000  1.000
+
+(b) ROLL-UPS PER VARIANT (pooled over the looks: every located look counts once)
+group                      variant        loc   fix  mean err  mean sig    bound     f1     f3
+seed 1, yaw 0              as_is          150   150     20.29     54.24   172.71  1.000  1.000
+seed 1, yaw 0              removed        150   150     20.29     18.76    66.28  0.467  1.000
+seed 1, yaw 0              literal_x_r    150   150     20.29     19.85    69.54  0.493  1.000
+seed 1, yaw 0              scaled_r2      150   150     20.29    185.55   566.65  1.000  1.000
+seed 2, yaw 0              as_is          150   150     19.44     52.51   167.53  1.000  1.000
+seed 2, yaw 0              removed        150   150     19.44     17.45    62.35  0.467  1.000
+seed 2, yaw 0              literal_x_r    150   150     19.44     18.34    65.01  0.493  1.000
+seed 2, yaw 0              scaled_r2      150   150     19.44    162.10   496.30  1.000  1.000
+seed 3, yaw 0              as_is          150   150     19.75     52.02   166.05  1.000  1.000
+seed 3, yaw 0              removed        150   150     19.75     17.71    63.13  0.480  1.000
+seed 3, yaw 0              literal_x_r    150   150     19.75     18.74    66.23  0.507  1.000
+seed 3, yaw 0              scaled_r2      150   150     19.75    178.34   545.03  1.000  1.000
+all yaws, all seeds        as_is         3150  3004     22.91     52.50   167.51  0.982  1.000
+all yaws, all seeds        removed       3150  3004     22.91     17.36    62.07  0.370  0.973
+all yaws, all seeds        literal_x_r   3150  3004     22.91     18.38    65.14  0.400  0.983
+all yaws, all seeds        scaled_r2     3150  3004     22.91    174.03   532.09  1.000  1.000
+
+(c) THE BIAS TERM (mm, mean over the looks whose box-centre ray hits; per seed pose and yaw, since r depends on the yaw) and the pixel-only sigma
+seed  yaw  bias as_is  bias lit r*r  bias r2/.035   pixel-only sig (removed)  as_is sig
+   1    0       51.81         6.577        187.90                      18.76      54.24
+   1   15       51.81         6.580        188.00                      18.13      53.88
+   1   30       51.49         6.542        186.92                      16.38      52.61
+   1   45       51.17         6.494        185.54                      16.26      53.26
+   1   60       51.55         6.535        186.71                      16.61      52.68
+   1   75       51.64         6.547        187.05                      18.37      53.86
+   1   90       51.78         6.570        187.72                      18.77      54.24
+   2    0       50.91         5.863        167.52                      17.45      52.51
+   2   15       51.05         5.862        167.47                      18.68      53.40
+   2   30       50.86         5.818        166.22                      19.15      53.50
+   2   45       50.34         5.697        162.78                      18.27      52.52
+   2   60       49.85         5.629        160.82                      16.67      51.16
+   2   75       50.43         5.788        165.36                      15.21      50.37
+   2   90       50.93         5.861        167.47                      17.41      52.51
+   3    0       49.33         6.272        179.21                      17.71      52.02
+   3   15       49.07         6.240        178.28                      15.98      50.68
+   3   30       49.32         6.265        178.99                      15.03      50.96
+   3   45       49.43         6.277        179.33                      16.18      51.52
+   3   60       49.56         6.297        179.90                      17.60      52.26
+   3   75       49.39         6.279        179.40                      18.20      52.36
+   3   90       49.39         6.280        179.41                      17.67      52.05
+
+DETECTIONS: seed 1 yaw 0: 150/150, seed 1 yaw 15: 150/150, seed 1 yaw 30: 150/150, seed 1 yaw 45: 150/150, seed 1 yaw 60: 150/150, seed 1 yaw 75: 150/150, seed 1 yaw 90: 150/150, seed 2 yaw 0: 150/150, seed 2 yaw 15: 150/150, seed 2 yaw 30: 150/150, seed 2 yaw 45: 150/150, seed 2 yaw 60: 150/150, seed 2 yaw 75: 150/150, seed 2 yaw 90: 150/150, seed 3 yaw 0: 150/150, seed 3 yaw 15: 150/150, seed 3 yaw 30: 150/150, seed 3 yaw 45: 150/150, seed 3 yaw 60: 150/150, seed 3 yaw 75: 150/150, seed 3 yaw 90: 150/150
+MISSES (no detection, not in the statistics): seed 1 yaw 0: 0, seed 1 yaw 15: 0, seed 1 yaw 30: 0, seed 1 yaw 45: 0, seed 1 yaw 60: 0, seed 1 yaw 75: 0, seed 1 yaw 90: 0, seed 2 yaw 0: 0, seed 2 yaw 15: 0, seed 2 yaw 30: 0, seed 2 yaw 45: 0, seed 2 yaw 60: 0, seed 2 yaw 75: 0, seed 2 yaw 90: 0, seed 3 yaw 0: 0, seed 3 yaw 15: 0, seed 3 yaw 30: 0, seed 3 yaw 45: 0, seed 3 yaw 60: 0, seed 3 yaw 75: 0, seed 3 yaw 90: 0
+
+Notes: 'as_is' is today's code; 'removed' is pixel-only; the other two are the study's alternatives. No conclusion is drawn here.

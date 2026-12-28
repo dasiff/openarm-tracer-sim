@@ -1,0 +1,68 @@
+HOTPLATE (models/objects/hotplate.xml, real geoms: task_hotplate_base 0.18x0.18x0.06 m, task_hotplate_top_plate 0.15x0.15x0.008 m at z 0.064)
+  true base point (body origin, world): x=0.8000 y=0.6600 z=0.9600 m
+  bench top from bench_top_z(model) = 0.9600 m; bench geom top from the model = 0.9600 m; body z - bench_z = +0.00e+00 m
+  catalogue: known_height('hotplate') = 0.068 m, known_footprint('hotplate') = (0.09, 0.09) m (square to the bench)
+  detector values for the hotplate: offset 3.0 px, wobble 2.0 px, independent share 0.5, ref box 60.0 px, blur 0 (camera parked)
+
+camera fovy: spec 67.67 deg, model cam_fovy 67.6700 deg; image 640 x 360; f = 268.53 px
+working pose: pan 0.0 deg, tilt joint 33.0 deg (= 50.0 deg below level)
+
+CAMERA POSES (base at the final parking pose of each whole-task run; eagle camera at pan 0, tilt 50 deg below level)
+  seed 1: base x=1.1322 y=1.0372 z=0.1527 m, heading -133.8 deg, pedestal 0.1473 m; camera pos=(1.1358, 0.9544, 1.4339) m, pitch 50.00 deg below level, cross-check |pos diff| 0.0e+00 m, |R diff| 0.0e+00
+  seed 2: base x=0.8928 y=1.1303 z=0.1527 m, heading -105.9 deg, pedestal 0.1013 m; camera pos=(0.9347, 1.0589, 1.3879) m, pitch 50.00 deg below level, cross-check |pos diff| 0.0e+00 m, |R diff| 0.0e+00
+  seed 3: base x=1.1339 y=1.0014 z=0.1527 m, heading -159.5 deg, pedestal 0.2187 m; camera pos=(1.1012, 0.9253, 1.5053) m, pitch 50.00 deg below level, cross-check |pos diff| 0.0e+00 m, |R diff| 0.0e+00
+
+ERRORS in mm: tot = |estimate - true base point| (horizontal); along = component along the horizontal line of sight camera->hotplate (+ = farther from the robot).
+sig = 1-sd size of the estimate's covariance (largest axis); d = Mahalanobis distance of the error with that covariance; in1/in3 = d <= 1 / d <= 3.
+OLD = locate(box centre, sigma_px, ..., known height, footprint 0, bias 0.25): the box-centre estimate (radius 0 as before M1075).
+NEW = visible_fix(box, ..., known_footprint square to the bench, bias 0.25, start = old estimate): the visible-edge fit (fallback: old kept).
+
+TABLE A: sigma from the stand-in detector's own formula (per-kind offset 3 px, wobble 2 px, blur 0), with the detector's per-edge covariances
+seed 1  yaw    0  box 113.3x 96.5px  k 1.89  | old tot   18.6 along   -18.5 sig  20.9 d  0.89 in1 Y in3 Y  | new tot    2.5 along    -2.5 sig  54.2 d  0.05 in1 Y in3 Y  edges left,top,right,bottom shift 16.1 bias 50.8 sig-no-bias  18.8
+seed 1  yaw   15  box 108.8x 93.9px  k 1.81  | old tot   18.0 along   -17.8 sig  20.1 d  0.90 in1 Y in3 Y  | new tot    4.6 along    +0.2 sig  53.8 d  0.33 in1 Y in3 Y  edges left,top,right,bottom shift 18.2 bias 50.7 sig-no-bias  18.2
+seed 1  yaw   30  box  97.0x 86.1px  k 1.62  | old tot   16.2 along   -15.2 sig  18.0 d  0.95 in1 Y in3 Y  | new tot   12.0 along    +8.8 sig  52.9 d  0.66 in1 Y in3 Y  edges left,top,right,bottom shift 24.1 bias 50.2 sig-no-bias  16.5
+seed 1  yaw   45  box  88.6x 73.7px  k 1.48  | old tot   11.3 along   -10.5 sig  16.6 d  0.73 in1 Y in3 Y  | new tot   11.3 along   -10.5 sig  16.6 d  0.73 in1 Y in3 Y  edges - (NO FIX: old estimate kept) shift  0.0 bias  0.0 sig-no-bias   nan
+seed 1  yaw   60  box 100.1x 85.5px  k 1.67  | old tot   16.8 along   -13.8 sig  18.6 d  1.03 in1 n in3 Y  | new tot   11.7 along    +9.5 sig  52.9 d  0.55 in1 Y in3 Y  edges left,top,right,bottom shift 23.4 bias 50.1 sig-no-bias  17.1
+seed 1  yaw   75  box 110.4x 93.6px  k 1.84  | old tot   18.1 along   -17.0 sig  20.4 d  0.94 in1 Y in3 Y  | new tot    4.0 along    +0.7 sig  53.8 d  0.28 in1 Y in3 Y  edges left,top,right,bottom shift 17.8 bias 50.6 sig-no-bias  18.5
+seed 1  yaw   90  box 113.3x 96.5px  k 1.89  | old tot   18.6 along   -18.5 sig  20.9 d  0.89 in1 Y in3 Y  | new tot    2.5 along    -2.5 sig  54.2 d  0.05 in1 Y in3 Y  edges left,top,right,bottom shift 16.1 bias 50.8 sig-no-bias  18.8
+seed 2  yaw    0  box 110.5x 93.5px  k 1.84  | old tot   18.3 along   -16.0 sig  19.3 d  1.06 in1 n in3 Y  | new tot    2.8 along    -2.7 sig  52.6 d  0.06 in1 Y in3 Y  edges left,top,right,bottom shift 16.2 bias 49.6 sig-no-bias  17.4
+seed 2  yaw   15  box 121.1x101.4px  k 2.02  | old tot   19.8 along   -19.1 sig  20.9 d  0.98 in1 Y in3 Y  | new tot   11.5 along   -11.0 sig  53.3 d  0.32 in1 Y in3 Y  edges left,top,right,bottom shift 11.8 bias 49.9 sig-no-bias  18.7
+seed 2  yaw   30  box 123.7x103.7px  k 2.06  | old tot   20.2 along   -20.2 sig  21.3 d  0.95 in1 Y in3 Y  | new tot   15.6 along   -13.5 sig  53.3 d  0.62 in1 Y in3 Y  edges left,top,right,bottom shift 10.6 bias 49.8 sig-no-bias  19.0
+seed 2  yaw   45  box 118.2x100.2px  k 1.97  | old tot   19.4 along   -18.9 sig  20.4 d  0.98 in1 Y in3 Y  | new tot   16.1 along    -9.9 sig  52.6 d  0.97 in1 Y in3 Y  edges left,top,right,bottom shift 12.3 bias 49.3 sig-no-bias  18.3
+seed 2  yaw   60  box 104.9x 91.1px  k 1.75  | old tot   17.5 along   -15.7 sig  18.3 d  1.05 in1 n in3 Y  | new tot   16.9 along    -0.6 sig  51.2 d  1.38 in1 n in3 Y  edges left,top,right,bottom shift 17.7 bias 48.5 sig-no-bias  16.6
+seed 2  yaw   75  box  97.7x 80.5px  k 1.63  | old tot   12.9 along   -11.8 sig  17.2 d  0.81 in1 Y in3 Y  | new tot   24.1 along   +23.6 sig  49.9 d  0.62 in1 Y in3 Y  edges left,right,bottom shift 36.8 bias 47.7 sig-no-bias  14.4
+seed 2  yaw   90  box 110.5x 93.5px  k 1.84  | old tot   18.3 along   -16.0 sig  19.3 d  1.06 in1 n in3 Y  | new tot    2.8 along    -2.7 sig  52.6 d  0.06 in1 Y in3 Y  edges left,top,right,bottom shift 16.2 bias 49.6 sig-no-bias  17.4
+seed 3  yaw    0  box 109.8x 94.6px  k 1.83  | old tot   16.3 along    -9.5 sig  19.2 d  1.01 in1 n in3 Y  | new tot    2.9 along    -2.7 sig  52.0 d  0.10 in1 Y in3 Y  edges left,top,right,bottom shift 16.0 bias 49.0 sig-no-bias  17.7
+seed 3  yaw   15  box  98.6x 82.0px  k 1.64  | old tot   15.3 along    -5.2 sig  17.4 d  1.09 in1 n in3 Y  | new tot    7.2 along    +6.9 sig  51.1 d  0.22 in1 Y in3 Y  edges left,top,right,bottom shift 20.6 bias 48.5 sig-no-bias  16.2
+seed 3  yaw   30  box  89.7x 87.3px  k 1.50  | old tot   11.6 along   -10.6 sig  15.6 d  0.78 in1 Y in3 Y  | new tot   31.6 along   -10.0 sig  51.1 d  2.79 in1 n in3 Y  edges left,top,bottom shift 34.8 bias 48.9 sig-no-bias  15.2
+seed 3  yaw   45  box 100.5x 98.0px  k 1.68  | old tot   15.3 along   -15.1 sig  17.4 d  0.88 in1 Y in3 Y  | new tot   15.7 along    -7.9 sig  51.6 d  1.08 in1 n in3 Y  edges left,top,right,bottom shift 17.1 bias 49.1 sig-no-bias  16.1
+seed 3  yaw   60  box 110.6x103.0px  k 1.84  | old tot   16.4 along   -15.2 sig  19.1 d  0.89 in1 Y in3 Y  | new tot   13.3 along   -10.8 sig  52.3 d  0.59 in1 Y in3 Y  edges left,top,right,bottom shift 14.5 bias 49.3 sig-no-bias  17.6
+seed 3  yaw   75  box 113.8x101.8px  k 1.90  | old tot   16.7 along   -13.2 sig  19.7 d  0.93 in1 Y in3 Y  | new tot    9.5 along    -9.0 sig  52.4 d  0.28 in1 Y in3 Y  edges left,top,right,bottom shift 14.1 bias 49.2 sig-no-bias  18.2
+seed 3  yaw   90  box 109.8x 94.6px  k 1.83  | old tot   16.3 along    -9.5 sig  19.2 d  1.01 in1 n in3 Y  | new tot    2.9 along    -2.7 sig  52.0 d  0.10 in1 Y in3 Y  edges left,top,right,bottom shift 16.0 bias 49.0 sig-no-bias  17.7
+
+SUMMARY table A (21 located cases): mean |error| old 16.8 mm, new 10.6 mm; max |error| old 20.2 mm, new 31.6 mm; mean along-LOS error old -14.6 mm, new -2.4 mm
+SUMMARY table B (21 located cases): mean |error| old 16.8 mm, new 10.6 mm; max |error| old 20.2 mm, new 31.6 mm; mean along-LOS error old -14.6 mm, new -2.4 mm
+
+TABLE B (sensitivity only): the instructed fixed sigma_px 3.0, offset 2.0, default edge covariance (same errors; only sigma and d change)
+seed 1  yaw    0  box 113.3x 96.5px  k 1.89  | old tot   18.6 along   -18.5 sig   9.6 d  1.95 in1 n in3 Y  | new tot    2.5 along    -2.5 sig  51.5 d  0.06 in1 Y in3 Y  edges left,top,right,bottom shift 16.1 bias 50.8 sig-no-bias   8.6
+seed 1  yaw   15  box 108.8x 93.9px  k 1.81  | old tot   18.0 along   -17.8 sig   9.6 d  1.89 in1 n in3 Y  | new tot    4.6 along    +0.2 sig  51.4 d  0.69 in1 Y in3 Y  edges left,top,right,bottom shift 18.2 bias 50.7 sig-no-bias   8.7
+seed 1  yaw   30  box  97.0x 86.1px  k 1.62  | old tot   16.2 along   -15.2 sig   9.6 d  1.78 in1 n in3 Y  | new tot   12.0 along    +8.8 sig  51.0 d  1.19 in1 n in3 Y  edges left,top,right,bottom shift 24.1 bias 50.2 sig-no-bias   8.8
+seed 1  yaw   45  box  88.6x 73.7px  k 1.48  | old tot   11.3 along   -10.5 sig   9.7 d  1.24 in1 n in3 Y  | new tot   11.3 along   -10.5 sig   9.7 d  1.24 in1 n in3 Y  edges - (NO FIX: old estimate kept) shift  0.0 bias  0.0 sig-no-bias   nan
+seed 1  yaw   60  box 100.1x 85.5px  k 1.67  | old tot   16.8 along   -13.8 sig   9.7 d  1.98 in1 n in3 Y  | new tot   11.7 along    +9.5 sig  50.8 d  1.02 in1 n in3 Y  edges left,top,right,bottom shift 23.4 bias 50.1 sig-no-bias   8.8
+seed 1  yaw   75  box 110.4x 93.6px  k 1.84  | old tot   18.1 along   -17.0 sig   9.6 d  2.00 in1 n in3 Y  | new tot    4.0 along    +0.7 sig  51.3 d  0.59 in1 Y in3 Y  edges left,top,right,bottom shift 17.8 bias 50.6 sig-no-bias   8.7
+seed 1  yaw   90  box 113.3x 96.5px  k 1.89  | old tot   18.6 along   -18.5 sig   9.6 d  1.95 in1 n in3 Y  | new tot    2.5 along    -2.5 sig  51.5 d  0.06 in1 Y in3 Y  edges left,top,right,bottom shift 16.1 bias 50.8 sig-no-bias   8.6
+seed 2  yaw    0  box 110.5x 93.5px  k 1.84  | old tot   18.3 along   -16.0 sig   9.1 d  2.26 in1 n in3 Y  | new tot    2.8 along    -2.7 sig  50.3 d  0.09 in1 Y in3 Y  edges left,top,right,bottom shift 16.2 bias 49.6 sig-no-bias   8.2
+seed 2  yaw   15  box 121.1x101.4px  k 2.02  | old tot   19.8 along   -19.1 sig   9.0 d  2.28 in1 n in3 Y  | new tot   11.5 along   -11.0 sig  50.6 d  0.62 in1 Y in3 Y  edges left,top,right,bottom shift 11.8 bias 49.9 sig-no-bias   8.0
+seed 2  yaw   30  box 123.7x103.7px  k 2.06  | old tot   20.2 along   -20.2 sig   9.0 d  2.25 in1 n in3 Y  | new tot   15.6 along   -13.5 sig  50.5 d  1.38 in1 n in3 Y  edges left,top,right,bottom shift 10.6 bias 49.8 sig-no-bias   8.0
+seed 2  yaw   45  box 118.2x100.2px  k 1.97  | old tot   19.4 along   -18.9 sig   9.0 d  2.22 in1 n in3 Y  | new tot   16.1 along    -9.9 sig  49.9 d  2.18 in1 n in3 Y  edges left,top,right,bottom shift 12.3 bias 49.3 sig-no-bias   8.0
+seed 2  yaw   60  box 104.9x 91.1px  k 1.75  | old tot   17.5 along   -15.7 sig   9.1 d  2.12 in1 n in3 Y  | new tot   16.9 along    -0.6 sig  49.1 d  2.78 in1 n in3 Y  edges left,top,right,bottom shift 17.7 bias 48.5 sig-no-bias   8.2
+seed 2  yaw   75  box  97.7x 80.5px  k 1.63  | old tot   12.9 along   -11.8 sig   9.2 d  1.52 in1 n in3 Y  | new tot   24.1 along   +23.6 sig  48.3 d  0.89 in1 Y in3 Y  edges left,right,bottom shift 36.8 bias 47.7 sig-no-bias   7.4
+seed 2  yaw   90  box 110.5x 93.5px  k 1.84  | old tot   18.3 along   -16.0 sig   9.1 d  2.26 in1 n in3 Y  | new tot    2.8 along    -2.7 sig  50.3 d  0.09 in1 Y in3 Y  edges left,top,right,bottom shift 16.2 bias 49.6 sig-no-bias   8.2
+seed 3  yaw    0  box 109.8x 94.6px  k 1.83  | old tot   16.3 along    -9.5 sig   9.1 d  2.12 in1 n in3 Y  | new tot    2.9 along    -2.7 sig  49.7 d  0.18 in1 Y in3 Y  edges left,top,right,bottom shift 16.0 bias 49.0 sig-no-bias   8.4
+seed 3  yaw   15  box  98.6x 82.0px  k 1.64  | old tot   15.3 along    -5.2 sig   9.1 d  2.08 in1 n in3 Y  | new tot    7.2 along    +6.9 sig  49.3 d  0.36 in1 Y in3 Y  edges left,top,right,bottom shift 20.6 bias 48.5 sig-no-bias   8.5
+seed 3  yaw   30  box  89.7x 87.3px  k 1.50  | old tot   11.6 along   -10.6 sig   9.0 d  1.35 in1 n in3 Y  | new tot   31.6 along   -10.0 sig  49.6 d  4.99 in1 n in3 n  edges left,top,bottom shift 34.8 bias 48.9 sig-no-bias   8.7
+seed 3  yaw   45  box 100.5x 98.0px  k 1.68  | old tot   15.3 along   -15.1 sig   9.0 d  1.71 in1 n in3 Y  | new tot   15.7 along    -7.9 sig  49.8 d  2.08 in1 n in3 Y  edges left,top,right,bottom shift 17.1 bias 49.1 sig-no-bias   8.3
+seed 3  yaw   60  box 110.6x103.0px  k 1.84  | old tot   16.4 along   -15.2 sig   9.0 d  1.90 in1 n in3 Y  | new tot   13.3 along   -10.8 sig  50.0 d  1.22 in1 n in3 Y  edges left,top,right,bottom shift 14.5 bias 49.3 sig-no-bias   8.3
+seed 3  yaw   75  box 113.8x101.8px  k 1.90  | old tot   16.7 along   -13.2 sig   9.0 d  2.05 in1 n in3 Y  | new tot    9.5 along    -9.0 sig  49.9 d  0.53 in1 Y in3 Y  edges left,top,right,bottom shift 14.1 bias 49.2 sig-no-bias   8.3
+seed 3  yaw   90  box 109.8x 94.6px  k 1.83  | old tot   16.3 along    -9.5 sig   9.1 d  2.12 in1 n in3 Y  | new tot    2.9 along    -2.7 sig  49.7 d  0.18 in1 Y in3 Y  edges left,top,right,bottom shift 16.0 bias 49.0 sig-no-bias   8.4
+

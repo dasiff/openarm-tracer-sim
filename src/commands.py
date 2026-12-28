@@ -167,4 +167,10 @@ def validate_command(cmd, limits=None):
         if not isinstance(to, dict) or any(side not in SIDES or not isinstance(name, str) or not name for side, name in to.items()):
             return None, [f"target_object must map arm sides to object names, got {to!r}"]
         out["target_object"] = {side: str(name) for side, name in to.items()}
+    ec = cmd.get("exempt_context")                       # M1068: the pick or place a hand is in, from the plan step (object, primitive, destination); the filter's surface exemption reads it
+    if ec is not None:
+        if not isinstance(ec, dict) or any(side not in SIDES or not isinstance(v, dict) or not isinstance(v.get("object"), str) or v.get("primitive") not in ("pick", "place") for side, v in ec.items()):
+            return None, [f"exempt_context must map arm sides to {{object, primitive, destination}} for a pick or place, got {ec!r}"]
+        out["exempt_context"] = {side: {"object": str(v["object"]), "primitive": str(v["primitive"]),
+                                        "destination": None if v.get("destination") is None else str(v["destination"])} for side, v in ec.items()}
     return out, msgs

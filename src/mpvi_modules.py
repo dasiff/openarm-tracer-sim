@@ -511,6 +511,10 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         cmd = {"mode": "arms", "arm_targets": {side: [float(v) for v in arm.q_cmd]}, "gripper": {side: g}}
         if S["ctx"].get("target") is not None and S["started"] and S["error"] is None:      # task 4d5f item 1 (M384)
             cmd["target_object"] = {side: str(S["ctx"]["target"])}
+        if S["ctx"].get("primitive") in ("pick", "place") and S["ctx"].get("obj") is not None and S["started"] and S["error"] is None:
+            # M1068 (David Dec 28): the pick or place this hand is in, from the plan step (the grounded object and destination), for the filter's surface exemption; it starts with the step
+            cmd["exempt_context"] = {side: {"object": str(S["ctx"]["obj"]), "primitive": str(S["ctx"]["primitive"]),
+                                            "destination": None if not (S.get("seg") or {}).get("grounded", {}).get("destination") else str(S["seg"]["grounded"]["destination"])}}
         if isinstance(g, dict) and S["ctx"].get("obj") is not None:      # Phase C step 7: a grasp names the object it grips (the filter's identity; the holding verdict is the grasp signal)
             cmd["held_object"] = {side: str(S["ctx"]["obj"])}
         return cmd

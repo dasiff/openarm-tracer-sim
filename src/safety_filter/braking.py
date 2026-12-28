@@ -89,8 +89,8 @@ class ObstacleFeed:
 
     def _rule_of(self, a, b):
         """touch.pair_rule, cached per pair of shape attributes (the rule reads the id, arm, part, kind and the three flags of each shape)."""
-        ka = (a.id, a.arm, a.part, a.kind, a.allowed_contact, a.never_touch, a.work_surface, a.support, a.exempt_arms, a.position_sd_m)     # M941: the position sd sets the margin
-        kb = (b.id, b.arm, b.part, b.kind, b.allowed_contact, b.never_touch, b.work_surface, b.support, b.exempt_arms, b.position_sd_m)
+        ka = (a.id, a.arm, a.part, a.kind, a.allowed_contact, a.never_touch, a.work_surface, a.support, a.exempt_arms, a.position_sd_m, a.surface_exempt_arms)     # M941: the position sd sets the margin
+        kb = (b.id, b.arm, b.part, b.kind, b.allowed_contact, b.never_touch, b.work_surface, b.support, b.exempt_arms, b.position_sd_m, b.surface_exempt_arms)
         key = (ka, kb)
         rule = self._rules.get(key)
         if rule is None:
@@ -213,7 +213,7 @@ class ObstacleFeed:
     def _rules_for(self, allp):
         """Phase J fix 2 (a cache, no decision): the rule of every (hand row, other shape) pair of this shape list, as arrays for the compiled
         loop. Keyed by the rule attributes of the shapes (touch.pair_rule reads only these), so it is rebuilt only when the shape list changes."""
-        key = tuple((a.id, a.arm, a.part, a.kind, a.allowed_contact, a.never_touch, a.work_surface, a.support, a.exempt_arms) for a in allp)
+        key = tuple((a.id, a.arm, a.part, a.kind, a.allowed_contact, a.never_touch, a.work_surface, a.support, a.exempt_arms, a.surface_exempt_arms) for a in allp)
         hit = self._rule_cache.get(key)
         if hit is not None:
             return hit
@@ -790,9 +790,11 @@ class BrakingLayer:
         self._prev_pa = {(i, ida, idb): pa for i in range(2) for (_g, _m, _c, ida, idb, _n, pa, _s) in self._pairs_of(at_last[i]) if pa is not None}
         return stop, limit, info
 
-    def process(self, last, raw, state, obstacle_fn=None, hold=False, call_dt=None, final=None):
+    def process(self, last, raw, state, obstacle_fn=None, hold=False, call_dt=None, final=None, zone_speed_limit=None):
         """The whole layer for one tick: look-ahead, hand speed cap and S-curve. hold: True (or (2,) bool) = a HOLD trigger (collision,
-        timeout, error): both arms follow the S-curve to rest instead of following the command. Returns (command (2,7), info dict)."""
+        timeout, error): both arms follow the S-curve to rest instead of following the command. Returns (command (2,7), info dict).
+        zone_speed_limit (M1068): None, or (2,) tool-point speed limits per arm (m/s, nan or inf = none): the speed limit of an exempt surface's danger zone
+        (the plug-in sets it for the arm whose wrist, hand or held object is inside one). It is taken with the look-ahead's own limit (the smaller wins), in any direction."""
         if self.tun["speed_source"] == "state" and hasattr(state, "q_left"):
             self.measure(np.array([state.q_left, state.q_right], float), state, call_dt=call_dt)      # the measured joints feed the jerk limiting and the hard clamp
         hard = self._hard_arms(state, last)               # Phase D fix 3: measured overspeed (the last resort); Phase H fix 2: holds the last sent joints
@@ -806,6 +808,9 @@ class BrakingLayer:
         else:
             self._track_source(np.asarray(raw, float))         # S3: keep the last different command current without a look-ahead
         stop = stop | np.asarray(hold, bool)
+        if zone_speed_limit is not None:                  # M1068: the speed limit of an exempt surface's danger zone, any direction, the smaller of it and the look-ahead's
+            zl = np.where(np.isfinite(np.asarray(zone_speed_limit, float)), np.asarray(zone_speed_limit, float), np.inf)
+            limit = zl if limit is None else np.minimum(np.asarray(limit, float), zl)
         out, prof = self.step(last, raw, state, stop=stop, speed_limit=limit, final=final)
         override = np.zeros(2, bool)
         if obstacle_fn is not None:

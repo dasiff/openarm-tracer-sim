@@ -46,6 +46,20 @@ NEVER_TOUCH_MARGIN_M = 0.05     # m [SF-65]: 5 cm; David's value for the cat dem
 # fixture has sd 0, so its margin is the base margin exactly. Unit: count of standard deviations (no unit). PROVISIONAL: 3 is a starting value (David's
 # word); the test is experiments/safety_filter_estimated_margin_test.py. The allowed-contact surface itself (HELD_SURFACE_MARGIN_M, zero) gets no extra.
 MARGIN_SD_FACTOR = 3.0
+
+# SURFACE EXEMPTION (row M1068, David Dec 28; replaces the Dec 20 margin rule only for the surfaces of the object being picked or placed, see
+# src/safety_filter/exempt_stack.py and surface_exemption.py). While the robot picks up or places object x, the surface x rests on (pick) or is going
+# onto (place), and any surface below it whose stack thickness is under margin + MARGIN_SD_FACTOR x the combined sd, is exempt from the margin for these
+# parts of that hand: the wrist (link7), the palm, the fingers and the held object. Forearm, elbow and every other part keep the full margin.
+SURFACE_EXEMPT_PARTS = ("link7", "palm", "finger", "held")       # part names (shapes.py / touch.py HAND_PARTS plus the wrist link7); no unit
+# The filter's world objects are named by the lab map and the catalogue, the world model's by its own ids: the bench is "bench" in the world model and
+# the fixture "bench_top" in the lab map (OBJECT_CATALOG). Any id not listed here is the same in both. No unit.
+SURFACE_FILTER_IDS = {"bench": ("bench_top",)}
+# The danger zone of an exempt surface is the margin the filter keeps today for an arm part against it: MARGINS["arm_world_m"] + MARGIN_SD_FACTOR x the
+# surface's position sd (M941). Inside it the exempt parts of that hand are speed-limited (tool point, any direction) to SURFACE_ZONE_SPEED_M_S.
+# The speed is not set here: the filter package gets it from the caller (make_sim_plugin reads the slowest speed of the pick and place landing routine,
+# the smaller of PICK_PLACE_CFG slow_speed_m_s and place_creep_m_s: 0.04 m/s). None = no zone speed limit.
+SURFACE_ZONE_SPEED_M_S = None
 # Pushing starts this far beyond a pair's margin and stops this far beyond it (M288). Stage 2 uses them.
 PUSH_START_BEYOND_M = 0.01      # m, PROVISIONAL [M288]
 PUSH_STOP_BEYOND_M = 0.02       # m, PROVISIONAL [M288]

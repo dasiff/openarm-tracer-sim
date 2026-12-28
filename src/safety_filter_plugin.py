@@ -81,7 +81,7 @@ class SafetyFilterPlugin:
             self._parts_path().unlink()
 
     # ------------------------------------------------------------------
-    def process(self, arm_targets, holding, current_targets, t=0.0, manip=False, held_names=None, target_objects=None):
+    def process(self, arm_targets, holding, current_targets, t=0.0, manip=False, held_names=None, target_objects=None, exempt_context=None):
         """One command. arm_targets: {side: 7 joint targets} (the raw command). holding: {side: bool}. current_targets:
         {side: 7 targets} the robot holds now (used only at the first call). t: sim time (s).
         Returns the arm targets to give the robot, same form as arm_targets ({side: list of 7}); in off mode the same object."""
@@ -91,6 +91,7 @@ class SafetyFilterPlugin:
         FALLBACKS.now = float(t)                        # Part 1 (task aa62): the time stamped on any cylinder fallback logged in this call
         self.ctx["held_names"] = held_names or {}       # {side: object name}: what the policy command says each hand holds (Part 2)
         self.ctx["target_objects"] = target_objects or {}   # task 4d5f item 1 (M384): {side: object name} the hand's target object while its skill has it (the hand is exempt from it)
+        self.ctx["exempt_context"] = exempt_context or {}   # M1068: {side: {object, primitive, destination}} the pick or place the hand is in (from the plan step); the surface exemption reads it
         if manip:
             self.ctx["manip_started"] = True        # sticky: the manipulation source has commanded the arms (test hook: made-up objects can join the world then)
         if self.last_sent is None:
@@ -130,8 +131,9 @@ class SafetyFilterPlugin:
             call_dt = None if prev_t is None else float(t) - prev_t      # the time since the last filter call (a gap restarts the arm's speed history)
             self._t_braking = float(t)
             tb0 = self.clock()
+            zl = self.ctx.get("zone_speed_limit") if self.mode == "on" else None     # M1068: the speed limit of an exempt surface's danger zone (set by inputs_fn)
             filtered, binfo = self.braking.process(self.last_sent, filtered, state, self.obstacle_fn, hold=(status.status == "HOLD"), call_dt=call_dt,
-                                                   final=final)
+                                                   final=final, zone_speed_limit=zl)
             dt_braking = self.clock() - tb0
             self.ctx["braking"] = binfo
             la = binfo["lookahead"]
@@ -333,6 +335,9 @@ class SafetyFilterPlugin:
         if sleep is not None and getattr(sleep, "looked_ticks", 0):
             looks = {"|".join(k): v for k, v in sorted(sleep.looked.items())}
             (d / f"{self.run_name}.looks.json").write_text(json.dumps({"calls": sleep.looked_ticks, "looked": looks}, indent=1), encoding="utf-8")
+        ex = self.ctx.get("surface_exemption")
+        if ex is not None:                                  # M1068: the exemption's events, stack tables, smallest gaps and zone speeds, next to the recording
+            (d / f"{self.run_name}.exempt.json").write_text(json.dumps(ex.report(), indent=1, default=float), encoding="utf-8")
         return final
 
     def close(self):
@@ -391,6 +396,23 @@ def make_sim_plugin(model, data, cfg, loop_handles):
     plugin_ref = []                                                 # filled below: the plug-in, so the test hook can read its ctx
     plugin_ctx = lambda: plugin_ref[0].ctx if plugin_ref else {"t": 0.0, "manip_started": False}  # noqa: E731
     tracker = HeldTracker(view)
+    exemption = None
+    if pcfg.get("surface_exemption", False):                         # M1068 (David Dec 28): the surface exemption of a pick or place
+        from src.safety_filter.surface_exemption import SurfaceExemption
+        fixed_ids = set(sfcfg.SURFACE_FILTER_IDS) | {f_.id for f_ in lab.objects()}
+
+        def entry_fn(eid):
+            """The world model's record of one id for the stack walk: what it rests on, its thickness and its sd. Never the simulator."""
+            try:
+                e = world_model.get(eid)
+            except KeyError:
+                return None
+            pr = getattr(e, "properties", None) or {}
+            return {"fixed": eid in fixed_ids or e.kind == "furniture", "supported_by": pr.get("supported_by"), "height": pr.get("height"),
+                    "sd": float(getattr(e, "position_sd_m", 0.0))}
+        # the zone speed: the slowest speed of the landing routine (the place DOWN's creep below the target) and of the slow moves (descent, move in, set-down): see the report
+        speed = min(float(tc.PICK_PLACE_CFG["slow_speed_m_s"]), float(tc.PICK_PLACE_CFG["place_creep_m_s"]))
+        exemption = SurfaceExemption(entry_fn, speed_m_s=speed)
     arm_q = {s: [int(model.jnt_qposadr[model.joint(f"openarm_{s}_joint{i}").id]) for i in range(1, 8)] for s in SIDES}
     fq = loop_handles["fing_qadr"]
     ped_q = loop_handles["ped_qadr"]
@@ -419,12 +441,18 @@ def make_sim_plugin(model, data, cfg, loop_handles):
                 he[i, 0], he[i, 1], he[i, 2, 0] = hp.centre - ax, hp.centre + ax, hp.r
         if plugin_ref:
             plugin_ref[0].ctx["held_ends"] = he
+        held_placed = {s_: tracker.placed(s_, *shapes.hand_frame(s_)) for s_ in SIDES}
         import dataclasses
         tg = plugin_ctx().get("target_objects") or {}
         objs = []
         for o in view.objects():                                # task 4d5f item 1 (M384): the arm whose target this object is is exempt from it (palm, fingers, and the wrist link 7 by M864)
             ex = frozenset(s_ for s_, n_ in tg.items() if n_ == o.id)
             objs.append(dataclasses.replace(o, exempt_arms=ex) if ex != o.exempt_arms else o)
+        if exemption is not None:                               # M1068: the surfaces of the stack of the object each hand picks or places are exempt for its wrist, hand and held object
+            objs = exemption.update(float(plugin_ctx().get("t", 0.0)), plugin_ctx().get("exempt_context") or {}, objs, placed, held_placed)
+            if plugin_ref:
+                plugin_ref[0].ctx["zone_speed_limit"] = exemption.limit.copy()
+                plugin_ref[0].ctx["surface_exemption"] = exemption
         return state, objs, tracker
 
     policy = pcfg["hold_policy"]

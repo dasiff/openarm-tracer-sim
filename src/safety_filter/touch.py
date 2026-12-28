@@ -100,18 +100,19 @@ def _pair_rule(a: PlacedShape, b: PlacedShape):
             return Exempt("a surface of the picked or placed object's stack (M1068): no margin, no push; speed-limited in its danger zone")
         if robot.part in TARGET_PARTS and robot.arm in own.exempt_arms:      # task 4d5f item 1 (M384), wrist added by M864: the hand's and wrist's own target object: no margin, no push
             return Exempt("the hand's own target object (task 4d5f item 1): no margin, no push")
-        if robot.part == "finger":
+        nb = robot.part in cfg.SURFACE_EXEMPT_PARTS and robot.arm in own.neighbour_arms     # M1074 (David Dec 28): an uncertain neighbour of the pick or place: the wrist, hand and held object keep the base margin only (no sd part)
+        if robot.part == "finger" and not nb:
             return Exempt("fingers are never checked against the world (M289)")
         world = a if a.arm == "world" else b
         if robot.part == "held":                                # Part 2: held objects are checked against the world
             if world.allowed_contact:
                 return _rule("held-surface", cfg.HELD_SURFACE_MARGIN_M, surface=world.id)   # zero margin, approach ceiling speed
-            return _rule("held-world", cfg.MARGINS["held_world_margin_m"], work_surface=world.work_surface, position_sd_m=world.position_sd_m)   # one margin, full stop at its midpoint; M941: + the position sd
+            return _rule("held-world", cfg.MARGINS["held_world_margin_m"], work_surface=world.work_surface, position_sd_m=0.0 if nb else world.position_sd_m)   # one margin, full stop at its midpoint; M941: + the position sd; M1074: no sd part for an uncertain neighbour
         if robot.part == "palm" and world.allowed_contact:  # Phase C step 2 (David): the palm may approach an allowed-contact surface at its approach ceiling, one margin off it
-            return _rule("palm-surface", cfg.MARGINS["held_world_margin_m"], surface=world.id, position_sd_m=world.position_sd_m)     # M941: + the position sd
+            return _rule("palm-surface", cfg.MARGINS["held_world_margin_m"], surface=world.id, position_sd_m=0.0 if nb else world.position_sd_m)     # M941: + the position sd; M1074: no sd part for an uncertain neighbour
         if robot.arm == "common":
             return Exempt("robot body against the world is not in the touch rules")
-        return _rule("arm-world", cfg.MARGINS["arm_world_m"], work_surface=world.work_surface, position_sd_m=world.position_sd_m)     # M941: + the position sd
+        return _rule("arm-world", cfg.MARGINS["arm_world_m"], work_surface=world.work_surface, position_sd_m=0.0 if nb else world.position_sd_m)     # M941: + the position sd; M1074: no sd part for an uncertain neighbour
     if a.part == "shoulder_mount" and b.part == "shoulder_mount":
         return Exempt("both shoulder mounts are fixed to the torso: they never move relative to each other")
     if a.arm == b.arm and a.arm in SIDES:
@@ -131,7 +132,7 @@ def _pair_rule(a: PlacedShape, b: PlacedShape):
 
 
 def shape_of(obj_id, shape, size, centre, rot, arm, part, body="world", never_touch=False, allowed_contact=False, work_surface=False, support="", exempt_arms=frozenset(),
-             position_sd_m=0.0, surface_exempt_arms=frozenset()):
+             position_sd_m=0.0, surface_exempt_arms=frozenset(), neighbour_arms=frozenset()):
     """A placed shape from a world-style description: a box (half sizes) or a capsule (radius, half length along
     the rotation's z column). Both keep their centre."""
     centre, rot = np.asarray(centre, float), np.asarray(rot, float)
@@ -139,23 +140,25 @@ def shape_of(obj_id, shape, size, centre, rot, arm, part, body="world", never_to
         r, hh = size
         return PlacedShape(id=obj_id, arm=arm, part=part, kind="cylinder", body=body, centre=centre, rot=rot, r=float(r),
                            half=np.array([float(r), float(r), float(hh)]), never_touch=never_touch, allowed_contact=allowed_contact,
-                           work_surface=work_surface, support=support, exempt_arms=exempt_arms, position_sd_m=float(position_sd_m), surface_exempt_arms=surface_exempt_arms)
+                           work_surface=work_surface, support=support, exempt_arms=exempt_arms, position_sd_m=float(position_sd_m), surface_exempt_arms=surface_exempt_arms,
+                           neighbour_arms=neighbour_arms)
     if shape == "capsule":
         r, h = size
         ax = rot[:, 2]
         return PlacedShape(id=obj_id, arm=arm, part=part, kind="capsule", body=body,
                            a=centre - h * ax, b=centre + h * ax, r=float(r), centre=centre, rot=rot, never_touch=never_touch,
-                           allowed_contact=allowed_contact, work_surface=work_surface, support=support, exempt_arms=exempt_arms, position_sd_m=float(position_sd_m), surface_exempt_arms=surface_exempt_arms)
+                           allowed_contact=allowed_contact, work_surface=work_surface, support=support, exempt_arms=exempt_arms, position_sd_m=float(position_sd_m), surface_exempt_arms=surface_exempt_arms,
+                           neighbour_arms=neighbour_arms)
     return PlacedShape(id=obj_id, arm=arm, part=part, kind="box", body=body, centre=centre, rot=rot,
                        half=np.asarray(size, float), never_touch=never_touch, allowed_contact=allowed_contact, work_surface=work_surface, support=support, exempt_arms=exempt_arms,
-                       position_sd_m=float(position_sd_m), surface_exempt_arms=surface_exempt_arms)
+                       position_sd_m=float(position_sd_m), surface_exempt_arms=surface_exempt_arms, neighbour_arms=neighbour_arms)
 
 
 def as_placed(obj: WorldObject) -> PlacedShape:
     """A world object as a placed shape (capsule or box)."""
     return shape_of(obj.id, obj.shape, obj.size, obj.centre, obj.rot_matrix(), "world", "world", never_touch=obj.never_touch,
                     allowed_contact=obj.allowed_contact, work_surface=obj.work_surface, exempt_arms=obj.exempt_arms, position_sd_m=obj.position_sd_m,
-                    surface_exempt_arms=obj.surface_exempt_arms)
+                    surface_exempt_arms=obj.surface_exempt_arms, neighbour_arms=obj.neighbour_arms)
 
 
 def _cylinder_pair_gap(a: PlacedShape, b: PlacedShape):

@@ -36,6 +36,7 @@ class WorldObject:
     never_touch: bool = False  # SF-65: a never-touch object (e.g. a pet): no exemptions for fingers or held objects, own margin config.NEVER_TOUCH_MARGIN_M
     exempt_arms: frozenset = frozenset()  # task 4d5f item 1 (M384): the arms whose hand is exempt from this object (its target); set per tick by the plug-in
     surface_exempt_arms: frozenset = frozenset()  # M1068 (David Dec 28): the arms whose wrist, hand and held object are exempt from this object as a surface of the stack of the object they pick or place; set per tick by the plug-in
+    neighbour_arms: frozenset = frozenset()  # M1074 (David Dec 28): the arms whose wrist, palm, fingers and held object treat this estimated object as an uncertain neighbour during a pick or place: base margin only (no sd part), speed-limited in the sd zone; set per tick by the plug-in
     position_sd_m: float = 0.0  # M941 (David 2026-12-20): 1 standard deviation of the object's position, metres, horizontal (the fused sigma of an estimated object; 0 for truth and fixtures). Each world pair's margin grows by config.MARGIN_SD_FACTOR x this
 
     def rot_matrix(self):

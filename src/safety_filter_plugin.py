@@ -412,7 +412,7 @@ def make_sim_plugin(model, data, cfg, loop_handles):
                     "sd": float(getattr(e, "position_sd_m", 0.0))}
         # the zone speed: the slowest speed of the landing routine (the place DOWN's creep below the target) and of the slow moves (descent, move in, set-down): see the report
         speed = min(float(tc.PICK_PLACE_CFG["slow_speed_m_s"]), float(tc.PICK_PLACE_CFG["place_creep_m_s"]))
-        exemption = SurfaceExemption(entry_fn, speed_m_s=speed)
+        exemption = SurfaceExemption(entry_fn, speed_m_s=speed, neighbours=bool(pcfg.get("uncertain_neighbours", False)))   # M1074 (David Dec 28): the uncertain-neighbour rule, on/off in SAFETY_FILTER_PLUGIN_CFG
     arm_q = {s: [int(model.jnt_qposadr[model.joint(f"openarm_{s}_joint{i}").id]) for i in range(1, 8)] for s in SIDES}
     fq = loop_handles["fing_qadr"]
     ped_q = loop_handles["ped_qadr"]

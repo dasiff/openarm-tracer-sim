@@ -32,14 +32,17 @@ def _points(shape):
 
 
 class SurfaceExemption:
-    def __init__(self, entry_fn, speed_m_s=None, margin_m=None, sd_factor=None, filter_ids=None):
-        """entry_fn(world-model id) -> None or {fixed, supported_by, height, sd}. speed_m_s: the zone speed limit (None: no limit, the exemption still applies)."""
+    def __init__(self, entry_fn, speed_m_s=None, margin_m=None, sd_factor=None, filter_ids=None, neighbours=False):
+        """entry_fn(world-model id) -> None or {fixed, supported_by, height, sd}. speed_m_s: the zone speed limit (None: no limit, the exemption still applies).
+        neighbours (M1074): True = the uncertain-neighbour rule of the pick or place is on (see _update_neighbours)."""
         self.entry_fn = entry_fn
         self.speed = None if speed_m_s is None else float(speed_m_s)
         self.margin = float(cfg.MARGINS["arm_world_m"] if margin_m is None else margin_m)
         self.factor = float(cfg.MARGIN_SD_FACTOR if sd_factor is None else sd_factor)
         self.filter_ids = dict(cfg.SURFACE_FILTER_IDS if filter_ids is None else filter_ids)
+        self.neighbours = bool(neighbours)
         self.latch = {s: {} for s in SIDES}          # side -> {filter object id: {"tagged": bool, "zone": m, "wm_id": str}}
+        self.nlatch = {s: {} for s in SIDES}         # M1074: side -> {filter object id: {"tagged": bool, "zone": m, "inside": bool}}: the uncertain neighbours of the step
         self.tag_key = {s: None for s in SIDES}      # side -> the (object, primitive, destination) the latch was resolved for
         self.events = []                             # (t, side, text): every start, end and missing link (for the report and the recording)
         self.stack_rows = []                         # (t, side, key, rows): the stack table of every resolution
@@ -63,6 +66,8 @@ class SurfaceExemption:
             if key != self.tag_key[side]:
                 for ent in self.latch[side].values():
                     ent["tagged"] = False                    # the old step's surfaces stay until the parts are out of their zones
+                for ent in self.nlatch[side].values():
+                    ent["tagged"] = False                    # M1074: the old step's neighbours stay until the parts are out of their zones too
                 self.tag_key[side] = key
                 if key is not None:
                     self._resolve(t, side, key, by_id)
@@ -83,12 +88,64 @@ class SurfaceExemption:
                 if not ent["tagged"] and not inside:
                     del self.latch[side][sid]
                     self.events.append((t, side, f"exemption of {sid} ended: the step is over and the wrist, hand and held object are outside its danger zone ({ent['zone'] * 1000:.1f} mm)"))
+            if self.neighbours:
+                self._update_neighbours(t, side, key, objects, by_id, parts)
             self._speeds(t, side, i, parts)
         out = []
         for o in objects:
             arms = frozenset(s for s in SIDES if o.id in self.latch[s])
-            out.append(dataclasses.replace(o, surface_exempt_arms=arms) if arms != o.surface_exempt_arms else o)
+            narms = frozenset(s for s in SIDES if o.id in self.nlatch[s])
+            if arms != o.surface_exempt_arms or narms != o.neighbour_arms:
+                o = dataclasses.replace(o, surface_exempt_arms=arms, neighbour_arms=narms)
+            out.append(o)
         return out
+
+    # ------------------------------------------------------------------
+    def _update_neighbours(self, t, side, key, objects, by_id, parts):
+        """M1074 (David Dec 28, row M1074): the uncertain neighbours of this side's pick or place. While the step is on (key is not None), every ESTIMATED
+        object (position_sd_m > 0) that is not the target, not the destination, not a surface of its support stack (the surface latch) and not exempt for
+        this arm is a neighbour. For a neighbour the wrist, palm, fingers and held object keep only the base margin (touch.py, neighbour_arms) and are
+        speed-limited inside the zone of base + MARGIN_SD_FACTOR x sd (self.limit, through _speeds). A neighbour is kept until its parts are out of its
+        zone after the step ends, the same as a surface. Other parts of the arm are not touched by this rule."""
+        nl = self.nlatch[side]
+        if key is not None:
+            for oid, obj in self._neighbour_candidates(side, key, objects):
+                ent = nl.get(oid)
+                if ent is None:
+                    zone = self.margin + self.factor * float(obj.position_sd_m)
+                    nl[oid] = {"tagged": True, "zone": zone, "inside": False}
+                    self.events.append((t, side, f"neighbour {oid}: base margin only for the wrist, hand and held object; speed-limited inside {zone * 1000:.1f} mm"))
+                else:
+                    ent["tagged"] = True
+        for oid in list(nl):
+            ent = nl[oid]
+            obj = by_id.get(oid)
+            if obj is None:
+                if not ent["tagged"]:
+                    del nl[oid]
+                    self.events.append((t, side, f"neighbour {oid} ended (the object is not in the world list)"))
+                continue
+            ent["zone"] = self.margin + self.factor * float(obj.position_sd_m)
+            gaps = self._gaps(parts, as_placed(obj))
+            inside = any(g < ent["zone"] for part, g in gaps.values() if part in cfg.SURFACE_EXEMPT_PARTS)
+            self._record_gaps(side, "neighbour:" + oid, gaps)
+            ent["inside"] = inside
+            if not ent["tagged"] and not inside:
+                del nl[oid]
+                self.events.append((t, side, f"neighbour {oid} ended: the step is over and the wrist, hand and held object are outside its danger zone ({ent['zone'] * 1000:.1f} mm)"))
+
+    def _neighbour_candidates(self, side, key, objects):
+        """[(id, object)] of the estimated objects that are uncertain neighbours of this side's step: every object with position_sd_m > 0 that is not the
+        target or the destination (their world-model ids mapped through filter_ids too), not a surface of the stack (the surface latch), not exempt for
+        this arm, and not a never-touch or work-surface object."""
+        obj_id, _prim, dest = key
+        excluded = set()
+        for wm in (obj_id, dest):
+            excluded.add(wm)
+            excluded.update(self.filter_ids.get(wm, (wm,)))
+        return [(o.id, o) for o in objects
+                if o.position_sd_m > 0 and side not in o.exempt_arms and not o.never_touch and not o.work_surface
+                and o.id not in self.latch[side] and o.id not in excluded]
 
     # ------------------------------------------------------------------
     def _resolve(self, t, side, key, by_id):
@@ -140,7 +197,7 @@ class SurfaceExemption:
         pts = {sid: _points(shp) for sid, (cls, shp) in parts.items() if cls != "other"}
         prev = self._prev.get(side)
         self._prev[side] = (t, pts)
-        active = [ent for ent in self.latch[side].values() if ent.get("inside")]
+        active = [ent for ent in self.latch[side].values() if ent.get("inside")] + [ent for ent in self.nlatch[side].values() if ent.get("inside")]   # M1074: an uncertain neighbour's zone limits the speed too
         if active and self.speed is not None:
             self.limit[i] = self.speed
         if prev is None or not active or t <= prev[0]:
@@ -160,4 +217,5 @@ class SurfaceExemption:
         return {"events": [(float(t), s, x) for t, s, x in self.events],
                 "stacks": [{"t": float(t), "side": s, "object": k[0], "primitive": k[1], "destination": k[2], "rows": rows} for t, s, k, rows in self.stack_rows],
                 "smallest_gap_m": {f"{s}|{sf}|{c}": float(v) for (s, sf, c), v in sorted(self.stats.items())},
-                "zone_speed": self.speed_stats, "zone_speed_limit_m_s": self.speed, "skipped_pairs": sorted(f"{a}|{b}" for a, b in self.skipped_pairs)}
+                "zone_speed": self.speed_stats, "zone_speed_limit_m_s": self.speed, "skipped_pairs": sorted(f"{a}|{b}" for a, b in self.skipped_pairs),
+                "neighbour_rule": self.neighbours}   # M1074: whether the uncertain-neighbour rule was on (its neighbours' gaps are in smallest_gap_m under "neighbour:<id>")

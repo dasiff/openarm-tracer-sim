@@ -58,7 +58,7 @@ from src import robot_specs
 from src.perception import look_routine as lr
 from src.perception.fusion import PerceptionFusion, Sighting
 from src.perception.look_result import STILL, apply_look
-from src.perception.locator import expected_box_px, known_height, known_radius, locate, occlusion_px
+from src.perception.locator import expected_box_px, known_footprint, known_height, known_radius, locate, occlusion_px
 from src.perception.robot_moves import RobotMoves, footprint
 from src.perception import known_occluders as ko
 from src.perception import clear_pixels as cp
@@ -1157,12 +1157,14 @@ class PerceptionSource:
     def _kind_locate(self, world, det, fr, now):
         """One detection of a known kind other than the beaker, located on the bench top with its known height (row M700: the box centre at
         mid-height). Returns (record, Sighting or None). Only the bench plane is tried (the hotplate's top is not, so an object standing on the
-        hotplate is located on the bench plane: a stated limit; the hotplate itself is on the bench)."""
+        hotplate is located on the bench plane: a stated limit; the hotplate itself is on the bench).
+        Row M1075 (David, Dec 28): with box_kinds_footprint on, a box-shaped kind (the hotplate and the other boxes) has its catalogue footprint (a tuple,
+        square to the bench) in the box-centre bias term, and its visible edges are fitted as a beaker's are (visible_fix). Round kinds are unchanged."""
         bench_z = float(world.get(BENCH_ID).properties["top_z"])
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
         h = known_height(det.label)
         h = 0.0 if h is None else h
-        r = known_radius(det.label)
+        r = known_footprint(det.label) if self.cfg.get("box_kinds_footprint", False) else known_radius(det.label)
         coef = float(self.cfg["box_bias_coef"])
         hit = locate(det.center_uv, det.sigma_px, *cam, bench_z, h, r, coef)
         u0, v0, u1, v1 = det.box
@@ -1176,6 +1178,16 @@ class PerceptionSource:
             rec.update(located=(float(pos[0]), float(pos[1]), float(pos[2])), sigma_m=float(sigma_m), grazing_deg=math.degrees(grazing))
             floor = locate(det.center_uv, det.offset_sigma_px, *cam, bench_z, h, r, coef)       # the steady-offset part only (the fusion's floor), as for the beaker
             sight = Sighting(det.label, np.asarray(pos, float), float(sigma_m), float(floor[1]) if floor is not None else 0.0)
+            # Row M1075 (David, Dec 28; PROVISIONAL): a box-shaped kind gets the beaker's visible-edge fit (visible_fix, with its catalogue footprint, square
+            # to the bench). None (fewer than visible_feature_min_edges edges usable, or the fit moves too far) keeps the box-centre position above.
+            if isinstance(r, tuple) and h > 0.0 and bool(self.cfg.get("visible_features", False)) and bool(self.cfg.get("box_kinds_footprint", False)):
+                fix = visible_fix(det.box, det.sigma_px, det.offset_sigma_px, *cam[:2], *cam[2:], bench_z, h, r, coef, hit[0][:2],
+                                  self.cfg["visible_feature_tol_px"], self.cfg["visible_feature_max_shift_m"], self.cfg["visible_feature_min_edges"], cfg=self.cfg,
+                                  edge_cov=getattr(det, "edge_cov_px", None), edge_cov_floor=getattr(det, "edge_cov_floor_px", None),
+                                  hidden_extra=None, occ_px=0.0)
+                if fix is not None:
+                    sight = Sighting(det.label, np.asarray(fix.pos, float), float(fix.sigma_m), float(fix.floor_m), cov_xy=fix.cov)
+                    rec.update(located=(float(fix.pos[0]), float(fix.pos[1]), float(fix.pos[2])), sigma_m=float(fix.sigma_m))
         if self._unsettled_label(det.label) and getattr(fr, "depth", None) is not None:      # row M1051 (the beaker's rule, M945): an unsettled object is located from the depth image
             depth_sight = self._depth_sighting(world, det, fr)
             if depth_sight is not None:

@@ -1,6 +1,6 @@
 """Two real beakers in one camera frame (row M1040; David, Dec 24, 15:47). Needs the scene (the camera stand-in renders it); no robot motion.
 
-The camera stand-in reports every object in view, one entry each, in the form a recognition net reports (a box and a label per detection; row M1039). This builds the
+The stand-in recognizer reports every object in view, one entry each, in the form a recognition net reports (a box and a label per detection; row M1039). This builds the
 task scene with a SECOND real beaker (the same hollow beaker as the first, a second body "task_beaker_b", added through load_task's extra_hooks), stands it 10 cm
 to the camera's right of the first on the bench, and runs the real chain (camera stand-in, detector, fusion) for 3 s of simulated time.
 

@@ -156,9 +156,9 @@ def main():
     manip = DropManip(world)
     orch, mon = drive([PICK, PLACE], manip)
     st = orch["state"]
-    check("a drop during the pick fails the step with the drop's reason (not retried: recover() never called, one pick attempt), and the plan advances to the place, which finishes the plan",
-          st["finished"] and not st["failure"] and manip.recovers == 0 and [(a["segment"], a["outcome"]) for a in st["attempts"]] == [(0, "failed"), (1, "done")] and "dropped" in st["attempts"][0]["reason"]
-          and st["attempts"][0]["decision"] == "advance (the plan goes on)" and st["attempts"][0]["oracle_passed"] is False and st["status"] == ["failed", "done"], f"{[(a['attempt'], a['outcome'], a['reason'][:40]) for a in st['attempts']]}")
+    check("a drop during the pick fails the step with the drop's reason (not retried: one pick attempt), the arm goes home once by recover(), the place is skipped, and the plan finishes (row M944)",
+          st["finished"] and not st["failure"] and manip.recovers == 1 and [(a["segment"], a["outcome"]) for a in st["attempts"]] == [(0, "failed")] and "dropped" in st["attempts"][0]["reason"]
+          and st["attempts"][0]["decision"].startswith("failed pick: skip the steps on its object") and st["attempts"][0]["oracle_passed"] is False and st["status"] == ["failed", "skipped"], f"{[(a['attempt'], a['outcome'], a['reason'][:40]) for a in st['attempts']]}")
     check("the monitor entry says it decides and carries the oracle's held verdict of that tick (logged beside)", st["monitors"] and st["monitors"][0]["kind"] == "dropped" and st["monitors"][0]["decides"] is True
           and st["monitors"][0]["oracle_held"] is False, f"{st['monitors'][:1]}")
     world = World()

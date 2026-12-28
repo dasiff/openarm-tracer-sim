@@ -1,5 +1,7 @@
 """PERCEPTION STAND-IN: the fake object detector (design plan section 18.2; rows M473 to M477, M549).
 
+OBJECT RECOGNIZER: names objects and boxes them. In the simulator it is a STAND-IN built from the simulator's render plus noise (this file); a real one would be a recognition net.
+
 This is the only module allowed to read the simulator's true object state (M473), and it is labelled as a stand-in.
 It does not touch the simulator itself: the caller passes the object boxes (from boxes_from_segmentation, computed from the
 camera's segmentation image) and the camera pose. Everything here is plain numpy, so it is testable without a scene.
@@ -26,7 +28,7 @@ open-vocabulary prompt set) and nothing else: an unknown label in boxes is not r
 cfg["per_kind"][kind] (offset_px, wobble_px, miss_full_px, miss_none_px); a kind not listed uses the top-level values. The beaker has its
 own random stream (the run's seed, as before); every other kind has a separate one, so adding a kind does not change the beaker's draws.
 
-One entry per object (row M1039, David Dec 24 15:47): the camera stand-in gives the detector a LIST of ObjectBox entries, one per visible object, each with its label
+One entry per object (row M1039, David Dec 24 15:47): the stand-in recognizer gives the detector a LIST of ObjectBox entries, one per visible object, each with its label
 (objects_from_segmentation). Two same-kind objects in one frame are two entries with the same label, and two detections: a recognition net (GroundingDINO) reports a
 box and a label per detection and has no object identity, and neither does a Detection. The entry's `instance` (the scene body's name) is used only inside the stand-in,
 so that each object keeps its own steady offset and its own redraw record; it is not on the Detection. The old form, a dict {label: (u0, v0, u1, v1, px)}, is still accepted
@@ -70,7 +72,7 @@ class Detection:
 
 @dataclass
 class ObjectBox:
-    """One visible object in a frame, as the camera stand-in reports it to the detector (row M1039): the net's form, a box and a label per detection."""
+    """One visible object in a frame, as the stand-in reports it to the detector (row M1039): the net's form, a box and a label per detection."""
     label: str                      # the object's kind, for example "beaker" (two beakers in one frame have the same label)
     instance: str                   # the scene body's name: stand-in only (keeps each object's steady offset apart); the net has no such field
     box: tuple                      # (u0, v0, u1, v1) in pixels, the visible pixels' box before any error

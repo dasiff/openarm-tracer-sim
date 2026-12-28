@@ -163,7 +163,7 @@ def project(p):
 
 
 class StubFrames:
-    """A camera stand-in: the beaker's box at its true image position (or no boxes at all); the spot test says every spot is clear."""
+    """A stand-in: the beaker's box at its true image position (or no boxes at all); the spot test says every spot is clear."""
 
     def __init__(self, show_beaker=True):
         self.show = show_beaker

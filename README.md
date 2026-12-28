@@ -317,7 +317,7 @@ Known open: `nav_pipeline_follow_localizer_test.py` has 13 checks that pass, but
 
 The world model's beaker can come from the simulator's truth (the default) or from the perception stand-in chain: a fake detector on the eagle
 camera's image, a 3-D locator on the bench top (or hotplate top), and a fusion that keeps an estimate and its uncertainty (design plan section 18).
-Only the camera module (`src/perception/camera_frames.py`, labelled PERCEPTION STAND-IN) reads the simulator's object state; the rest of the chain
+Only the stand-in's camera module (`src/perception/camera_frames.py`, labelled PERCEPTION STAND-IN) reads the simulator's object state; the rest of the chain
 reads the robot's own camera pose and encoders.
 
 - Switch: `PERCEPTION_CFG["source"]` in `src/task_config.py` (`"sim_truth"` by default, or `"perception"`); a script can override it with

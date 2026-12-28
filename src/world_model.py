@@ -1,5 +1,7 @@
 """The world model of the MPVI pipeline: a knowledge base of the objects and fixtures (design plan 8, D4 addendum 2).
 
+WORLD MODEL: the robot's memory of what is where.
+
     world = WorldModel([SimGroundTruthSource(model, data, task_cfg)])
     world.refresh()                                   # the sources write what they know now
     world.get("beaker").properties["held_by"]         # every module reads objects only through this interface

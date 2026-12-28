@@ -102,8 +102,9 @@ def grasp():
         elif F is not None and F == 1.0:
             print(f"      (information, not checked: the free beaker at 1 N slips, the finger split {np.round(cf, 3)} N is within {weight_axial + 0.02:.2f} N of the limit: {all(abs(f - limit) <= weight_axial + 0.02 for f in cf)})")
         elif F is not None:
-            check(f"{tag}: each finger's contact force is the limit within the beaker's weight along the closing axis (+-{weight_axial:.2f} N)",
-                  all(abs(f - limit) <= weight_axial + 0.02 for f in cf), f"{np.round(cf, 3)} N")
+            # Decision of David, Dec 28 (queued task part D, row M1072): the allowed finger-split error of the free-beaker closing is 0.2 N; before, it was the beaker's weight along the closing axis plus 0.02 N.
+            check(f"{tag}: each finger's contact force is the limit within 0.2 N (David, Dec 28: allowed finger-split error 0.2 N; the arm solution is not pinned)",
+                  all(abs(f - limit) <= 0.2 for f in cf), f"{np.round(cf, 3)} N")
         if F is not None:
             check(f"{tag}: the two fingers' mean contact force is the limit (within 3%)", abs(np.mean(cf) - limit) <= 0.03 * limit, f"mean {np.mean(cf):.3f} N")
         else:

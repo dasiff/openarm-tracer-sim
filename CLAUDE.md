@@ -119,6 +119,12 @@ A subagent's own report is never trusted on what it changed. The manager checks 
 - The arms-at-home pose is the "zombie pose" (code term: home pose; `home_q_left` / `home_q_right`).
 - The eagle camera is on a pan-tilt neck on top of the torso (two servos, pan then tilt; the camera on the left lens; working pose pan 0, tilt 50 deg below level; rows M456, M463, M466; PROVISIONAL, sim only until the hardware team confirms). It was fixed to the torso with no neck (M153, 2026-10-22); the neck replaced that (M456).
 - World-model object ids are plain names (beaker, hotplate, bench). Scene XML body names (task_beaker, task_hotplate, bench) may differ. The world model maps between them. `WORLD_OBJECTS` in `src/task_config.py` holds the mapping.
+- Perception terms (David, Dec 28; use them in code identifiers, comments, log messages and live docs; do not call recognizer, locator or world-model work "camera"):
+  - **Camera**: produces only images and distance readings.
+  - **Object recognizer**: names objects and boxes them. In the simulator it is a STAND-IN built from the simulator's render plus noise (`src/perception/detector.py`, with the camera side in `src/perception/camera_frames.py`).
+  - **Locator**: turns a box into a position (`src/perception/locator.py`, `depth_locator.py`).
+  - **World model**: the robot's memory of what is where (`src/world_model.py`, the fused objects).
+  Saved data fields and config keys that old logs or recordings depend on keep their old names (for example the note `camera_disagrees`); the list is in `docs/mpvi_decisions.md` row M1069.
 - Use descriptive names, not shorthand. "Approach angle" not "bin". "Reach maps", "quick search", "full check" not "layer 1/2/3". "No-peeking rule" not "four doors". "Checkpoint" not "gate". ("Four doors" is the old name of the no-peeking rule (row M1018); it stays in old reports, progress entries and decision rows, so read it as the no-peeking rule.)
 
 ## Git

@@ -14,7 +14,7 @@ Checks:
      estimate is within 3 mm and the stand-in is the same;
   4. a vertically cut box (its top 10 px lower): with the switch ON the chain path is visible_features and the chain's estimate is the fitted one; with
      the switch OFF it is box_centre_bench; the stand-in is the same in both (it is the centre of the box that was seen);
-  5. end to end: a source with a camera stand-in that renders one fixed beaker box, the log on the same clock: the sighting cells of the last row
+  5. end to end: a source with a stand-in that gives one fixed beaker box, the log on the same clock: the sighting cells of the last row
      equal src.last_sighting (to 1e-9), the disagree cells equal the distance recomputed from the logged chain and stand-in cells, and
      len(src.sighting_rows) equals src.stats["sightings"] (every sighting recorded);
   6. no behaviour change: the same run with the recording switched off (_disagreement_record replaced by a no-op) leaves the beaker's fused
@@ -117,7 +117,7 @@ def detection(box):
 
 
 class FixedFrames:
-    """A camera stand-in that renders the same beaker box every frame (the box is given; the detector adds its own noise)."""
+    """A stand-in that gives the same beaker box every frame (the box is given; the detector adds its own noise)."""
     def __init__(self, box, cam, R):
         self.box, self.cam, self.R = box, cam, R
 

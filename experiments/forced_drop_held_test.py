@@ -7,13 +7,13 @@ Script for each case: the beaker stands at EST = (0.30, 0, 0). A closed-fingers 
 the 36.8 mm beaker width, squeeze 5 N, then stop): the beaker is HELD on grasp evidence. At t = 1.0 s the drop happens:
   pressure    the squeeze falls to 0 (below the 2 N hold level);
   past_width  the fingers close 4 mm past the grasp travel (more than past_width_m = 3 mm);
-  slip        the camera sees the beaker 10 cm away from the hand (its truth moved off the hand; the depth-located base point is the slip check).
+  slip        the sighting puts the beaker 10 cm away from the hand (its truth moved off the hand; the depth-located base point is the slip check).
 
 Checks, per case, at the tick of the drop:
   1 the beaker was held before the drop (grasp evidence, fusion held flag set);
   2 the drop event has the right reason (drop:pressure, drop:past_width, drop:slip);
   3 not held any more (robot_moves and the fusion);
-  4 the estimate is at the hand's last position (within 1 mm of pad_on), not at the camera's sighting;
+  4 the estimate is at the pad plus the grasp offset (within 1 mm; rows M996, M1002), not at the sighting;
   5 the sd is widened down to the floor: sd = height above the floor / reach_sd_n (2 sd reaches the floor from the pad height);
   6 the object is unsettled and a look is requested for it: 6a look_needed; 6b the look's reason is the drop; 6c it is the routine's next look;
   7 the drop itself makes no look verdict and changes no status (counted at the drop tick, so the grasp-time look is not the drop's).
@@ -28,12 +28,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from src.task_config import ROBOT_MOVES_CFG  # noqa: E402
+from src.task_config import PERCEPTION_CFG, ROBOT_MOVES_CFG  # noqa: E402
 from forced_scene import EST, Checks, Hand, make_source, seed_beaker  # noqa: E402
 
 check = Checks()
+# Row M993 (Dec 21): the known-occluder rule removes the pixels the lab map's fixtures cover. These stub tests have no lab map and their stub camera is not where it would be in the lab, so the mask covers the whole image and the depth locator finds nothing (a held beaker's slip looks never arrive). The rule is switched off for this stub test only (David's brief, Dec 28, part C, row M1071).
+PERCEPTION_CFG["known_occluders"] = False
 OPEN, GRIP = 0.044, 0.0368          # m: finger travel open, and at the 70 mm beaker's grasp (the 36.8 mm width)
 PAD_ON = EST + np.array([0.02, 0.0, 0.05])
+GRASP_OFFSET = EST - PAD_ON         # m: where the beaker sits relative to the pad at the grasp (the beaker stands at EST while the pad closes at PAD_ON)
 T_CLOSE0, T_CLOSE1, T_DROP, T_END = 0.5, 0.6, 1.0, 1.6
 SQUEEZE = -5.0                      # N: a closing squeeze
 CASES = ("pressure", "past_width", "slip")
@@ -67,7 +70,7 @@ def run_case(kind):
             elif kind == "past_width":
                 hand.travel = GRIP - 0.004
             else:
-                scene.obj = EST + np.array([0.10, 0.0, 0.0])    # the camera sees it 10 cm from the hand
+                scene.obj = EST + np.array([0.10, 0.0, 0.0])    # the sighting puts it 10 cm from the hand
         if abs(tt - (T_DROP - 0.05)) < 1e-9:
             rec["held_before"] = (src.moves.is_held(name), fus.objects[name].held, np.round(fus.objects[name].estimate, 4).tolist())
             rec["n_verdicts_before"] = len(src.looks.results)
@@ -96,8 +99,8 @@ def main():
             continue
         check(f"{kind} 2. the drop event is {REASON[kind]}", d["event"] == REASON[kind], f"event {d['event']} at t={d['t']}")
         check(f"{kind} 3. not held any more (robot_moves and the fusion)", d["held"] == (False, False), f"held {d['held']}")
-        check(f"{kind} 4. the estimate is at the hand's last position (within 1 mm of the pad), not at the camera's sighting",
-              float(np.linalg.norm(d["estimate"] - PAD_ON)) < 1e-3, f"estimate {np.round(d['estimate'], 4)} pad {PAD_ON}")
+        check(f"{kind} 4. the estimate is at the pad plus the grasp offset (within 1 mm), not at the camera's sighting (rows M996, M1002)",
+              float(np.linalg.norm(d["estimate"] - (PAD_ON + GRASP_OFFSET))) < 1e-3, f"estimate {np.round(d['estimate'], 4)} pad {PAD_ON} grasp offset {GRASP_OFFSET}")
         floor_sd = max(float(ROBOT_MOVES_CFG["slip_sd_m"]), float(PAD_ON[2]) / float(ROBOT_MOVES_CFG["reach_sd_n"]))
         check(f"{kind} 5. the sd is widened down to the floor: sd = height / reach_sd_n (2 sd reaches the floor from the pad height)",
               abs(d["sigma"] - floor_sd) < 1e-9 and 2.0 * d["sigma"] >= PAD_ON[2] - 1e-9, f"sd {d['sigma']:.4f} wanted {floor_sd:.4f}")

@@ -1,5 +1,7 @@
 """PERCEPTION STAND-IN: the camera side of the fake detector (design plan section 18.2; rows M473, M474, M475, M549).
 
+CAMERA: produces only images and distance readings; this file is the camera side of the PERCEPTION STAND-IN (it also hands the stand-in recognizer its boxes, read from the simulator's render).
+
 THIS IS THE ONLY MODULE OF src/perception/ THAT READS THE SIMULATOR'S OBJECT STATE: the scene's segmentation render tells which object each pixel
 belongs to, and that object mask is what the stand-in draws its boxes from (M473; checked by experiments/perception_no_peek_test.py).
 The render uses the TRUE state (the camera really is where the robot is). Everything the detector and the locator then use is the robot's
@@ -88,7 +90,7 @@ def _spot_visible(pos, cam_pos, cam_R, seg, occupied, fovy_deg, width, height):
 
 
 class CameraFrames:
-    """PERCEPTION STAND-IN. Renders and reads the eagle camera for the detector. Built once per model (make_camera_frames).
+    """PERCEPTION STAND-IN. Renders the eagle camera's images and reads the stand-in recognizer's boxes from them. Built once per model (make_camera_frames).
 
     Attributes:
         model (mujoco.MjModel): The compiled model.

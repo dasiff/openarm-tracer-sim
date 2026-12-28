@@ -9,7 +9,7 @@ Checks:
   A1. the release puts the beaker at the hand plus the grasp offset, height included (no surface lookup); through the source, the plan's destination
       (set_place_destination) becomes the 'resting on' at the release and is then cleared, and a release without one gives None; only the string is stored.
   A3. with a pad frame: the squeeze component of the stored offset is 0; the vertical (pad height) component comes from the support height when one is
-      given (and not from the camera's height), else from the camera estimate; each is clipped to half the pad size; the grasp log keeps the parts;
+      given (and not from the located height), else from the located estimate; each is clipped to half the pad size; the grasp log keeps the parts;
       with no frame the offset is the old one (estimate minus pad). The pad sizes are the ones gripper_frame gives.
   A4. the release sd per direction with a pad frame (squeeze and vertical from grasp_centred_sd_m; along the fingers from the pick-up sd capped at the pad
       length); the beaker's sd is the largest of the three; with no frame the sd is slip_sd_m.
@@ -17,7 +17,7 @@ Checks:
       MOVED look and by mark_moved_by_surface, and set again by a settle from the latest sighting's surface; (c) while the beaker is unsettled (after a drop
       or a push) the hotplate is not a known height: the world's 'hotplate' is not chosen, the settled beaker's is. (d), the depth rule, is not built.
   A6. the viewpoints are cleared at a grasp, a release, a push and a drop, and the first fusion look after a clear adds evidence (prec grows).
-  A7. the camera slip rule while held: one disagreeing look is only logged; an agreeing look resets the run; slip_looks_n disagreeing looks in a row
+  A7. the sighting slip rule while held: one disagreeing look is only logged; an agreeing look resets the run; slip_looks_n disagreeing looks in a row
       are a slip; a look inside slip_gate_sigma sd is not a disagreement; ticks with no look keep the run; the hand-sensed drop is immediate.
   A8. visible_fix on the 4-edge fixture: the default covariance is the linear edge covariance (n_fits 0); shifted_box_covariance True gives n_fits 16.
   A9. rebuild_evidence and _resurface (stub locator, as the scratch check): a sighting on the old surface is located again on the new one, the estimate is
@@ -207,7 +207,7 @@ def a1():
 # ---- A3 ----------------------------------------------------------------------------------------------------------------
 
 def a3():
-    print("A3. with a pad frame: squeeze 0; vertical from the support height or the camera; along the fingers from the camera; clipped; the log")
+    print("A3. with a pad frame: squeeze 0; vertical from the support height or the located estimate; along the fingers from the located estimate; clipped; the log")
     try:
         model = mujoco.MjModel.from_xml_path(str(ROOT / "models" / "scenes" / "chemistry_lab_beaker_hotplate.xml"))
         g = gripper_frame(model, "left")
@@ -259,7 +259,7 @@ def a3():
           c1 is not None and abs(float((c1 + up) @ e_t_v) - HALF_H) < 1e-12 and abs(float(lgc["unclipped_d_t"]) - 0.02) < 1e-12,
           f"(vertical {None if c1 is None else float((c1 + up) @ e_t_v):.6f}, unclipped {None if lgc is None else lgc['unclipped_d_t']})")
 
-    # (iii) no support height: the vertical part comes from the camera estimate, clipped
+    # (iii) no support height: the vertical part comes from the located estimate, clipped
     P = np.array([0.30, 0.10, 0.95])
     off3, lg3 = stored([0.34, 0.10, 0.90], P, R_BRIEF)                  # 4 cm off along the pad height axis (horizontal in R_BRIEF)
     check("A3(iii) with no support height the camera's 4 cm vertical offset is clipped to -half the pad height",
@@ -274,7 +274,7 @@ def a3():
     check("A3(iii, pad height vertical) the camera's vertical 0.015 m is clipped to +half the pad height",
           n2 is not None and abs(float((n2 + up) @ e_t_v) - HALF_H) < 1e-12, f"(vertical {None if n2 is None else float((n2 + up) @ e_t_v):.6f})")
 
-    # (iv) 5 cm along the fingers from the camera estimate: clipped to half the pad length
+    # (iv) 5 cm along the fingers from the located estimate: clipped to half the pad length
     P = np.array([0.30, 0.10, 0.95])
     off4, lg4 = stored([0.30, 0.10, 0.95], P, R_BRIEF)                  # the centre is 5 cm along e_a (vertical in R_BRIEF)
     check("A3(iv) 5 cm along the fingers is clipped to +half the pad length (0.0062 m)",
@@ -502,7 +502,7 @@ def a6():
 # ---- A7 ----------------------------------------------------------------------------------------------------------------
 
 def a7():
-    print("A7. camera slip rule while held (row M996): one disagreeing look is logged; slip_looks_n in a row is a slip")
+    print("A7. sighting slip rule while held (row M996): one disagreeing look is logged; slip_looks_n in a row is a slip")
     far = EST0 + np.array([0.10, 0.0, 0.0])                             # 10 cm from the hand-predicted position: disagrees
     agree = EST0.copy()                                                 # the hand-predicted position itself (the pad plus the offset): agrees
     near = EST0 + np.array([0.02, 0.0, 0.0])                            # 2 cm with sd 1 cm: inside 3 sd (3 cm): agrees

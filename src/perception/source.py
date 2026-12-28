@@ -21,7 +21,7 @@ into the calling world. The chain, once per simulator time, has these steps:
      each known kind has its own RobotMoves on its fusion, self.kind_moves; the text below says "the beaker" for the one rule): a finger that presses the beaker pushes it with the pad
      (the estimate moves, the beaker is unsettled and located by depth until seen resting); a beaker is HELD only on grasp evidence from the
      robot's own finger signals (travel and squeeze, read through the sensors door; the pad from the kinematics), never from the world model's
-     held_by or the plan. A held beaker follows the hand plus the grasp offset with a fixed slip sd; the camera only checks it for slip (depth
+     held_by or the plan. A held beaker follows the hand plus the grasp offset with a fixed slip sd; the sightings only check it for slip (depth
      located while held); a drop or a release is judged from the fingers. A release puts the beaker at the hand's position plus the grasp offset
      (height included, no surface lookup at the release) and records the plan's destination, by name only, as its 'resting on' (row M996; the plan's
      destination is set by set_place_destination). The pad is read only when a finger presses or the beaker is held;
@@ -235,7 +235,7 @@ class PerceptionSource:
 
     def _chain(self, world, now):
         """One tick of the chain at simulator time now: the detection frame when due, the ready frames' sightings, the held beaker's follow.
-        world is the calling world: it is the one the camera stand-in and the locator read the fixtures from."""
+        world is the calling world: it is the one the stand-in's camera side and the locator read the fixtures from."""
         if self.detector.due(now):
             sweep = self._search_aim(world, now)    # row M1064: a neck-only search frame (no depth) replaces this detection frame while a search runs
             aim = None if sweep is not None else self._look_aim(world, now)        # row M960: a due look replaces this detection frame (aimed at the zone, with depth)

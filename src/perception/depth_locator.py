@@ -1,5 +1,7 @@
 """Depth locator for objects of UNKNOWN size or kind (design plan 18.12; decision row M772; rows M910 to M915). Pure numpy, no simulator.
 
+LOCATOR: turns a box into a position.
+
 A catalogue kind is located from its known height (src/perception/locator.py). An object with no catalogue entry has no height, so this module
 uses the depth instead (M772: the sim's direct depth image with added noise; the helper add_depth_noise adds the noise to a clean image).
 

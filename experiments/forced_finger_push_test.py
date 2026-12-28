@@ -26,9 +26,12 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from src.perception.robot_moves import GRASP, PUSH, SETTLED  # noqa: E402
+from src.task_config import PERCEPTION_CFG  # noqa: E402
 from forced_scene import EST, Checks, Hand, make_source, seed_beaker  # noqa: E402
 
 check = Checks()
+# Row M993 (Dec 21): the known-occluder rule removes the pixels the lab map's fixtures cover. These stub tests have no lab map and their stub camera is not where it would be in the lab, so the mask covers the whole image and the depth locator finds nothing at check 4. The rule is switched off for this stub test only (David's brief, Dec 28, part C, row M1071).
+PERCEPTION_CFG["known_occluders"] = False
 PUSH_M = 0.04                  # m: the pad's push along +x
 PRESS_T0, PRESS_T1, PRESS_END = 0.5, 0.9, 1.1
 PUSH_T0 = 0.5                  # s: the first press tick (the push and the depth locator start there)
@@ -94,8 +97,8 @@ def main():
           t_settle is not None and t_settle > PRESS_END, f"settled at {t_settle}")
     check("6a. after the settle the estimate is at the new spot (within 1.5 cm) and not unsettled",
           t_settle is not None and float(np.linalg.norm(o.estimate - truth_new)) <= 0.015 and not o.unsettled, f"estimate {o.estimate} truth {truth_new}")
-    check("6b. after the settle the sd is smaller than during the push (the resting sightings re-seed it)",
-          t_settle is not None and float(o.sigma_m) < sd_push, f"sd {o.sigma_m:.4f} push {sd_push:.4f}")
+    check("6b. after the settle the sd is not larger than during the push (row M993: resting sightings are fused into the estimate, and a sighting from a viewpoint already used adds nothing; this stub camera never moves)",
+          t_settle is not None and float(o.sigma_m) <= sd_push + 1e-12, f"sd {o.sigma_m:.4f} push {sd_push:.4f}")
     check("6c. after the settle the depth locator is no longer called (the object is seen resting)",
           t_settle is not None and len(depth_calls) == n_depth_at_settle, f"calls at settle {n_depth_at_settle} total {len(depth_calls)}")
     check("7. the push never makes a verdict: no look verdict and no moved flag, the beaker is not lost",

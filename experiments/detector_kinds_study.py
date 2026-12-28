@@ -2,7 +2,7 @@
 
 Same scene and views as experiments/locator_uncertainty_study.py (load_task, place_view: the base at a distance from the beaker, the beaker at a
 relative bearing, the head aimed at the beaker's mid-height). A few of its views only (3 distances x 3 bearings, pedestal 0.25 m, no tilt offset).
-Each view: the stand-in camera's own capture (CameraFrames, labelled beaker and the scene's known kinds: PERCEPTION_CFG kind_bodies), then
+Each view: the stand-in's own capture (CameraFrames, labelled beaker and the scene's known kinds: PERCEPTION_CFG kind_bodies), then
 K_DRAWS detector draws (a new StandInDetector per draw, the run's error values), each detection located by the source's own code
 (PerceptionSource._sighting for the beaker, PerceptionSource._kind_locate for the other kinds: bench plane, known height). One draw with every
 error switched off gives the geometry-only error.

@@ -64,7 +64,7 @@ def project(p):
 
 
 class StubFrames:
-    """A camera stand-in: the beaker's box at its true image position; the spot test says every spot is clear. Records the capture times."""
+    """A stand-in: the beaker's box at its true image position; the spot test says every spot is clear. Records the capture times."""
 
     def __init__(self):
         self.times = []

@@ -168,7 +168,7 @@ def check_beaker_unchanged():
 
 # ---------------------------------------------------------------- 6. the source: located and logged, not fused
 class KindFrames:
-    """A camera stand-in: the beaker's box (and optionally the hotplate's and a stool's) at their true image positions, the spot test says every spot is clear."""
+    """A stand-in: the beaker's box (and optionally the hotplate's and a stool's) at their true image positions, the spot test says every spot is clear."""
 
     def __init__(self, hotplate=False, stool=False):
         self.hotplate, self.stool = hotplate, stool
@@ -366,7 +366,7 @@ def check_fusion():
         src2(w2, src2.data.time)
         check("the entry is removed when its object is no longer confirmed", not any(x.id.startswith("stool") for x in w2.entries()))
         # the hotplate is a movable object like the beaker (row M1024; the fixed-kind rule M922 is withdrawn, built as row M1043): its spot is in view (the stub's spot test
-        # says every spot is clear and the camera stand-in counts a free-jointed hotplate as occupied) and nothing is detected after 1 s -> a look is asked for
+        # says every spot is clear and the stand-in's spot test counts a free-jointed hotplate as occupied) and nothing is detected after 1 s -> a look is asked for
         # with the reason "not_found"; the hotplate is not flagged moved and not lost
         class EmptySpots(KindFrames):
             def capture(self, world, t, want_depth=False, readings=None):     # the look routine takes frames with depth and head readings; this stub has neither

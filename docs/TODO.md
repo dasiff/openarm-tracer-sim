@@ -62,7 +62,7 @@ Everything below was only exercised with injected keys (scripted `held()` functi
 ## REALISM (planner independent)
 
 - [ ] **Estimated base position** (noise, drift) instead of ground truth: the staging stage and the pose corrections use the true base pose today.
-- [ ] **Object positions from camera images or noisy estimates** instead of reading them from the model.
+- [ ] **Object positions from the recognizer and locator on camera images or noisy estimates** instead of reading them from the model.
 - [ ] **Randomized object positions, with the parking spot chosen per episode** (today the scene and the staging pose are fixed and nothing is randomized).
 - [ ] **Policy response time:** the simulation keeps running while a policy thinks (it does not wait for the policy's inference).
 - [ ] **Camera image realism.** The floor and lighting wash out to white; consider lower floor reflectance and lighting for the camera views.

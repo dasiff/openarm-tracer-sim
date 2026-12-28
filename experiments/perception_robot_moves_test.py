@@ -12,7 +12,7 @@ Checks:
      resting looks within 1 cm settle it;
   3. grasp evidence (fingers stop at the object's width, squeezing, pad on the object) sets held after grasp_confirm_s; the plan step alone
      (a world that says the hand holds it, with the fingers open) does not; fingers closed on nothing do not; a pad away from the object does not;
-  4. while held the estimate is pad + the grasp offset, with sd = slip_sd_m regardless of how far the hand travels; a camera look within
+  4. while held the estimate is pad + the grasp offset, with sd = slip_sd_m regardless of how far the hand travels; a sighting within
      slip_gate_sigma sd of the hand-predicted position does not move it; three disagreeing looks in a row (each beyond slip_gate_sigma sd) are a
      slip: no drop after the first and the second, a drop on the third (M1004), the estimate at the hand's last position plus the grasp offset (not at
      the sighting; M995, M1002);

@@ -1,5 +1,7 @@
 """3-D locator: an image point -> a position on a known surface (design plan section 18.3; row M478). Real code, kept when the real detector arrives.
 
+LOCATOR: turns a box into a position.
+
 Camera convention (MuJoCo): the camera looks along its own -z axis; its +x points to the right in the image and its +y points up.
 cam_R is the 3x3 rotation whose columns are the camera's x, y and z axes in world coordinates (MuJoCo's cam_xmat as a 3x3).
 Pixels: (u, v), u to the right and v down from the top-left corner; the image is width x height pixels and the

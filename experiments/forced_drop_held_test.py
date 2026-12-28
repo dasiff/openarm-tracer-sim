@@ -7,13 +7,13 @@ Script for each case: the beaker stands at EST = (0.30, 0, 0). A closed-fingers 
 the 36.8 mm beaker width, squeeze 5 N, then stop): the beaker is HELD on grasp evidence. At t = 1.0 s the drop happens:
   pressure    the squeeze falls to 0 (below the 2 N hold level);
   past_width  the fingers close 4 mm past the grasp travel (more than past_width_m = 3 mm);
-  slip        the camera sees the beaker 10 cm away from the hand (its truth moved off the hand; the depth-located base point is the slip check).
+  slip        the sighting puts the beaker 10 cm away from the hand (its truth moved off the hand; the depth-located base point is the slip check).
 
 Checks, per case, at the tick of the drop:
   1 the beaker was held before the drop (grasp evidence, fusion held flag set);
   2 the drop event has the right reason (drop:pressure, drop:past_width, drop:slip);
   3 not held any more (robot_moves and the fusion);
-  4 the estimate is at the hand's last position (within 1 mm of pad_on), not at the camera's sighting;
+  4 the estimate is at the hand's last position (within 1 mm of pad_on), not at the sighting;
   5 the sd is widened down to the floor: sd = height above the floor / reach_sd_n (2 sd reaches the floor from the pad height);
   6 the object is unsettled and a look is requested for it: 6a look_needed; 6b the look's reason is the drop; 6c it is the routine's next look;
   7 the drop itself makes no look verdict and changes no status (counted at the drop tick, so the grasp-time look is not the drop's).
@@ -67,7 +67,7 @@ def run_case(kind):
             elif kind == "past_width":
                 hand.travel = GRIP - 0.004
             else:
-                scene.obj = EST + np.array([0.10, 0.0, 0.0])    # the camera sees it 10 cm from the hand
+                scene.obj = EST + np.array([0.10, 0.0, 0.0])    # the sighting puts it 10 cm from the hand
         if abs(tt - (T_DROP - 0.05)) < 1e-9:
             rec["held_before"] = (src.moves.is_held(name), fus.objects[name].held, np.round(fus.objects[name].estimate, 4).tolist())
             rec["n_verdicts_before"] = len(src.looks.results)

@@ -1,6 +1,6 @@
 """PERCEPTION no-peek check (design plan section 18.5; rows M473, M484; Job 13 step 2). Static (AST), no simulation.
 
-The rule: only the fake detector's camera (src/perception/camera_frames.py, PERCEPTION STAND-IN) reads the simulator's object state. The perception
+The rule: only the stand-in recognizer's camera side (src/perception/camera_frames.py, PERCEPTION STAND-IN) reads the simulator's object state. The perception
 chain's other modules (detector, locator, fusion, source) and the switch (src/perception_source.py) must not read object poses or lookup object
 bodies, sites or geoms from the data. The passive log (src/perception/log.py) is the oracle-labelled exception: it reads the truth only through
 src/oracle.py.

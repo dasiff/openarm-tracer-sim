@@ -2,7 +2,7 @@
 
 A look is a camera look at the spot of one object. Only a CLEAR look counts (row M950): the whole uncertainty zone, the base footprint
 included, is seen with depth, and the viewing angle above the surface is at least LOOK_CFG min_view_angle_deg (row M951). A partial or hidden
-look changes nothing. The camera part (what is seen, the angle) is the caller's; look_is_clear() gives the angle test.
+look changes nothing. The sighting part (what is seen) and the view angle are the caller's; look_is_clear() gives the angle test.
 
 Rules for an object that is NOT held (row M950), in this order:
   not clear                               -> UNCHANGED: the flag stays, nothing else changes.

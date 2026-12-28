@@ -1302,15 +1302,15 @@ ROBOT_MOVES_CFG = {
     # PROVISIONAL [M947]. m, the sd (the 1-sigma position uncertainty) of an object held in the hand. It is FIXED: it does not grow with the travel of the hand.
     # Why 5 mm: the hand's pose is sensed (joint encoders), so the only error left is the grip slipping on the object; 5 mm is a first guess, not measured.
     "slip_sd_m": 0.005,
-    # PROVISIONAL [M947]. m, a camera sighting of the held object further than this from the hand-predicted position is a SLIP (the object is away from the hand).
+    # PROVISIONAL [M947]. m, a sighting of the held object further than this from the hand-predicted position is a SLIP (the object is away from the hand).
     # Why 5 cm: about the beaker's radius (3.5 cm) plus the slip sd and a margin; a sighting this far is not the object in the fingers.
-    # NO LONGER READ by robot_moves.py since M1004 (the camera slip rule uses slip_looks_n and slip_gate_sigma).
+    # NO LONGER READ by robot_moves.py since M1004 (the sighting slip rule uses slip_looks_n and slip_gate_sigma).
     "slip_check_m": 0.05,
     # PROVISIONAL [M1001]. m, the release's sd in the squeeze direction and in the vertical (pad height) direction, "near zero" (David, Dec 21):
     # the closing fingers centre the object in the squeeze direction and the support height fixes the vertical one. Unit: metres (1 sd).
     # Why 1 mm: the sim's grip noise (PICK_PLACE_CFG drop_margin_m comment).
     "grasp_centred_sd_m": 0.001,
-    # PROVISIONAL [M1004]. count, the camera alone declares a slip of a firmly held object only after this many consecutive looks disagree (David, Dec 21).
+    # PROVISIONAL [M1004]. count, the sightings alone declare a slip of a firmly held object only after this many consecutive looks disagree (David, Dec 21).
     # Unit: looks in a row. A single disagreeing look is logged ("camera_disagrees") but does not drop the object.
     "slip_looks_n": 3,
     # PROVISIONAL [M1004]. count of sd, a look disagrees with the hand when it places the object further than this many of the look's own sd from the

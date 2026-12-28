@@ -53,7 +53,7 @@ def check(name, cond, detail=""):
 
 
 class StubFrames:
-    """A camera that sees no boxes (the chain runs; no detections). Accepts the keyword arguments the chain may pass (depth, look readings)."""
+    """A stand-in that gives no boxes (the chain runs; no detections). Accepts the keyword arguments the chain may pass (depth, look readings)."""
 
     def capture(self, world, t, want_depth=False, readings=None):
         return CameraFrame(float(t), CAM.copy(), R_CAM.copy(), FOVY, W, H, 0.0, {}, lambda p: True, CAM.copy(), R_CAM.copy())

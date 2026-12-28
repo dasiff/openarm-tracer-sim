@@ -5,7 +5,7 @@ One whole pick and place with the camera on (the perception stand-in chain), see
     MUJOCO_GL=egl python experiments/pipeline_perception_success_test.py
 
 What it does: runs experiments/pipeline_pick_place_run.py --seed 1 --perception in its own process (stance search, drive, pick, place; the beaker, and
-every other object the world model learns, from the camera stand-in chain), then reads the run's summary.json. It passes only if the run succeeds by the
+every other object the world model learns, from the stand-in perception chain), then reads the run's summary.json. It passes only if the run succeeds by the
 existing success check: the run's own "outcome" is "SUCCESS" (the oracle check of src/task_beaker_hotplate.check_success: the beaker upright on the
 hotplate and at rest, the gripper open), which is also the script's exit code. No threshold of its own: nothing is read from the place offset or any other
 number.

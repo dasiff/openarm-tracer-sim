@@ -94,7 +94,7 @@ with patched(tc.SAFETY_FILTER_PLUGIN_CFG, presend_step_limit=False):
 check("no bridge (or a replay) gives no step limit",
       presend_step_limit_rad({**tc.COMMAND_BRIDGE_CFG, "enabled": False}, tc.SAFETY_FILTER_PLUGIN_CFG, LOOP_CFG["source_hz"]) is None
       and presend_step_limit_rad(tc.COMMAND_BRIDGE_CFG, tc.SAFETY_FILTER_PLUGIN_CFG, LOOP_CFG["source_hz"], replay="x") is None)
-check("the default switch is on", tc.SAFETY_FILTER_PLUGIN_CFG.get("presend_step_limit") is True)
+check("the default switch is off (row M1070: the step limit stays off; the checks above switch it on themselves through SWITCH_ON)", tc.SAFETY_FILTER_PLUGIN_CFG.get("presend_step_limit") is False)
 
 print("switch on (the step the filter checks is the step the arm can take)")
 rec, sent = run(LIMIT)

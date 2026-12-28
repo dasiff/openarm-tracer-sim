@@ -1,6 +1,6 @@
 # Surface exemption for a pick or place (row M1068) — build, tests and two read-only explanations
 
-Written for: David, to decide whether the branch `hotplate-camera` can be merged and what to do about the two seeds that fail. Branch `hotplate-camera`, worktree `~/projects/ot-hotplate-camera`. Nothing pushed, nothing merged into main, nothing deleted. The full-suite result is in section 9 (filled in when the suite finished).
+Written for: David, to decide whether the branch `hotplate-camera` can be merged and what to do about the two seeds that fail. Branch `hotplate-camera`, worktree `~/projects/ot-hotplate-camera`. Nothing pushed, nothing merged into main, nothing deleted. The full-suite result is in section 9.
 
 ## 1. What was built (your rule, written down as it was built)
 
@@ -172,6 +172,8 @@ Options (not chosen): model the outline's centre for box objects exactly (the co
 
 ## 9. Full suite on the branch
 
-Filled in below when it finished (tag `build_dec28`, summary `data/logs/suite_build_dec28_summary.txt` in the worktree; compared with the Dec 26 branch suite 125 of 135, report `20261226_0715_full_suites_main_and_branch.md`).
+Tag `build_dec28`, started 06:18, ended 10:25 (4 h 07 min), in a detached tmux session, one test at a time; summary `data/logs/suite_build_dec28_summary.txt` in the worktree. **126 of 136 pass.** The 136th test is the new part A whole-task test (`pipeline_perception_success_test`), which passes (3 of 3 checks). The 10 failures are exactly the same 10 that fail on main (suite `shab_main`, 125 of 135) and on the branch before this build (125 of 135); no test failed that did not fail before, and none that failed before passes now. I fixed none of them.
 
-(pending)
+The 10: `forced_drop_held_test`, `forced_finger_push_test`, `gripper_force_test`, `mpvi_monitor_test`, `no_peeking_guard_test`, `reach_map_restamp`, `safety_filter_braking_rest_latch_test`, `safety_filter_guard_landing_test`, `safety_filter_step_limit_test`, `search_display_isolation_test` (reasons in the Dec 25 to 27 reports; the three safety-filter ones are the "default switch is on" tests of section 2).
+
+What the suite does not show: no suite test runs a whole plan with the camera on for seeds 2 and 3, so the suite cannot see the two seed failures of section 6. Docs (README, design plan, decisions log) were committed to the branch at 06:1x, after the suite had started; none of those files is read by a test that could change its result, but I did not prove that.

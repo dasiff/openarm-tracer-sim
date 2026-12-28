@@ -103,7 +103,7 @@ GAP_RULE = {
 
 # Resolver (M293, Stage 2): rounds of the push and when it stops. Every value has its decision row (SF-28 to SF-39).
 RESOLVER = {
-    "rounds": 10,                # count [M293, SF-31]: most rounds of the push per tick
+    "rounds": 20,                # count [M293, SF-31]: most rounds of the push per tick. 20 since 2026-12-28 (row M1076, David: it was 10; seed 3 needed 14 rounds when the forearm sits between the bench and the beaker, the Dec 28 report 20261228_1630)
     "stop_m": 0.0005,            # m [M293, SF-31]: stop when the worst remaining shortfall is under this; also the pass line of the shape re-check after a push (SF-35)
     "push_overshoot_m": 0.001,   # m, decided [M865, amends SF-31]: each push moves a pair this far PAST its required gap (step 1), so the sweep does not stop exactly on the line that the shape re-check then tests; 1 mm is David's value (decided 2026-12-18), seed 3 with it: SUCCESS
     "trigger_m": 1.0e-6,         # m, PROVISIONAL [SF-30]: a pair needs action only when its shortfall is above this and an arm of it is closing (below this is rounding noise; 1 micrometre, my choice)

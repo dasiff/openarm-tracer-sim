@@ -104,8 +104,8 @@ class SurfaceExemption:
     def _update_neighbours(self, t, side, key, objects, by_id, parts):
         """M1074 (David Dec 28, row M1074): the uncertain neighbours of this side's pick or place. While the step is on (key is not None), every ESTIMATED
         object (position_sd_m > 0) that is not the target, not the destination, not a surface of its support stack (the surface latch) and not exempt for
-        this arm is a neighbour. For a neighbour the wrist, palm, fingers and held object keep only the base margin (touch.py, neighbour_arms) and are
-        speed-limited inside the zone of base + MARGIN_SD_FACTOR x sd (self.limit, through _speeds). A neighbour is kept until its parts are out of its
+        this arm is a neighbour. For a neighbour the wrist, palm, fingers and held object have no distance rule at all (touch.py, neighbour_arms: exempt, no margin, no stop,
+        no push; row M1078) and are speed-limited inside the zone of base + MARGIN_SD_FACTOR x sd (self.limit, through _speeds). A neighbour is kept until its parts are out of its
         zone after the step ends, the same as a surface. Other parts of the arm are not touched by this rule."""
         nl = self.nlatch[side]
         if key is not None:
@@ -114,7 +114,7 @@ class SurfaceExemption:
                 if ent is None:
                     zone = self.margin + self.factor * float(obj.position_sd_m)
                     nl[oid] = {"tagged": True, "zone": zone, "inside": False}
-                    self.events.append((t, side, f"neighbour {oid}: base margin only for the wrist, hand and held object; speed-limited inside {zone * 1000:.1f} mm"))
+                    self.events.append((t, side, f"neighbour {oid}: exempt (no margin, no stop, no push) for the wrist, hand and held object; speed-limited inside {zone * 1000:.1f} mm"))
                 else:
                     ent["tagged"] = True
         for oid in list(nl):

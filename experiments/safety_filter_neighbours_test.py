@@ -1,10 +1,11 @@
-"""Safety filter: uncertain neighbours of a pick or place (M1074, David Dec 28). No simulation stepping.
+"""Safety filter: uncertain neighbours of a pick or place (M1074, M1078, David Dec 28). No simulation stepping.
 
 During a pick or place (the window of the surface exemption, row M1068), an ESTIMATED object (position_sd_m > 0) that is not the target and not a
 surface of its support stack is an uncertain neighbour for the hand that does the step. The wrist (link7), palm, fingers and held object of that
-hand keep only the base margin (MARGINS arm_world_m, no sd part) and are speed-limited to the surface-exemption zone speed inside base + MARGIN_SD_FACTOR
-x sd. Every other part of the arm keeps base + MARGIN_SD_FACTOR x sd. The rule is switched by SAFETY_FILTER_PLUGIN_CFG "uncertain_neighbours"
-(default on); with it off the Dec 20 margin rule applies to every estimated object.
+hand are EXEMPT from it (touch.py, row M1078): no margin, no stop by the braking layer and no push by the push solver. Inside the neighbour's
+zone (base + MARGIN_SD_FACTOR x sd) they are only speed-limited to the surface-exemption zone speed (surface_exemption.py, unchanged).
+Every other part of the arm (forearm, elbow, upper arm, the other hand) keeps base + MARGIN_SD_FACTOR x sd. The rule is switched by
+SAFETY_FILTER_PLUGIN_CFG "uncertain_neighbours" (default on); with it off the Dec 20 margin rule applies to every estimated object.
 
 Checks: the pair rules with and without the neighbour arm (touch.py), the surface exemption's neighbour latch (surface_exemption.py), its speed
 limit inside the zone, the switch, and that the target and the destination are not neighbours. (The cache keys are not checked here.)
@@ -67,21 +68,21 @@ beaker_none = dataclasses.replace(beaker_plain, neighbour_arms=frozenset())     
 w_nb = as_placed(beaker_nb)
 w_none = as_placed(beaker_none)
 
-# ---- (a)-(b) with the left hand as a neighbour: wrist, palm, fingers and held object keep the base margin only ---------------
+# ---- (a)-(b) with the left hand as a neighbour: wrist, palm, fingers and held object are exempt (M1078: no margin, no stop, no push) ----
 r_palm = pair_rule(palm, w_nb)
-check("(a) neighbour: left palm vs beaker is an arm-world Rule with margin arm_world_m (no sd part)",
-      isinstance(r_palm, Rule) and r_palm.kind == "arm-world" and r_palm.margin == BASE and r_palm.sd_margin_m == 0.0, str(r_palm))
+check("(a) neighbour: left palm vs beaker is exempt (no margin, no stop, no push)",
+      isinstance(r_palm, Exempt), str(r_palm))
 r_l7 = pair_rule(link7, w_nb)
-check("(b) neighbour: left link7 (wrist) vs beaker has margin arm_world_m (no sd part)",
-      isinstance(r_l7, Rule) and r_l7.margin == BASE and r_l7.sd_margin_m == 0.0, str(r_l7))
+check("(b) neighbour: left link7 (wrist) vs beaker is exempt (no margin, no stop, no push)",
+      isinstance(r_l7, Exempt), str(r_l7))
 r_fi = pair_rule(finger, w_nb)
-check("(b) neighbour: left finger vs beaker is a Rule (not Exempt) with margin arm_world_m",
-      isinstance(r_fi, Rule) and r_fi.margin == BASE and r_fi.sd_margin_m == 0.0, str(r_fi))
+check("(b) neighbour: left finger vs beaker is exempt (no margin, no stop, no push)",
+      isinstance(r_fi, Exempt), str(r_fi))
 palm_c = (palm.a + palm.b) / 2 if palm.kind == "capsule" else np.asarray(palm.centre, float)
 held = shape_of("left_held_probe", "capsule", (0.02, 0.05), tuple(palm_c + np.array([0.0, 0.0, 0.2])), EYE, "left", "held")
 r_held = pair_rule(held, w_nb)
-check("(b) neighbour: left held object vs beaker is a held-world Rule with the held margin (no sd part)",
-      isinstance(r_held, Rule) and r_held.kind == "held-world" and r_held.margin == cfg.MARGINS["held_world_margin_m"] and r_held.sd_margin_m == 0.0, str(r_held))
+check("(b) neighbour: left held object vs beaker is exempt (no margin, no stop, no push)",
+      isinstance(r_held, Exempt), str(r_held))
 
 # ---- (c) no neighbour arm: the Dec 20 rule (base + 3 sd) and the finger stays exempt -----------------------------------------
 r_palm0 = pair_rule(palm, w_none)
@@ -135,6 +136,12 @@ ex_far = SurfaceExemption(lambda eid: None, speed_m_s=0.04, neighbours=True)
 ex_far.update(0.0, CUP_PICK, [beaker_far], placed, {})
 check("(f) far away (50 cm): the neighbour is latched but the left limit is inf", np.isinf(ex_far.limit[0]) and "beaker" in ex_far.nlatch["left"],
       str(ex_far.limit))
+
+# ---- (g) the left wrist: exempt from the left hand's neighbour, but base + 3 sd from the same object without the neighbour arm ------
+r_l7_plain = pair_rule(link7, w_none)
+check("(g) left link7 (wrist): exempt from the neighbour beaker, and a Rule with margin arm_world_m + 3 x 20 mm from the plain beaker",
+      isinstance(pair_rule(link7, w_nb), Exempt) and isinstance(r_l7_plain, Rule) and abs(r_l7_plain.margin - (BASE + ZONE_SD)) < 1e-12,
+      f"neighbour: {pair_rule(link7, w_nb)}  plain: {r_l7_plain}")
 
 print(f"{'all checks passed' if not fails else str(len(fails)) + ' FAILED'}")
 sys.exit(1 if fails else 0)

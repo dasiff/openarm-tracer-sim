@@ -98,21 +98,22 @@ def _pair_rule(a: PlacedShape, b: PlacedShape):
         own = a if a.arm == "world" else b
         if robot.part in cfg.SURFACE_EXEMPT_PARTS and robot.arm in own.surface_exempt_arms:      # M1068 (David Dec 28): a surface of the stack of the object this hand picks or places: the wrist, hand, fingers and held object have no margin and no push (the plug-in speed-limits them in its danger zone)
             return Exempt("a surface of the picked or placed object's stack (M1068): no margin, no push; speed-limited in its danger zone")
+        if robot.part in cfg.SURFACE_EXEMPT_PARTS and robot.arm in own.neighbour_arms:      # M1078 (David Dec 28): an uncertain neighbour of the pick or place: no margin, no stop, no push; speed-limited in its danger zone (see surface_exemption.py)
+            return Exempt("an uncertain neighbour of the pick or place (M1078): no margin, no stop, no push; speed-limited in its danger zone")
         if robot.part in TARGET_PARTS and robot.arm in own.exempt_arms:      # task 4d5f item 1 (M384), wrist added by M864: the hand's and wrist's own target object: no margin, no push
             return Exempt("the hand's own target object (task 4d5f item 1): no margin, no push")
-        nb = robot.part in cfg.SURFACE_EXEMPT_PARTS and robot.arm in own.neighbour_arms     # M1074 (David Dec 28): an uncertain neighbour of the pick or place: the wrist, hand and held object keep the base margin only (no sd part)
-        if robot.part == "finger" and not nb:
+        if robot.part == "finger":
             return Exempt("fingers are never checked against the world (M289)")
         world = a if a.arm == "world" else b
         if robot.part == "held":                                # Part 2: held objects are checked against the world
             if world.allowed_contact:
                 return _rule("held-surface", cfg.HELD_SURFACE_MARGIN_M, surface=world.id)   # zero margin, approach ceiling speed
-            return _rule("held-world", cfg.MARGINS["held_world_margin_m"], work_surface=world.work_surface, position_sd_m=0.0 if nb else world.position_sd_m)   # one margin, full stop at its midpoint; M941: + the position sd; M1074: no sd part for an uncertain neighbour
+            return _rule("held-world", cfg.MARGINS["held_world_margin_m"], work_surface=world.work_surface, position_sd_m=world.position_sd_m)   # one margin, full stop at its midpoint; M941: + the position sd; M1078: an uncertain neighbour of the hand is exempt above
         if robot.part == "palm" and world.allowed_contact:  # Phase C step 2 (David): the palm may approach an allowed-contact surface at its approach ceiling, one margin off it
-            return _rule("palm-surface", cfg.MARGINS["held_world_margin_m"], surface=world.id, position_sd_m=0.0 if nb else world.position_sd_m)     # M941: + the position sd; M1074: no sd part for an uncertain neighbour
+            return _rule("palm-surface", cfg.MARGINS["held_world_margin_m"], surface=world.id, position_sd_m=world.position_sd_m)     # M941: + the position sd; M1078: an uncertain neighbour of the hand is exempt above
         if robot.arm == "common":
             return Exempt("robot body against the world is not in the touch rules")
-        return _rule("arm-world", cfg.MARGINS["arm_world_m"], work_surface=world.work_surface, position_sd_m=0.0 if nb else world.position_sd_m)     # M941: + the position sd; M1074: no sd part for an uncertain neighbour
+        return _rule("arm-world", cfg.MARGINS["arm_world_m"], work_surface=world.work_surface, position_sd_m=world.position_sd_m)     # M941: + the position sd; M1078: an uncertain neighbour of the hand is exempt above
     if a.part == "shoulder_mount" and b.part == "shoulder_mount":
         return Exempt("both shoulder mounts are fixed to the torso: they never move relative to each other")
     if a.arm == b.arm and a.arm in SIDES:

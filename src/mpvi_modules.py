@@ -51,7 +51,7 @@ from src.gravity_ff import ArmGravityFeedforward
 from src.task_points import approach_unit, pick_waypoints
 from src import robot_sensors as rs                              # the no-peeking rule, door 1: the robot's own sensors
 from src.scratch_state import SensedKinematics                  # the routine's kinematics: sensed joints and the world model's base, in a scratch copy
-from src.oracle import beaker_position, make_oracle_checker        # ORACLE: the completion checker (moved to src/oracle.py, DECIDED 2026-12-02); re-exported here
+from src.oracle import beaker_position, hotplate_top_position, make_oracle_checker        # ORACLE: the completion checker (moved to src/oracle.py, DECIDED 2026-12-02); re-exported here
 from src.approach_angle import ApproachAngleError, choose_approach_angle, choose_place_angle, place_approach_xy, task_approach_angles
 from src.mink_arm import MinkArm, pad_rotation
 from src.move_rules import move_class                         # the stop class of a move (M360), shared with the trial run and the full check
@@ -61,7 +61,7 @@ from src.robot_helpers import arm_ids
 from src.staging_source import make_staging_source
 from src.open_catch import stall_done
 from src.task_config import SCRIPT_RELEASE_FEEDBACK_CFG                    # M365 (2026-12-01): the place's release feedback switch
-from src.task_config import BEAKER_CFG, BEAKER_ID, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, ROUTINE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
+from src.task_config import BEAKER_CFG, BEAKER_ID, GRIP_FORCE_TABLE, HOTPLATE_ID, MINK_CFG, PICK_PLACE_CFG, ROUTINE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
 from src.weight_estimate import live_held_weight
 from src.world_model import SimGroundTruthSource, WorldModel, robot_base_pose      # robot_base_pose: the sim truth base (M863)
 
@@ -298,6 +298,10 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             return {"position": beaker_position(model, data), "axis": world.object_pose(obj)["axis"]}
         return world.object_pose(obj)
 
+    def plate_top_true():
+        """The hotplate's true top height (m): the stand-in's place and carry target (ORACLE, like obj_pose; not the world model's hotplate entry)."""
+        return float(hotplate_top_position(model, data)[2])
+
     def plan_pick(obj):
         """The waypoints of a pick from the grounded object's pose now."""
         b = obj_pose(obj)["position"]
@@ -308,7 +312,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         hg = b[2] + frac * height
         f = forward()
         # the one pick path (task_points.pick_waypoints, shared with the stance check): the robot's own heading and the approach angle k; the heights from the scene model
-        W = pick_waypoints(b[:2], hg, height, world.bench_top_z(), world.plate_top_z(), math.atan2(f[1], f[0]), k, cfg)
+        W = pick_waypoints(b[:2], hg, height, world.bench_top_z(), plate_top_true(), math.atan2(f[1], f[0]), k, cfg)
         a = np.array([W["approach"][0], W["approach"][1], 0.0])
         R = pad_rotation(a, R0[:, 0])
         if perception_source.setting() == perception_source.PERCEPTION:        # row M930: the pick gap log (logging only): the world model's estimate against the true beaker, at this pick plan
@@ -326,7 +330,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
     def plan_place(obj, dest):
         """The waypoints of a place from where the arm and the held object are now."""
         b = obj_pose(obj)["position"]
-        hp = world.object_pose(dest)["position"]
+        hp = hotplate_top_position(model, data) if dest == HOTPLATE_ID else world.object_pose(dest)["position"]   # the stand-in aims at the TRUE hotplate (David, Dec 28); other destinations: the world model
         p, R0 = arm.pad_pose(sense())
         a = forward()
         R = pad_rotation(a, R0[:, 0])
@@ -450,12 +454,12 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
 
     def beaker_on_place_surface():
         """2026-11-30 (David approved the behaviour): the beaker's bottom is within cfg["recovery_contact_margin_m"] of the hotplate's top face. Sim ground truth through the
-        world model (the beaker's pose and the plate height from the scene); on the real arm the same test uses the perceived beaker height and the plate height from the scene model."""
+        world model (the beaker's pose and the plate height from the scene); on the real arm the same test uses the perceived beaker height and the plate height from the scene model. The plate height is the simulator's true one (the stand-in's, ORACLE)."""
         obj = S["ctx"].get("obj")
         if obj is None:
             return False
         bottom = float(obj_pose(obj)["position"][2])                 # the beaker's body origin is its base
-        return bottom <= world.plate_top_z() + cfg["recovery_contact_margin_m"]
+        return bottom <= plate_top_true() + cfg["recovery_contact_margin_m"]
 
     def recover():
         """Begins the recovery of a failed step: the failing arm goes back to its zombie pose (the home pose), nothing else moves (the other arm is not commanded).
@@ -477,7 +481,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             ob = obj_pose(S["ctx"]["obj"])["position"]
             hg = ob[2] + cfg["grasp_height_frac"] * world.object_height(S["ctx"]["obj"])
             f = forward()
-            W = pick_waypoints(ob[:2], hg, world.object_height(S["ctx"]["obj"]), world.bench_top_z(), world.plate_top_z(), math.atan2(f[1], f[0]), pick_bin_index(), cfg)
+            W = pick_waypoints(ob[:2], hg, world.object_height(S["ctx"]["obj"]), world.bench_top_z(), plate_top_true(), math.atan2(f[1], f[0]), pick_bin_index(), cfg)
             a = np.array([W["approach"][0], W["approach"][1], 0.0])
             R = pad_rotation(a, R0[:, 0])
             back = np.array(W["back"], float)

@@ -189,6 +189,13 @@ def beaker_position(model, data):
     return np.array(data.site("beaker_base").xpos, dtype=float)
 
 
+def hotplate_top_position(model, data):
+    """ORACLE, the scripted pick and place's stand-in for the VLA only: the true centre of the hotplate's top face, world (m).
+
+    Read from the hotplate_top site (the same site the simulator-truth world-model source reads). Never used by the world model, the locator or the safety filter."""
+    return np.array(data.site("hotplate_top").xpos, dtype=float)
+
+
 def camera_pose(model, data, camera="eagle_cam"):
     """ORACLE (the perception log's chart and the stand-in's frames only; design plan section 18.8): the TRUE camera position (world, m) and its
     axes (3x3, columns are the camera's x, y and z in the world). Read from the camera's cam_xpos and cam_xmat, so data must have its kinematics up to date.

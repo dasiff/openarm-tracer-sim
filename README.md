@@ -33,7 +33,9 @@ until the hardware team confirms it. Open questions are in `docs/TODO.md`.
   **Surface exemption of a pick or place (row M1068, David Dec 28; branch hotplate-camera only, switch `SAFETY_FILTER_PLUGIN_CFG["surface_exemption"]`, default on, PROVISIONAL).**
   While the plan's pick or place step runs, the surface the object rests on (pick) or goes onto (place), and a lower surface only if the thickness between it and the object is under
   10 mm + 3 sd, have no margin for the wrist (link 7), palm, fingers and held object of that hand; those parts are speed-limited to 0.04 m/s (the landing speed) inside the surface's
-  danger zone. The forearm and elbow, and objects beside the stack, keep the full margin. Code: `src/safety_filter/exempt_stack.py`, `surface_exemption.py`. Each run writes
+  danger zone. The forearm and elbow keep the full margin. An ESTIMATED object beside the stack that is not the target (an uncertain neighbour, row M1078, switch
+  `SAFETY_FILTER_PLUGIN_CFG["uncertain_neighbours"]`, default on) is treated the same way for those parts: no margin, no stop and no push, only the speed limit inside 10 mm + 3 sd; fixed
+  furniture outside the stack keeps its stop. Code: `src/safety_filter/exempt_stack.py`, `surface_exemption.py`, `touch.py`. Each run writes
   `<run>.exempt.json` next to the filter recording (stack tables, smallest gaps, top speed in the zones, start and end events).
 - **Control loop** (`src/control_loop.py`, `src/commands.py`, `src/base_control.py`). Runs at 150 Hz; physics runs at 750 Hz (5 physics steps per tick).
   Command sources (keyboard, teleop, a policy) send commands. The loop checks them, sends the arm and gripper targets to position actuators,

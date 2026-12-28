@@ -11,7 +11,7 @@ That is the run's own success check; **the test adds no threshold of its own.** 
 
 | Tree | Result | Place offset | Run time | Peak memory |
 |---|---|---|---|---|
-| main (2c7a... era, before this commit) | 3 of 3 checks pass, exit 0 | 9.44 mm | 18 min 18 s | 4.30 GB |
+| main (at 4eb231be, before this commit) | 3 of 3 checks pass, exit 0 | 9.44 mm | 18 min 18 s | 4.30 GB |
 | `hotplate-camera` (the test file copied in, not committed there) | 2 of 3 pass, exit 1, as expected | 100.71 mm | 15 min 58 s | 4.56 GB |
 
 Failure text on the branch (its own words): "the plan finished but the task check failed (the beaker is not on the hotplate and at rest); failed steps passed over: place DOWN: the floor (15 mm below the target) reached without landing". This is the stall of row M1067 (margin growth).

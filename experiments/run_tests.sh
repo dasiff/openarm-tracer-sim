@@ -20,7 +20,7 @@ SUM=data/logs/suite_${TAG}_summary.txt
 [ -z "$LIST_ONLY" ] && [ -n "$QUICK" ] && echo "=== mode: QUICK, $(echo $QUICK_LIST | wc -w) tests from experiments/quick_set.txt" >> "$SUM"
 # The big tests: 6 GB cap (M542, David 2026-12-11) and 0.5 GB start-up headroom instead of run_capped's 1 GB (M543: with 1 GB a 6 GB job needs 7 GB available, which this VM
 # does not have while the editor runs). Big = peak above 3.3 GB in suite ovn_main3b3bf20 (M544, the lanes threshold), or always alone in experiments/suite_lanes.py.
-BIG6=" arm_collision_test landing_cue_test cc_loop_tests command_bridge_test full_check_test nav_pipeline_follow_test stance_select_pipeline_test stance_select_moved_test mpvi_pipeline_test safety_filter_spec_test safety_filter_sequential_push_test nav_pipeline_follow_localizer_test "
+BIG6=" arm_collision_test landing_cue_test cc_loop_tests command_bridge_test full_check_test nav_pipeline_follow_test stance_select_pipeline_test stance_select_moved_test mpvi_pipeline_test safety_filter_spec_test safety_filter_sequential_push_test nav_pipeline_follow_localizer_test pipeline_perception_success_test "
 run() {
   name=$1; shift
   if [ -n "$QUICK" ]; then case "$QUICK_LIST" in *" $name "*) ;; *) return;; esac; fi      # quick mode: only the names in experiments/quick_set.txt (M790)
@@ -102,6 +102,7 @@ run pick_gap_log_test python experiments/pick_gap_log_test.py     # row M930: es
 run stance_source_switch_test python experiments/stance_source_switch_test.py     # rows M931, M932: STANCE_SEARCH_CFG oracle or world_model; switch OFF equal worlds; knowledge-base stop with the switch ON
 run fastcheck_trigger_test python experiments/fastcheck_trigger_test.py     # item 2e (M750-M752): fast-check trigger on the beaker estimate, shrink and move rules, same viewpoint never triggers; pure numpy
 run runner_limits_selftest python experiments/runner_limits_selftest.py      # the runner's own time limits (M630); pure, no MuJoCo
+run pipeline_perception_success_test python experiments/pipeline_perception_success_test.py      # Dec 27: one whole pick and place, seed 1, camera on, passes only if the run's own success check says SUCCESS (no threshold of its own); 6 GB list
 if [ -z "$LIST_ONLY" ]; then
 bash experiments/run_timeout_reruns.sh "$TAG"      # the timed-out tests, rerun once alone (M630); nothing else is running now
 # known failing tests (experiments/known_failing.txt): reported on their own lines, the failure is not hidden

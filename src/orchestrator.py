@@ -157,7 +157,7 @@ def make_orchestrator(plan, modules, cfg=None):
     S["safe_pose"] = None              # {"t0"} while a blocked look's arm move to the safe pose runs (row M965); None otherwise
     S["searched"] = set()             # row M1064: the segments whose neck-only search for unseen objects has run (it runs once per segment)
     S["search"] = None                # row M1064: {"segment", "labels", "t0"} while a neck-only search for the objects of the starting step runs; None otherwise
-    S["unfound"] = []                 # row M1065: [{"segment", "phrase", "reason"}] the steps skipped because an object they name was not found (the camera, and the search, found nothing)
+    S["unfound"] = []                 # row M1065: [{"segment", "phrase", "reason"}] the steps skipped because an object they name was not found (the object recognizer, and the search, found nothing)
     S["warnings"] = []                # row M1065: the warnings the run gave (an unfound object, its skipped steps)
 
     def say(text):
@@ -362,10 +362,10 @@ def make_orchestrator(plan, modules, cfg=None):
         return out
 
     def unfound(i, seg, r):
-        """Row M1065 (David, Dec 25): an object the step names is still unfound (the camera and the neck-only search found nothing): warn, skip this step and every later step that
+        """Row M1065 (David, Dec 25): an object the step names is still unfound (the object recognizer and the neck-only search found nothing): warn, skip this step and every later step that
         names the object, and go on with the rest. The plan's result is then a failure (finish_plan)."""
         phrase = r.get("phrase") or "the object"
-        why = f"{phrase}: object not found (not seen by the camera, nor by the neck-only search)"
+        why = f"{phrase}: object not found (not recognized by the object recognizer, nor by the neck-only search)"
         warning = f"WARNING: {why}; step {i + 1}/{n} and the later steps that name it are skipped"
         say(warning)
         S["warnings"].append(warning)
@@ -542,7 +542,7 @@ def make_orchestrator(plan, modules, cfg=None):
         """The segment with its grounded entry ids, or None after stopping the plan on a failed grounding."""
         if r["state"] == "failed":
             if r.get("not_found") and perception is not None and r.get("phrase"):
-                unfound(S["index"], seg, r)                       # row M1065: with a camera, an unfound object skips its steps instead of stopping the plan
+                unfound(S["index"], seg, r)                       # row M1065: with perception on, an unfound object skips its steps instead of stopping the plan
                 return None
             fail(f"instruction cannot be grounded: {r['phrase']}" if r.get("not_found") else r["reason"], "grounding")      # a phrase that names nothing the world model knows (David, 2026-10-23, M169)
             return None

@@ -85,7 +85,7 @@ def _in_plate_footprint(p, plate_xy):
 
 
 def _plate_entry(world):
-    """The world model's hotplate entry, or None when it has none (row M1063: with hotplate_from_camera the entry exists only once the camera has confirmed the hotplate)."""
+    """The world model's hotplate entry, or None when it has none (row M1063: with hotplate_from_camera the entry exists only once the object recognizer and locator have confirmed the hotplate)."""
     try:
         return world.get(HOTPLATE_ID)
     except KeyError:
@@ -869,7 +869,7 @@ class PerceptionSource:
             if sight is not None:
                 self._sight_path = "depth"
                 return sight
-        plate = _plate_entry(world)                 # row M1063: None while the camera has not confirmed the hotplate (no truth entry); its height is then the bench top plus the catalogue height
+        plate = _plate_entry(world)                 # row M1063: None while the object recognizer and locator have not confirmed the hotplate (no truth entry); its height is then the bench top plus the catalogue height
         plate_z = world.plate_top_z()
         bench_z = float(world.get(BENCH_ID).properties["top_z"])
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
@@ -1272,7 +1272,7 @@ class PerceptionSource:
             confirmed = sorted((o for o in fusion.objects.values() if o.label == label and o.status == "confirmed"), key=lambda q: q.name)
             if label == HOTPLATE:
                 if self.cfg.get("hotplate_from_camera", False):
-                    if confirmed:                         # row M1063: the entry comes from the camera alone (no truth fixture is written), and goes when no hotplate is confirmed
+                    if confirmed:                         # row M1063: the entry comes from the object recognizer and locator alone (no truth fixture is written), and goes when no hotplate is confirmed
                         world.upsert(self._hotplate_entry(world, confirmed[0], now))
                     else:
                         world.remove(HOTPLATE_ID)
@@ -1289,9 +1289,9 @@ class PerceptionSource:
             world.remove(gone)
 
     def _hotplate_entry(self, world, o, now):
-        """The 'hotplate' entry written from the camera alone (row M1063, David Dec 25). Position = the centre of its top face: x and y from the confirmed fused
+        """The 'hotplate' entry written from the object recognizer and locator alone (row M1063, David Dec 25). Position = the centre of its top face: x and y from the confirmed fused
         estimate, z = the estimate's base height (the bench top) plus the catalogue height. Size and shape: the catalogue's. Facing: UNKNOWN, so there is no
-        "quat" property (nothing in the camera stand-in measures the hotplate's yaw: no knob is seen); every reader that wants one takes the unrotated box (the
+        "quat" property (nothing in the object recognizer stand-in measures the hotplate's yaw: no knob is seen); every reader that wants one takes the unrotated box (the
         world collision, the full check) or leaves the entry out (the scratch state). Found "detector"; the fused position sd is the entry's."""
         h = float(known_height(HOTPLATE))
         pos = np.array([float(o.estimate[0]), float(o.estimate[1]), float(o.estimate[2]) + h])

@@ -318,7 +318,7 @@ def check_fusion():
     try:
         # a fixed camera: one viewpoint (sightings are counted, the uncertainty is not shrunk); three sightings confirm
         for from_perception in (False, True):
-            cfg = {**cfg0, "hotplate_from_perception": from_perception, "hotplate_from_camera": False}      # row M1063: this block tests the older overwrite path (a truth entry whose x and y the camera replaces), which stays for hotplate_from_camera False
+            cfg = {**cfg0, "hotplate_from_perception": from_perception, "hotplate_from_camera": False}      # row M1063: this block tests the older overwrite path (a truth entry whose x and y the object recognizer and locator replace), which stays for hotplate_from_camera False
             src = run_source(_MovedFrames(), cfg, t_end=2.0)
             w = make_world()
             truth_pos = PLATE_POS.copy()

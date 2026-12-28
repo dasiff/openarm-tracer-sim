@@ -278,7 +278,7 @@ class WorldModel:
 
     def plate_top_z(self):
         """The hotplate's top surface height, metres (the hotplate entry's position: its top centre). STAND-IN: the hotplate's pose is sim truth until perception.
-        Row M1063 (the hotplate learned from the camera): with no hotplate entry yet, the height a hotplate would have on the bench, the bench top plus the catalogue
+        Row M1063 (the hotplate learned from the object recognizer and locator): with no hotplate entry yet, the height a hotplate would have on the bench, the bench top plus the catalogue
         height (a plate on the bench top; nothing is read from the simulator)."""
         try:
             return float(self.get(HOTPLATE_ID).position[2])
@@ -413,7 +413,7 @@ class SimGroundTruthSource:
             objects (bool): True (default): this source writes the beaker and the scene objects from the simulator. False (perception, Job 13 step 2): it writes only
                 the fixtures, the base and the loose furniture; src/perception/source.py writes the objects.
             hotplate (bool): True (default): this source writes the hotplate's entry from the simulator. False (row M1063, David Dec 25: the hotplate learned from the
-                camera): it does not; src/perception/source.py writes the entry once the camera has confirmed the hotplate.
+                object recognizer and locator): it does not; src/perception/source.py writes the entry once the object recognizer and locator have confirmed the hotplate.
         """
         self.model, self.data, self.task_cfg, self.beaker_cfg = model, data, task_cfg, beaker_cfg
         self.objects = bool(objects)
@@ -513,7 +513,7 @@ class SimGroundTruthSource:
             self._object_entries(world, d, t, hp_top)
         # Dec 24 (David): the hotplate is a free-jointed movable object, so its entry is kind "object" (it was "fixture"). The position stays the centre of its top face
         # (entry_at_top); "body", "quat" and "entry_offset_in_body" let a scratch state put the body where the entry says (src/scratch_state.py).
-        if self.hotplate:                                           # row M1063: False = the hotplate comes from the camera (src/perception/source.py), no truth entry
+        if self.hotplate:                                           # row M1063: False = the hotplate comes from the object recognizer and locator (src/perception/source.py), no truth entry
             world.upsert(Entry(HOTPLATE_ID, HOTPLATE_ID, HOTPLATE_PHRASES, "object", hp_top,
                                d.xmat[self.hotplate_body].reshape(3, 3)[:, 2].copy(),
                                {"location": BENCH_ID, "supported_by": BENCH_ID, "height": _catalogue_height(HOTPLATE_ID), "shape": HOTPLATE_SHAPE, "catalog_geometry": _catalog_geometry(HOTPLATE_ID, hp_top),

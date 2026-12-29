@@ -1,0 +1,16 @@
+ticks used 73 window 84.0 87.4
+logged                               median    39.1  min    17.4  max    63.4
+A raw,cap,est box                    median    39.1  min    17.4  max    63.4
+B raw,cap,true box                   median    58.4  min    40.9  max    80.8
+C meas,cap,true box                  median    84.7  min    81.7  max    94.2
+D meas,mesh,filter box(true pos)     median    87.8  min    84.9  max    96.4
+E meas,mesh,true hotplate            median    93.4  min    90.6  max   102.5
+obs true dist                        median    92.2  min    89.3  max   101.4
+est-true xy err                      median    30.4  min    30.4  max    30.4
+|raw-meas| left joints (rad x1000)   median   175.6  min    11.1  max   430.5
+margin                               median    74.5  min    74.5  max    74.5
+steps (median): logged-A 0.0 | A-B (hotplate position error) -19.2 | B-C (raw command vs measured arm) -24.6 | C-D (capsule vs mesh, filter box) -3.2 | D-E (filter's box vs the true hotplate shape) -5.8 | E-obs 1.2
+first/last tick rows:
+     84.0    62.2    62.2    76.6    86.0    89.1    94.4    93.0    30.4   104.4    74.5
+     85.7    39.1    39.1    58.4    83.0    86.2    92.1    91.2    30.4   175.6    74.5
+     87.4    17.4    17.4    40.9    94.2    96.4   102.5   101.4    30.4   430.5    74.5

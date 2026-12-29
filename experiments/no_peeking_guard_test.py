@@ -334,8 +334,13 @@ APPROVED_READS = {
         ('MinkArm.joint_arc', 'q = data.qpos.copy()', 'data.qpos', 'SCRATCH', 'joint_arc starts from the caller’s sense() scratch (mpvi_modules.py:525), so the dry run uses sensed joints and the world-model base.', 1),
         ('MinkArm.step', 'q = data.qpos.copy()', 'data.qpos', 'SCRATCH', 'step() copies the caller’s state, which is the sense() scratch (mpvi_modules.py:561), not the live MjData.', 1),
     ],
+    'src/true_pose_angles.py': [
+        ('make_true_pose_angles.run_check', 'x, y, yaw = true_base_pose(model, data)', 'oracle door: base_pose(...)', 'ALLOWED TO CHEAT (VLA stand-in)', "M1084 (David's rule, 2026-12-28): the scripted pick and place stands in for the VLA, which carries no localizer error, so its approach angles are checked again at the robot's TRUE base pose, read through the oracle door; navigation, the world model, the safety filter and the locator do not use it.", 1),
+    ],
     'src/mpvi_modules.py': [
         ('make_scripted_manipulation.obj_pose', 'return {"position": beaker_position(model, data), "axis": world.object_pose(obj)["axis"]}', 'oracle door: beaker_position(...)', 'ALLOWED TO CHEAT (VLA stand-in)', "M861 (David, 2026-12-15): the scripted manipulation stands in for the VLA, so its pick approach, grasp, lift, place and recovery targets come from the sim's TRUE beaker, read through the oracle door; the stance and navigation keep the perception estimate. Added 2026-12-22.", 1),
+        ('make_scripted_manipulation.plate_top_true', 'return float(hotplate_top_position(model, data)[2])', 'oracle door: hotplate_top_position(...)', 'ALLOWED TO CHEAT (VLA stand-in)', "M1080 (David's rule, 2026-12-28): the scripted pick and place stands in for the VLA, so its place target and the plate height come from the sim's TRUE hotplate, read through the oracle door; the world model, the safety filter and the locator do not read it.", 1),
+        ('make_scripted_manipulation.plan_place', 'hp = hotplate_top_position(model, data) if dest == HOTPLATE_ID else world.object_pose(dest)["position"]', 'oracle door: hotplate_top_position(...)', 'ALLOWED TO CHEAT (VLA stand-in)', "M1080 (David's rule, 2026-12-28): the scripted pick and place stands in for the VLA, so its place target and the plate height come from the sim's TRUE hotplate, read through the oracle door; the world model, the safety filter and the locator do not read it.", 1),
         ('make_scripted_manipulation.plan_pick', 'true = beaker_position(model, data) if obj == BEAKER_ID else None', 'oracle door: beaker_position(...)', 'ORACLE', 'log only: the pick gap chart (M930, night-run brief step 1e); the pick aims at the same truth unchanged (M861); no robot decision reads it', 1),
         ('make_scripted_manipulation.step_inner', 'TRACE[side]["live_tcp"] = np.array(data.xpos[arm.tcp], float).copy()', 'data.xpos', 'ORACLE', 'logging only (commit 0fac122a, Dec 16): the TRACE record of the live tick, kept to compare with the scratch state; nothing in src reads TRACE (only experiments/pick_contact_debug.py does). Added 2026-12-22.', 1),
         ('make_scripted_manipulation.step_inner', 'TRACE[side]["live_base"] = np.array(data.qpos[_free:_free + 3], float).copy()', 'data.qpos', 'ORACLE', 'logging only (commit 0fac122a, Dec 16): the TRACE record of the live tick, kept to compare with the scratch state; nothing in src reads TRACE (only experiments/pick_contact_debug.py does). Added 2026-12-22.', 1),
@@ -635,6 +640,9 @@ KNOWN_STANDIN = {
     ],
     'src/task_beaker_hotplate.py': [
         ('_view_points_for', 'return view_points_world(make_sim_world_model(model, data, task_cfg, beaker_cfg), model, data, task_cfg, beaker_cfg)', 'make_sim_world_model', 'OPEN', 'stance side: legacy view_points from the sim-truth world model (DEPRECATED path)', 1),
+    ],
+    'src/true_pose_angles.py': [
+        ('make_true_pose_angles.run_check', 'world = WorldModel([SimGroundTruthSource(fc.model, fc.scene_data, task_cfg)])', 'SimGroundTruthSource', 'ALLOWED TO CHEAT', "M1084 (David, 2026-12-28): the stand-in's own full-check scene copy is filled from the simulator's truth (the same source the stance selection's oracle mode uses), only to check the stand-in's approach angles at the true pose", 1),
     ],
     'src/viewer_layout.py': [
         ('update_follow_camera', 'yaw_deg = math.degrees(base_yaw(data))', 'base_yaw', 'SIMULATOR TOOLS', 'nav plan T1: viewer/replay HUD shows the true heading for people to watch', 1),

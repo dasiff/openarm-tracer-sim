@@ -190,7 +190,7 @@ def release_feedback(arm, kd):
     return arm.q_cmd.copy()
 
 
-def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_CFG, cfg=PICK_PLACE_CFG, mink_cfg=MINK_CFG, force=None, carry_ref="hotplate"):
+def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_CFG, cfg=PICK_PLACE_CFG, mink_cfg=MINK_CFG, force=None, carry_ref="hotplate", angles_fn=None):
     """Builds the manipulation module: the pick and place primitives of one arm.
 
     Args:
@@ -205,6 +205,8 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         force (float or None): The grip force per finger, newtons; None means the grip force table's value for the glass beaker. Defaults to None.
         carry_ref (str): The world-model id whose surface sets the carry height of a pick (the surface the next place goes to; LATER: take it from the plan's next place step).
             Defaults to "hotplate".
+        angles_fn (callable or None): segment -> approach-angle list checked at the true pose (src/true_pose_angles.py); None keeps task_approach_angles(segment).
+            Defaults to None.
 
     Returns:
         dict: The module (see the module docstring), plus "pad_pose"() -> (position, rotation) of the pad centre from the measured joints and "arm" (the MinkArm).
@@ -371,7 +373,8 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         S["ctx"]["approach_angles"] = None
         if prim in ("pick", "place"):                         # M279: the task's list from the stance check. Missing or empty: this step fails with its reason and does not run
             try:
-                S["ctx"]["approach_angles"] = task_approach_angles(segment)
+                # M1084 (David, Dec 28): the stand-in's angles from the true pose
+                S["ctx"]["approach_angles"] = angles_fn(segment) if angles_fn is not None else task_approach_angles(segment)
             except ApproachAngleError as e:
                 fail(f"{prim}: approach angles {e.reason}: {e}", retry=False)
                 return

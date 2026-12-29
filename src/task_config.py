@@ -507,6 +507,7 @@ PICK_PLACE_CFG = {
     "drop_monitor_decides": True,           # True: a "dropped" report fails the current step and starts the retry path (David, 2026-10-21: with the VLM checker there is no scripted stand-in check; row M044); False: it only logs [row M044]
 
     "episode_timeout_s": 180.0,  # s: the sim-time budget of a pipeline episode after the handoff (replaces the task's own timeout) [row M112 PENDING David: no decision recorded]
+    "angles_from_true_pose": True,   # on/off: True = the stand-in's approach angles are checked again at the robot's TRUE pose at the first manipulation step (src/true_pose_angles.py); False = the lists the stance selection checked at the planned stance. Why: David, 2026-12-28: the stand-in carries no localizer error. [row M1084]
 }
 
 # ----------------------------------------------------------------------------------------------------------

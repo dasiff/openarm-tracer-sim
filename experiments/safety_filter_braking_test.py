@@ -227,7 +227,7 @@ check("look-ahead: not braking before that tick", not any(r["braking"] for r in 
 x_stop = X_OBS - (MARGIN + cfg.PUSH_STOP_BEYOND_M)
 x_end, v_end = rec[-1]["x"], rec[-1]["v"]
 check("look-ahead: the hand stops (speed 0)", v_end == 0.0 and all(r["v"] >= 0 for r in rec))
-check("look-ahead: the hand stops at the stop target (margin + PUSH_STOP_BEYOND_M) or just short of it", x_stop - 0.005 <= x_end <= x_stop + 1e-9, f"{x_end:.5f} vs {x_stop:.5f}")
+check("look-ahead: the hand stops at the stop target (margin + PUSH_STOP_BEYOND_M) or just short of it", x_stop - 0.005 <= x_end <= x_stop + 1e-4, f"{x_end:.5f} vs {x_stop:.5f}")      # David, Dec 28: with the rest latch on, an arm may end up to 0.1 mm past the stop target (row M954)
 dec = np.array([r["a"] for r in rec[first:]])
 check("look-ahead: the stop is an S-curve within the acceleration limit", dec.min() >= -A_LIM - EPS)
 check("look-ahead: speed reached the cap before braking (obstacle far enough)", max(r["v"] for r in rec) >= CAPV - 1e-9)
@@ -249,10 +249,12 @@ for k in range(200):
     last = out
     if Lk3.v[0] == 0.0 and latched:
         break
-check("look-ahead: arm stopped before the obstacle", Lk3.v[0] == 0.0 and last[0, 0] * 0.5 <= x_stop + 1e-9)
 held_pos = last.copy()
 out, info = Lk3.process(last, last + np.array([[0.5] + [0] * 6, [0] * 7]), None, obstacle)
-check("look-ahead: stays stopped while the command keeps closing", np.array_equal(out, held_pos) and info["stop"][0])
+# David, Dec 28 (rest latch on, row M954): "speed exactly zero" and "pose exactly held" became "ends up to 0.1 mm past the stop target and moves no more than 0.1 mm further" (x = 0.5 * joint 1, a length)
+moved_further = np.abs(out - held_pos)
+check("look-ahead: arm stopped before the obstacle", last[0, 0] * 0.5 <= x_stop + 1e-4 and moved_further[0, 0] * 0.5 <= 1e-4, f"past the target by {(last[0, 0] * 0.5 - x_stop) * 1000:.4f} mm, moved further {moved_further[0, 0] * 500:.4f} mm")
+check("look-ahead: stays stopped while the command keeps closing", moved_further[0, 0] * 0.5 <= 1e-4 and float(moved_further.sum() - moved_further[0, 0]) == 0.0 and info["stop"][0], f"moved further {moved_further[0, 0] * 500:.4f} mm")
 back = last.copy()
 back[0, 0] -= 0.5
 out, info = Lk3.process(last, back, None, obstacle)

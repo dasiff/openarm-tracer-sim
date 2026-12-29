@@ -157,7 +157,7 @@ for k in range(2000):                                       # a source that keep
     last4s = out4s
 gaps4 = np.array(gaps4)
 check("step 4: the stop target is margin + PUSH_STOP_BEYOND_M (not the midpoint)", abs(stop_gap(MARG4, None) - SG4) < 1e-12 and stop_gap(MARG4, "hotplate") == MARG4)
-check("step 4: the hand stops at the stop target, on the safe side and within 5 mm of it", SG4 - 1e-6 <= gaps4[-1] <= SG4 + 0.005, f"final gap {gaps4[-1] * 1000:.3f} mm, target {SG4 * 1000:.1f} mm")
+check("step 4: the hand stops at the stop target, up to 0.1 mm past it (rest latch on, David Dec 28, row M954) and within 5 mm short of it", SG4 - 1e-4 <= gaps4[-1] <= SG4 + 0.005, f"final gap {gaps4[-1] * 1000:.3f} mm, target {SG4 * 1000:.1f} mm")
 check("step 4: the hand stays still once stopped (no creeping for 300 ticks)", np.max(np.abs(np.diff(outs4[-300:]))) < 1e-12, f"{np.max(np.abs(np.diff(outs4[-300:])))}")
 check("step 4: the hand never gets closer than the stop target", gaps4.min() >= SG4 - 0.005, f"min gap {gaps4.min() * 1000:.3f} mm")
 

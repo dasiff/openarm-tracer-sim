@@ -1,3 +1,5 @@
+2026-12-29 7:20 am EST: David's night decisions DONE. Suites finished (main 133 pass / 3 known fails; branch 134 pass / 4 known fails; six 8 GB tests all pass). Seeds m10 on hotplate-camera: all SUCCESS, no second track, seed 2 released ~50 mm high (71 N). Report docs/reports/20261229_0730_night_decisions_suites_seeds_m10.md (branch 6c2cc856). No push, no merge.
+
 2026-12-28 8:35 pm EST: PARTS 1-3 DONE (report docs/reports/20261228_2130_parts_1_2_3_report.md, main dc53f9d8; branch de4acf18). Part 1 on main 43693f94 (row M1074). 10 pm EST suites queued in tmux nightsuites (main, then hotplate-camera), untouched.
 
 2026-12-28 7:05 pm EST: David's evening orders DONE; final report docs/reports/20261228_2300_final_message_build_task2.md (branch 80cd9622, main 883e6654). Seeds m9 all SUCCESS (9.51/14.24/3.39 mm). QUEUED: tmux nightsuites (script ~/scratch/m7/night_suites.sh): waits for 10 pm EST (03:00 UTC Dec 29), then full suite on MAIN (tag main_dec28_night, data/logs/suite_main_dec28_night_summary.txt), then on hotplate-camera (tag branch_dec28_night, in the worktree's data/logs/), one at a time, about an hour each.

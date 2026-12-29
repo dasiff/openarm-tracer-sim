@@ -403,7 +403,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         Two cues, from signals a real arm has (joint angles and motor torques only; no simulation contact force):
           load cue: the live held load (live_held_weight) has dropped to (1 - cfg["landing_drop_frac"]) of the weighed load, as a mean over cfg["landing_dwell_s"];
           blocked cue (during the creep only): the measured hand has stopped (vertical speed below cfg["landing_block_speed_m_s"]) while the commanded hand is more
-            than cfg["landing_block_gap_m"] below it, for cfg["landing_block_dwell_s"].
+            than cfg["landing_block_gap_m"] below it, for cfg["landing_block_dwell_s"]. The blocked cue counts only while the beaker's bottom is within cfg["recovery_contact_margin_m"] of the plate top (beaker_on_place_surface()).
         Landed = either cue. The first cue to fire is logged. Until landing the hand creeps below the target at cfg["place_creep_m_s"], up to cfg["place_floor_m"] below it;
         at the floor (the measured hand there) without landing the step fails (no open). Landing holds the measured hand. Returns (p_ref, landed, problem)."""
         L = S.get("land")
@@ -436,7 +436,8 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             creep = min(cfg["place_floor_m"], cfg["place_creep_m_s"] * (t - L["t_end"]))
             p_ref = np.asarray(st["target"], float) - np.array([0.0, 0.0, creep])
         cmd_z = float(p_ref[2])
-        blocked_now = u >= 1.0 and abs(vz) < cfg["landing_block_speed_m_s"] and (pz - cmd_z) > cfg["landing_block_gap_m"]
+        # 2026-12-29 (David, the Nov 30 rule: the place's DOWN ends only when the surface takes the beaker's weight): a stopped hand counts as landed only when the beaker touches the place surface; a hand held back by the safety filter in the air is not a landing (the step then runs to its floor or timeout, and the recovery retracts without opening)
+        blocked_now = u >= 1.0 and abs(vz) < cfg["landing_block_speed_m_s"] and (pz - cmd_z) > cfg["landing_block_gap_m"] and beaker_on_place_surface()
         L["blk_since"] = (L["blk_since"] if L["blk_since"] is not None else t) if blocked_now else None
         block_fire = cfg["landing_blocked_cue"] and L["blk_since"] is not None and t - L["blk_since"] >= cfg["landing_block_dwell_s"] - 0.01
         if block_fire and L["t_block"] is None:

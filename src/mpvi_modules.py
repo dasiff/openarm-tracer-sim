@@ -472,6 +472,14 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         direction by the retreat distance, goes to the zombie pose's pad centre, and the joints go to the zombie pose.
         """
         failed_prim = S["ctx"].get("primitive")              # captured before this recovery overwrites the primitive (M279)
+        # 2026-12-29 (David): a failed or timed-out place DOWN: the height where that DOWN started (read before S.update resets the step index); None for any other failure
+        failed_down_z = None
+        if failed_prim == "place" and S["i"] < len(S["steps"]) and S["steps"][S["i"]]["name"] == "DOWN":
+            failed_step = S["steps"][S["i"]]
+            if "p0" in failed_step:
+                failed_down_z = float(failed_step["p0"][2])            # the pad's height when this DOWN began
+            elif S["i"] >= 1 and S["steps"][S["i"] - 1].get("kind") == "move":
+                failed_down_z = float(S["steps"][S["i"] - 1]["target"][2])   # DOWN never started: the height of the move before it (the place's OVER)
         S.update(i=0, t0=None, error=None, events=[], started=True, still=None)
         S["ctx"]["primitive"] = "recover"
         arm.reset(sense())
@@ -509,7 +517,15 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             print("[manipulation] recover: the beaker rests on the hotplate: the gripper opens first, then the retract")
         # the hand keeps its grip when it holds the beaker in the air (as before); a beaker resting on the place surface is released first (2026-11-30)
         steps = [] if (held and not on_surface) else [{"kind": "open", "name": "OPEN", "reset_arm": bool(on_surface)}]     # 2026-12-01 (M365 amended): an open that releases a beaker resting on the surface resets the arm command too
-        S["steps"] = steps + [move("BACK", back, cfg["slow_speed_m_s"], R), move("HOME", hp_pose, cfg["speed_m_s"], hR), {"kind": "joints", "name": "HOME"}]
+        up_steps = []
+        if failed_down_z is not None and held:
+            # David, 2026-12-29: after a failed or timed-out place DOWN with the beaker still held, the hand first goes STRAIGHT UP (same x and y, the hand's own orientation) back to the height where DOWN started, before any other move; the opening rule above is unchanged
+            up = np.array([p[0], p[1], failed_down_z], float)
+            up_steps = [move("UP", up, cfg["slow_speed_m_s"], R0)]
+            back = up.copy()
+            back[:2] -= a[:2] * cfg["retreat_m"]                    # the BACK point is now measured from the point above (same retreat distance and direction as before)
+            print(f"[manipulation] recover: the place DOWN failed with the beaker held: the hand goes straight up to z={failed_down_z:.3f} m first")
+        S["steps"] = steps + up_steps + [move("BACK", back, cfg["slow_speed_m_s"], R), move("HOME", hp_pose, cfg["speed_m_s"], hR), {"kind": "joints", "name": "HOME"}]
         S["phase"] = S["steps"][0]["name"]
         print(f"[manipulation] recover (zombie pose): " + " -> ".join(s["name"] for s in S["steps"]))
 

@@ -41,12 +41,13 @@ HOLD_POLICIES = {"repeat_last_safe": repeat_last_safe}
 class SafetyFilterPlugin:
     def __init__(self, mode, filter_step, inputs_fn, hold_policy=repeat_last_safe, run_name="run", out_dir=None,
                  history_len=300, flush_every=3000, max_minutes=None, max_ticks=None, hold_stop_s=None, clock=time.perf_counter,
-                 braking=None, obstacle_fn=None, step_limit_rad=None, tick_s=None):
+                 braking=None, obstacle_fn=None, step_limit_rad=None, tick_s=None, from_measured=False):
         """mode: "off" | "shadow" | "on" (anything else raises ValueError).
         step_limit_rad (M940): the most a joint may move in one tick, rad (the command bridge's speed limit per tick; see presend_step_limit_rad). With it, in
         mode "on", the command the filter checks is last sent + the source's command clipped to +-step_limit_rad per joint, so the step the filter checks is
         the step the arm can take. The limit is per tick: a call that comes after k ticks (a source that commands below the tick rate) gets k times it.
         None: the source's command goes to the filter as it is (the old behaviour). tick_s (s): the loop's tick length, to count the ticks between calls.
+        from_measured (M1091): True (mode "on" only) = every call starts from the arm's measured joint angles in the state instead of the last command sent (last_sent is set to them at the start of the call), so the candidate, the filter, the braking layer and a hold all start from where the arm is. Needs step_limit_rad to be the step the arm can take (make_sim_plugin passes it). False: last_sent is the last command sent (the old behaviour).
         filter_step(raw, last, state, world_objects, held) -> (filtered, status): the filter's entry function (Resolver.step).
         inputs_fn(holding) -> (state, world_objects, held): builds the filter inputs for this call; holding is {side: bool}.
         hold_policy(last_sent, status, history) -> (2, 7) command. history: list of the recent ticks' dicts (raw, sent, status, reason).
@@ -64,6 +65,7 @@ class SafetyFilterPlugin:
         self._hold_t0, self.stop_reason = None, None     # start (sim s) of the current run of held ticks; why limit_reached() said yes
         self.last_sent = None
         self.step_limit_rad = None if step_limit_rad is None else float(step_limit_rad)
+        self.from_measured = bool(from_measured)
         self.tick_s, self._t_filter_prev = (None if tick_s is None else float(tick_s)), None
         self._ctrl_prev, self._exec_max = None, float("nan")      # M940: the arm's last per-tick target, and the largest per-tick change since the last call
         self.history = deque(maxlen=int(history_len))
@@ -94,6 +96,9 @@ class SafetyFilterPlugin:
         self.ctx["exempt_context"] = exempt_context or {}   # M1068: {side: {object, primitive, destination}} the pick or place the hand is in (from the plan step); the surface exemption reads it
         if manip:
             self.ctx["manip_started"] = True        # sticky: the manipulation source has commanded the arms (test hook: made-up objects can join the world then)
+        state, world_objects, held = self.inputs_fn(holding)
+        if self.from_measured and self.mode == "on":    # M1091: start from where the arm is, not from the last command sent
+            self.last_sent = np.array([state.q_left, state.q_right], dtype=float)
         if self.last_sent is None:
             self.last_sent = np.array([current_targets[s] for s in SIDES], dtype=float)
         raw = self.last_sent.copy()
@@ -109,7 +114,6 @@ class SafetyFilterPlugin:
         checked_step = float(np.max(np.abs(raw - self.last_sent)))     # M940 recording: the largest joint change of the candidate against the last sent command (rad)
         exec_step = self._exec_max                       # M940 recording: the largest per-tick arm change since the last call (rad; nan if no tick was noted)
         self._exec_max = float("nan")
-        state, world_objects, held = self.inputs_fn(holding)
         t0 = self.clock()
         try:
             filtered, status = self.filter_step(raw, self.last_sent, state, world_objects, held)
@@ -469,12 +473,14 @@ def make_sim_plugin(model, data, cfg, loop_handles):
             raise ValueError(f"unknown hold policy {policy!r}; known: {sorted(HOLD_POLICIES)}")
         policy = HOLD_POLICIES[policy]
     run_name = cfg.get("safety_filter_run_name") or time.strftime("run_%Y%m%d_%H%M%S")
+    from_measured = bool(pcfg.get("filter_from_measured", False)) and cfg["safety_filter_mode"] == "on"      # M1091
+    step_limit = presend_step_limit_rad(bcfg, {**pcfg, "presend_step_limit": True} if from_measured else pcfg, cfg["source_hz"], cfg.get("replay"))   # M1091: with the new switch the clip is always on (the same bridge number)
     plugin = SafetyFilterPlugin(cfg["safety_filter_mode"], resolver.step, inputs_fn, policy, run_name=run_name,
                               out_dir=root / pcfg["out_dir"], history_len=pcfg["history_len"], flush_every=pcfg["flush_every"],
                               max_minutes=cfg.get("safety_filter_max_minutes", pcfg["max_minutes"]),
                               max_ticks=cfg.get("safety_filter_max_ticks", pcfg["max_ticks"]),
                               hold_stop_s=cfg.get("safety_filter_hold_stop_s", pcfg["hold_stop_s"]), braking=braking,
                               obstacle_fn=feed if braking is not None else None,
-                              step_limit_rad=presend_step_limit_rad(bcfg, pcfg, cfg["source_hz"], cfg.get("replay")), tick_s=1.0 / float(cfg["source_hz"]))
+                              step_limit_rad=step_limit, from_measured=from_measured, tick_s=1.0 / float(cfg["source_hz"]))
     plugin_ref.append(plugin)
     return plugin

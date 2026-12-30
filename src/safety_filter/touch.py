@@ -96,7 +96,7 @@ def _pair_rule(a: PlacedShape, b: PlacedShape):
                 return Exempt("robot body against the world is not in the touch rules")
             return _rule("arm-world", cfg.NEVER_TOUCH_MARGIN_M, position_sd_m=(a if a.arm == "world" else b).position_sd_m)     # M941: + the position sd
         own = a if a.arm == "world" else b
-        if robot.part in cfg.SURFACE_EXEMPT_PARTS and robot.arm in own.surface_exempt_arms:      # M1068 (David Dec 28): a surface of the stack of the object this hand picks or places: the wrist, hand, fingers and held object have no margin and no push (the plug-in speed-limits them in its danger zone)
+        if robot.part in cfg.SURFACE_STACK_EXEMPT_PARTS and robot.arm in own.surface_exempt_arms:      # M1068 (David Dec 28): a surface of the stack of the object this hand picks or places: the wrist, hand, fingers, held object and (M1095) forearm have no margin and no push (the plug-in speed-limits them in its danger zone)
             return Exempt("a surface of the picked or placed object's stack (M1068): no margin, no push; speed-limited in its danger zone")
         if robot.part in cfg.SURFACE_EXEMPT_PARTS and robot.arm in own.neighbour_arms:      # M1078 (David Dec 28): an uncertain neighbour of the pick or place: no margin, no stop, no push; speed-limited in its danger zone (see surface_exemption.py)
             return Exempt("an uncertain neighbour of the pick or place (M1078): no margin, no stop, no push; speed-limited in its danger zone")

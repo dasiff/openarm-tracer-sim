@@ -6,7 +6,7 @@ step (the command's exempt_context), what x rests on and the thicknesses from th
 
 Rules it applies (David's rule, row M1068):
   1 surfaces      exempt_stack.resolve_stack (the surface x rests on or goes onto, plus the lower ones that pass the thickness test, never past fixed furniture)
-  2 parts         config.SURFACE_EXEMPT_PARTS of the hand whose step it is (the pair rule in touch.py reads WorldObject.surface_exempt_arms)
+  2 parts         config.SURFACE_STACK_EXEMPT_PARTS (the wrist, hand, fingers, held object and, M1095, the forearm) of the hand whose step it is (the pair rule in touch.py reads WorldObject.surface_exempt_arms)
   3 speed         inside an exempt surface's danger zone (config MARGINS arm_world_m + MARGIN_SD_FACTOR x the surface's sd) the exempt parts are limited to
                   speed_m_s at the tool point, any direction (braking.process zone_speed_limit)
   4 start / end   starts when the step's context appears (the pick or place begins), ends for a surface once the context is gone (the step ended, failed or
@@ -82,7 +82,7 @@ class SurfaceExemption:
                     continue
                 ent["zone"] = self.margin + self.factor * float(obj.position_sd_m)
                 gaps = self._gaps(parts, as_placed(obj))
-                inside = any(g < ent["zone"] for part, g in gaps.values() if part in cfg.SURFACE_EXEMPT_PARTS)
+                inside = any(g < ent["zone"] for part, g in gaps.values() if part in cfg.SURFACE_STACK_EXEMPT_PARTS)
                 self._record_gaps(side, sid, gaps)
                 ent["inside"] = inside
                 if not ent["tagged"] and not inside:
@@ -166,11 +166,11 @@ class SurfaceExemption:
         self.events.append((t, side, f"exemption started for {prim} of {obj_id!r}: exempt surfaces {names}"))
 
     def _parts(self, side, placed, held):
-        """{shape id: (part class, PlacedShape)} for the hand's exempt parts and every other part of the arm (the other parts are only measured, never exempted)."""
+        """{shape id: (part class, PlacedShape)} for the hand's exempt parts (wrist, hand, fingers, held object, forearm) and every other part of the arm (the other parts are only measured, never exempted)."""
         out = {}
         for s in placed:
             if s.arm == side:
-                out[s.id] = (s.part if s.part in cfg.SURFACE_EXEMPT_PARTS else "other", s)
+                out[s.id] = (s.part if s.part in cfg.SURFACE_STACK_EXEMPT_PARTS else "other", s)
         if held is not None:
             out["held"] = ("held", held)
         return out

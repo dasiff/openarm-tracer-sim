@@ -50,8 +50,9 @@ MARGIN_SD_FACTOR = 3.0
 # SURFACE EXEMPTION (row M1068, David Dec 28; replaces the Dec 20 margin rule only for the surfaces of the object being picked or placed, see
 # src/safety_filter/exempt_stack.py and surface_exemption.py). While the robot picks up or places object x, the surface x rests on (pick) or is going
 # onto (place), and any surface below it whose stack thickness is under margin + MARGIN_SD_FACTOR x the combined sd, is exempt from the margin for these
-# parts of that hand: the wrist (link7), the palm, the fingers and the held object. Forearm, elbow and every other part keep the full margin.
+# parts of that hand: the wrist (link7), the palm, the fingers, the held object and (M1095, David Dec 29) the forearm (links 5 and 6). Elbow, upper arm and every other part keep the full margin.
 SURFACE_EXEMPT_PARTS = ("link7", "palm", "finger", "held")       # part names (shapes.py / touch.py HAND_PARTS plus the wrist link7); no unit
+SURFACE_STACK_EXEMPT_PARTS = SURFACE_EXEMPT_PARTS + ("link5", "link6")   # part names [M1095, David Dec 29; replaces the Dec 27 forearm exclusion; PROVISIONAL branch build]: the parts exempt from the surfaces of the picked or placed object's stack = SURFACE_EXEMPT_PARTS plus the forearm (links 5 and 6). SURFACE_EXEMPT_PARTS itself stays the list of the uncertain-neighbour rule (M1078), without the forearm. No unit
 # The filter's world objects are named by the lab map and the catalogue, the world model's by its own ids: the bench is "bench" in the world model and
 # the fixture "bench_top" in the lab map (OBJECT_CATALOG). Any id not listed here is the same in both. No unit.
 SURFACE_FILTER_IDS = {"bench": ("bench_top",)}

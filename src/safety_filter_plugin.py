@@ -47,7 +47,7 @@ class SafetyFilterPlugin:
         mode "on", the command the filter checks is last sent + the source's command clipped to +-step_limit_rad per joint, so the step the filter checks is
         the step the arm can take. The limit is per tick: a call that comes after k ticks (a source that commands below the tick rate) gets k times it.
         None: the source's command goes to the filter as it is (the old behaviour). tick_s (s): the loop's tick length, to count the ticks between calls.
-        from_measured (M1091): True (mode "on" only) = every call starts from the arm's measured joint angles in the state instead of the last command sent (last_sent is set to them at the start of the call), so the candidate, the filter, the braking layer and a hold all start from where the arm is. Needs step_limit_rad to be the step the arm can take (make_sim_plugin passes it). False: last_sent is the last command sent (the old behaviour).
+        from_measured (M1091): True (mode "on" only) = every call starts from the arm's measured joint angles in the state instead of the last command sent (last_sent is set to them at the start of the call), so the candidate, the filter, the braking layer and a hold all start from where the arm is. step_limit_rad is then the whole lead over the measured angles that the command may have, in rad (make_sim_plugin passes filter_from_measured_lead_rad), and it is NOT multiplied by the ticks since the previous call. False: last_sent is the last command sent (the old behaviour).
         filter_step(raw, last, state, world_objects, held) -> (filtered, status): the filter's entry function (Resolver.step).
         inputs_fn(holding) -> (state, world_objects, held): builds the filter inputs for this call; holding is {side: bool}.
         hold_policy(last_sent, status, history) -> (2, 7) command. history: list of the recent ticks' dicts (raw, sent, status, reason).
@@ -108,7 +108,8 @@ class SafetyFilterPlugin:
         source_raw = raw                                # what the source commanded (recorded as raw)
         final = None                                    # M940 fix (2026-12-20): the source's command, when the candidate is clipped (the braking stop cap counts the distance to it)
         if self.step_limit_rad is not None and self.mode == "on":      # M940: the step the filter checks is the step the arm can take (the bridge's per-tick limit)
-            lim = self.step_limit_rad * self._ticks_since_last_call(t)
+            ticks = self._ticks_since_last_call(t)                      # always called, so the tick bookkeeping is the same with or without the switch
+            lim = self.step_limit_rad * (1 if self.from_measured else ticks)    # M1091/M1093: with from_measured the limit is a whole lead over the measured pose, not a step per tick
             raw = self.last_sent + np.clip(raw - self.last_sent, -lim, lim)
             final = source_raw
         checked_step = float(np.max(np.abs(raw - self.last_sent)))     # M940 recording: the largest joint change of the candidate against the last sent command (rad)
@@ -474,7 +475,7 @@ def make_sim_plugin(model, data, cfg, loop_handles):
         policy = HOLD_POLICIES[policy]
     run_name = cfg.get("safety_filter_run_name") or time.strftime("run_%Y%m%d_%H%M%S")
     from_measured = bool(pcfg.get("filter_from_measured", False)) and cfg["safety_filter_mode"] == "on"      # M1091
-    step_limit = presend_step_limit_rad(bcfg, {**pcfg, "presend_step_limit": True} if from_measured else pcfg, cfg["source_hz"], cfg.get("replay"))   # M1091: with the new switch the clip is always on (the same bridge number)
+    step_limit = float(pcfg["filter_from_measured_lead_rad"]) if from_measured else presend_step_limit_rad(bcfg, pcfg, cfg["source_hz"], cfg.get("replay"))   # M1091/M1093: with the switch the clip is the lead setting (whole lead over the measured pose); otherwise the old step limit (M940), unchanged
     plugin = SafetyFilterPlugin(cfg["safety_filter_mode"], resolver.step, inputs_fn, policy, run_name=run_name,
                               out_dir=root / pcfg["out_dir"], history_len=pcfg["history_len"], flush_every=pcfg["flush_every"],
                               max_minutes=cfg.get("safety_filter_max_minutes", pcfg["max_minutes"]),

@@ -1,3 +1,5 @@
+2026-12-29 7:20 pm EST: report copy from hotplate-camera: docs/reports/20261229_1910_filter_from_measured_trial.md (M1091 trial, seed 2 m13: arm too slow, ARMS timed out; needs David's choice of the lead). Rows M1091/M1092 live on the branch only. No push, no merge.
+
 2026-12-29 12:15 pm EST: link 6 gap + straight-up recovery task DONE (branch 18ee19ef, ee722733 + report). Seed 2 (m12) still FAILS (UP did not lift: hand had been pushed up by the filter; beaker meets the plate in HOME). landing_cue_test exit 0. Report docs/reports/20261229_1215_link6_gap_and_recovery_straight_up.md. No push, no merge.
 
 2026-12-29 10:40 am EST: place landing rule task DONE (branch 83529ae3, 7bc75eaf + report): blocked landing cue gated on beaker touching the surface (M1087). Seeds m11: 1 and 3 unchanged SUCCESS, seed 2 now FAILURE (stall, retract holding, beaker dragged). landing_cue_test exit 0. Report docs/reports/20261229_1035_place_landing_rule_seeds_m11.md. No push, no merge.

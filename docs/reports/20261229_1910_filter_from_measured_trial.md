@@ -32,9 +32,9 @@ The existing switch cuts the source's command to one step (3.33 mrad per tick), 
 | contact with bench | beaker resting on the bench, 3.81 N peak | beaker resting on the bench, 0.6 N (its own weight; never lifted) |
 | hotplate moved | 0.11 mm | 0.0 mm |
 
-Over the first 4 s of the move the filter's worst pair was the head bracket plate against left link 1 (1618 ticks, gap about 16.7 to 18.7 mm), as in m12; nothing else came close.
+Over the whole m13 run the filter's worst pair was the head bracket plate against left link 1 on 1618 of 4500 ticks (about 10.8 s; the same pair as during m12's ARMS move), and the worst gap over the run was 16.7 mm at the smallest and 18.7 mm in the median; the filter's own status stayed PASS because these pairs are not inside their margins. Nothing else came close.
 
-Anything elsewhere that behaved differently: the whole run is different from the first move on (the arm moves at about a quarter of its normal speed from the first second); everything after the ARMS step (pedestal, driving, pick, place) was never reached. Seed 2's perception and stance choice before the move were as in m12 (chosen stance xy 0.890, 1.127, yaw -1.848 rad).
+Anything elsewhere that behaved differently: the whole run is different from the first move on (the arm moves at about a quarter of its normal speed from the first second); everything after the ARMS step (pedestal, driving, pick, place) was never reached. Seed 2's chosen stance is identical in m12 and m13 (xy 0.890, 1.127, yaw -1.848 rad), checked in both summary.json files.
 
 ## Tests
 

@@ -55,11 +55,13 @@ def footprints_of(objects):
 
     Returns:
       List of dicts, one per box or cylinder, with keys: "id" (str), "top_z" (float, highest
-      world z, metres), "sd" (float, position_sd_m), "circle" (None or (centre x, centre y,
+      world z, metres), "sd" (float, position_sd_m), "allowed_contact" (bool, True for an
+      allowed-contact surface such as the hotplate), "circle" (None or (centre x, centre y,
       radius)) and "polygon" (None or a counter-clockwise (N, 2) convex polygon).
     """
     footprints = []
     for obj in objects:
+        allowed_contact = bool(getattr(obj, "allowed_contact", False))
         if obj.shape == "box":
             rotation = obj.rot_matrix()
             half_sizes = np.asarray(obj.size, dtype=float)
@@ -68,6 +70,7 @@ def footprints_of(objects):
                        for signs in itertools.product((-1.0, 1.0), repeat=3)]
             corners = np.array(corners)
             footprints.append({"id": obj.id, "top_z": float(corners[:, 2].max()), "sd": float(obj.position_sd_m),
+                               "allowed_contact": allowed_contact,
                                "circle": None, "polygon": _convex_hull(corners[:, :2])})
         elif obj.shape == "cylinder":
             rotation = obj.rot_matrix()
@@ -76,7 +79,7 @@ def footprints_of(objects):
             top_z = obj.centre[2] + half_height * abs(rotation[2, 2]) + radius * tilt
             circle = (float(obj.centre[0]), float(obj.centre[1]), float(radius + half_height * tilt))
             footprints.append({"id": obj.id, "top_z": float(top_z), "sd": float(obj.position_sd_m),
-                               "circle": circle, "polygon": None})
+                               "allowed_contact": allowed_contact, "circle": circle, "polygon": None})
     return footprints
 
 
@@ -156,22 +159,29 @@ def segment_distance_to_footprint(footprint, start_xy, end_xy):
     return float(min(candidates))
 
 
-def margin_of(footprint, base_margin_m, sd_factor):
-    """Returns one object's clearance margin, which grows with its uncertainty.
+def margin_of(footprint, base_margin_m, sd_factor, surface_margin_m):
+    """Returns one object's clearance margin, by the safety filter's rule.
+
+    An allowed-contact surface (the hotplate) gets the fixed surface margin with no standard
+    deviation term. Any other object gets a margin that grows with its position uncertainty.
 
     Args:
       footprint: One dict from footprints_of.
-      base_margin_m: Fixed margin added to every object, metres.
+      base_margin_m: Fixed margin added to every other object, metres.
       sd_factor: Multiplier on the object's position standard deviation (unitless).
+      surface_margin_m: Margin of an allowed-contact surface, metres.
 
     Returns:
-      Margin in metres: base_margin_m + sd_factor * footprint["sd"].
+      Margin in metres: surface_margin_m when footprint["allowed_contact"] is True, else
+      base_margin_m + sd_factor * footprint["sd"].
     """
+    if footprint["allowed_contact"]:
+        return float(surface_margin_m)
     return float(base_margin_m + sd_factor * footprint["sd"])
 
 
 def plan_backout(start, back_xy, home, grip_offset_m, swept_radius_m, footprints,
-                 base_margin_m, sd_factor, n_samples):
+                 base_margin_m, surface_margin_m, sd_factor, n_samples):
     """Finds the lift height and checks the backout route over all objects.
 
     The route is: start, straight up to (start xy, z_up), level to (back_xy, z_up), then a straight
@@ -186,7 +196,9 @@ def plan_backout(start, back_xy, home, grip_offset_m, swept_radius_m, footprints
       grip_offset_m: Height of the pad centre above the beaker's bottom, metres.
       swept_radius_m: Radius of the disc the beaker sweeps around the hand's xy, metres.
       footprints: List of dicts from footprints_of.
-      base_margin_m: Fixed clearance margin for every object, metres.
+      base_margin_m: Fixed clearance margin for every object that is not an allowed-contact
+        surface, metres.
+      surface_margin_m: Margin of an allowed-contact surface, metres.
       sd_factor: Multiplier on each object's position standard deviation (unitless).
       n_samples: Number of equal steps along the descending home segment (int, at least 1).
 
@@ -202,7 +214,7 @@ def plan_backout(start, back_xy, home, grip_offset_m, swept_radius_m, footprints
     required_z = float(start[2])
     binding_id = None
     for footprint in footprints:
-        margin_m = margin_of(footprint, base_margin_m, sd_factor)
+        margin_m = margin_of(footprint, base_margin_m, sd_factor, surface_margin_m)
         reach_m = swept_radius_m + margin_m
         needed_z = footprint["top_z"] + margin_m + grip_offset_m
         level_reached = (distance_to_footprint(footprint, start[:2]) <= reach_m
@@ -229,7 +241,8 @@ def plan_backout(start, back_xy, home, grip_offset_m, swept_radius_m, footprints
     return {"ok": True, "z_up": required_z, "route": route, "binding": binding_id, "reason": ""}
 
 
-def route_clearance(route, grip_offset_m, swept_radius_m, footprints, base_margin_m, sd_factor, n_samples):
+def route_clearance(route, grip_offset_m, swept_radius_m, footprints, base_margin_m, surface_margin_m,
+                    sd_factor, n_samples):
     """Returns the smallest beaker clearance on a route, and its object's id.
 
     Clearance at a sample is (beaker bottom z) minus (object top z + margin), counted only where the
@@ -241,7 +254,9 @@ def route_clearance(route, grip_offset_m, swept_radius_m, footprints, base_margi
       grip_offset_m: Height of the pad centre above the beaker's bottom, metres.
       swept_radius_m: Radius of the disc the beaker sweeps around the hand's xy, metres.
       footprints: List of dicts from footprints_of.
-      base_margin_m: Fixed clearance margin for every object, metres.
+      base_margin_m: Fixed clearance margin for every object that is not an allowed-contact
+        surface, metres.
+      surface_margin_m: Margin of an allowed-contact surface, metres.
       sd_factor: Multiplier on each object's position standard deviation (unitless).
       n_samples: Number of equal steps per segment; each segment is sampled at n_samples + 1
         points, both ends included (int, at least 1).
@@ -257,7 +272,7 @@ def route_clearance(route, grip_offset_m, swept_radius_m, footprints, base_margi
         for sample_index in range(n_samples + 1):
             point = segment_start + (sample_index / n_samples) * (segment_end - segment_start)
             for footprint in footprints:
-                margin_m = margin_of(footprint, base_margin_m, sd_factor)
+                margin_m = margin_of(footprint, base_margin_m, sd_factor, surface_margin_m)
                 if distance_to_footprint(footprint, point[:2]) > swept_radius_m + margin_m:
                     continue
                 clearance_m = (point[2] - grip_offset_m) - (footprint["top_z"] + margin_m)

@@ -65,7 +65,7 @@ from src.task_config import BEAKER_CFG, BEAKER_ID, BENCH_ID, GRIP_FORCE_TABLE, H
 from src.weight_estimate import live_held_weight
 from src.world_model import SimGroundTruthSource, WorldModel, robot_base_pose      # robot_base_pose: the sim truth base (M863)
 from src.backout_clearance import footprints_of, plan_backout, route_clearance      # row M1098 (David, Dec 30): the back-out of a failed place lowering with the beaker held
-from src.safety_filter.config import MARGINS, MARGIN_SD_FACTOR                      # row M1098: the usual safety margin of a held object against the world (held_world_margin_m + MARGIN_SD_FACTOR x the object's position sd)
+from src.safety_filter.config import HELD_SURFACE_MARGIN_M, MARGINS, MARGIN_SD_FACTOR                      # row M1098: the usual safety margin of a held object: the filter's own (an allowed-contact surface like the hotplate HELD_SURFACE_MARGIN_M with no sd term, any other object held_world_margin_m + MARGIN_SD_FACTOR x its position sd)
 from src.safety_filter.world import WorldModelAdapter, WorldObject                  # row M1098: the world model's objects as boxes and cylinders (the filter's own view)
 
 log = logging.getLogger(__name__)                        # DEBUG only: no handler is set in this project, so these lines print nothing and every stdout and CSV stays byte-identical
@@ -504,12 +504,12 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                                    rot=(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)))
         feet = footprints_of(objects)
         back_xy = p[:2] - a[:2] * cfg["retreat_m"]
-        margin, factor = MARGINS["held_world_margin_m"], MARGIN_SD_FACTOR
-        route = plan_backout(p, back_xy, hp_pose, grip_offset, swept_radius, feet, margin, factor, n)
+        margin, factor, surface_margin = MARGINS["held_world_margin_m"], MARGIN_SD_FACTOR, HELD_SURFACE_MARGIN_M
+        route = plan_backout(p, back_xy, hp_pose, grip_offset, swept_radius, feet, margin, surface_margin, factor, n)
         if not route["ok"]:
             return None, route["reason"]
         pts = route["route"]
-        clearance, nearest = route_clearance(pts[1:], grip_offset, swept_radius, feet, margin, factor, n)      # the route after the lift: the lift's own start is inside the margin by definition
+        clearance, nearest = route_clearance(pts[1:], grip_offset, swept_radius, feet, margin, surface_margin, factor, n)      # the route after the lift: the lift's own start is inside the margin by definition
         if clearance < -1e-9:
             return None, f"the route home would pass {1e3 * -clearance:.1f} mm inside the clearance over {nearest}"
         us = np.linspace(0.0, 1.0, n + 1)

@@ -19,6 +19,7 @@ from src.safety_filter.world import WorldObject  # noqa: E402
 GRIP_OFFSET_M = 0.0525
 SWEPT_RADIUS_M = 0.045
 BASE_MARGIN_M = 0.01
+SURFACE_MARGIN_M = 0.0
 SD_FACTOR = 3.0
 N_SAMPLES = 20
 IDENTITY = (1, 0, 0, 0, 1, 0, 0, 0, 1)
@@ -28,6 +29,8 @@ PLATE = WorldObject(id="plate", shape="box", size=(0.09, 0.09, 0.034), centre=(0
 PLATE_TOP = 0.994 + 0.034
 PLATE_SD_WIDE = WorldObject(id="plate", shape="box", size=(0.09, 0.09, 0.034), centre=(0.8, 0.66, 0.994),
                             rot=IDENTITY, position_sd_m=0.02)
+PLATE_SURFACE = WorldObject(id="plate", shape="box", size=(0.09, 0.09, 0.034), centre=(0.8, 0.66, 0.994),
+                            rot=IDENTITY, position_sd_m=0.02, allowed_contact=True)
 CAN = WorldObject(id="can", shape="cylinder", size=(0.03, 0.1), centre=(0.5, 0.5, 1.06), rot=IDENTITY)
 ROT45 = (np.sqrt(0.5), -np.sqrt(0.5), 0, np.sqrt(0.5), np.sqrt(0.5), 0, 0, 0, 1)
 TILTED = WorldObject(id="tilted", shape="box", size=(0.1, 0.1, 0.05), centre=(0.3, -0.2, 0.5), rot=ROT45)
@@ -52,7 +55,7 @@ def check(name, condition, detail=""):
 def plan(objects, start=START, back_xy=BACK_XY, home=HOME):
     """Runs plan_backout with this file's fixed values."""
     return plan_backout(start, back_xy, home, GRIP_OFFSET_M, SWEPT_RADIUS_M, footprints_of(objects),
-                        BASE_MARGIN_M, SD_FACTOR, N_SAMPLES)
+                        BASE_MARGIN_M, SURFACE_MARGIN_M, SD_FACTOR, N_SAMPLES)
 
 
 def expected_tall_requirement():
@@ -127,6 +130,25 @@ check("7 plan (plate, sd 0.02): z_up is (1.028 + 0.07 + 0.0525 - 0.2 * home z) /
       plan_7["ok"] and abs(plan_7["z_up"] - expected_7) < TOL,
       f"z_up {plan_7['z_up']:.6f} expected {expected_7:.6f}")
 
+# 7a. the same plate as an allowed-contact surface (like the hotplate): margin SURFACE_MARGIN_M (0), no sd term,
+# so the level part needs top + 0 + grip offset = 1.0805 m. The start (z 1.081) is above that, and the home-segment
+# sample at 0.2 needs (1.0805 - 0.2 * home z) / 0.8, also below the start, so z_up stays at the start height.
+plan_7a = plan([PLATE_SURFACE])
+needed_7a = PLATE_TOP + SURFACE_MARGIN_M + GRIP_OFFSET_M
+expected_7a = max(START[2], needed_7a, (needed_7a - 0.2 * HOME[2]) / (1.0 - 0.2))
+check("7a plan (allowed-contact plate, sd 0.02): z_up is max(start z, 1.0805, (1.0805 - 0.2 * home z) / 0.8)",
+      plan_7a["ok"] and abs(plan_7a["z_up"] - expected_7a) < TOL,
+      f"z_up {plan_7a['z_up']:.6f} expected {expected_7a:.6f}")
+# 7b. the same plate without allowed-contact keeps the larger lift of check 7, so the two differ.
+check("7b allowed-contact plate lifts less than the same plate with the usual margin",
+      abs(plan_7["z_up"] - expected_7) < TOL and plan_7a["z_up"] < plan_7["z_up"] - TOL,
+      f"allowed-contact z_up {plan_7a['z_up']:.6f}, usual z_up {plan_7['z_up']:.6f}")
+# 7c. footprints_of carries the allowed-contact flag: True for the surface, False for the plain plate and the can.
+allowed_flags = [footprints_of([PLATE_SURFACE])[0]["allowed_contact"], footprints_of([PLATE])[0]["allowed_contact"],
+                 footprints_of([CAN])[0]["allowed_contact"]]
+check("7c footprints_of: allowed_contact is True, False, False for surface plate, plain plate, can",
+      allowed_flags == [True, False, False], f"{allowed_flags}")
+
 # 8. start already high: no lift
 plan_8 = plan([PLATE], start=(0.8, 0.66, 1.3))
 check("8 start at z 1.3: z_up stays 1.3", plan_8["ok"] and abs(plan_8["z_up"] - 1.3) < TOL, f"z_up {plan_8['z_up']}")
@@ -149,19 +171,19 @@ check("11 tall box on the home segment: z_up above 1.3 and equal to the formula 
       plan_11["ok"] and plan_11["z_up"] > 1.3 and abs(plan_11["z_up"] - expected_11) < TOL,
       f"z_up {plan_11['z_up']:.6f} expected {expected_11:.6f}")
 clearance_11, id_11 = route_clearance(plan_11["route"][1:], GRIP_OFFSET_M, SWEPT_RADIUS_M,
-                                      footprints_of([TALL]), BASE_MARGIN_M, SD_FACTOR, N_SAMPLES)
+                                      footprints_of([TALL]), BASE_MARGIN_M, SURFACE_MARGIN_M, SD_FACTOR, N_SAMPLES)
 check("11 tall box: route_clearance on the planned route is >= -1e-9",
       clearance_11 >= -TOL, f"clearance {clearance_11:.6f} id {id_11}")
 
 # 12. route clearance: high route passes; route through the plate violates
 high_route = np.array([[0.3, 0.0, 1.3], [0.8, 0.66, 1.3]])
 high_clearance, high_id = route_clearance(high_route, GRIP_OFFSET_M, SWEPT_RADIUS_M, [plate_fp],
-                                          BASE_MARGIN_M, SD_FACTOR, N_SAMPLES)
+                                          BASE_MARGIN_M, SURFACE_MARGIN_M, SD_FACTOR, N_SAMPLES)
 check("12 route 0.2 m above everything: clearance is inf or >= 0.2",
       high_clearance == np.inf or high_clearance >= 0.2 - TOL, f"clearance {high_clearance:.6f} id {high_id}")
 low_route = np.array([[0.3, 0.0, 1.0 + GRIP_OFFSET_M], [0.8, 0.66, 1.0 + GRIP_OFFSET_M]])
 low_clearance, low_id = route_clearance(low_route, GRIP_OFFSET_M, SWEPT_RADIUS_M, [plate_fp],
-                                        BASE_MARGIN_M, SD_FACTOR, N_SAMPLES)
+                                        BASE_MARGIN_M, SURFACE_MARGIN_M, SD_FACTOR, N_SAMPLES)
 check("12 route through the plate with bottom at 1.0: negative clearance with id plate",
       low_clearance < 0.0 and low_id == "plate", f"clearance {low_clearance:.6f} id {low_id}")
 

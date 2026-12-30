@@ -121,7 +121,7 @@ def check_dispatch():
         perception_source.set_setting("perception")
         w = world_model.make_sim_world_model(model, data)
         truth_now = truth_calls[-1]
-        check("perception: the truth source is built without the objects", truth_now[1] == {"objects": False}, f"(kwargs {truth_now[1]})")
+        check("perception: the truth source is built without the objects and without the hotplate (hotplate_from_camera, row M1063)", truth_now[1] == {"objects": False, "hotplate": False}, f"(kwargs {truth_now[1]})")
         check("perception: the perception source is the second source", len(w.sources) == 2 and w.sources[1] is sentinel)
         check("perception: the perception factory is called once", len(perception_calls) == 1)
         check("perception: the source is registered for the log", perception_source.active() is sentinel)

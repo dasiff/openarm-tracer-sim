@@ -24,6 +24,7 @@ from src.mpvi_monitors import make_carry_slice_monitor, make_drop_monitor
 from src.mpvi_vlm import make_vlm_checker
 from src import perception_source
 from src.orchestrator import make_orchestrator
+from src.true_pose_angles import make_true_pose_angles
 from src.task_beaker_hotplate import make_task
 from src.task_config import EPISODE_CFG, PICK_PLACE_CFG, SUCCESS_CFG, STAGING_CFG, TASK_CFG
 
@@ -80,7 +81,9 @@ def make_pipeline_task(plan=BEAKER_ON_HOTPLATE_PLAN, task_cfg=TASK_CFG, staging_
         """Builds the modules and the orchestrator for this model and state."""
         world = make_sim_world_model(model, data, task_cfg)
         nav = make_scripted_navigation(model, data, world, task_cfg, staging_cfg)
-        manip = make_scripted_manipulation(model, data, world, arm, task_cfg[f"home_q_{arm}"], task_cfg, force=grip_force)
+        # M1084 (David, Dec 28): the stand-in's approach angles are checked again at the robot's true pose (src/true_pose_angles.py); False keeps the planned stance's lists
+        angles_fn = make_true_pose_angles(model, data, tagged, task_cfg) if PICK_PLACE_CFG.get("angles_from_true_pose", False) else None
+        manip = make_scripted_manipulation(model, data, world, arm, task_cfg[f"home_q_{arm}"], task_cfg, force=grip_force, angles_fn=angles_fn)
         oracle = make_oracle_checker(model, data, world, manip["pad_pose"], arm, task_cfg, success_cfg)
         checker = make_vlm_checker(oracle, vlm_caller, arm) if use_vlm else oracle
         op = operator or make_operator()

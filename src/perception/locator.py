@@ -26,7 +26,8 @@ differ in perspective, so the box centre is pulled ALONG the line of sight. A cy
 pull of about BOX_BIAS_COEF x radius / R at grazing angles of 10 degrees and more (it changes sign near 35 degrees and is small at steep
 views). It is treated as one more error in quadrature with the pixel part: sigma_along = sqrt(pixel_along^2 + (coef x radius / R)^2).
 coef is PERCEPTION_CFG["box_bias_coef"] (PROVISIONAL); radius is the known object's radius (known_radius); both default to 0, which
-gives back the pixel-only formula exactly.
+gives back the pixel-only formula exactly. A box-shaped known kind (row M1075) uses the same term with its half extent along the line of sight
+(footprint_along of the catalogue (hx, hy)), the box taken square to the bench because its facing is unknown.
 
 Known objects (row M700, decided by David 2026-12-14): the box centre of an object of known height h is at its mid-height, so for a KNOWN
 kind the ray is traced to the plane raised by h/2 above the support surface (surface_z + h/2), and the position is that hit point dropped
@@ -80,16 +81,67 @@ def known_radius(kind):
     return float(spec["radius_m"])
 
 
-def expected_box_px(base_pos, cam_pos, cam_R, fovy_deg, width, height, object_height_m, object_radius_m, n_rim=24):
-    """The box (width, height in pixels) the camera would see of an unobstructed upright cylinder standing at base_pos, or None.
+def known_footprint(kind):
+    """The footprint of a KNOWN kind (row M1075), or 0.0 for an unknown kind. Read from the catalogue like known_radius.
 
+    A cylinder: its radius (m, a float; the same value as known_radius). A box: (half_m[0], half_m[1]), its catalogue half sizes along x and y
+    (m, a tuple of two floats). A box is taken square to the bench (its facing is unknown, so its sides are parallel to the world x and y axes).
+    The caller (src/perception/source.py) passes this to locate() and visible_fix() as the footprint r.
+    """
+    spec = catalog_spec(kind)
+    if spec is None:
+        return 0.0
+    if spec["shape"] == "cylinder":
+        return float(spec["radius_m"])
+    if spec["shape"] == "box":
+        return (float(spec["half_m"][0]), float(spec["half_m"][1]))
+    return 0.0
+
+
+def footprint_points(fp, n_rim=24):
+    """The outline of an upright object's footprint at z = 0, centred on the base point: an (n, 3) float array (row M1075).
+
+    fp a number (a cylinder's radius, m): n_rim points on the circle of that radius, angles np.linspace(0, 2 pi, n_rim, endpoint=False).
+    fp a tuple or list (hx, hy) (a box's half sizes, m, square to the bench): its four corners (+-hx, +-hy, 0).
+    """
+    if isinstance(fp, (tuple, list)):
+        hx, hy = float(fp[0]), float(fp[1])
+        return np.array([[sx * hx, sy * hy, 0.0] for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)])
+    ang = np.linspace(0.0, 2.0 * math.pi, int(n_rim), endpoint=False)
+    r = float(fp)
+    return np.stack([r * np.cos(ang), r * np.sin(ang), np.zeros_like(ang)], axis=1)
+
+
+def footprint_size(fp):
+    """The largest half extent of a footprint (m): the radius for a number, max(hx, hy) for a tuple. Used for the "> 0" tests (row M1075)."""
+    if isinstance(fp, (tuple, list)):
+        return max(float(fp[0]), float(fp[1]))
+    return float(fp)
+
+
+def footprint_along(fp, dir_xy):
+    """The footprint's half extent along a horizontal direction dir_xy (m, row M1075): the radius for a number; for a box (hx, hy),
+    hx |ux| + hy |uy| with (ux, uy) = dir_xy normalised. A zero direction (length below 1e-9) gives max(hx, hy)."""
+    if not isinstance(fp, (tuple, list)):
+        return float(fp)
+    hx, hy = float(fp[0]), float(fp[1])
+    ux, uy = float(dir_xy[0]), float(dir_xy[1])
+    n = math.hypot(ux, uy)
+    if n < 1e-9:
+        return max(hx, hy)
+    return hx * abs(ux / n) + hy * abs(uy / n)
+
+
+def expected_box_px(base_pos, cam_pos, cam_R, fovy_deg, width, height, object_height_m, object_radius_m, n_rim=24):
+    """The box (width, height in pixels) the camera would see of an unobstructed upright cylinder or box standing at base_pos, or None.
+
+    object_radius_m: the cylinder's radius (m), or the (hx, hy) half sizes of a box square to the bench (row M1075; footprint_points).
     The silhouette of an upright cylinder is bounded by its two rim circles, so the box is the bounding box of the projected rim points
-    (n_rim points on the bottom rim and on the top rim), clipped to the image (a cylinder cut by the image edge is not an occlusion).
+    (n_rim points on the bottom rim and on the top rim; a box's 4 corners on the bottom and top), clipped to the image (a cylinder cut by the image edge is not an occlusion).
     None when a rim point is not in front of the camera, or when the clipped box has no area. Used for the occlusion term (row M901).
     """
     f = 0.5 * float(height) / math.tan(math.radians(float(fovy_deg)) / 2.0)
-    ang = np.linspace(0.0, 2.0 * math.pi, int(n_rim), endpoint=False)
-    ring = np.stack([float(object_radius_m) * np.cos(ang), float(object_radius_m) * np.sin(ang), np.zeros_like(ang)], axis=1)
+    ring = footprint_points(object_radius_m, n_rim)
     pts = np.concatenate([ring, ring + np.array([0.0, 0.0, float(object_height_m)])]) + np.asarray(base_pos, dtype=float)
     rel = (pts - np.asarray(cam_pos, dtype=float)) @ np.asarray(cam_R, dtype=float)      # rows: the points in camera coordinates (x right, y up, z back)
     depth = -rel[:, 2]
@@ -119,7 +171,8 @@ def locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface
     surface_z: the height (m) of the support surface the object stands on.
     object_height_m: m, the catalogue height of a known object (known_height); 0 (the default, and the unknown kind) aims at the surface itself.
         Above 0 the ray meets the plane surface_z + object_height_m / 2 (the box centre is at mid-height, row M700).
-    object_radius_m, bias_coef: m and a count; the box-centre bias term (row M710). Both 0 (the default) give the pixel-only sigma.
+    object_radius_m, bias_coef: m and a count; the box-centre bias term (row M710). object_radius_m is a radius (m), or a box's (hx, hy)
+        footprint (row M1075: its half extent along the line of sight is used, footprint_along). Both 0 (the default) give the pixel-only sigma.
     occlusion_px_: pixels (default 0); extra pixel sd of the box centre because part of the object is hidden (occlusion_px, row M901); it is added in
         quadrature to sigma_px before the pixel part is turned into metres. 0 gives the formula without it exactly.
     pos3: the base position (x, y, surface_z), metres, world frame: the hit point on the traced plane, dropped by object_height_m / 2.
@@ -145,6 +198,6 @@ def locate(center_uv, sigma_px, cam_pos, cam_R, fovy_deg, width, height, surface
     grazing = math.asin(min(1.0, sin_alpha))
     sigma_px_total = math.sqrt(float(sigma_px) ** 2 + float(occlusion_px_) ** 2)      # row M901: the hidden part's centre shift, in quadrature
     pixel_m = (t * sigma_px_total / f) / max(sin_alpha, GRAZING_SIN_FLOOR)
-    bias_m = float(bias_coef) * float(object_radius_m) / t          # row M710: the box-centre pull along the line of sight
+    bias_m = float(bias_coef) * footprint_along(object_radius_m, d[:2]) / t          # row M710: the box-centre pull along the line of sight (row M1075: a box's half extent along it)
     sigma_m = math.sqrt(pixel_m * pixel_m + bias_m * bias_m)
     return pos, sigma_m, grazing

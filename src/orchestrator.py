@@ -57,7 +57,7 @@ import re
 from src import plan_result
 
 from src.support import SupportError, check_band, step_support
-from src.task_config import ORCH_CFG
+from src.task_config import OBJECT_SYNONYMS, ORCH_CFG
 from src.vla_instruction import InstructionError, build_instruction
 
 CHECK_EVENT = {"pick": "gripper_closed", "place": "gripper_opened"}
@@ -155,6 +155,10 @@ def make_orchestrator(plan, modules, cfg=None):
     S["lost_handled"] = set()          # the labels of lost objects whose later steps are already skipped (row M968)
     S["touched"] = sorted({_plain_name(o.get("phrase")) for seg in steps for o in seg.get("objects") or [] if o.get("phrase")})     # row M967: the objects the plan names (the final looks cover them)
     S["safe_pose"] = None              # {"t0"} while a blocked look's arm move to the safe pose runs (row M965); None otherwise
+    S["searched"] = set()             # row M1064: the segments whose neck-only search for unseen objects has run (it runs once per segment)
+    S["search"] = None                # row M1064: {"segment", "labels", "t0"} while a neck-only search for the objects of the starting step runs; None otherwise
+    S["unfound"] = []                 # row M1065: [{"segment", "phrase", "reason"}] the steps skipped because an object they name was not found (the object recognizer, and the search, found nothing)
+    S["warnings"] = []                # row M1065: the warnings the run gave (an unfound object, its skipped steps)
 
     def say(text):
         S["log"].append((S["t"], text))
@@ -179,6 +183,9 @@ def make_orchestrator(plan, modules, cfg=None):
             p = S["failed_picks"][0]
             S["result"] = plan_result.make(plan_result.FAILURE, f"segment {p['segment'] + 1}/{n} ({steps[p['segment']]['description']}): {p['reason']}",
                                            skipped_steps=S["skipped_steps"], failed_steps=failed)
+        elif S["unfound"]:                                    # row M1065: an object nobody found, its steps were skipped, so the plan does not succeed
+            u = S["unfound"][0]
+            S["result"] = plan_result.make(plan_result.FAILURE, f"object not found, its steps skipped: {u['phrase']}", skipped_steps=S["skipped_steps"], failed_steps=failed)
         elif S["lost_handled"]:                               # Step 2e-2 (row M968): a lost object's later steps were skipped, so the plan does not succeed
             S["result"] = plan_result.make(plan_result.FAILURE, "lost object, its later steps skipped: " + ", ".join(sorted(S["lost_handled"])),
                                            skipped_steps=S["skipped_steps"], failed_steps=failed)
@@ -332,6 +339,43 @@ def make_orchestrator(plan, modules, cfg=None):
             stop_plan(i, f"{a['reason']} [{'aborted by the operator' if choice == 'abort' else 'invalid operator answer'}]")
         return None
 
+    def label_of(phrase):
+        """The catalogue object a plan phrase names (src/task_config OBJECT_SYNONYMS: the object's name, one of its synonyms, or the name as a whole word of the phrase), or None."""
+        name = _plain_name(phrase)
+        for label, words in OBJECT_SYNONYMS.items():
+            if name == label or name in {_plain_name(w) for w in words} or re.search(r"\b" + re.escape(label) + r"\b", name):
+                return label
+        return None
+
+    def missing_labels(seg):
+        """The catalogue objects the step names that the world model has no entry for yet (row M1064). Empty without a world model."""
+        world = modules.get("world")
+        if world is None:
+            return []
+        world.refresh()
+        ids = {e.id for e in world.entries()}
+        out = []
+        for o in seg.get("objects") or []:
+            lab = label_of(o.get("phrase"))
+            if lab is not None and lab not in out and lab not in ids and not any(i.startswith(lab + "_") for i in ids):
+                out.append(lab)
+        return out
+
+    def unfound(i, seg, r):
+        """Row M1065 (David, Dec 25): an object the step names is still unfound (the object recognizer and the neck-only search found nothing): warn, skip this step and every later step that
+        names the object, and go on with the rest. The plan's result is then a failure (finish_plan)."""
+        phrase = r.get("phrase") or "the object"
+        why = f"{phrase}: object not found (not recognized by the object recognizer, nor by the neck-only search)"
+        warning = f"WARNING: {why}; step {i + 1}/{n} and the later steps that name it are skipped"
+        say(warning)
+        S["warnings"].append(warning)
+        S["status"][i] = "skipped"
+        S["skipped_steps"].append({"segment": i, "description": seg["description"], "reason": why})
+        S["unfound"].append({"segment": i, "phrase": phrase, "reason": why})
+        for k in skip_dependents(S, phrase, why):
+            say(f"segment {k + 1}/{n} ({steps[k]['description']}) skipped: {why}")
+        advance_past(i)
+
     def with_group(seg):
         """The segment with the text of its manipulation group (paper E4, E6): `group_description`, the concatenated descriptions of its group's segments, and `group_completion_criteria`, the final
         segment's criterion. The checker gets it, and the manipulation module's start() (a VLA reads it as the task text)."""
@@ -436,17 +480,35 @@ def make_orchestrator(plan, modules, cfg=None):
             return None
         if S["status"][i] == "asking_failure":
             return operator_step(i)
+        if S["status"][i] == "searching":                     # row M1064: the neck-only search for the step's unseen objects
+            if perception.search_running():
+                return None
+            S["searched"].add(i)
+            found = [lab for lab in S["search"]["labels"] if perception.label_found(lab)]
+            say(f"neck-only search done after {S['t'] - S['search']['t0']:.1f} s: found {found or 'nothing'}, not found {[l for l in S['search']['labels'] if l not in found] or 'none'}")
+            S["search"] = None
+            S["status"][i] = "pending"
         if S["status"][i] == "pending":
-            if i == 0 and S["attempt"][i] == 1:
+            resumed = i in S["searched"]
+            if i == 0 and S["attempt"][i] == 1 and not resumed:
                 say(f"plan '{plan['task_name']}': " + "; ".join(f"{k + 1}. {s['description']}" for k, s in enumerate(steps)))
             S["started"] = True
             S["last_check"] = None
-            say(f"segment {i + 1}/{n} " + ("started" if S["attempt"][i] == 1 else f"attempt {S['attempt'][i]} started") + f": {seg['description']} (completion: {seg['completion_criteria']})")
+            if not resumed:
+                say(f"segment {i + 1}/{n} " + ("started" if S["attempt"][i] == 1 else f"attempt {S['attempt'][i]} started") + f": {seg['description']} (completion: {seg['completion_criteria']})")
             start_seg = seg
             if seg["type"] == "manipulation":
                 if seg["primitive"] not in CHECK_EVENT:
                     fail(f"no primitive for this step: {seg['description']}", "no_primitive")
                     return None
+                if perception is not None and i not in S["searched"] and getattr(perception, "begin_search", None) is not None:
+                    need = missing_labels(seg)                    # row M1064: an object the step names has no world-model entry yet: look for it with the neck only (no driving)
+                    if need:
+                        S["search"] = {"segment": i, "labels": need, "t0": S["t"]}
+                        S["status"][i] = "searching"
+                        perception.begin_search(need, S["t"])
+                        say(f"neck-only search for {need} before step {i + 1}/{n} (the robot stays where it is; the neck turns through its allowed range)")
+                        return None
                 S["status"][i] = "grounding"
                 r = modules["grounder"]["begin"](seg)
                 if r["state"] == "asking":
@@ -479,6 +541,9 @@ def make_orchestrator(plan, modules, cfg=None):
     def grounded(seg, r):
         """The segment with its grounded entry ids, or None after stopping the plan on a failed grounding."""
         if r["state"] == "failed":
+            if r.get("not_found") and perception is not None and r.get("phrase"):
+                unfound(S["index"], seg, r)                       # row M1065: with perception on, an unfound object skips its steps instead of stopping the plan
+                return None
             fail(f"instruction cannot be grounded: {r['phrase']}" if r.get("not_found") else r["reason"], "grounding")      # a phrase that names nothing the world model knows (David, 2026-10-23, M169)
             return None
         ids = {role: e.id for role, e in r["resolved"].items()}

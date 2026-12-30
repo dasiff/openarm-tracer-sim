@@ -51,7 +51,7 @@ from src.gravity_ff import ArmGravityFeedforward
 from src.task_points import approach_unit, pick_waypoints
 from src import robot_sensors as rs                              # the no-peeking rule, door 1: the robot's own sensors
 from src.scratch_state import SensedKinematics                  # the routine's kinematics: sensed joints and the world model's base, in a scratch copy
-from src.oracle import beaker_position, make_oracle_checker        # ORACLE: the completion checker (moved to src/oracle.py, DECIDED 2026-12-02); re-exported here
+from src.oracle import beaker_position, hotplate_top_position, make_oracle_checker        # ORACLE: the completion checker (moved to src/oracle.py, DECIDED 2026-12-02); re-exported here
 from src.approach_angle import ApproachAngleError, choose_approach_angle, choose_place_angle, place_approach_xy, task_approach_angles
 from src.mink_arm import MinkArm, pad_rotation
 from src.move_rules import move_class                         # the stop class of a move (M360), shared with the trial run and the full check
@@ -61,7 +61,7 @@ from src.robot_helpers import arm_ids
 from src.staging_source import make_staging_source
 from src.open_catch import stall_done
 from src.task_config import SCRIPT_RELEASE_FEEDBACK_CFG                    # M365 (2026-12-01): the place's release feedback switch
-from src.task_config import BEAKER_CFG, BEAKER_ID, GRIP_FORCE_TABLE, MINK_CFG, PICK_PLACE_CFG, ROUTINE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
+from src.task_config import BEAKER_CFG, BEAKER_ID, GRIP_FORCE_TABLE, HOTPLATE_ID, MINK_CFG, PICK_PLACE_CFG, ROUTINE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
 from src.weight_estimate import live_held_weight
 from src.world_model import SimGroundTruthSource, WorldModel, robot_base_pose      # robot_base_pose: the sim truth base (M863)
 
@@ -190,7 +190,7 @@ def release_feedback(arm, kd):
     return arm.q_cmd.copy()
 
 
-def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_CFG, cfg=PICK_PLACE_CFG, mink_cfg=MINK_CFG, force=None, carry_ref="hotplate"):
+def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_CFG, cfg=PICK_PLACE_CFG, mink_cfg=MINK_CFG, force=None, carry_ref="hotplate", angles_fn=None):
     """Builds the manipulation module: the pick and place primitives of one arm.
 
     Args:
@@ -205,6 +205,8 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         force (float or None): The grip force per finger, newtons; None means the grip force table's value for the glass beaker. Defaults to None.
         carry_ref (str): The world-model id whose surface sets the carry height of a pick (the surface the next place goes to; LATER: take it from the plan's next place step).
             Defaults to "hotplate".
+        angles_fn (callable or None): segment -> approach-angle list checked at the true pose (src/true_pose_angles.py); None keeps task_approach_angles(segment).
+            Defaults to None.
 
     Returns:
         dict: The module (see the module docstring), plus "pad_pose"() -> (position, rotation) of the pad centre from the measured joints and "arm" (the MinkArm).
@@ -298,6 +300,10 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             return {"position": beaker_position(model, data), "axis": world.object_pose(obj)["axis"]}
         return world.object_pose(obj)
 
+    def plate_top_true():
+        """The hotplate's true top height (m): the stand-in's place and carry target (ORACLE, like obj_pose; not the world model's hotplate entry)."""
+        return float(hotplate_top_position(model, data)[2])
+
     def plan_pick(obj):
         """The waypoints of a pick from the grounded object's pose now."""
         b = obj_pose(obj)["position"]
@@ -308,7 +314,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         hg = b[2] + frac * height
         f = forward()
         # the one pick path (task_points.pick_waypoints, shared with the stance check): the robot's own heading and the approach angle k; the heights from the scene model
-        W = pick_waypoints(b[:2], hg, height, world.bench_top_z(), world.plate_top_z(), math.atan2(f[1], f[0]), k, cfg)
+        W = pick_waypoints(b[:2], hg, height, world.bench_top_z(), plate_top_true(), math.atan2(f[1], f[0]), k, cfg)
         a = np.array([W["approach"][0], W["approach"][1], 0.0])
         R = pad_rotation(a, R0[:, 0])
         if perception_source.setting() == perception_source.PERCEPTION:        # row M930: the pick gap log (logging only): the world model's estimate against the true beaker, at this pick plan
@@ -326,7 +332,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
     def plan_place(obj, dest):
         """The waypoints of a place from where the arm and the held object are now."""
         b = obj_pose(obj)["position"]
-        hp = world.object_pose(dest)["position"]
+        hp = hotplate_top_position(model, data) if dest == HOTPLATE_ID else world.object_pose(dest)["position"]   # the stand-in aims at the TRUE hotplate (David, Dec 28); other destinations: the world model
         p, R0 = arm.pad_pose(sense())
         a = forward()
         R = pad_rotation(a, R0[:, 0])
@@ -367,7 +373,8 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         S["ctx"]["approach_angles"] = None
         if prim in ("pick", "place"):                         # M279: the task's list from the stance check. Missing or empty: this step fails with its reason and does not run
             try:
-                S["ctx"]["approach_angles"] = task_approach_angles(segment)
+                # M1084 (David, Dec 28): the stand-in's angles from the true pose
+                S["ctx"]["approach_angles"] = angles_fn(segment) if angles_fn is not None else task_approach_angles(segment)
             except ApproachAngleError as e:
                 fail(f"{prim}: approach angles {e.reason}: {e}", retry=False)
                 return
@@ -396,7 +403,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         Two cues, from signals a real arm has (joint angles and motor torques only; no simulation contact force):
           load cue: the live held load (live_held_weight) has dropped to (1 - cfg["landing_drop_frac"]) of the weighed load, as a mean over cfg["landing_dwell_s"];
           blocked cue (during the creep only): the measured hand has stopped (vertical speed below cfg["landing_block_speed_m_s"]) while the commanded hand is more
-            than cfg["landing_block_gap_m"] below it, for cfg["landing_block_dwell_s"].
+            than cfg["landing_block_gap_m"] below it, for cfg["landing_block_dwell_s"]. The blocked cue counts only while the beaker's bottom is within cfg["recovery_contact_margin_m"] of the plate top (beaker_on_place_surface()).
         Landed = either cue. The first cue to fire is logged. Until landing the hand creeps below the target at cfg["place_creep_m_s"], up to cfg["place_floor_m"] below it;
         at the floor (the measured hand there) without landing the step fails (no open). Landing holds the measured hand. Returns (p_ref, landed, problem)."""
         L = S.get("land")
@@ -429,7 +436,8 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             creep = min(cfg["place_floor_m"], cfg["place_creep_m_s"] * (t - L["t_end"]))
             p_ref = np.asarray(st["target"], float) - np.array([0.0, 0.0, creep])
         cmd_z = float(p_ref[2])
-        blocked_now = u >= 1.0 and abs(vz) < cfg["landing_block_speed_m_s"] and (pz - cmd_z) > cfg["landing_block_gap_m"]
+        # 2026-12-29 (David, the Nov 30 rule: the place's DOWN ends only when the surface takes the beaker's weight): a stopped hand counts as landed only when the beaker touches the place surface; a hand held back by the safety filter in the air is not a landing (the step then runs to its floor or timeout, and the recovery retracts without opening)
+        blocked_now = u >= 1.0 and abs(vz) < cfg["landing_block_speed_m_s"] and (pz - cmd_z) > cfg["landing_block_gap_m"] and beaker_on_place_surface()
         L["blk_since"] = (L["blk_since"] if L["blk_since"] is not None else t) if blocked_now else None
         block_fire = cfg["landing_blocked_cue"] and L["blk_since"] is not None and t - L["blk_since"] >= cfg["landing_block_dwell_s"] - 0.01
         if block_fire and L["t_block"] is None:
@@ -450,12 +458,12 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
 
     def beaker_on_place_surface():
         """2026-11-30 (David approved the behaviour): the beaker's bottom is within cfg["recovery_contact_margin_m"] of the hotplate's top face. Sim ground truth through the
-        world model (the beaker's pose and the plate height from the scene); on the real arm the same test uses the perceived beaker height and the plate height from the scene model."""
+        world model (the beaker's pose and the plate height from the scene); on the real arm the same test uses the perceived beaker height and the plate height from the scene model. The plate height is the simulator's true one (the stand-in's, ORACLE)."""
         obj = S["ctx"].get("obj")
         if obj is None:
             return False
         bottom = float(obj_pose(obj)["position"][2])                 # the beaker's body origin is its base
-        return bottom <= world.plate_top_z() + cfg["recovery_contact_margin_m"]
+        return bottom <= plate_top_true() + cfg["recovery_contact_margin_m"]
 
     def recover():
         """Begins the recovery of a failed step: the failing arm goes back to its zombie pose (the home pose), nothing else moves (the other arm is not commanded).
@@ -464,6 +472,14 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         direction by the retreat distance, goes to the zombie pose's pad centre, and the joints go to the zombie pose.
         """
         failed_prim = S["ctx"].get("primitive")              # captured before this recovery overwrites the primitive (M279)
+        # 2026-12-29 (David): a failed or timed-out place DOWN: the height where that DOWN started (read before S.update resets the step index); None for any other failure
+        failed_down_z = None
+        if failed_prim == "place" and S["i"] < len(S["steps"]) and S["steps"][S["i"]]["name"] == "DOWN":
+            failed_step = S["steps"][S["i"]]
+            if "p0" in failed_step:
+                failed_down_z = float(failed_step["p0"][2])            # the pad's height when this DOWN began
+            elif S["i"] >= 1 and S["steps"][S["i"] - 1].get("kind") == "move":
+                failed_down_z = float(S["steps"][S["i"] - 1]["target"][2])   # DOWN never started: the height of the move before it (the place's OVER)
         S.update(i=0, t0=None, error=None, events=[], started=True, still=None)
         S["ctx"]["primitive"] = "recover"
         arm.reset(sense())
@@ -477,7 +493,7 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             ob = obj_pose(S["ctx"]["obj"])["position"]
             hg = ob[2] + cfg["grasp_height_frac"] * world.object_height(S["ctx"]["obj"])
             f = forward()
-            W = pick_waypoints(ob[:2], hg, world.object_height(S["ctx"]["obj"]), world.bench_top_z(), world.plate_top_z(), math.atan2(f[1], f[0]), pick_bin_index(), cfg)
+            W = pick_waypoints(ob[:2], hg, world.object_height(S["ctx"]["obj"]), world.bench_top_z(), plate_top_true(), math.atan2(f[1], f[0]), pick_bin_index(), cfg)
             a = np.array([W["approach"][0], W["approach"][1], 0.0])
             R = pad_rotation(a, R0[:, 0])
             back = np.array(W["back"], float)
@@ -501,7 +517,15 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             print("[manipulation] recover: the beaker rests on the hotplate: the gripper opens first, then the retract")
         # the hand keeps its grip when it holds the beaker in the air (as before); a beaker resting on the place surface is released first (2026-11-30)
         steps = [] if (held and not on_surface) else [{"kind": "open", "name": "OPEN", "reset_arm": bool(on_surface)}]     # 2026-12-01 (M365 amended): an open that releases a beaker resting on the surface resets the arm command too
-        S["steps"] = steps + [move("BACK", back, cfg["slow_speed_m_s"], R), move("HOME", hp_pose, cfg["speed_m_s"], hR), {"kind": "joints", "name": "HOME"}]
+        up_steps = []
+        if failed_down_z is not None and held:
+            # David, 2026-12-29: after a failed or timed-out place DOWN with the beaker still held, the hand first goes STRAIGHT UP (same x and y, the hand's own orientation) back to the height where DOWN started, before any other move; the opening rule above is unchanged
+            up = np.array([p[0], p[1], failed_down_z], float)
+            up_steps = [move("UP", up, cfg["slow_speed_m_s"], R0)]
+            back = up.copy()
+            back[:2] -= a[:2] * cfg["retreat_m"]                    # the BACK point is now measured from the point above (same retreat distance and direction as before)
+            print(f"[manipulation] recover: the place DOWN failed with the beaker held: the hand goes straight up to z={failed_down_z:.3f} m first")
+        S["steps"] = steps + up_steps + [move("BACK", back, cfg["slow_speed_m_s"], R), move("HOME", hp_pose, cfg["speed_m_s"], hR), {"kind": "joints", "name": "HOME"}]
         S["phase"] = S["steps"][0]["name"]
         print(f"[manipulation] recover (zombie pose): " + " -> ".join(s["name"] for s in S["steps"]))
 
@@ -511,6 +535,10 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         cmd = {"mode": "arms", "arm_targets": {side: [float(v) for v in arm.q_cmd]}, "gripper": {side: g}}
         if S["ctx"].get("target") is not None and S["started"] and S["error"] is None:      # task 4d5f item 1 (M384)
             cmd["target_object"] = {side: str(S["ctx"]["target"])}
+        if S["ctx"].get("primitive") in ("pick", "place") and S["ctx"].get("obj") is not None and S["started"] and S["error"] is None:
+            # M1068 (David Dec 28): the pick or place this hand is in, from the plan step (the grounded object and destination), for the filter's surface exemption; it starts with the step
+            cmd["exempt_context"] = {side: {"object": str(S["ctx"]["obj"]), "primitive": str(S["ctx"]["primitive"]),
+                                            "destination": None if not (S.get("seg") or {}).get("grounded", {}).get("destination") else str(S["seg"]["grounded"]["destination"])}}
         if isinstance(g, dict) and S["ctx"].get("obj") is not None:      # Phase C step 7: a grasp names the object it grips (the filter's identity; the holding verdict is the grasp signal)
             cmd["held_object"] = {side: str(S["ctx"]["obj"])}
         return cmd

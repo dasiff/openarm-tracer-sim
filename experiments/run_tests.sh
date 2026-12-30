@@ -66,6 +66,7 @@ run safety_filter_kong_style_test python experiments/safety_filter_kong_style_te
 run safety_filter_sequential_push_test python experiments/safety_filter_sequential_push_test.py
 run safety_filter_neck_margin_test python experiments/safety_filter_neck_margin_test.py
 run safety_filter_estimated_margin_test python experiments/safety_filter_estimated_margin_test.py
+run safety_filter_neighbours_test python experiments/safety_filter_neighbours_test.py       # M1074, M1078 (branch only)
 run perception_detector_test python experiments/perception_detector_test.py
 run perception_locator_test python experiments/perception_locator_test.py
 run scene_builder_same_test python experiments/scene_builder_same_test.py
@@ -86,6 +87,7 @@ run perception_look_result_test python experiments/perception_look_result_test.p
 run perception_look_routine_test python experiments/perception_look_routine_test.py     # item 2e-2 (M960-M969): look routine at run time (aim, zone, clear look, arm to safe pose, final looks, lost skip); pure, stub camera
 run perception_catalogue_furniture_test python experiments/perception_catalogue_furniture_test.py     # step 3a (M980-M982): stool and cart catalogue entries, sizes read from the scene file
 run perception_visible_features_test python experiments/perception_visible_features_test.py     # step 3b (M983-M985): visible-feature positioning, vertical cut fit, sideways and no-feature cases, switch ON/OFF, no world truth
+run perception_box_footprint_test python experiments/perception_box_footprint_test.py       # M1075 (branch only)
 run perception_known_occluders_test python experiments/perception_known_occluders_test.py     # step 3b (M989): partial occlusion predicted from the robot's own links, the lab map and the world model's objects
 run perception_postplace_test python experiments/perception_postplace_test.py     # post-placement fixes (M989 amended, M992, M993, M994): camera housing, gripper-target rules, settle step, clear depth, support surface; pure
 run perception_release_slip_test python experiments/perception_release_slip_test.py     # release, slip and support rules (M996, A5, A9): release at hand plus offset, pad-frame offset and release sd, drop, viewpoint clears, slip run, visible-fix covariance switch, resurface; pure (needs deps/ meshes for the gripper check)

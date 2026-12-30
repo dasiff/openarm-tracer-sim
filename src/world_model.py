@@ -41,7 +41,7 @@ from src import base_pose_source
 from src.localization_map import loose_furniture_bodies
 from src.safety_filter.world import catalog_object
 from src.task_beaker_hotplate import bench_top_z, task_heights
-from src.task_config import BEAKER_CFG, BEAKER_ID, BENCH_ID, HOTPLATE_BODY, HOTPLATE_ID, TASK_CFG
+from src.task_config import BEAKER_CFG, BEAKER_ID, BENCH_ID, HOTPLATE_BODY, HOTPLATE_ID, PERCEPTION_CFG, TASK_CFG
 
 
 BEAKER_PHRASES = ("beaker", "glass beaker")
@@ -277,8 +277,13 @@ class WorldModel:
             self._entries[entry_id].properties["held_by"] = side
 
     def plate_top_z(self):
-        """The hotplate's top surface height, metres (the hotplate entry's position: its top centre). STAND-IN: the hotplate's pose is sim truth until perception."""
-        return float(self.get(HOTPLATE_ID).position[2])
+        """The hotplate's top surface height, metres (the hotplate entry's position: its top centre). STAND-IN: the hotplate's pose is sim truth until perception.
+        Row M1063 (the hotplate learned from the object recognizer and locator): with no hotplate entry yet, the height a hotplate would have on the bench, the bench top plus the catalogue
+        height (a plate on the bench top; nothing is read from the simulator)."""
+        try:
+            return float(self.get(HOTPLATE_ID).position[2])
+        except KeyError:
+            return float(self.bench_top_z()) + float(_catalogue_height(HOTPLATE_ID))
 
     def held_by(self, side):
         """Lists what a hand holds, by the finger rule (set_held). The contact-based answer is the oracle's (src/oracle.ContactHeldOracle), for checks and logs only.
@@ -397,7 +402,7 @@ class SimGroundTruthSource:
     Replaced by perception later (design plan 13): same entries, found = "detector".
     """
 
-    def __init__(self, model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG, objects=True):
+    def __init__(self, model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG, objects=True, hotplate=True):
         """Looks the bodies up.
 
         Args:
@@ -407,9 +412,12 @@ class SimGroundTruthSource:
             beaker_cfg (dict): BEAKER_CFG, for the beaker's height and liquid. Defaults to it.
             objects (bool): True (default): this source writes the beaker and the scene objects from the simulator. False (perception, Job 13 step 2): it writes only
                 the fixtures, the base and the loose furniture; src/perception/source.py writes the objects.
+            hotplate (bool): True (default): this source writes the hotplate's entry from the simulator. False (row M1063, David Dec 25: the hotplate learned from the
+                object recognizer and locator): it does not; src/perception/source.py writes the entry once the object recognizer and locator have confirmed the hotplate.
         """
         self.model, self.data, self.task_cfg, self.beaker_cfg = model, data, task_cfg, beaker_cfg
         self.objects = bool(objects)
+        self.hotplate = bool(hotplate)
         self.beaker_name = beaker_cfg["body"]
         self.beaker_body = model.body(beaker_cfg["body"]).id
         self.hotplate_body = model.body(HOTPLATE_BODY).id
@@ -505,11 +513,12 @@ class SimGroundTruthSource:
             self._object_entries(world, d, t, hp_top)
         # Dec 24 (David): the hotplate is a free-jointed movable object, so its entry is kind "object" (it was "fixture"). The position stays the centre of its top face
         # (entry_at_top); "body", "quat" and "entry_offset_in_body" let a scratch state put the body where the entry says (src/scratch_state.py).
-        world.upsert(Entry(HOTPLATE_ID, HOTPLATE_ID, HOTPLATE_PHRASES, "object", hp_top,
-                           d.xmat[self.hotplate_body].reshape(3, 3)[:, 2].copy(),
-                           {"location": BENCH_ID, "supported_by": BENCH_ID, "height": _catalogue_height(HOTPLATE_ID), "shape": HOTPLATE_SHAPE, "catalog_geometry": _catalog_geometry(HOTPLATE_ID, hp_top),
-                            "body": HOTPLATE_BODY, "quat": np.array(d.xquat[self.hotplate_body], float), "entry_at_top": True,
-                            "entry_offset_in_body": np.array(m.site_pos[m.site("hotplate_top").id], float)}, "map", t))
+        if self.hotplate:                                           # row M1063: False = the hotplate comes from the object recognizer and locator (src/perception/source.py), no truth entry
+            world.upsert(Entry(HOTPLATE_ID, HOTPLATE_ID, HOTPLATE_PHRASES, "object", hp_top,
+                               d.xmat[self.hotplate_body].reshape(3, 3)[:, 2].copy(),
+                               {"location": BENCH_ID, "supported_by": BENCH_ID, "height": _catalogue_height(HOTPLATE_ID), "shape": HOTPLATE_SHAPE, "catalog_geometry": _catalog_geometry(HOTPLATE_ID, hp_top),
+                                "body": HOTPLATE_BODY, "quat": np.array(d.xquat[self.hotplate_body], float), "entry_at_top": True,
+                                "entry_offset_in_body": np.array(m.site_pos[m.site("hotplate_top").id], float)}, "map", t))
         xy = cfg["staging_xy"]
         g = m.geom("bench_top")
         c, hs = d.geom_xpos[g.id], m.geom_size[g.id]                  # the open bench blocks its whole outline from the floor up (an overhang: A* never drives under it)
@@ -577,7 +586,7 @@ def make_sim_world_model(model, data, task_cfg=TASK_CFG, beaker_cfg=BEAKER_CFG, 
         else:
             objects = make_perception_source(model, data, beaker_cfg)
             perception_source.register(objects)
-        world = WorldModel([SimGroundTruthSource(model, data, task_cfg, beaker_cfg, objects=False), objects])
+        world = WorldModel([SimGroundTruthSource(model, data, task_cfg, beaker_cfg, objects=False, hotplate=not PERCEPTION_CFG.get("hotplate_from_camera", False)), objects])     # row M1063
     else:
         world = WorldModel([SimGroundTruthSource(model, data, task_cfg, beaker_cfg)])   # STAND-IN: exact sim truth until perception/localizer exists
     world.refresh(float(data.time))

@@ -34,7 +34,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from src.perception.locator import locate
+from src.perception.locator import footprint_points, footprint_size, locate
 
 LM_MAX_ITER = 30            # count: Levenberg-Marquardt iterations at most (a numerical limit, not a decided value)
 LM_STEP_TOL_M = 1.0e-7      # m: a step this small ends the fit (numerical, not a decided value)
@@ -58,11 +58,11 @@ class VisibleFix:
 
 
 def model_edges(base_xy, surface_z, cam_pos, cam_R, fovy_deg, width, height, h, r, n_rim=48):
-    """The unclipped box (u0, v0, u1, v1), pixels, of an upright cylinder of radius r and height h standing at base_xy on the plane surface_z.
+    """The unclipped box (u0, v0, u1, v1), pixels, of an upright object of height h standing at base_xy on the plane surface_z: a cylinder of radius r,
+    or (row M1075) a box whose footprint r is the tuple (hx, hy), square to the bench (locator.footprint_points).
     The same rim model as locator.expected_box_px (the bounding box of the projected rim points). None when a rim point is not in front of the camera."""
     f = 0.5 * float(height) / math.tan(math.radians(float(fovy_deg)) / 2.0)
-    ang = np.linspace(0.0, 2.0 * math.pi, int(n_rim), endpoint=False)
-    ring = np.stack([float(r) * np.cos(ang), float(r) * np.sin(ang), np.zeros_like(ang)], axis=1)
+    ring = footprint_points(r, n_rim)
     base = np.array([float(base_xy[0]), float(base_xy[1]), float(surface_z)])
     pts = np.concatenate([ring, ring + np.array([0.0, 0.0, float(h)])]) + base
     rel = (pts - np.asarray(cam_pos, dtype=float)) @ np.asarray(cam_R, dtype=float)
@@ -131,8 +131,7 @@ def visible_box(base_xy, surface_z, cam_pos, cam_R, fovy_deg, width, height, h, 
     if e[0] >= 0.0 and e[1] >= 0.0 and e[2] <= float(width) and e[3] <= float(height):
         return e
     f = 0.5 * float(height) / math.tan(math.radians(float(fovy_deg)) / 2.0)
-    ang = np.linspace(0.0, 2.0 * math.pi, int(n_rim), endpoint=False)
-    ring = np.stack([float(r) * np.cos(ang), float(r) * np.sin(ang), np.zeros_like(ang)], axis=1)
+    ring = footprint_points(r, n_rim)
     base = np.array([float(base_xy[0]), float(base_xy[1]), float(surface_z)])
     pts = np.concatenate([ring, ring + np.array([0.0, 0.0, float(h)])]) + base
     rel = (pts - np.asarray(cam_pos, dtype=float)) @ np.asarray(cam_R, dtype=float)
@@ -287,7 +286,8 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
     """The position fitted to the clearly visible edges of one beaker box, or None (the caller keeps the box-centre position and widens the sd).
 
     box: (u0, v0, u1, v1) of the detection, pixels. sigma_px, offset_sigma_px: the detection's pixel sd (total and steady-offset part).
-    h, r: the catalogue height and radius (m). surface_z: the support surface (m). bias_coef: the old path's box-centre coefficient (row M710).
+    h, r: the catalogue height (m) and footprint: a cylinder's radius (m), or a box's (hx, hy) half sizes (m, square to the bench; row M1075).
+    surface_z: the support surface (m). bias_coef: the old path's box-centre coefficient (row M710).
     start_xy: the centre estimate's base (x, y), m. tol_px: px, how far an edge may differ from the model and still count as seen, and how near the image
     border an edge counts as cut off by it (visible_feature_tol_px, PROVISIONAL). max_shift_m: the largest move (m) the fit may make.
     min_edges: the fewest edges a fit may use (3: one more than the two unknowns, so that one edge's disagreement shows; visible_feature_min_edges).
@@ -302,7 +302,7 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
     as hidden like the border's); occ_px: the pixel sd the predicted occlusion adds (occlusion_coef x cut_px, the M901 rule), widening the covariance along the
     line of sight and across it as locate() does. Without cfg: the single tolerance tol_px, and the old path's sigma at the fitted point.
     """
-    if not (float(h) > 0.0 and float(r) > 0.0):
+    if not (float(h) > 0.0 and footprint_size(r) > 0.0):
         return None
     cam = (np.asarray(cam_pos, float), np.asarray(cam_R, float), float(fovy_deg), float(width), float(height))
     start = np.asarray(start_xy, float)
@@ -342,7 +342,7 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
         ef = np.asarray(edge_cov_floor, float) if edge_cov_floor is not None else float(offset_sigma_px) ** 2 * corr
         mid = np.array([base[0], base[1], float(surface_z) + 0.5 * float(h)])
         uv_mid = _project(mid, cam)
-        bias_hit = None if uv_mid is None else locate(uv_mid, 0.0, cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), float(r), float(bias_coef))
+        bias_hit = None if uv_mid is None else locate(uv_mid, 0.0, cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), r, float(bias_coef))
         bias_m = 0.0 if bias_hit is None else float(bias_hit[1])
         los = np.asarray(base, float) - cam[0][:2]
         los = los / max(float(np.linalg.norm(los)), 1e-12)
@@ -360,7 +360,7 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
             cov = cov + bias_m ** 2 * np.outer(los, los)
             cov_floor = cov_floor + bias_m ** 2 * np.outer(los, los)
             if float(occ_px) > 0.0 and uv_mid is not None:
-                occ_hit = locate(uv_mid, float(occ_px), cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), float(r), 0.0)
+                occ_hit = locate(uv_mid, float(occ_px), cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), r, 0.0)
                 if occ_hit is not None:
                     along = float(occ_hit[1])
                     across = along * math.sin(float(occ_hit[2]))
@@ -376,8 +376,8 @@ def visible_fix(box, sigma_px, offset_sigma_px, cam_pos, cam_R, fovy_deg, width,
     uv = _project(mid, cam)
     if uv is None:
         return None
-    fit_pos = locate(uv, float(sigma_px), cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), float(r), float(bias_coef))
-    fit_floor = locate(uv, float(offset_sigma_px), cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), float(r), float(bias_coef))
+    fit_pos = locate(uv, float(sigma_px), cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), r, float(bias_coef))
+    fit_floor = locate(uv, float(offset_sigma_px), cam[0], cam[1], cam[2], cam[3], cam[4], float(surface_z), float(h), r, float(bias_coef))
     if fit_pos is None or fit_floor is None:
         return None
     sigma_m, floor_m = float(fit_pos[1]), float(fit_floor[1])

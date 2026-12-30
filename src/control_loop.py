@@ -274,6 +274,7 @@ def _filter_by_route(cmd, name, routes):
     gr = {sd: g for sd, g in cmd.get("gripper", {}).items() if owns(f"gripper.{sd}")}
     ho = {sd: n for sd, n in cmd.get("held_object", {}).items() if owns(f"gripper.{sd}")}     # Phase C step 7: the grasp's object name goes with the gripper
     tg = {sd: n for sd, n in cmd.get("target_object", {}).items() if owns(f"arms.{sd}")}     # task 4d5f item 1 (M384): the hand's target object goes with the arm
+    ec = {sd: v for sd, v in cmd.get("exempt_context", {}).items() if owns(f"arms.{sd}")}     # M1068: the pick or place the hand is in goes with the arm
     if not at and not gr:
         return None
     out = {"mode": "arms"}
@@ -285,6 +286,8 @@ def _filter_by_route(cmd, name, routes):
         out["held_object"] = ho
     if tg:
         out["target_object"] = tg
+    if ec:
+        out["exempt_context"] = ec
     return out
 
 
@@ -1311,7 +1314,7 @@ def run_loop(model, data, sources, cfg, viewer=None, logger=None):
                 # The filter's current targets (read at its first call only). With the braking layer on: the targets it was given, as before SF-119.
                 # Otherwise the held targets, as before SF-119 (applied() now shows the commanded ones, which the filter must not read).
                 filter_now = applied()["arm_targets"] if (sf_plugin.mode == "on" and getattr(sf_plugin, "braking", None) is not None) else hold_arm_now()
-                cmd = {**cmd, "arm_targets": sf_plugin.process(cmd["arm_targets"], {s_: hold_det[s_].holding for s_ in sides}, filter_now, t, bool(cmd.get("manip")), cmd.get("held_object"), cmd.get("target_object"))}
+                cmd = {**cmd, "arm_targets": sf_plugin.process(cmd["arm_targets"], {s_: hold_det[s_].holding for s_ in sides}, filter_now, t, bool(cmd.get("manip")), cmd.get("held_object"), cmd.get("target_object"), cmd.get("exempt_context"))}
                 log_chain("safety", cmd, name)                   # logging only
                 if sf_plugin.limit_reached() and stop_req[0] is None:
                     stop_req[0] = "safety_filter_limit"

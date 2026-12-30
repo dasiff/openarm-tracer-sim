@@ -46,6 +46,21 @@ NEVER_TOUCH_MARGIN_M = 0.05     # m [SF-65]: 5 cm; David's value for the cat dem
 # fixture has sd 0, so its margin is the base margin exactly. Unit: count of standard deviations (no unit). PROVISIONAL: 3 is a starting value (David's
 # word); the test is experiments/safety_filter_estimated_margin_test.py. The allowed-contact surface itself (HELD_SURFACE_MARGIN_M, zero) gets no extra.
 MARGIN_SD_FACTOR = 3.0
+
+# SURFACE EXEMPTION (row M1068, David Dec 28; replaces the Dec 20 margin rule only for the surfaces of the object being picked or placed, see
+# src/safety_filter/exempt_stack.py and surface_exemption.py). While the robot picks up or places object x, the surface x rests on (pick) or is going
+# onto (place), and any surface below it whose stack thickness is under margin + MARGIN_SD_FACTOR x the combined sd, is exempt from the margin for these
+# parts of that hand: the wrist (link7), the palm, the fingers, the held object and (M1095, David Dec 29) the forearm (links 5 and 6). Elbow, upper arm and every other part keep the full margin.
+SURFACE_EXEMPT_PARTS = ("link7", "palm", "finger", "held")       # part names (shapes.py / touch.py HAND_PARTS plus the wrist link7); no unit
+SURFACE_STACK_EXEMPT_PARTS = SURFACE_EXEMPT_PARTS + ("link5", "link6")   # part names [M1095, David Dec 29; replaces the Dec 27 forearm exclusion; PROVISIONAL branch build]: the parts exempt from the surfaces of the picked or placed object's stack = SURFACE_EXEMPT_PARTS plus the forearm (links 5 and 6). SURFACE_EXEMPT_PARTS itself stays the list of the uncertain-neighbour rule (M1078), without the forearm. No unit
+# The filter's world objects are named by the lab map and the catalogue, the world model's by its own ids: the bench is "bench" in the world model and
+# the fixture "bench_top" in the lab map (OBJECT_CATALOG). Any id not listed here is the same in both. No unit.
+SURFACE_FILTER_IDS = {"bench": ("bench_top",)}
+# The danger zone of an exempt surface is the margin the filter keeps today for an arm part against it: MARGINS["arm_world_m"] + MARGIN_SD_FACTOR x the
+# surface's position sd (M941). Inside it the exempt parts of that hand are speed-limited (tool point, any direction) to SURFACE_ZONE_SPEED_M_S.
+# The speed is not set here: the filter package gets it from the caller (make_sim_plugin reads the slowest speed of the pick and place landing routine,
+# the smaller of PICK_PLACE_CFG slow_speed_m_s and place_creep_m_s: 0.04 m/s). None = no zone speed limit.
+SURFACE_ZONE_SPEED_M_S = None
 # Pushing starts this far beyond a pair's margin and stops this far beyond it (M288). Stage 2 uses them.
 PUSH_START_BEYOND_M = 0.01      # m, PROVISIONAL [M288]
 PUSH_STOP_BEYOND_M = 0.02       # m, PROVISIONAL [M288]
@@ -89,7 +104,7 @@ GAP_RULE = {
 
 # Resolver (M293, Stage 2): rounds of the push and when it stops. Every value has its decision row (SF-28 to SF-39).
 RESOLVER = {
-    "rounds": 10,                # count [M293, SF-31]: most rounds of the push per tick
+    "rounds": 20,                # count [M293, SF-31]: most rounds of the push per tick. 20 since 2026-12-28 (row M1076, David: it was 10; seed 3 needed 14 rounds when the forearm sits between the bench and the beaker, the Dec 28 report 20261228_1630)
     "stop_m": 0.0005,            # m [M293, SF-31]: stop when the worst remaining shortfall is under this; also the pass line of the shape re-check after a push (SF-35)
     "push_overshoot_m": 0.001,   # m, decided [M865, amends SF-31]: each push moves a pair this far PAST its required gap (step 1), so the sweep does not stop exactly on the line that the shape re-check then tests; 1 mm is David's value (decided 2026-12-18), seed 3 with it: SUCCESS
     "trigger_m": 1.0e-6,         # m, PROVISIONAL [SF-30]: a pair needs action only when its shortfall is above this and an arm of it is closing (below this is rounding noise; 1 micrometre, my choice)

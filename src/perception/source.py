@@ -52,10 +52,13 @@ from src import robot_sensors as rs
 from src.perception.depth_locator import Viewpoint, estimate as depth_estimate
 from src.perception.detector import StandInDetector
 from src.end_of_run_report import status_of_object
+from src import head as _head_mod
+from src import neck_drive
+from src import robot_specs
 from src.perception import look_routine as lr
 from src.perception.fusion import PerceptionFusion, Sighting
 from src.perception.look_result import STILL, apply_look
-from src.perception.locator import expected_box_px, known_height, known_radius, locate, occlusion_px
+from src.perception.locator import expected_box_px, known_footprint, known_height, known_radius, locate, occlusion_px
 from src.perception.robot_moves import RobotMoves, footprint
 from src.perception import known_occluders as ko
 from src.perception import clear_pixels as cp
@@ -65,7 +68,7 @@ from src.gripper_geometry import gripper_frame
 from src.safety_filter.config import OBJECT_CATALOG
 from src.sag_layer import _PadGeometry
 from src.task_config import BEAKER_CFG, BEAKER_ID, BENCH_ID, DEPTH_LOCATOR_CFG, HOTPLATE_ID, LOOK_CFG, LOOK_ROUTINE_CFG, PERCEPTION_CFG
-from src.world_model import BEAKER_PHRASES, BEAKER_SHAPE, HOTPLATE_SHAPE, Entry, _catalog_geometry
+from src.world_model import BEAKER_PHRASES, BEAKER_SHAPE, HOTPLATE_PHRASES, HOTPLATE_SHAPE, Entry, _catalog_geometry
 
 BEAKER = BEAKER_ID
 UPRIGHT_QUAT = np.array([1.0, 0.0, 0.0, 0.0])        # (w, x, y, z): the beaker stands upright (tilt upright, the interim choice)
@@ -79,6 +82,14 @@ def _in_plate_footprint(p, plate_xy):
     """True when the point (x, y) lies within the hotplate's footprint (HOTPLATE_SHAPE half size) around the plate's top centre plate_xy."""
     half = float(HOTPLATE_SHAPE["half"][0])
     return abs(float(p[0]) - float(plate_xy[0])) <= half and abs(float(p[1]) - float(plate_xy[1])) <= half
+
+
+def _plate_entry(world):
+    """The world model's hotplate entry, or None when it has none (row M1063: with hotplate_from_camera the entry exists only once the object recognizer and locator have confirmed the hotplate)."""
+    try:
+        return world.get(HOTPLATE_ID)
+    except KeyError:
+        return None
 
 
 
@@ -181,6 +192,7 @@ class PerceptionSource:
         self.looks = lr.LookState(LOOK_ROUTINE_CFG)
         self.arm_busy = False                      # row M964: set by the orchestrator (set_arm_busy); no look starts while the arm moves
         self.arm_to_safe_pose_requested = False    # row M965: a look blocked by the arm asks for the arm to go to its safe pose (take_arm_to_safe_pose_request)
+        self._search = None                        # row M1064: the neck-only search for an object no one has seen yet (begin_search); None when there is none
 
     # ---- the source -----------------------------------------------------------------------------------
 
@@ -225,8 +237,11 @@ class PerceptionSource:
         """One tick of the chain at simulator time now: the detection frame when due, the ready frames' sightings, the held beaker's follow.
         world is the calling world: it is the one the stand-in's camera side and the locator read the fixtures from."""
         if self.detector.due(now):
-            aim = self._look_aim(world, now)        # row M960: a due look replaces this detection frame (aimed at the zone, with depth)
-            if aim is not None:
+            sweep = self._search_aim(world, now)    # row M1064: a neck-only search frame (no depth) replaces this detection frame while a search runs
+            aim = None if sweep is not None else self._look_aim(world, now)        # row M960: a due look replaces this detection frame (aimed at the zone, with depth)
+            if sweep is not None:
+                frame = self.frames.capture(world, now, readings=sweep)
+            elif aim is not None:
                 frame = self.frames.capture(world, now, want_depth=True, readings=aim[1])
                 frame.look = aim[0]
             else:
@@ -424,6 +439,106 @@ class PerceptionSource:
             "surface_scores": None if surf is None else surf["scores"],
             "old_rule_surface": None if surf is None else surf["old_rule_surface"],
         }
+
+    # ---- the neck-only search for an object nobody has seen yet (row M1064, David Dec 25) -------------
+
+    def begin_search(self, labels, now):
+        """Starts a neck-only search (row M1064): the robot stays where it is and only the neck turns. The neck goes through its allowed pan range in steps of half the
+        camera's horizontal field of view, at the tilt angles that cover the bench top from where the camera is (steps of half the vertical field of view from the
+        nearest to the farthest bench point), and takes confirm_sightings detection frames at each aim (the existing number of sightings that confirm an object), so an
+        object seen at one aim is confirmed there. The time between two aims is the neck's own move time at HEAD_CFG speed_limit_deg_s (the head controller's minimum-jerk
+        move, 1.875 x the distance over the speed limit). The frames go through the same detector, locator and fusions as every other frame (the beaker's and every
+        kind's). Does nothing when a search is running already (the labels are added). labels: the object kinds the step needs (only used for the result)."""
+        if self._search is not None and not self._search["done"]:
+            self._search["labels"] |= set(labels)
+            return
+        self._search = {"labels": set(labels), "queue": None, "i": 0, "here": 0, "next_t": float(now), "end_t": None, "done": False,
+                        "prev": (float(robot_specs.HEAD_CFG["home_pan_deg"]), float(robot_specs.HEAD_CFG["home_tilt_below_level_deg"])), "t0": float(now), "frames": 0}
+
+    def search_running(self):
+        """True while a neck-only search is under way (begun and not finished)."""
+        return self._search is not None and not self._search["done"]
+
+    def search_report(self):
+        """The finished (or running) search as a plain dict {"running", "frames", "aims", "t0"}, or None when no search was begun (logging)."""
+        S = self._search
+        if S is None:
+            return None
+        return {"running": not S["done"], "frames": S["frames"], "aims": None if S["queue"] is None else len(S["queue"]), "t0": S["t0"]}
+
+    def label_found(self, label):
+        """True when the fusion of this kind has a confirmed object (the beaker's own fusion for the beaker)."""
+        fusion = self.fusion if label == BEAKER else self.kind_fusions.get(label)
+        return fusion is not None and any(o.label == label and o.status == "confirmed" for o in fusion.objects.values())
+
+    def _plan_sweep(self, world):
+        """The (pan, tilt) aims of the sweep, in degrees: every pan of the neck's allowed range in steps of half the horizontal field of view (both ends included),
+        times the tilts that cover the bench top. Each aim is moved to the nearest allowed one (neck_drive.clamp, the table of NAV-81 to NAV-83); an aim with no allowed
+        place is dropped, and aims that clamp to the same place are taken once. The order: pan left to right, the tilt rows alternating (the shortest moves)."""
+        spec = robot_specs
+        w, h = spec.EAGLE_RESOLUTION
+        fovy = float(spec.EAGLE_FOVY_DEG)
+        fovx = 2.0 * math.degrees(math.atan(math.tan(math.radians(fovy / 2.0)) * w / h))
+        p_lo, p_hi = (float(v) for v in spec.HEAD_CFG["pan_range_deg"])
+        t_lo, t_hi = (float(v) for v in spec.HEAD_CFG["tilt_below_level_range_deg"])
+        pans = list(np.arange(p_lo, p_hi, fovx / 2.0)) + [p_hi]
+        cam = np.asarray(self.frames._believed_camera(world)[0], float)
+        bench = world.get(BENCH_ID)
+        top = float(bench.properties["top_z"])
+        corners = np.asarray(bench.outline, float)
+        lo, hi = corners.min(axis=0), corners.max(axis=0)
+        nearest = np.array([min(max(cam[0], lo[0]), hi[0]), min(max(cam[1], lo[1]), hi[1])])
+        d_near = float(np.hypot(*(nearest - cam[:2])))
+        d_far = float(max(np.hypot(*(c - cam[:2])) for c in corners))
+        below = lambda d: math.degrees(math.atan2(cam[2] - top, max(d, 1e-6)))
+        t_far, t_near = min(max(below(d_far), t_lo), t_hi), min(max(below(d_near), t_lo), t_hi)
+        tilts = list(np.arange(t_far, t_near, fovy / 2.0)) + [t_near]
+        aims, seen = [], set()
+        for k, pan in enumerate(pans):
+            for tilt in (tilts if k % 2 == 0 else tilts[::-1]):
+                c = neck_drive.clamp(float(pan), float(tilt))
+                if c["hold"]:
+                    continue
+                key = (round(c["pan_deg"], 3), round(c["tilt_below_level_deg"], 3))
+                if key not in seen:
+                    seen.add(key)
+                    aims.append(key)
+        return aims
+
+    def _search_aim(self, world, now):
+        """The neck readings of the search frame due now, or None (no search, still moving, or done). Called once per due detection frame."""
+        S = self._search
+        if S is None or S["done"]:
+            return None
+        if S["queue"] is None:
+            S["queue"] = self._plan_sweep(world)
+            if S["queue"]:                              # the neck first moves from its working pose to the first aim
+                first, prev = S["queue"][0], S["prev"]
+                S["next_t"] = float(now) + 1.875 * max(abs(first[0] - prev[0]), abs(first[1] - prev[1])) / float(robot_specs.HEAD_CFG["speed_limit_deg_s"])
+        queue = S["queue"]
+        if S["i"] >= len(queue):                       # every aim is taken: wait for the last frames' detections (the detection delay), then finish
+            if S["end_t"] is None:
+                S["end_t"] = float(now) + float(self.cfg["delay_s"]) + 1.0 / float(self.cfg["rate_hz"])
+            if now >= S["end_t"]:
+                S["done"] = True
+            return None
+        if now < S["next_t"]:                          # the neck is still moving to this aim
+            return None
+        pan, tilt = queue[S["i"]]
+        readings = lr.aim_readings(pan, tilt)
+        if readings is None:                           # the neck cannot reach it (the table allows it, the head's own limits do not): skip the aim
+            S["i"] += 1
+            return None
+        S["frames"] += 1
+        S["here"] += 1
+        if S["here"] >= int(self.cfg["confirm_sightings"]):          # enough frames here: the neck goes on to the next aim
+            S["here"] = 0
+            S["i"] += 1
+            if S["i"] < len(queue):
+                nxt = queue[S["i"]]
+                move_s = 1.875 * max(abs(nxt[0] - pan), abs(nxt[1] - tilt)) / float(robot_specs.HEAD_CFG["speed_limit_deg_s"])
+                S["next_t"] = float(now) + move_s
+        return readings
 
     # ---- the look routine (Step 2e-2, rows M960 to M967) ---------------------------------------------
 
@@ -754,7 +869,7 @@ class PerceptionSource:
             if sight is not None:
                 self._sight_path = "depth"
                 return sight
-        plate = world.get(HOTPLATE_ID)
+        plate = _plate_entry(world)                 # row M1063: None while the object recognizer and locator have not confirmed the hotplate (no truth entry); its height is then the bench top plus the catalogue height
         plate_z = world.plate_top_z()
         bench_z = float(world.get(BENCH_ID).properties["top_z"])
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
@@ -834,7 +949,7 @@ class PerceptionSource:
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
         hits = {n: locate(det.center_uv, det.sigma_px, *cam, z, h, r, coef) for n, z in levels.items()}
         valid = {}
-        if hits[HOTPLATE_ID] is not None and _in_plate_footprint(hits[HOTPLATE_ID][0], plate.position):
+        if plate is not None and hits[HOTPLATE_ID] is not None and _in_plate_footprint(hits[HOTPLATE_ID][0], plate.position):     # row M1063: no hotplate known, no hotplate candidate
             valid[HOTPLATE_ID] = hits[HOTPLATE_ID]
         if hits[BENCH_ID] is not None:
             valid[BENCH_ID] = hits[BENCH_ID]
@@ -1042,12 +1157,14 @@ class PerceptionSource:
     def _kind_locate(self, world, det, fr, now):
         """One detection of a known kind other than the beaker, located on the bench top with its known height (row M700: the box centre at
         mid-height). Returns (record, Sighting or None). Only the bench plane is tried (the hotplate's top is not, so an object standing on the
-        hotplate is located on the bench plane: a stated limit; the hotplate itself is on the bench)."""
+        hotplate is located on the bench plane: a stated limit; the hotplate itself is on the bench).
+        Row M1075 (David, Dec 28): with box_kinds_footprint on, a box-shaped kind (the hotplate and the other boxes) has its catalogue footprint (a tuple,
+        square to the bench) in the box-centre bias term, and its visible edges are fitted as a beaker's are (visible_fix). Round kinds are unchanged."""
         bench_z = float(world.get(BENCH_ID).properties["top_z"])
         cam = (fr.cam_pos, fr.cam_R, fr.fovy_deg, fr.width, fr.height)
         h = known_height(det.label)
         h = 0.0 if h is None else h
-        r = known_radius(det.label)
+        r = known_footprint(det.label) if self.cfg.get("box_kinds_footprint", False) else known_radius(det.label)
         coef = float(self.cfg["box_bias_coef"])
         hit = locate(det.center_uv, det.sigma_px, *cam, bench_z, h, r, coef)
         u0, v0, u1, v1 = det.box
@@ -1061,6 +1178,16 @@ class PerceptionSource:
             rec.update(located=(float(pos[0]), float(pos[1]), float(pos[2])), sigma_m=float(sigma_m), grazing_deg=math.degrees(grazing))
             floor = locate(det.center_uv, det.offset_sigma_px, *cam, bench_z, h, r, coef)       # the steady-offset part only (the fusion's floor), as for the beaker
             sight = Sighting(det.label, np.asarray(pos, float), float(sigma_m), float(floor[1]) if floor is not None else 0.0)
+            # Row M1075 (David, Dec 28; PROVISIONAL): a box-shaped kind gets the beaker's visible-edge fit (visible_fix, with its catalogue footprint, square
+            # to the bench). None (fewer than visible_feature_min_edges edges usable, or the fit moves too far) keeps the box-centre position above.
+            if isinstance(r, tuple) and h > 0.0 and bool(self.cfg.get("visible_features", False)) and bool(self.cfg.get("box_kinds_footprint", False)):
+                fix = visible_fix(det.box, det.sigma_px, det.offset_sigma_px, *cam[:2], *cam[2:], bench_z, h, r, coef, hit[0][:2],
+                                  self.cfg["visible_feature_tol_px"], self.cfg["visible_feature_max_shift_m"], self.cfg["visible_feature_min_edges"], cfg=self.cfg,
+                                  edge_cov=getattr(det, "edge_cov_px", None), edge_cov_floor=getattr(det, "edge_cov_floor_px", None),
+                                  hidden_extra=None, occ_px=0.0)
+                if fix is not None:
+                    sight = Sighting(det.label, np.asarray(fix.pos, float), float(fix.sigma_m), float(fix.floor_m), cov_xy=fix.cov)
+                    rec.update(located=(float(fix.pos[0]), float(fix.pos[1]), float(fix.pos[2])), sigma_m=float(fix.sigma_m))
         if self._unsettled_label(det.label) and getattr(fr, "depth", None) is not None:      # row M1051 (the beaker's rule, M945): an unsettled object is located from the depth image
             depth_sight = self._depth_sighting(world, det, fr)
             if depth_sight is not None:
@@ -1133,9 +1260,9 @@ class PerceptionSource:
             held_by = world.get(BEAKER).properties.get("held_by")       # the finger rule's answer (WorldModel.set_held), kept across refreshes
         except KeyError:
             held_by = None
-        plate = world.get(HOTPLATE_ID)
+        plate = _plate_entry(world)
         pos = np.asarray(o.estimate, float).copy()
-        on_plate = abs(float(pos[2]) - world.plate_top_z()) < ON_PLATE_Z_TOL_M and _in_plate_footprint(pos, plate.position)
+        on_plate = plate is not None and abs(float(pos[2]) - world.plate_top_z()) < ON_PLATE_Z_TOL_M and _in_plate_footprint(pos, plate.position)
         bc = self.beaker_cfg
         props = {"contents": "liquid" if bc["liquid_mass"] > 0 else "empty", "height": bc["height"], "held_by": held_by,
                  "location": BENCH_ID, "supported_by": o.support if o.support is not None else (HOTPLATE_ID if on_plate else BENCH_ID),
@@ -1156,7 +1283,12 @@ class PerceptionSource:
         for label, fusion in self.kind_fusions.items():
             confirmed = sorted((o for o in fusion.objects.values() if o.label == label and o.status == "confirmed"), key=lambda q: q.name)
             if label == HOTPLATE:
-                if confirmed and self.cfg.get("hotplate_from_perception", False):
+                if self.cfg.get("hotplate_from_camera", False):
+                    if confirmed:                         # row M1063: the entry comes from the object recognizer and locator alone (no truth fixture is written), and goes when no hotplate is confirmed
+                        world.upsert(self._hotplate_entry(world, confirmed[0], now))
+                    else:
+                        world.remove(HOTPLATE_ID)
+                elif confirmed and self.cfg.get("hotplate_from_perception", False):
                     self._overwrite_hotplate(world, confirmed[0], now)
                 continue
             if label in (BEAKER, HOTPLATE) or label not in OBJECT_CATALOG:
@@ -1167,6 +1299,18 @@ class PerceptionSource:
         self._written |= wanted
         for gone in sorted(self._written - wanted):          # every calling world drops the entries whose object is not confirmed (remove does nothing if absent)
             world.remove(gone)
+
+    def _hotplate_entry(self, world, o, now):
+        """The 'hotplate' entry written from the object recognizer and locator alone (row M1063, David Dec 25). Position = the centre of its top face: x and y from the confirmed fused
+        estimate, z = the estimate's base height (the bench top) plus the catalogue height. Size and shape: the catalogue's. Facing: UNKNOWN, so there is no
+        "quat" property (nothing in the object recognizer stand-in measures the hotplate's yaw: no knob is seen); every reader that wants one takes the unrotated box (the
+        world collision, the full check) or leaves the entry out (the scratch state). Found "detector"; the fused position sd is the entry's."""
+        h = float(known_height(HOTPLATE))
+        pos = np.array([float(o.estimate[0]), float(o.estimate[1]), float(o.estimate[2]) + h])
+        props = {"location": BENCH_ID, "supported_by": BENCH_ID, "height": h, "shape": HOTPLATE_SHAPE, "catalog_geometry": _catalog_geometry(HOTPLATE, pos),
+                 "body": PERCEPTION_CFG["kind_bodies"][HOTPLATE], "entry_at_top": True, "facing": None, "sigma_m": float(o.sigma_m)}
+        return Entry(HOTPLATE_ID, HOTPLATE_ID, HOTPLATE_PHRASES, "object", pos, UP.copy(), props, "detector",
+                     float(o.last_seen if o.last_seen is not None else now), position_sd_m=float(o.sigma_m))
 
     @staticmethod
     def _overwrite_hotplate(world, o, now):
@@ -1193,11 +1337,8 @@ class PerceptionSource:
             held_by = world.get(o.name).properties.get("held_by")     # row M1055, as the beaker's: the finger rule's answer (WorldModel.set_held) is kept across refreshes
         except KeyError:
             held_by = None
-        try:                                                           # row M1055, as the beaker's: on the hotplate when the estimate is at the plate top inside its footprint
-            plate = world.get(HOTPLATE_ID)
-            on_plate = abs(float(pos[2]) - world.plate_top_z()) < ON_PLATE_Z_TOL_M and _in_plate_footprint(pos, plate.position)
-        except KeyError:
-            on_plate = False
+        plate = _plate_entry(world)                                    # row M1055, as the beaker's: on the hotplate when the estimate is at the plate top inside its footprint
+        on_plate = plate is not None and abs(float(pos[2]) - world.plate_top_z()) < ON_PLATE_Z_TOL_M and _in_plate_footprint(pos, plate.position)
         supported_by = o.support if o.support is not None else (HOTPLATE_ID if on_plate else BENCH_ID)     # the release's 'resting on' first (row M996), else the surface the estimate lies on
         props = {"height": known_height(label), "held_by": held_by, "location": BENCH_ID, "supported_by": supported_by, "shape": shape, "sigma_m": float(o.sigma_m)}
         return Entry(o.name, label, (label,), "object", pos, UP.copy(), props, "detector",

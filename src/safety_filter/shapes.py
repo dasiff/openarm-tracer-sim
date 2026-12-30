@@ -90,6 +90,8 @@ class PlacedShape:
     support: str = ""  # S1 (SF-113): a held unidentified box: the id of the work surface it rests on, exempt from it
     segment: str = ""  # the resolver's segment (SF-20): upper_arm (links 1-3: contacts move the elbow only), forearm (links 4-6), hand (link 7, palm, fingers), shoulder, body
     exempt_arms: frozenset = frozenset()  # task 4d5f item 1 (M384): the arms whose hand (palm, fingers) is exempt from this world object: the object is that hand's own target
+    surface_exempt_arms: frozenset = frozenset()  # M1068: the arms whose wrist (link7), palm, fingers and held object are exempt from this world shape (a surface of the stack of the object they pick or place)
+    neighbour_arms: frozenset = frozenset()  # M1074 (David Dec 28): the arms whose wrist (link7), palm, fingers and held object treat this estimated world shape as an uncertain neighbour: exempt (no margin, no stop, no push; M1078), speed-limited in the sd zone
     position_sd_m: float = 0.0  # M941: set on a world shape made from an estimated object: 1 sd of its position, m (0 for truth and fixtures); copied from WorldObject
 
     def aabb(self):

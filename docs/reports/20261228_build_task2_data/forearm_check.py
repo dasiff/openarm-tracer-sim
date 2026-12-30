@@ -1,13 +1,13 @@
 """usage: forearm_check.py <root> <tag> <npz> : forearm (links 5 and 6) against the hotplate in a seed-2 run (throwaway, read-only)
 true distance (observer), contacts and peak force, forearm body speed while inside the zone and above 0.04 m/s, the filter's own record of the exemption"""
 import sys, json, csv, re, collections, numpy as np
-root, tag, npz = sys.argv[1], sys.argv[2], sys.argv[3]
-o = json.load(open(f"{root}/data/m7/{tag}_seed2_obs.json")); sm = json.load(open(f"{root}/data/m7/{tag}_seed2/summary.json"))
+root, tag, npz = sys.argv[1], sys.argv[2], sys.argv[3]; SEED = sys.argv[4] if len(sys.argv) > 4 else "2"
+o = json.load(open(f"{root}/data/m7/{tag}_seed{SEED}_obs.json")); sm = json.load(open(f"{root}/data/m7/{tag}_seed{SEED}/summary.json"))
 z = np.load(f"{root}/{npz}", allow_pickle=True); zt = z["t"]
 ex = json.load(open(f"{root}/{npz[:-4]}.exempt.json"))
 t = np.array(o["t"])
 print(f"== {tag}: outcome {sm.get('outcome')}, place offset {sm.get('place_offset_mm')} mm, end {sm.get('episode_end_time_s'):.1f} s")
-rows = list(csv.DictReader(open(f"{root}/data/m7/{tag}_seed2/episode_log.csv")))
+rows = list(csv.DictReader(open(f"{root}/data/m7/{tag}_seed{SEED}/episode_log.csv")))
 seq = []
 for r in rows:
     p = r["phase"].split("[")[0].strip()
@@ -18,7 +18,7 @@ zones = [float(m) for m in re.findall(r"danger zone \(([\d.]+) mm\)", " ".join(x
 print("  zone widths in the exemption events (mm):", sorted(set(zones)))
 ZONE = 1e-3 * (max(zones) if zones else 74.5)
 for side in ("left", "right"):
-    for cls in ("link5", "link6"):
+    for cls in ("link4", "link5", "link6"):
         d = np.array(o["dist"][f"{side}|{cls}|hotplate"], float)
         if d.min() >= 0.299 and side == "right": continue
         sp = np.array(o["speed"].get(f"{side}|{cls}", []), float)

@@ -1,0 +1,33 @@
+tag m19 seed 2; zone 74.5 mm; filter rows 7763; observer samples 3805
+part | fastest REQUESTED inside zone (m/s, when) | fastest ACTUAL inside zone (m/s, when) | entries | time above 0.04 s | distance above 0.04 m | last time above, after entry s
+link7          | 0.063 @ 82.95 [3/3 PLACE: DOWN] | 0.066 @ 82.89 [3/3 PLACE: DOWN] | 1 | 0.51 | 30.3 mm | 2.75
+      above 0.04 82.67-83.15 s [3/3 PLACE: DOWN], max 0.066, dist 30-59 mm
+palm           | 0.103 @ 73.33 [2/3 PICK: UP] | 0.125 @ 73.34 [2/3 PICK: UP] | 2 | 1.84 | 112.5 mm | 4.91, 3.01
+      above 0.04 68.43-68.75 s [2/3 PICK: IN], max 0.040, dist 65-74 mm
+      above 0.04 69.05-69.21 s [2/3 PICK: IN], max 0.040, dist 55-58 mm
+      above 0.04 69.74-69.74 s [2/3 PICK: CLOSE], max 0.043, dist 51-51 mm
+      above 0.04 71.79-72.17 s [2/3 PICK: UP], max 0.064, dist 50-53 mm
+      above 0.04 72.97-73.34 s [2/3 PICK: UP], max 0.125, dist 54-74 mm
+      above 0.04 82.67-83.15 s [3/3 PLACE: DOWN], max 0.068, dist 30-59 mm
+finger         | 0.113 @ 73.41 [2/3 PICK: UP] | 0.558 @ 69.74 [2/3 PICK: CLOSE] | 2 | 3.20 | 202.0 mm | 5.84, 7.39
+      above 0.04 67.61-69.23 s [2/3 PICK: IN], max 0.042, dist 57-74 mm
+      above 0.04 69.74-69.74 s [2/3 PICK: CLOSE], max 0.558, dist 62-62 mm
+      above 0.04 71.79-72.17 s [2/3 PICK: UP], max 0.066, dist 57-59 mm
+      above 0.04 72.94-73.45 s [2/3 PICK: UP], max 0.145, dist 60-74 mm
+      above 0.04 82.67-83.15 s [3/3 PLACE: DOWN], max 0.069, dist 29-58 mm
+      above 0.04 83.82-83.85 s [3/3 PLACE: OPEN], max 0.183, dist 27-28 mm
+      above 0.04 85.34-85.37 s [3/3 PLACE: LIFT], max 0.042, dist 34-35 mm
+link5          | 0.061 @ 82.96 [3/3 PLACE: DOWN] | 0.045 @ 82.94 [3/3 PLACE: DOWN] | 1 | 0.13 | 5.8 mm | 0.13
+      above 0.04 82.94-83.07 s [3/3 PLACE: DOWN], max 0.045, dist 69-74 mm
+link6          | 0.060 @ 82.97 [3/3 PLACE: DOWN] | 0.064 @ 82.99 [3/3 PLACE: DOWN] | 1 | 0.16 | 9.1 mm | 0.16
+      above 0.04 82.99-83.15 s [3/3 PLACE: DOWN], max 0.064, dist 69-74 mm
+held_axis_ends | 0.084 @ 73.17 [2/3 PICK: UP] | 0.115 @ 73.18 [2/3 PICK: UP] | 2 | 1.57 | 100.4 mm | 1.68, 5.79
+      above 0.04 71.79-72.17 s [2/3 PICK: UP], max 0.068, dist 70-72 mm
+      above 0.04 72.94-73.18 s [2/3 PICK: UP], max 0.115, dist 73-74 mm
+      above 0.04 77.34-77.77 s [3/3 PLACE: OVER], max 0.072, dist 58-74 mm
+      above 0.04 82.67-83.13 s [3/3 PLACE: DOWN], max 0.072, dist 1-30 mm
+held_centre    | 0.084 @ 73.17 [2/3 PICK: UP] | 0.115 @ 73.18 [2/3 PICK: UP] | 2 | 1.57 | 100.4 mm | 1.68, 5.79
+      above 0.04 71.79-72.17 s [2/3 PICK: UP], max 0.068, dist 70-72 mm
+      above 0.04 72.94-73.18 s [2/3 PICK: UP], max 0.115, dist 73-74 mm
+      above 0.04 77.34-77.77 s [3/3 PLACE: OVER], max 0.072, dist 58-74 mm
+      above 0.04 82.67-83.13 s [3/3 PLACE: DOWN], max 0.072, dist 1-30 mm

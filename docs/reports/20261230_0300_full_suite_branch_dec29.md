@@ -27,7 +27,7 @@ Each was admitted at once (0 to 1 s wait). The logs do not record a peak memory 
 
 The temporary edit to experiments/run_tests.sh that raised those six to 8 GB was restored with git checkout after the suite showed ALL_DONE; git status shows no change under experiments/.
 
-The recovery tests (mpvi_retry_sim_test, release_gripper_fixes_test, forced_failed_pick_rule_test, orchestrator_retry_test, plan_failed_pick_test) are part of the suite and all passed.
+Four of the five recovery tests passed in the suite: release_gripper_fixes_test, forced_failed_pick_rule_test (7/7), orchestrator_retry_test (13/13), plan_failed_pick_test (14/14). mpvi_retry_sim_test has no exit line in this suite's summary (it is not in the suite list), so it was not run.
 
 ## Seeds 1 and 3 (before the suite)
 See docs/reports/20261229_2330_seeds_1_3_forearm_exempt.md: both SUCCESS (offsets 9.42 mm and 4.08 mm), beaker fully on the plate, no second track, forearm closest 74.6 mm.

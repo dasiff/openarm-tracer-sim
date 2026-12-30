@@ -61,9 +61,12 @@ from src.robot_helpers import arm_ids
 from src.staging_source import make_staging_source
 from src.open_catch import stall_done
 from src.task_config import SCRIPT_RELEASE_FEEDBACK_CFG                    # M365 (2026-12-01): the place's release feedback switch
-from src.task_config import BEAKER_CFG, BEAKER_ID, GRIP_FORCE_TABLE, HOTPLATE_ID, MINK_CFG, PICK_PLACE_CFG, ROUTINE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
+from src.task_config import BEAKER_CFG, BEAKER_ID, BENCH_ID, GRIP_FORCE_TABLE, HOTPLATE_ID, MINK_CFG, PICK_PLACE_CFG, ROUTINE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
 from src.weight_estimate import live_held_weight
 from src.world_model import SimGroundTruthSource, WorldModel, robot_base_pose      # robot_base_pose: the sim truth base (M863)
+from src.backout_clearance import footprints_of, plan_backout, route_clearance      # row M1098 (David, Dec 30): the back-out of a failed place lowering with the beaker held
+from src.safety_filter.config import MARGINS, MARGIN_SD_FACTOR                      # row M1098: the usual safety margin of a held object against the world (held_world_margin_m + MARGIN_SD_FACTOR x the object's position sd)
+from src.safety_filter.world import WorldModelAdapter, WorldObject                  # row M1098: the world model's objects as boxes and cylinders (the filter's own view)
 
 log = logging.getLogger(__name__)                        # DEBUG only: no handler is set in this project, so these lines print nothing and every stdout and CSV stays byte-identical
 
@@ -465,6 +468,59 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         bottom = float(obj_pose(obj)["position"][2])                 # the beaker's body origin is its base
         return bottom <= plate_top_true() + cfg["recovery_contact_margin_m"]
 
+    def plan_backout_route(p, R0, a, R, hp_pose, hR, held_entry):
+        """Plans the back-out of a failed place lowering with the beaker still held (row M1098).
+
+        The hand goes straight up until the bottom of the held beaker is above everything it passes over on the way home by the usual safety margin, then retreats level, then goes
+        home. The whole route is checked (clearance and the arm's reach by a dry run). Uses only the beaker's catalogue height, the pad's grip height on it and the world model's objects.
+
+        Args:
+            p (numpy.ndarray): The pad centre now, (3,), metres.
+            R0 (numpy.ndarray): The pad rotation now, (3, 3).
+            a (numpy.ndarray): The place's approach direction (x, y, 0), the retreat goes out along it.
+            R (numpy.ndarray): The pad rotation of the BACK waypoint, (3, 3).
+            hp_pose (numpy.ndarray): The home pad centre, (3,).
+            hR (numpy.ndarray): The home pad rotation, (3, 3).
+            held_entry (Entry): The world model's entry of the held beaker.
+
+        Returns:
+            tuple: (plan, why). plan is None when the back-out is not possible (why says why), else a dict with "up_steps" (list of steps, empty when no lift is needed),
+            "back" (the BACK waypoint), "z_up" (the lift height), "clearance" (the smallest clearance on the route after the lift, metres) and "binding" (the object that sets the lift).
+        """
+        n = int(cfg["arc_points"])
+        try:
+            radius = float(held_entry.properties["catalog_geometry"]["size"][0])
+        except (KeyError, TypeError):
+            return None, f"the held {held_entry.id} has no catalogue geometry in the world model (radius unknown), so the route home cannot be checked"
+        beaker_xy = np.asarray(obj_pose(held_entry.id)["position"], float)[:2]
+        swept_radius = radius + float(np.linalg.norm(beaker_xy - p[:2]))        # the disc the beaker sweeps around the hand's xy, whatever the hand's turn
+        grip_offset = float(cfg["grasp_height_frac"]) * world.object_height(held_entry.id)    # the pad centre's height above the beaker's bottom
+        objects = [o for o in WorldModelAdapter(world).objects() if o.id != held_entry.id]
+        bench = world.get(BENCH_ID)                                              # the bench top: a box from its outline, from the floor to its top
+        outline = np.asarray(bench.outline, float)
+        lo, hi = outline.min(axis=0), outline.max(axis=0)
+        top = float(bench.properties["top_z"])
+        objects.append(WorldObject(id="bench", shape="box", size=(float((hi[0] - lo[0]) / 2), float((hi[1] - lo[1]) / 2), top / 2), centre=(float((lo[0] + hi[0]) / 2), float((lo[1] + hi[1]) / 2), top / 2),
+                                   rot=(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)))
+        feet = footprints_of(objects)
+        back_xy = p[:2] - a[:2] * cfg["retreat_m"]
+        margin, factor = MARGINS["held_world_margin_m"], MARGIN_SD_FACTOR
+        route = plan_backout(p, back_xy, hp_pose, grip_offset, swept_radius, feet, margin, factor, n)
+        if not route["ok"]:
+            return None, route["reason"]
+        pts = route["route"]
+        clearance, nearest = route_clearance(pts[1:], grip_offset, swept_radius, feet, margin, factor, n)      # the route after the lift: the lift's own start is inside the margin by definition
+        if clearance < -1e-9:
+            return None, f"the route home would pass {1e3 * -clearance:.1f} mm inside the clearance over {nearest}"
+        us = np.linspace(0.0, 1.0, n + 1)
+        positions = np.vstack([pts[0] + np.outer(us, pts[1] - pts[0]), pts[1] + np.outer(us, pts[2] - pts[1]), pts[2] + np.outer(us, pts[3] - pts[2])])
+        rotations = np.concatenate([np.repeat(R0[None], n + 1, axis=0), Slerp([0.0, 1.0], Rotation.from_matrix([R0, R]))(us).as_matrix(), Slerp([0.0, 1.0], Rotation.from_matrix([R, hR]))(us).as_matrix()])
+        errors = arm.path_reach_errors(data, positions, rotations)               # dry run: how far the arm ends from every pose of the route
+        if float(errors[:, 0].max()) > cfg["tol_m"] or float(errors[:, 1].max()) > cfg["tol_rad"]:
+            return None, f"the arm cannot reach every pose of the route home (largest position error {1e3 * float(errors[:, 0].max()):.1f} mm, turn error {math.degrees(float(errors[:, 1].max())):.1f} deg)"
+        up_steps = [move("UP", pts[1], cfg["slow_speed_m_s"], R0)] if pts[1][2] > p[2] else []
+        return {"up_steps": up_steps, "back": pts[2], "z_up": float(pts[1][2]), "clearance": clearance, "binding": route["binding"]}, ""
+
     def recover():
         """Begins the recovery of a failed step: the failing arm goes back to its zombie pose (the home pose), nothing else moves (the other arm is not commanded).
 
@@ -518,8 +574,17 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         # the hand keeps its grip when it holds the beaker in the air (as before); a beaker resting on the place surface is released first (2026-11-30)
         steps = [] if (held and not on_surface) else [{"kind": "open", "name": "OPEN", "reset_arm": bool(on_surface)}]     # 2026-12-01 (M365 amended): an open that releases a beaker resting on the surface resets the arm command too
         up_steps = []
-        if failed_down_z is not None and held:
-            # David, 2026-12-29: after a failed or timed-out place DOWN with the beaker still held, the hand first goes STRAIGHT UP (same x and y, the hand's own orientation) back to the height where DOWN started, before any other move; the opening rule above is unchanged
+        if failed_down_z is not None and held and not on_surface:
+            # David, 2026-12-30 (row M1098; replaces the Dec 29 rule below for a beaker still in the air): after a failed or timed-out place DOWN with the beaker still held, the hand goes straight up until the bottom of the beaker is above everything it passes over on the way home by the usual margin; the whole route is checked; if the arm cannot get there or the route cannot keep the clearance, the hand stays where it is, keeps holding, and the failure is reported
+            plan, why = plan_backout_route(p, R0, a, R, hp_pose, hR, held[0])
+            if plan is None:
+                fail(f"recovery of the place: the beaker cannot be backed out clear of the objects below it: {why}; the hand stays where it is and keeps holding", retry=False)
+                return
+            up_steps = plan["up_steps"]
+            back = plan["back"]
+            print(f"[manipulation] recover: the place DOWN failed with the beaker held: the hand goes {'straight up to z=%.3f m' % plan['z_up'] if up_steps else 'level (no lift needed)'}; the route home keeps {1e3 * plan['clearance']:.1f} mm of clearance (lift set by {plan['binding']})")
+        elif failed_down_z is not None and held:
+            # David, 2026-12-29 (unchanged, now only for a beaker that rests on the surface and was opened first): the hand goes STRAIGHT UP (same x and y, the hand's own orientation) back to the height where DOWN started, before any other move
             up = np.array([p[0], p[1], failed_down_z], float)
             up_steps = [move("UP", up, cfg["slow_speed_m_s"], R0)]
             back = up.copy()

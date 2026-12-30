@@ -1,3 +1,5 @@
+2026-12-29 9:57 pm EST: report copy from hotplate-camera: docs/reports/20261229_2150_forearm_stack_exemption_seed2.md (M1095/M1096; rows on the branch only). No push, no merge.
+
 2026-12-29 9:42 pm EST: report copy from hotplate-camera: docs/reports/20261229_2135_filter_from_measured_lead_030_trial.md (M1093/M1094 trial; rows live on the branch only). No push, no merge.
 
 2026-12-29 7:20 pm EST: report copy from hotplate-camera: docs/reports/20261229_1910_filter_from_measured_trial.md (M1091 trial, seed 2 m13: arm too slow, ARMS timed out; needs David's choice of the lead). Rows M1091/M1092 live on the branch only. No push, no merge.

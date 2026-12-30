@@ -8,7 +8,8 @@ Rules it applies (David's rule, row M1068):
   1 surfaces      exempt_stack.resolve_stack (the surface x rests on or goes onto, plus the lower ones that pass the thickness test, never past fixed furniture)
   2 parts         config.SURFACE_STACK_EXEMPT_PARTS (the wrist, hand, fingers, held object and, M1095, the forearm) of the hand whose step it is (the pair rule in touch.py reads WorldObject.surface_exempt_arms)
   3 speed         inside an exempt surface's danger zone (config MARGINS arm_world_m + MARGIN_SD_FACTOR x the surface's sd) the exempt parts are limited to
-                  speed_m_s at the tool point, any direction (braking.process zone_speed_limit)
+                  speed_m_s at the tool point, any direction (braking.process zone_speed_limit). The limit is requested of the fastest of these parts
+                  (limit_parts), measured from the sent step, row M1101
   4 start / end   starts when the step's context appears (the pick or place begins), ends for a surface once the context is gone (the step ended, failed or
                   was aborted) AND every exempt part of that hand is outside that surface's danger zone. Full margin at all other times.
 A missing link in the stack is not guessed: the walk stops there and the reason is in events (see exempt_stack).
@@ -31,6 +32,9 @@ def _points(shape):
     return [np.asarray(shape.centre, float)]
 
 
+shape_points = _points      # the points whose motion stands for a part's speed (used by the plug-in's zone clip, row M1101)
+
+
 class SurfaceExemption:
     def __init__(self, entry_fn, speed_m_s=None, margin_m=None, sd_factor=None, filter_ids=None, neighbours=False):
         """entry_fn(world-model id) -> None or {fixed, supported_by, height, sd}. speed_m_s: the zone speed limit (None: no limit, the exemption still applies).
@@ -49,6 +53,7 @@ class SurfaceExemption:
         self.stats = {}                              # (side, surface id, part class) -> smallest gap (m) while a surface was exempt; part class: link7 palm finger held other
         self.speed_stats = {}                        # side -> {"top_in_zone": m/s, "zone_ticks": n}
         self.limit = np.full(2, np.inf)              # this call's zone speed limit per arm (m/s)
+        self.limit_parts = {s: frozenset() for s in SIDES}     # side -> ids of the exempt parts that are inside an active danger zone this call (the parts the zone speed limit is measured on, row M1101); "held" is the held object
         self._prev = {}                              # side -> (t, {shape id: points}) of the previous call, for the exempt parts' speeds
         self.skipped_pairs = set()                   # (part shape id, surface id) pairs the gap function cannot answer (box against box)
 
@@ -60,6 +65,7 @@ class SurfaceExemption:
         import dataclasses
         by_id = {o.id: o for o in objects}
         self.limit = np.full(2, np.inf)
+        self.limit_parts = {s: frozenset() for s in SIDES}
         for i, side in enumerate(SIDES):
             ctx = (context or {}).get(side)
             key = None if not ctx else (ctx.get("object"), ctx.get("primitive"), ctx.get("destination"))
@@ -83,6 +89,7 @@ class SurfaceExemption:
                 ent["zone"] = self.margin + self.factor * float(obj.position_sd_m)
                 gaps = self._gaps(parts, as_placed(obj))
                 inside = any(g < ent["zone"] for part, g in gaps.values() if part in cfg.SURFACE_STACK_EXEMPT_PARTS)
+                self.limit_parts[side] = self.limit_parts[side] | frozenset(shape_id for shape_id, (part, g) in gaps.items() if part in cfg.SURFACE_STACK_EXEMPT_PARTS and g < ent["zone"])
                 self._record_gaps(side, sid, gaps)
                 ent["inside"] = inside
                 if not ent["tagged"] and not inside:
@@ -128,6 +135,7 @@ class SurfaceExemption:
             ent["zone"] = self.margin + self.factor * float(obj.position_sd_m)
             gaps = self._gaps(parts, as_placed(obj))
             inside = any(g < ent["zone"] for part, g in gaps.values() if part in cfg.SURFACE_EXEMPT_PARTS)
+            self.limit_parts[side] = self.limit_parts[side] | frozenset(shape_id for shape_id, (part, g) in gaps.items() if part in cfg.SURFACE_EXEMPT_PARTS and g < ent["zone"])
             self._record_gaps(side, "neighbour:" + oid, gaps)
             ent["inside"] = inside
             if not ent["tagged"] and not inside:

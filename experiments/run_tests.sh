@@ -68,6 +68,7 @@ run safety_filter_neck_margin_test python experiments/safety_filter_neck_margin_
 run safety_filter_estimated_margin_test python experiments/safety_filter_estimated_margin_test.py
 run safety_filter_neighbours_test python experiments/safety_filter_neighbours_test.py       # M1074, M1078 (branch only)
 run backout_clearance_test python experiments/backout_clearance_test.py       # M1098: the back-out clearance of a failed place lowering (no simulation)
+run safety_filter_zone_clip_test python experiments/safety_filter_zone_clip_test.py       # M1101: the zone speed limit clips the sent step (no simulation)
 run perception_detector_test python experiments/perception_detector_test.py
 run perception_locator_test python experiments/perception_locator_test.py
 run scene_builder_same_test python experiments/scene_builder_same_test.py

@@ -164,18 +164,21 @@ def margin_of(footprint, base_margin_m, sd_factor, surface_margin_m):
 
     An allowed-contact surface (the hotplate) gets the fixed surface margin with no standard
     deviation term. Any other object gets a margin that grows with its position uncertainty.
+    When surface_margin_m is None, every object gets that full margin, the allowed-contact
+    ones included.
 
     Args:
       footprint: One dict from footprints_of.
       base_margin_m: Fixed margin added to every other object, metres.
       sd_factor: Multiplier on the object's position standard deviation (unitless).
-      surface_margin_m: Margin of an allowed-contact surface, metres.
+      surface_margin_m: Margin of an allowed-contact surface, metres (float), or None: every
+        object then gets the full margin, the allowed-contact ones included.
 
     Returns:
-      Margin in metres: surface_margin_m when footprint["allowed_contact"] is True, else
-      base_margin_m + sd_factor * footprint["sd"].
+      Margin in metres: surface_margin_m when it is a number and footprint["allowed_contact"] is
+      True, else base_margin_m + sd_factor * footprint["sd"].
     """
-    if footprint["allowed_contact"]:
+    if surface_margin_m is not None and footprint["allowed_contact"]:
         return float(surface_margin_m)
     return float(base_margin_m + sd_factor * footprint["sd"])
 
@@ -189,6 +192,10 @@ def plan_backout(start, back_xy, home, grip_offset_m, swept_radius_m, footprints
     the beaker's swept disc (swept_radius_m plus its margin) touches it horizontally; then the beaker
     bottom must clear the object's top plus its margin.
 
+    The home position itself is checked against every object. A home position below an object's
+    clearance does not stop the search: the lift the other checks need is still computed, and the
+    largest shortfall over all objects is reported.
+
     Args:
       start: (3,) hand (pad centre) position now, metres.
       back_xy: (2,) xy of the level retreat point, metres.
@@ -198,21 +205,26 @@ def plan_backout(start, back_xy, home, grip_offset_m, swept_radius_m, footprints
       footprints: List of dicts from footprints_of.
       base_margin_m: Fixed clearance margin for every object that is not an allowed-contact
         surface, metres.
-      surface_margin_m: Margin of an allowed-contact surface, metres.
+      surface_margin_m: Margin of an allowed-contact surface, metres (float), or None to give
+        every object the full margin, the allowed-contact ones included.
       sd_factor: Multiplier on each object's position standard deviation (unitless).
       n_samples: Number of equal steps along the descending home segment (int, at least 1).
 
     Returns:
       Dict with keys: "ok" (bool), "z_up" (float, lift height, metres; the start height when
-      no lift is needed), "route" (list of four (3,) arrays: start, lift point, retreat point,
-      home; None when not ok), "binding" (id of the object that set z_up, or None) and "reason"
-      (text, empty when ok).
+      no lift is needed; when not ok, the lift the other checks need, which may be above the
+      start height), "route" (list of four (3,) arrays: start, lift point, retreat point,
+      home; None when not ok), "binding" (id of the object that set z_up, or, when not ok, the
+      id of the object with the largest home shortfall; None when no object sets it), "reason"
+      (text, empty when ok), and "home_shortfall_m" (float, metres: how far the home position is
+      below the clearance over the binding object; 0.0 when ok).
     """
     start = np.array(start, dtype=float)
     back_xy = np.asarray(back_xy, dtype=float)
     home = np.asarray(home, dtype=float)
     required_z = float(start[2])
     binding_id = None
+    largest_shortfall_m, shortfall_id, shortfall_needed_z = 0.0, None, None
     for footprint in footprints:
         margin_m = margin_of(footprint, base_margin_m, sd_factor, surface_margin_m)
         reach_m = swept_radius_m + margin_m
@@ -228,17 +240,23 @@ def plan_backout(start, back_xy, home, grip_offset_m, swept_radius_m, footprints
                 continue
             if sample_index == n_samples:
                 if home[2] < needed_z:
-                    return {"ok": False, "z_up": float(start[2]), "route": None, "binding": footprint["id"],
-                            "reason": (f"the home position is below the clearance over {footprint['id']} "
-                                       f"({home[2]:.3f} m < {needed_z:.3f} m)")}
+                    shortfall_m = needed_z - home[2]
+                    if shortfall_m > largest_shortfall_m:
+                        largest_shortfall_m, shortfall_id, shortfall_needed_z = shortfall_m, footprint["id"], needed_z
                 continue
             lift_needed_z = (needed_z - fraction * home[2]) / (1.0 - fraction)
             if lift_needed_z > required_z:
                 required_z, binding_id = lift_needed_z, footprint["id"]
+    if largest_shortfall_m > 0.0:
+        return {"ok": False, "z_up": float(required_z), "route": None, "binding": shortfall_id,
+                "reason": (f"the home position is below the clearance over {shortfall_id} "
+                           f"({home[2]:.3f} m < {shortfall_needed_z:.3f} m)"),
+                "home_shortfall_m": float(largest_shortfall_m)}
     lift_point = np.array([start[0], start[1], required_z])
     retreat_point = np.array([back_xy[0], back_xy[1], required_z])
     route = [start, lift_point, retreat_point, np.array(home, dtype=float)]
-    return {"ok": True, "z_up": required_z, "route": route, "binding": binding_id, "reason": ""}
+    return {"ok": True, "z_up": required_z, "route": route, "binding": binding_id, "reason": "",
+            "home_shortfall_m": 0.0}
 
 
 def route_clearance(route, grip_offset_m, swept_radius_m, footprints, base_margin_m, surface_margin_m,
@@ -256,7 +274,8 @@ def route_clearance(route, grip_offset_m, swept_radius_m, footprints, base_margi
       footprints: List of dicts from footprints_of.
       base_margin_m: Fixed clearance margin for every object that is not an allowed-contact
         surface, metres.
-      surface_margin_m: Margin of an allowed-contact surface, metres.
+      surface_margin_m: Margin of an allowed-contact surface, metres (float), or None to give
+        every object the full margin, the allowed-contact ones included.
       sd_factor: Multiplier on each object's position standard deviation (unitless).
       n_samples: Number of equal steps per segment; each segment is sampled at n_samples + 1
         points, both ends included (int, at least 1).
@@ -271,11 +290,93 @@ def route_clearance(route, grip_offset_m, swept_radius_m, footprints, base_margi
     for segment_start, segment_end in segments:
         for sample_index in range(n_samples + 1):
             point = segment_start + (sample_index / n_samples) * (segment_end - segment_start)
-            for footprint in footprints:
-                margin_m = margin_of(footprint, base_margin_m, sd_factor, surface_margin_m)
-                if distance_to_footprint(footprint, point[:2]) > swept_radius_m + margin_m:
-                    continue
-                clearance_m = (point[2] - grip_offset_m) - (footprint["top_z"] + margin_m)
-                if clearance_m < smallest_m:
-                    smallest_m, smallest_id = clearance_m, footprint["id"]
+            clearance_m, object_id = _point_clearance(point, grip_offset_m, swept_radius_m, footprints,
+                                                      base_margin_m, surface_margin_m, sd_factor)
+            if clearance_m < smallest_m:
+                smallest_m, smallest_id = clearance_m, object_id
     return float(smallest_m), smallest_id
+
+
+def _point_clearance(point, grip_offset_m, swept_radius_m, footprints, base_margin_m, surface_margin_m,
+                     sd_factor):
+    """Returns the smallest beaker clearance at one 3D point, and its object's id.
+
+    Only the footprints the beaker's swept disc reaches count; the clearance is the beaker bottom
+    (point z minus grip_offset_m) minus the object's top plus its margin.
+
+    Args:
+      point: (3,) hand (pad centre) position, metres.
+      grip_offset_m: Height of the pad centre above the beaker's bottom, metres.
+      swept_radius_m: Radius of the disc the beaker sweeps around the hand's xy, metres.
+      footprints: List of dicts from footprints_of.
+      base_margin_m: Fixed clearance margin for every object that is not an allowed-contact
+        surface, metres.
+      surface_margin_m: Margin of an allowed-contact surface, metres (float), or None.
+      sd_factor: Multiplier on each object's position standard deviation (unitless).
+
+    Returns:
+      Tuple (clearance_m, object_id): the smallest clearance in metres over the footprints in
+      reach, and the id of the object that gave it. (inf, None) when no footprint is in reach.
+    """
+    smallest_m, smallest_id = float("inf"), None
+    for footprint in footprints:
+        margin_m = margin_of(footprint, base_margin_m, sd_factor, surface_margin_m)
+        if distance_to_footprint(footprint, point[:2]) > swept_radius_m + margin_m:
+            continue
+        clearance_m = (point[2] - grip_offset_m) - (footprint["top_z"] + margin_m)
+        if clearance_m < smallest_m:
+            smallest_m, smallest_id = clearance_m, footprint["id"]
+    return smallest_m, smallest_id
+
+
+def lagged_route_clearance(segment_solutions, pad_position_fn, grip_offset_m, swept_radius_m, footprints,
+                           base_margin_m, surface_margin_m, sd_factor, n_samples):
+    """Returns the smallest beaker clearance over every joint-space chord of each segment.
+
+    When the arm lags its commanded pose, it moves in a straight line in JOINT space from where it is
+    to where it is commanded, not along the straight line in space. The worst case is the arm
+    anywhere on a segment while the command is already further on, so every chord between two
+    solutions of the same segment is checked. A chord is sampled at n_samples + 1 joint vectors,
+    both ends included, and the pad position is taken at each one.
+
+    Args:
+      segment_solutions: List of arrays, one per segment; each has shape (m, joint_count): the
+        arm's joint solution at m equally spaced poses of that one segment, in order along it.
+      pad_position_fn: Callable taking one joint vector (array) and returning the pad centre,
+        (3,) array, metres, in the world.
+      grip_offset_m: Height of the pad centre above the beaker's bottom, metres.
+      swept_radius_m: Radius of the disc the beaker sweeps around the hand's xy, metres.
+      footprints: List of dicts from footprints_of.
+      base_margin_m: Fixed clearance margin for every object that is not an allowed-contact
+        surface, metres.
+      surface_margin_m: Margin of an allowed-contact surface, metres (float), or None to give
+        every object the full margin, the allowed-contact ones included.
+      sd_factor: Multiplier on each object's position standard deviation (unitless).
+      n_samples: Number of equal steps per chord; each chord is sampled at n_samples + 1 joint
+        vectors, both ends included (int, at least 1).
+
+    Returns:
+      Dict with keys: "clearance_m" (float, metres; inf when nothing is near), "object_id" (str,
+      or None), "segment" (int index into segment_solutions, or None), "from_row" and "to_row"
+      (ints, the two rows of the worst chord, or None), and "unchecked_chords" (int: chords skipped
+      because one of their ends contains a NaN).
+    """
+    smallest_m, smallest_id = float("inf"), None
+    smallest_segment, smallest_from_row, smallest_to_row = None, None, None
+    unchecked_chords = 0
+    for segment_index, solutions in enumerate(segment_solutions):
+        rows = np.asarray(solutions, dtype=float)
+        for row_a, row_b in itertools.combinations(range(len(rows)), 2):
+            if np.isnan(rows[row_a]).any() or np.isnan(rows[row_b]).any():
+                unchecked_chords += 1
+                continue
+            for step_index in range(n_samples + 1):
+                joints = rows[row_a] + (step_index / n_samples) * (rows[row_b] - rows[row_a])
+                point = np.asarray(pad_position_fn(joints), dtype=float)
+                clearance_m, object_id = _point_clearance(point, grip_offset_m, swept_radius_m, footprints,
+                                                          base_margin_m, surface_margin_m, sd_factor)
+                if clearance_m < smallest_m:
+                    smallest_m, smallest_id = clearance_m, object_id
+                    smallest_segment, smallest_from_row, smallest_to_row = segment_index, row_a, row_b
+    return {"clearance_m": float(smallest_m), "object_id": smallest_id, "segment": smallest_segment,
+            "from_row": smallest_from_row, "to_row": smallest_to_row, "unchecked_chords": unchecked_chords}

@@ -11,7 +11,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.backout_clearance import (  # noqa: E402
-    distance_to_footprint, footprints_of, margin_of, plan_backout, route_clearance,
+    distance_to_footprint, footprints_of, lagged_route_clearance, margin_of, plan_backout, route_clearance,
     segment_distance_to_footprint,
 )
 from src.safety_filter.world import WorldObject  # noqa: E402
@@ -186,6 +186,80 @@ low_clearance, low_id = route_clearance(low_route, GRIP_OFFSET_M, SWEPT_RADIUS_M
                                         BASE_MARGIN_M, SURFACE_MARGIN_M, SD_FACTOR, N_SAMPLES)
 check("12 route through the plate with bottom at 1.0: negative clearance with id plate",
       low_clearance < 0.0 and low_id == "plate", f"clearance {low_clearance:.6f} id {low_id}")
+
+# T1. surface_margin_m None: the allowed-contact plate gets the full margin (0.01 + 3 * 0.02 = 0.07).
+# A number still gives the surface margin (0.0) for it.
+plate_surface_fp = footprints_of([PLATE_SURFACE])[0]
+margin_none = margin_of(plate_surface_fp, BASE_MARGIN_M, SD_FACTOR, None)
+check("T1 margin_of with surface_margin_m None: allowed-contact plate gets 0.01 + 3 * 0.02 = 0.07",
+      abs(margin_none - (BASE_MARGIN_M + SD_FACTOR * 0.02)) < TOL, f"margin {margin_none:.6f}")
+margin_number = margin_of(plate_surface_fp, BASE_MARGIN_M, SD_FACTOR, SURFACE_MARGIN_M)
+check("T1 margin_of with surface_margin_m 0.0: allowed-contact plate still gets 0.0",
+      abs(margin_number - SURFACE_MARGIN_M) < TOL, f"margin {margin_number:.6f}")
+
+# T2. plan_backout with surface_margin_m None on the allowed-contact plate: same lift as check 7.
+plan_t2 = plan_backout(START, BACK_XY, HOME, GRIP_OFFSET_M, SWEPT_RADIUS_M, [plate_surface_fp],
+                       BASE_MARGIN_M, None, SD_FACTOR, N_SAMPLES)
+check("T2 plan_backout (allowed-contact plate, surface_margin_m None): ok and z_up equals check 7's value",
+      plan_t2["ok"] and abs(plan_t2["z_up"] - expected_7) < TOL,
+      f"ok {plan_t2['ok']} z_up {plan_t2['z_up']:.6f} expected {expected_7:.6f}")
+
+# T3. home shortfall. STAND's half size 0.05 on centre z 1.0 gives top 1.05; needed hand height is
+# top + BASE_MARGIN_M + GRIP_OFFSET_M = 1.1125 and home z is 1.1, so the shortfall is 0.0125.
+STAND_TOP = 1.0 + 0.05
+plan_t3_stand = plan([STAND])
+expected_shortfall_t3 = (STAND_TOP + BASE_MARGIN_M + GRIP_OFFSET_M) - HOME[2]
+check("T3 home shortfall over stand: ok False, route None, shortfall 0.0125",
+      (not plan_t3_stand["ok"]) and plan_t3_stand["route"] is None
+      and abs(plan_t3_stand["home_shortfall_m"] - expected_shortfall_t3) < TOL,
+      f"ok {plan_t3_stand['ok']} shortfall {plan_t3_stand['home_shortfall_m']:.6f} expected {expected_shortfall_t3:.6f}")
+check("T3 home shortfall over stand: z_up is a float at or above the start height",
+      isinstance(plan_t3_stand["z_up"], float) and plan_t3_stand["z_up"] >= START[2],
+      f"z_up {plan_t3_stand['z_up']:.6f} start {START[2]}")
+plan_t3_plate = plan([PLATE])
+check("T3 home shortfall over plate: ok True and home_shortfall_m 0.0",
+      plan_t3_plate["ok"] and plan_t3_plate["home_shortfall_m"] == 0.0,
+      f"ok {plan_t3_plate['ok']} shortfall {plan_t3_plate['home_shortfall_m']}")
+
+# T4. lagged route over the plate: the arm moves in a flat line at z 1.2 over the plate, so every chord
+# has the same clearance as the flat line: 1.2 - grip offset - (plate top + base margin).
+flat_pad = lambda q: np.array([q[0], q[1], q[2]])  # noqa: E731
+rows_t4 = np.column_stack([np.linspace(0.7, 0.9, 21), np.full(21, 0.66), np.full(21, 1.2)])
+flat_expected_t4 = 1.2 - GRIP_OFFSET_M - (PLATE_TOP + BASE_MARGIN_M)
+flat_result_t4 = lagged_route_clearance([rows_t4], flat_pad, GRIP_OFFSET_M, SWEPT_RADIUS_M, footprints_of([PLATE]),
+                                        BASE_MARGIN_M, None, SD_FACTOR, 10)
+check("T4 lagged flat route over the plate: clearance equals the flat clearance",
+      abs(flat_result_t4["clearance_m"] - flat_expected_t4) < TOL,
+      f"clearance {flat_result_t4['clearance_m']:.6f} expected {flat_expected_t4:.6f}")
+check("T4 lagged flat route over the plate: object_id plate and unchecked_chords 0",
+      flat_result_t4["object_id"] == "plate" and flat_result_t4["unchecked_chords"] == 0,
+      f"id {flat_result_t4['object_id']} unchecked {flat_result_t4['unchecked_chords']}")
+
+# T5. joint-space dip: w is a fourth joint, 0 for rows 0..19 and 1 for row 20. The pad dips by
+# 0.04 * w * (1 - w), largest at w = 0.5 (0.01 m), which only chords ending at row 20 reach. With
+# n_samples 10, k = 5 is exactly w = 0.5, so the worst clearance is the flat value minus 0.01.
+w_t5 = np.zeros(21)
+w_t5[20] = 1.0
+rows_t5 = np.column_stack([rows_t4, w_t5])
+dip_pad = lambda q: np.array([q[0], q[1], q[2] - 0.04 * q[3] * (1.0 - q[3])])  # noqa: E731
+dip_result_t5 = lagged_route_clearance([rows_t5], dip_pad, GRIP_OFFSET_M, SWEPT_RADIUS_M, footprints_of([PLATE]),
+                                       BASE_MARGIN_M, None, SD_FACTOR, 10)
+check("T5 lagged dip route: smallest clearance is the flat value minus 0.01",
+      abs(dip_result_t5["clearance_m"] - (flat_expected_t4 - 0.04 * 0.5 * 0.5)) < TOL,
+      f"clearance {dip_result_t5['clearance_m']:.6f} expected {flat_expected_t4 - 0.01:.6f}")
+check("T5 lagged dip route: worst chord ends at row 20",
+      dip_result_t5["to_row"] == 20, f"from {dip_result_t5['from_row']} to {dip_result_t5['to_row']}")
+check("T5 lagged dip route: smaller than the flat route of T4",
+      dip_result_t5["clearance_m"] < flat_result_t4["clearance_m"] - TOL,
+      f"dip {dip_result_t5['clearance_m']:.6f} flat {flat_result_t4['clearance_m']:.6f}")
+
+# T6. a NaN row (row 5) is not evaluated: its 20 chords (to each of the other 20 rows) are counted as unchecked.
+rows_t6 = rows_t4.copy()
+rows_t6[5, :] = np.nan
+nan_result_t6 = lagged_route_clearance([rows_t6], flat_pad, GRIP_OFFSET_M, SWEPT_RADIUS_M, footprints_of([PLATE]),
+                                       BASE_MARGIN_M, None, SD_FACTOR, 10)
+check("T6 lagged route with a NaN row: no exception and 20 unchecked chords (chords touching row 5)",
+      nan_result_t6["unchecked_chords"] == 20, f"unchecked {nan_result_t6['unchecked_chords']}")
 
 passed = sum(1 for _, ok in results if ok)
 print(f"{passed}/{len(results)} checks passed")

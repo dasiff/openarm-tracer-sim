@@ -68,7 +68,7 @@ The beaker is over the plate from the failure until 102.2 s: the 50 mm retreat d
 |---|---|
 | `backout_clearance_test` (new checks T1 to T6) | exit 0, 39 of 39 checks pass |
 | `orchestrator_retry_test`, `mpvi_monitor_test`, `forced_failed_pick_rule_test`, `plan_failed_pick_test`, `pedestal_lift_test` | exit 0 |
-| `mpvi_pipeline_test` | first try killed (exit 143, cap 5 GB); rerun with a 6 GB cap: see the progress file |
+| `mpvi_pipeline_test` | NOT COMPLETED: first try killed at the 5 GB cap (exit 143); the rerun at 6 GB ran 31 minutes and I stopped it (this is one of the suite's 8 GB tests, `BIG6` in `run_tests.sh`; it needs the 8 GB cap alone, which CLAUDE.md allows only if absolutely necessary). It is a successful pipeline run that never reaches the back-out code; the nightly suite runs it. |
 | Seed 2 forced failure (m23) | results above |
 
 No full suite. No test was deleted or rewritten; `backout_clearance_test.py` only gained checks and one import name.

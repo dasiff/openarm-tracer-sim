@@ -1,0 +1,8 @@
+m23 observer (simulator truth), minimum true surface distance of every robot part, mm
+RAISE 88.55-90.0: held|beaker|hotplate 46.3 (t=88.59); left|finger|hotplate 76.7 (t=88.57); left|hand|hotplate 77.3 (t=88.57); left|link7|hotplate 77.5 (t=88.57)
+BACK 90.0-92.39: held|beaker|hotplate 126.4 (t=91.63); left|finger|hotplate 158.1 (t=91.63); left|hand|hotplate 163.0 (t=90.65); left|link7|hotplate 163.3 (t=90.62)
+HOME move 92.39-103.17: held|beaker|hotplate 74.0 (t=101.21); left|finger|hotplate 131.6 (t=99.98); held|beaker|bench 141.7 (t=101.29); left|hand|hotplate 148.4 (t=98.70)
+HOME joints 103.17-104.3: held|beaker|hotplate 102.2 (t=103.18); held|beaker|bench 151.8 (t=103.18); left|finger|hotplate 158.5 (t=103.18); right|finger|hotplate 191.1 (t=103.18)
+whole recovery after the raise began 88.55-104.3: held|beaker|hotplate 46.3 (t=88.59); left|finger|hotplate 76.7 (t=88.57); left|hand|hotplate 77.3 (t=88.57); left|link7|hotplate 77.5 (t=88.57)
+contacts seen in the whole run: {'held|beaker|bench': (1.4, 71.9, 2.68)}
+hotplate moved max m 2.1492480167695122e-11

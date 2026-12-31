@@ -434,6 +434,42 @@ class BrakingLayer:
             s *= 0.999
         return s * step
 
+    def _clip_to_zone(self, i, last, step, limit, zone_displacement_fn, state):
+        """Scales arm i's joint step so its fastest zone part moves at most `limit` m/s.
+
+        The zone parts are the exempt parts inside a danger zone (SurfaceExemption.limit_parts). zone_displacement_fn gives how far the fastest
+        of them moves for a joint change. Like scale_step it corrects the factor a few times (the kinematics are nonlinear) and never ends
+        above the wanted speed. A step already at or below the limit is returned as it is (row M1101).
+
+        Args:
+            i (int): The arm, 0 left and 1 right.
+            last (numpy.ndarray): The last sent joints, (2, 7).
+            step (numpy.ndarray): The joint step of arm i, (7,).
+            limit (float): The zone speed limit, m/s.
+            zone_displacement_fn (callable): (i, q_from (7,), q_to (7,), state) -> metres the fastest zone part moves.
+            state (RobotState): The robot state of this tick.
+
+        Returns:
+            numpy.ndarray: The (possibly scaled) step, (7,).
+        """
+        step = np.asarray(step, float)
+        base = np.asarray(last[i], float)
+
+        def fastest(s):
+            return float(zone_displacement_fn(i, base, base + s * step, state)) / self.dt
+
+        if fastest(1.0) <= limit * (1.0 + 1e-6):
+            return step
+        s = 1.0
+        for _ in range(8):
+            v = fastest(s)
+            if v < 1e-12 or abs(v - limit) <= 1e-6 * limit:
+                break
+            s *= limit / v
+        while fastest(s) > limit * (1.0 + 1e-6) and s > 1e-12:     # never above the wanted speed
+            s *= 0.999
+        return s * step
+
     def cap(self, last, raw, state):
         """The hand speed cap: for each arm whose commanded tool speed exceeds hand_speed_cap_m_s, all its joint changes are scaled back
         proportionally so the tool point moves at the cap. Returns (command (2, 7), capped (2,) bool)."""
@@ -543,7 +579,7 @@ class BrakingLayer:
                 hi = mid
         return lo
 
-    def step(self, last, raw, state, stop=None, speed_limit=None, final=None):
+    def step(self, last, raw, state, stop=None, speed_limit=None, final=None, zone_limit=None, zone_displacement_fn=None):
         """One tick of the profile. Each arm's speed moves toward its target through the jerk-limited ramp (S-shaped both ways); the joint
         step is the commanded direction scaled to the ramp's speed.
         stop: (2,) bool or None; True = target speed 0 along the way the arm was going (a stop; the command is not followed).
@@ -551,6 +587,8 @@ class BrakingLayer:
         final: (2,7) or None: the command the source is steering to, when raw is only the step the arm may take this tick (M940 clip). The
         stop cap then counts the distance to final, not to raw: with raw one tick away the cap is a crawl (2026-12-20 fix). None: the stop
         cap counts the distance to raw (the old behaviour).
+        zone_limit and zone_displacement_fn (row M1101): when both are given, the sent step of an arm with a finite zone limit is clipped so the
+        fastest zone part (zone_displacement_fn) moves at most that speed over the tick; the ramp and its target are unchanged.
         Otherwise the target is min(commanded speed, hand speed cap); the arm never goes past the commanded pose. Returns (command (2,7), info)."""
         last, raw = np.asarray(last, float), np.asarray(raw, float)
         out = last.copy()
@@ -559,6 +597,7 @@ class BrakingLayer:
         vf = vs if final is None else self.commanded_speed(last, np.asarray(final, float), state)   # the distance the stop cap counts (m/s x dt = m)
         capv = float(self.tun["hand_speed_cap_m_s"])
         for i in range(2):
+            zone_clipped = False                          # row M1101: set when the zone clip below scales this arm's step
             v0, a0 = self._va(i)
             if stop[i]:
                 # Phase J fix 1 (SF-92, David): every tick of a stop (the start and the ongoing stop) starts the ramp from the profile's planned speed,
@@ -601,8 +640,12 @@ class BrakingLayer:
             step = self.scale_step(i, last, direction, v1, state) if v1 > 0.0 else np.zeros(7)
             if not stop[i] and np.any(step) and np.linalg.norm(step) > np.linalg.norm(delta):   # never past the commanded pose
                 step = delta
+            if zone_limit is not None and zone_displacement_fn is not None and np.isfinite(zone_limit[i]) and np.any(step):     # row M1101: the sent step is clipped to the zone limit on the fastest zone part
+                zone_step = self._clip_to_zone(i, last, step, float(zone_limit[i]), zone_displacement_fn, state)
+                zone_clipped = not np.array_equal(zone_step, step)
+                step = zone_step
             capped_target = target < float(vs[i]) * (1.0 - 1e-12)
-            self._shaping[i] = bool(stop[i] or capped_target or abs(v1 - target) > 1e-12 or abs(a1) > 1e-12)   # converged on the commanded speed: free motion again
+            self._shaping[i] = bool(stop[i] or capped_target or abs(v1 - target) > 1e-12 or abs(a1) > 1e-12 or zone_clipped)   # converged on the commanded speed: free motion again
             clipped = (not stop[i]) and np.any(delta) and v1 > 0.0 and np.array_equal(step, delta)
             out[i] = last[i] + step
             n = np.linalg.norm(step)
@@ -618,6 +661,11 @@ class BrakingLayer:
                 # an acceleration far above the limit)
                 v1, a1 = v_act, float(np.clip((v_act - v0) / self.dt, -self.d["effective_accel_limit"], self.d["effective_accel_limit"]))
                 self._shaping[i] = False                  # the ramp allowed more than the command asked for: the command goes through as it is
+            if zone_clipped:                          # row M1101: the profile follows what was really sent, as after a step cut to the commanded pose
+                q_new = last.copy()
+                q_new[i] = out[i]
+                v_act = float(self.commanded_speed(last, q_new, state)[i])
+                v1, a1 = v_act, float(np.clip((v_act - v0) / self.dt, -self.d["effective_accel_limit"], self.d["effective_accel_limit"]))
             self.v[i], self.a[i] = v1, a1
         return out, {"speed": self.v.copy(), "accel": self.a.copy()}
 
@@ -790,16 +838,20 @@ class BrakingLayer:
         self._prev_pa = {(i, ida, idb): pa for i in range(2) for (_g, _m, _c, ida, idb, _n, pa, _s) in self._pairs_of(at_last[i]) if pa is not None}
         return stop, limit, info
 
-    def process(self, last, raw, state, obstacle_fn=None, hold=False, call_dt=None, final=None, zone_speed_limit=None):
+    def process(self, last, raw, state, obstacle_fn=None, hold=False, call_dt=None, final=None, zone_speed_limit=None, zone_displacement_fn=None):
         """The whole layer for one tick: look-ahead, hand speed cap and S-curve. hold: True (or (2,) bool) = a HOLD trigger (collision,
         timeout, error): both arms follow the S-curve to rest instead of following the command. Returns (command (2,7), info dict).
         zone_speed_limit (M1068): None, or (2,) tool-point speed limits per arm (m/s, nan or inf = none): the speed limit of an exempt surface's danger zone
-        (the plug-in sets it for the arm whose wrist, hand or held object is inside one). It is taken with the look-ahead's own limit (the smaller wins), in any direction."""
+        (the plug-in sets it for the arm whose wrist, hand or held object is inside one). It is taken with the look-ahead's own limit (the smaller wins), in any direction.
+        zone_displacement_fn (row M1101): (i, q_from (7,), q_to (7,), state) -> metres the fastest zone part moves. With zone_speed_limit set, the sent
+        step of each arm with a finite zone limit is clipped so that part moves at most that speed over the tick (step, zone_limit); the ramp target
+        is the same as before."""
         if self.tun["speed_source"] == "state" and hasattr(state, "q_left"):
             self.measure(np.array([state.q_left, state.q_right], float), state, call_dt=call_dt)      # the measured joints feed the jerk limiting and the hard clamp
         hard = self._hard_arms(state, last)               # Phase D fix 3: measured overspeed (the last resort); Phase H fix 2: holds the last sent joints
         stop = np.zeros(2, bool)
         limit = None
+        zone_limit_array = None                          # row M1101: the finite zone limits (m/s, inf = none) handed to step(), None when no zone limit is set
         info = [None, None]
         vel = self._hand_velocity(last, state)
         self._hold_arms = np.broadcast_to(np.asarray(hold, bool), (2,)).copy()      # Phase F fix 6 (SF-83): the held arms of this tick
@@ -811,7 +863,9 @@ class BrakingLayer:
         if zone_speed_limit is not None:                  # M1068: the speed limit of an exempt surface's danger zone, any direction, the smaller of it and the look-ahead's
             zl = np.where(np.isfinite(np.asarray(zone_speed_limit, float)), np.asarray(zone_speed_limit, float), np.inf)
             limit = zl if limit is None else np.minimum(np.asarray(limit, float), zl)
-        out, prof = self.step(last, raw, state, stop=stop, speed_limit=limit, final=final)
+            zone_limit_array = zl
+        out, prof = self.step(last, raw, state, stop=stop, speed_limit=limit, final=final,
+                              zone_limit=zone_limit_array, zone_displacement_fn=zone_displacement_fn)
         override = np.zeros(2, bool)
         if obstacle_fn is not None:
             override = self._emergency.copy()

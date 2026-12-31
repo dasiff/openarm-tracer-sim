@@ -165,6 +165,57 @@ class MinkArm:
             prev = now
         return arc, np.abs(prev - self.q_cmd)
 
+    def path_reach_errors(self, data, positions, rotations, dt=0.05, max_iters=100, tol=1e-4, return_joints=False):
+        """Dry run along a pad path: how far the arm ends from each pose.
+
+        Solves the IK at every pad pose of the path, in order, each from the previous solution (the first from the command now): the same solve as joint_arc(), repeated
+        on a scratch configuration in time steps of `dt`. For each pose it reports the pose error left at the end of that pose's iteration, so a pose the arm cannot reach
+        shows a large error. If the limits and the collision avoidance leave no solution at some pose, that pose and every later pose are reported as infinite error and the
+        dry run stops there. Nothing of the arm or the data is changed.
+
+        Args:
+            data (mujoco.MjData): The simulation state (everything but the arm's joints is taken from it).
+            positions (array-like): The pad centres in the world, (n, 3), metres.
+            rotations (array-like): The pad frame rotations, (n, 3, 3).
+            dt (float): The integration time of one iteration, seconds. Defaults to 0.05.
+            max_iters (int): The most iterations per pose. Defaults to 100.
+            tol (float): The pose error (mink's 6-vector norm, metres and radians) that ends the iteration. Defaults to 1e-4.
+            return_joints (bool): If True, also return the arm's joint angles at each pose. Defaults to False.
+
+        Returns:
+            If return_joints is False, a numpy.ndarray of shape (n, 2), one row per pose in path order: column 0 is the position error, metres; column 1 is the
+            orientation error, radians. If return_joints is True, a tuple (errors, joints): errors as above, and joints a float array of shape (n, number of arm
+            joints), the arm's joint angles, radians, at the end of each pose's iteration. Poses the dry run did not solve have NaN joint rows.
+        """
+        q = data.qpos.copy()
+        q[self.qadr] = self.q_cmd
+        config = mink.Configuration(self.model, q=q)
+        frame = mink.FrameTask(f"openarm_{self.side}_hand_tcp", "body", position_cost=self.cfg["position_cost"], orientation_cost=self.cfg["orientation_cost"])
+        pose_count = len(positions)
+        errors = []
+        joint_rows = []
+        for position, rotation in zip(positions, rotations):
+            R_tcp = np.asarray(rotation, float) @ self.R_pad_in_tcp.T
+            p_tcp = np.asarray(position, float) - R_tcp @ self.pad_in_tcp
+            frame.set_target(mink.SE3.from_rotation_and_translation(mink.SO3.from_matrix(R_tcp), p_tcp))
+            try:
+                for _ in range(max_iters):
+                    if float(np.linalg.norm(frame.compute_error(config))) < tol:
+                        break
+                    v = mink.solve_ik(config, [frame, self.posture], dt, self.cfg["solver"], damping=self.cfg["damping"], limits=self.pose_limits, constraints=[self.freeze])
+                    config.integrate_inplace(v, dt)
+            except mink.NoSolutionFound:
+                errors.extend([(float("inf"), float("inf"))] * (pose_count - len(errors)))
+                joint_rows.extend([np.full(len(self.qadr), np.nan)] * (pose_count - len(joint_rows)))
+                break
+            err = frame.compute_error(config)
+            errors.append((float(np.linalg.norm(err[:3])), float(np.linalg.norm(err[3:]))))
+            joint_rows.append(config.q[self.qadr])
+        error_rows = np.array(errors, dtype=float).reshape(-1, 2)
+        if not return_joints:
+            return error_rows
+        return error_rows, np.array(joint_rows, dtype=float).reshape(-1, len(self.qadr))
+
     @property
     def q_cmd(self):
         """The IK's command vector (7 joints, radians)."""

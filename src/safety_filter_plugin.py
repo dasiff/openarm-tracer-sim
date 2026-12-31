@@ -137,8 +137,9 @@ class SafetyFilterPlugin:
             self._t_braking = float(t)
             tb0 = self.clock()
             zl = self.ctx.get("zone_speed_limit") if self.mode == "on" else None     # M1068: the speed limit of an exempt surface's danger zone (set by inputs_fn)
+            zdf = self.ctx.get("zone_displacement_fn") if self.mode == "on" else None     # M1101: how far the fastest zone part moves for a joint change (set by make_sim_plugin)
             filtered, binfo = self.braking.process(self.last_sent, filtered, state, self.obstacle_fn, hold=(status.status == "HOLD"), call_dt=call_dt,
-                                                   final=final, zone_speed_limit=zl)
+                                                   final=final, zone_speed_limit=zl, zone_displacement_fn=zdf)
             dt_braking = self.clock() - tb0
             self.ctx["braking"] = binfo
             la = binfo["lookahead"]
@@ -484,4 +485,32 @@ def make_sim_plugin(model, data, cfg, loop_handles):
                               obstacle_fn=feed if braking is not None else None,
                               step_limit_rad=step_limit, from_measured=from_measured, tick_s=1.0 / float(cfg["source_hz"]))
     plugin_ref.append(plugin)
+    if exemption is not None and braking is not None:
+        import dataclasses as _dataclasses
+        from src.safety_filter.surface_exemption import shape_points
+
+        def zone_displacement(i, q_from, q_to, state):
+            """Metres the fastest exempt zone part of arm i moves for a joint change.
+
+            Row M1101. Fingers stay as sensed (finger closing is not counted). 0 when no exempt part is inside a danger zone.
+            """
+            side = SIDES[i]
+            part_ids = exemption.limit_parts[side]
+            if not part_ids:
+                return 0.0
+
+            def part_points(q):
+                arms = {"q_left": tuple(q) if i == 0 else state.q_left, "q_right": tuple(q) if i == 1 else state.q_right}
+                placed = feed_shapes.place(_dataclasses.replace(state, **arms))      # the fingers stay as sensed: finger closing is not counted
+                points = {s.id: shape_points(s) for s in placed if s.arm == side and s.id in part_ids}
+                if "held" in part_ids:
+                    held = tracker.placed(side, *feed_shapes.hand_frame(side))
+                    if held is not None:
+                        points["held"] = shape_points(held)
+                return points
+
+            before, after = part_points(q_from), part_points(q_to)
+            return max((float(np.linalg.norm(b - a)) for part_id in before if part_id in after for a, b in zip(before[part_id], after[part_id])), default=0.0)
+
+        plugin.ctx["zone_displacement_fn"] = zone_displacement
     return plugin

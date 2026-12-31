@@ -61,13 +61,19 @@ from src.robot_helpers import arm_ids
 from src.staging_source import make_staging_source
 from src.open_catch import stall_done
 from src.task_config import SCRIPT_RELEASE_FEEDBACK_CFG                    # M365 (2026-12-01): the place's release feedback switch
-from src.task_config import BEAKER_CFG, BEAKER_ID, GRIP_FORCE_TABLE, HOTPLATE_ID, MINK_CFG, PICK_PLACE_CFG, ROUTINE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
+from src.task_config import BEAKER_CFG, BEAKER_ID, BENCH_ID, GRIP_FORCE_TABLE, HOTPLATE_ID, MINK_CFG, PICK_PLACE_CFG, ROUTINE_CFG, STAGING_CFG, SUCCESS_CFG, TASK_CFG
 from src.weight_estimate import live_held_weight
 from src.world_model import SimGroundTruthSource, WorldModel, robot_base_pose      # robot_base_pose: the sim truth base (M863)
+from src.backout_clearance import footprints_of, lagged_route_clearance, plan_backout, route_clearance      # row M1098 (David, Dec 30): the back-out of a failed place lowering with the beaker held; row M1103: the route is also checked along the joint-space chords the lagging arm can take
+from src.safety_filter.config import MARGINS, MARGIN_SD_FACTOR                      # row M1103: the usual safety margin of a held object for EVERY object (held_world_margin_m + MARGIN_SD_FACTOR x the object's position sd, the hotplate included)
+from src.robot_specs import PEDESTAL_SPECS                                          # row M1103: the pedestal's range and actuator name
+from src.safety_filter.world import WorldModelAdapter, WorldObject                  # row M1098: the world model's objects as boxes and cylinders (the filter's own view)
 
 log = logging.getLogger(__name__)                        # DEBUG only: no handler is set in this project, so these lines print nothing and every stdout and CSV stays byte-identical
 
 TRACE = {}                                              # logging only (freeze experiment part 2): per arm side, the last tick's label, reference pad position (before the trim), pad error, correction and freeze flag
+NUMERIC_TOLERANCE_M = 1e-9              # metres: a rounding allowance on heights, not a design value (the route checks already used 1e-9)
+BACKOUT_SEARCH_MAX_ITERATIONS = 50      # PROVISIONAL (row M1103): a loop guard on the search for the pedestal raise, not a physical value; the search normally ends in 2 or 3 passes
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -225,17 +231,21 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
     force = GRIP_FORCE_TABLE["glass_beaker"] if force is None else force
     f1 = ids["finger_jnt"][0]
     fq, fv = int(model.jnt_qposadr[f1]), int(model.jnt_dofadr[f1])
+    ped_actuator = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, PEDESTAL_SPECS["actuator_name"])
+    ped_joint = int(model.actuator_trnid[ped_actuator, 0])
+    ped_qadr, ped_vadr = int(model.jnt_qposadr[ped_joint]), int(model.jnt_dofadr[ped_joint])     # the pedestal lift's joint (row M1103): its position and its speed address
     home_q = np.asarray(home_q, float)
     gff_arm = ArmGravityFeedforward.from_model(model, sides=(side,))    # the arm's own gravity torque, for the landing cue's live load
 
     S = {"steps": [], "i": 0, "t0": None, "error": None, "events": [], "started": False, "phase": "IDLE", "still": None, "grip": open_g, "ctx": {}, "ramp_k": 10 ** 9, "v_last": np.zeros(7),
          "reattempts_left": int(ROUTINE_CFG["reattempt_max"]), "reattempt_log": [], "seg": None, "resume_segment": None, "pick_gaps": []}
 
-    def home_pad_pose():
-        """The pad centre pose with the arm at its home joints (on a scratch copy of the state)."""
+    def home_pad_pose(raise_m=0.0):
+        """The pad centre pose with the arm at its home joints (on a scratch copy of the state), the pedestal raised by raise_m metres (row M1103; 0 = as it is now)."""
         d2 = mujoco.MjData(model)
         d2.qpos[:] = sense().qpos
         d2.qpos[arm.qadr] = home_q
+        d2.qpos[ped_qadr] += raise_m
         mujoco.mj_kinematics(model, d2)
         return arm.pad_pose(d2)
 
@@ -465,6 +475,138 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         bottom = float(obj_pose(obj)["position"][2])                 # the beaker's body origin is its base
         return bottom <= plate_top_true() + cfg["recovery_contact_margin_m"]
 
+    def backout_geometry(p, held_entry):
+        """The held beaker's numbers for the route checks (row M1098): the pad's grip height on it, the radius of the disc it sweeps around the hand's xy, and every object it could meet as footprints.
+
+        Args:
+            p (numpy.ndarray): The pad centre now, (3,), metres.
+            held_entry (Entry): The world model's entry of the held beaker.
+
+        Returns:
+            tuple: ((grip_offset, swept_radius, feet), "") or (None, why) when the beaker has no catalogue geometry.
+        """
+        try:
+            radius = float(held_entry.properties["catalog_geometry"]["size"][0])
+        except (KeyError, TypeError):
+            return None, f"the held {held_entry.id} has no catalogue geometry in the world model (radius unknown), so the route home cannot be checked"
+        beaker_xy = np.asarray(obj_pose(held_entry.id)["position"], float)[:2]
+        swept_radius = radius + float(np.linalg.norm(beaker_xy - p[:2]))        # the disc the beaker sweeps around the hand's xy, whatever the hand's turn
+        grip_offset = float(cfg["grasp_height_frac"]) * world.object_height(held_entry.id)    # the pad centre's height above the beaker's bottom
+        objects = [o for o in WorldModelAdapter(world).objects() if o.id != held_entry.id]
+        bench = world.get(BENCH_ID)                                              # the bench top: a box from its outline, from the floor to its top
+        outline = np.asarray(bench.outline, float)
+        lo, hi = outline.min(axis=0), outline.max(axis=0)
+        top = float(bench.properties["top_z"])
+        objects.append(WorldObject(id="bench", shape="box", size=(float((hi[0] - lo[0]) / 2), float((hi[1] - lo[1]) / 2), top / 2), centre=(float((lo[0] + hi[0]) / 2), float((lo[1] + hi[1]) / 2), top / 2),
+                                   rot=(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)))
+        return (grip_offset, swept_radius, footprints_of(objects)), ""
+
+    def plan_backout_route(p, R0, a, R, hp_pose, hR, held_entry):
+        """Plans the back-out of a failed place lowering with the beaker still held (rows M1098 and M1103).
+
+        The full margin (held_world_margin_m + MARGIN_SD_FACTOR x the object's position sd) holds for EVERY object, the hotplate included. If the home pose is too low for it, the pedestal
+        is raised straight up by the computed amount first (the hand and the home pose rise with it), up to the top of the pedestal's range. The hand then goes straight up until the bottom of
+        the held beaker is above everything it passes over, retreats level, and goes home. The whole route is checked at that height: the straight route, the arm's reach (a dry run of the
+        IK that also gives the joint solutions), and every joint-space chord between two poses of one segment (the arm that lags its command moves in a straight line in joint space, so this
+        bounds the path it can really take). A chord that comes too close raises the pedestal further by the shortfall and the check runs again. Uses only the beaker's catalogue height, the
+        pad's grip height on it and the world model's objects.
+
+        Args:
+            p (numpy.ndarray): The pad centre now, (3,), metres.
+            R0 (numpy.ndarray): The pad rotation now, (3, 3).
+            a (numpy.ndarray): The place's approach direction (x, y, 0), the retreat goes out along it.
+            R (numpy.ndarray): The pad rotation of the BACK waypoint, (3, 3).
+            hp_pose (numpy.ndarray): The home pad centre now, (3,) (not used; the home pose is recomputed for each pedestal height).
+            hR (numpy.ndarray): The home pad rotation, (3, 3).
+            held_entry (Entry): The world model's entry of the held beaker.
+
+        Returns:
+            tuple: (plan, why, lift_z). plan is None when no pedestal height within the range passes (why says why), else a dict with "up_steps" (list of steps, empty when no lift is needed),
+            "back" (the BACK waypoint), "home" (the home pad centre at the planned height), "z_up" (the lift height), "clearance" (the smallest clearance on the straight route after the lift,
+            metres), "lagged_clearance" and "lagged_object" (the smallest clearance over all joint-space chords, metres, and the object), "binding" (the object that sets the lift), "raise_m"
+            (the pedestal raise, metres; 0.0 when none is needed) and "pedestal_target" (the pedestal command for the raise, metres; None when raise_m is 0). lift_z is the height the hand
+            would have to lift straight up to without a pedestal raise (None when the geometry is missing); the caller uses it when plan is None.
+        """
+        geometry, why = backout_geometry(p, held_entry)
+        if geometry is None:
+            return None, why, None
+        grip_offset, swept_radius, feet = geometry
+        n = int(cfg["arc_points"])
+        back_xy = p[:2] - a[:2] * cfg["retreat_m"]
+        margin, factor = MARGINS["held_world_margin_m"], MARGIN_SD_FACTOR          # surface margin None: the same full margin for every object, the hotplate included (row M1103)
+        pedestal_now = float(sense().qpos[ped_qadr])
+        room_m = float(PEDESTAL_SPECS["range"][1]) - pedestal_now - STAGING_CFG["pedestal_tol"]     # how far the pedestal can still go up (the command goes the tolerance above the planned raise)
+        raise_m, lift_z = 0.0, None
+        for iteration in range(BACKOUT_SEARCH_MAX_ITERATIONS):
+            start = p + np.array([0.0, 0.0, raise_m])
+            home_pose, _ = home_pad_pose(raise_m)
+            route = plan_backout(start, back_xy, home_pose, grip_offset, swept_radius, feet, margin, None, factor, n)
+            if iteration == 0:
+                lift_z = float(route["z_up"])                                   # the lift this route needs with no raise, for the lift-in-place fallback
+            if not route["ok"]:
+                raise_m += float(route["home_shortfall_m"]) + NUMERIC_TOLERANCE_M
+                if raise_m > room_m:
+                    return None, f"{route['reason']}; raising the pedestal enough would take it {1e3 * (raise_m - max(room_m, 0.0)):.1f} mm past the top of its range", lift_z
+                continue
+            pts = route["route"]
+            clearance, nearest = route_clearance(pts[1:], grip_offset, swept_radius, feet, margin, None, factor, n)      # the route after the lift: the lift's own start is inside the margin by definition
+            if clearance < -NUMERIC_TOLERANCE_M:
+                return None, f"the route home would pass {1e3 * -clearance:.1f} mm inside the clearance over {nearest}", lift_z
+            us = np.linspace(0.0, 1.0, n + 1)
+            positions = np.vstack([pts[0] + np.outer(us, pts[1] - pts[0]), pts[1] + np.outer(us, pts[2] - pts[1]), pts[2] + np.outer(us, pts[3] - pts[2])])
+            rotations = np.concatenate([np.repeat(R0[None], n + 1, axis=0), Slerp([0.0, 1.0], Rotation.from_matrix([R0, R]))(us).as_matrix(), Slerp([0.0, 1.0], Rotation.from_matrix([R, hR]))(us).as_matrix()])
+            raised = mujoco.MjData(model)                                           # a scratch state with the pedestal raised by the planned amount
+            raised.qpos[:] = sense().qpos
+            raised.qpos[ped_qadr] += raise_m
+            mujoco.mj_kinematics(model, raised)
+            errors, joints = arm.path_reach_errors(raised, positions, rotations, return_joints=True)      # dry run: how far the arm ends from every pose of the route, and its joints there
+            if float(errors[:, 0].max()) > cfg["tol_m"] or float(errors[:, 1].max()) > cfg["tol_rad"]:
+                return None, (f"the arm cannot reach every pose of the route home with the pedestal raised {1e3 * raise_m:.1f} mm (largest position error {1e3 * float(errors[:, 0].max()):.1f} mm, "
+                              f"turn error {math.degrees(float(errors[:, 1].max())):.1f} deg)"), lift_z
+            chord_state = mujoco.MjData(model)
+
+            def pad_of(joint_vector):
+                """The pad centre (3,) with the arm at these joints, pedestal as planned (scratch)."""
+                chord_state.qpos[:] = raised.qpos
+                chord_state.qpos[arm.qadr] = joint_vector
+                mujoco.mj_kinematics(model, chord_state)
+                return arm.pad_pose(chord_state)[0]
+
+            lagged = lagged_route_clearance([joints[n + 1:2 * (n + 1)], joints[2 * (n + 1):]], pad_of, grip_offset, swept_radius, feet, margin, None, factor, n)      # the retreat and the way home (the lift's own segment starts inside the margin)
+            if lagged["unchecked_chords"] > 0:
+                return None, f"{lagged['unchecked_chords']} joint-space chord(s) of the route home could not be checked (no IK solution)", lift_z
+            if lagged["clearance_m"] < -NUMERIC_TOLERANCE_M:
+                raise_m += -lagged["clearance_m"] + NUMERIC_TOLERANCE_M
+                if raise_m > room_m:
+                    return None, (f"a lagging arm could pass {1e3 * -lagged['clearance_m']:.1f} mm inside the clearance over {lagged['object_id']}; raising the pedestal enough would take it past the top of its range"), lift_z
+                continue
+            up_steps = [move("UP", pts[1], cfg["slow_speed_m_s"], R0)] if pts[1][2] > start[2] else []
+            return {"up_steps": up_steps, "back": pts[2], "home": pts[3], "z_up": float(pts[1][2]), "clearance": clearance, "lagged_clearance": lagged["clearance_m"],
+                    "lagged_object": lagged["object_id"], "binding": route["binding"], "raise_m": raise_m,
+                    "pedestal_target": None if raise_m <= 0.0 else pedestal_now + raise_m + STAGING_CFG["pedestal_tol"]}, "", lift_z
+        return None, f"no pedestal height passed the route checks in {BACKOUT_SEARCH_MAX_ITERATIONS} passes", lift_z
+
+    def lift_in_place_steps(p, R0, lift_z):
+        """The steps that lift the hand straight up where it is, when no pedestal height passes the route checks (row M1103).
+
+        Args:
+            p (numpy.ndarray): The pad centre now, (3,), metres.
+            R0 (numpy.ndarray): The pad rotation now, (3, 3).
+            lift_z (float or None): The height the route needs the hand to lift to, metres.
+
+        Returns:
+            list: One UP step, or an empty list when no lift is needed or the arm cannot reach the lifted pose along the straight line up.
+        """
+        if lift_z is None or lift_z <= float(p[2]) + NUMERIC_TOLERANCE_M:
+            return []
+        n = int(cfg["arc_points"])
+        up = np.array([p[0], p[1], lift_z], float)
+        positions = p + np.outer(np.linspace(0.0, 1.0, n + 1), up - p)
+        errors = arm.path_reach_errors(data, positions, np.repeat(R0[None], n + 1, axis=0))
+        if float(errors[:, 0].max()) > cfg["tol_m"] or float(errors[:, 1].max()) > cfg["tol_rad"]:
+            return []
+        return [move("UP", up, cfg["slow_speed_m_s"], R0)]
+
     def recover():
         """Begins the recovery of a failed step: the failing arm goes back to its zombie pose (the home pose), nothing else moves (the other arm is not commanded).
 
@@ -518,14 +660,35 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
         # the hand keeps its grip when it holds the beaker in the air (as before); a beaker resting on the place surface is released first (2026-11-30)
         steps = [] if (held and not on_surface) else [{"kind": "open", "name": "OPEN", "reset_arm": bool(on_surface)}]     # 2026-12-01 (M365 amended): an open that releases a beaker resting on the surface resets the arm command too
         up_steps = []
-        if failed_down_z is not None and held:
-            # David, 2026-12-29: after a failed or timed-out place DOWN with the beaker still held, the hand first goes STRAIGHT UP (same x and y, the hand's own orientation) back to the height where DOWN started, before any other move; the opening rule above is unchanged
+        raise_steps = []
+        if failed_down_z is not None and held and not on_surface:
+            # David, 2026-12-30 (rows M1098 and M1103; replaces the Dec 29 rule below for a beaker still in the air): after a failed or timed-out place DOWN with the beaker still held, the full margin holds for every object; if home is too low for it the pedestal is raised straight up first; the whole route is checked at that height with the arm's lag included; if no pedestal height passes, the hand lifts straight up where it is (when it can), holds, and the failure is reported
+            plan, why, lift_z = plan_backout_route(p, R0, a, R, hp_pose, hR, held[0])
+            if plan is None:
+                up_steps = lift_in_place_steps(p, R0, lift_z)
+                report = (f"recovery of the place: the beaker cannot be backed out clear of the objects below it at any pedestal height: {why}; the hand "
+                          + ("lifts straight up where it is and " if up_steps else "stays where it is and ") + "keeps holding")
+                S["steps"] = steps + up_steps + [{"kind": "hold_report", "name": "HOLD", "message": report}]
+                S["phase"] = S["steps"][0]["name"]
+                print(f"[manipulation] recover (no route home): " + " -> ".join(s["name"] for s in S["steps"]))
+                return
+            up_steps = plan["up_steps"]
+            back = plan["back"]
+            hp_pose = plan["home"]                                    # the home pose at the planned pedestal height
+            if plan["pedestal_target"] is not None:
+                raise_steps = [{"kind": "pedestal", "name": "RAISE", "height": float(plan["pedestal_target"])}]
+            print(f"[manipulation] recover: the place DOWN failed with the beaker held: "
+                  + (f"the pedestal rises {1e3 * plan['raise_m']:.1f} mm (command {plan['pedestal_target']:.4f} m), then " if raise_steps else "")
+                  + f"the hand goes {'straight up to z=%.3f m' % plan['z_up'] if up_steps else 'level (no lift needed)'}; the straight route home keeps {1e3 * plan['clearance']:.1f} mm of clearance, "
+                  f"every joint-space chord keeps {1e3 * plan['lagged_clearance']:.1f} mm (over {plan['lagged_object']}; lift set by {plan['binding']})")
+        elif failed_down_z is not None and held:
+            # David, 2026-12-29 (unchanged, now only for a beaker that rests on the surface and was opened first): the hand goes STRAIGHT UP (same x and y, the hand's own orientation) back to the height where DOWN started, before any other move
             up = np.array([p[0], p[1], failed_down_z], float)
             up_steps = [move("UP", up, cfg["slow_speed_m_s"], R0)]
             back = up.copy()
             back[:2] -= a[:2] * cfg["retreat_m"]                    # the BACK point is now measured from the point above (same retreat distance and direction as before)
             print(f"[manipulation] recover: the place DOWN failed with the beaker held: the hand goes straight up to z={failed_down_z:.3f} m first")
-        S["steps"] = steps + up_steps + [move("BACK", back, cfg["slow_speed_m_s"], R), move("HOME", hp_pose, cfg["speed_m_s"], hR), {"kind": "joints", "name": "HOME"}]
+        S["steps"] = steps + raise_steps + up_steps + [move("BACK", back, cfg["slow_speed_m_s"], R), move("HOME", hp_pose, cfg["speed_m_s"], hR), {"kind": "joints", "name": "HOME"}]
         S["phase"] = S["steps"][0]["name"]
         print(f"[manipulation] recover (zombie pose): " + " -> ".join(s["name"] for s in S["steps"]))
 
@@ -579,6 +742,8 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
             elif st["kind"] == "joints":
                 st["q0"] = arm.q_cmd.copy()
                 st["T"] = joints_duration(st["q0"], home_q, cfg)
+            elif st["kind"] == "pedestal":
+                st["T"] = abs(float(st["height"]) - float(obs["pedestal_height"])) / STAGING_CFG["pedestal_speed"]       # the time the lift needs at its own jog speed (the timeout below uses it)
             print(f"[manipulation] {st['name']} ({st['kind']}) at t={t:.2f} s" + (f", {st['T']:.1f} s planned" + (f" (joint arc {st['arc']:.2f} rad, endpoint {st['end']:.2f} rad)" if "arc" in st else "") if "T" in st else ""))
         el = t - S["t0"]
         el_active = stepped_elapsed(S, t, obs["timestep"] * obs["steps_per_frame"])      # the time the step has actually been stepped (the deadlines use this; M366)
@@ -677,6 +842,22 @@ def make_scripted_manipulation(model, data, world, side, home_q, task_cfg=TASK_C
                 fail(f"{st['name']}: the arm did not settle at home after {el:.1f} s (largest joint error {err:.3f} rad)")
                 return None
             out = command()
+        elif kind == "pedestal":
+            # row M1103: the pedestal rises to the commanded height at the lift's own jog speed (STAGING_CFG pedestal_speed), the way the staging's PEDESTAL phase does it; the step ends when the pedestal is there and still
+            target = float(st["height"])
+            applied, height = float(obs["applied"]["pedestal"]), float(obs["pedestal_height"])
+            step_m = STAGING_CFG["pedestal_speed"] * obs["timestep"] * obs["steps_per_frame"]
+            out = {"mode": "pedestal", "height": applied + max(-step_m, min(step_m, target - applied))}
+            at_rest, S["still"] = settle_check(abs(rs.joint_velocity(data, ped_vadr)), t, S["still"], STAGING_CFG["pedestal_settle_vel"], STAGING_CFG["pedestal_settle_s"])
+            if abs(height - target) < STAGING_CFG["pedestal_tol"] and abs(applied - target) < 1e-9 and at_rest:
+                advance = True
+            elif el_active > cfg["timeout_factor"] * st["T"] + cfg["timeout_extra_s"]:
+                fail(f"{st['name']}: the pedestal did not reach {target:.3f} m after {el:.1f} s (it is at {height:.3f} m)", retry=False)
+                return None
+        elif kind == "hold_report":
+            # row M1103: no route home passes the checks: the arm holds where it is (the loop keeps its last targets) and the failure is reported; the routine gives up
+            fail(st["message"], retry=False)
+            return None
         elif kind in ("close", "open"):
             closing = kind == "close"
             # The open is a plain command (M253, David Nov 4): the held-mass ramp-out and the hold are the control loop's job
